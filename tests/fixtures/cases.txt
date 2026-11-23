@@ -23622,6 +23622,45 @@ case committed-tests-checked-languages-not-named
     exit 0
     stderr-lacks unchecked for
 
+# A crate's tests directory and the cfg-gated forms: strict refuses
+# them all -- a file under tests/ by construction (the class), the
+# attribute-macro and compound-cfg fns by their names, whatever the
+# #[test] form.
+case committed-test-crate-tests-dir-and-cfg-forms-refused
+    kind relmap
+    fixture committed/base
+    overlay tests-dir
+    step git init -q -b main
+    step git add -A
+    step git commit -q -m base
+    run check
+    exit 1
+    stderr strict, every tracked file: 9 file(s) of test code
+    stderr tests/helper.rs holds committed test code (a file of the test class rust-test)
+    stderr tests/it.rs holds committed test code (test two_is_two)
+    stderr src/harness.rs holds committed test code (test polls and 1 more)
+    stderr tests/forms.rs holds committed test code (test polls and 2 more)
+    stderr src/gated.rs holds committed test code (test util)
+    stderr src/cfgmod.rs holds committed test code (test probe)
+
+# The same directory under the default rule: a NEW file under tests/ is
+# refused as test code by construction, whatever it holds; the earlier
+# ones stay unreported.
+case committed-test-new-crate-tests-file-refused
+    kind relmap
+    fixture committed/base
+    overlay tests-dir
+    remove map/policy.kdl
+    step git init -q -b main
+    step git add -A
+    step git commit -q -m base
+    step stub write tests/new.rs pub
+    step git add -A
+    run check
+    exit 1
+    stderr tests/new.rs is a new file holding a file of the test class rust-test
+    stderr-lacks src/gated.rs holds committed test code
+
 # In the pre-commit hook the change is what is staged: a staged test
 # file refuses the commit from the check duty, and no test runs.
 case committed-test-staged-refused-by-hook

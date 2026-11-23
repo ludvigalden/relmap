@@ -18,6 +18,10 @@ repo relmap {
         committed-tests strict
     }
 
+    // The tests directory holds the suite's harness and stub engine:
+    // programs the suite runs, not cargo test targets.
+    tests allow "tests/tools/**" reason="the harness and the stub engine are binaries the suite runs, not integration-test targets"
+
     // The messages a commit carries: a lowercase conventional subject
     // alone, trailers included. History before the floor commit is not
     // judged; it predates the rule.

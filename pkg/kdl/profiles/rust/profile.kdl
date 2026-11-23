@@ -23,6 +23,16 @@ profile rust layer=ecosystem {
         tags rust code source
         glob "*.rs"
     }
+    // A crate's integration tests: any Rust file under a tests
+    // directory is test code by construction, whatever it holds (a
+    // target of its own, a helper of one).
+    class rust-test {
+        tags rust code test
+        glob "*.rs" {
+            in-dir "tests"
+        }
+        overrides rust-source
+    }
 
     workspace rust-workspace {
         tags rust
