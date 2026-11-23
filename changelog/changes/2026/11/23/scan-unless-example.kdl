@@ -1,0 +1,8 @@
+change scan-unless-example {
+    summary "Show the scan's unless= example with a neutral path"
+    category changed
+    impact internal
+    touches "context"
+    commit "aa6ca7fbbdedbf08acd890bef8ab833d57d67adf"
+    detail "The pattern scans reference page's unless= example spares a ticket id that is a step of a path under tickets/, the same shape the suite's case runs."
+}
