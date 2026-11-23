@@ -1,0 +1,8 @@
+change release-actions-refusal-docs {
+    summary "Name the refused release call and document private Homebrew assets"
+    category fixed
+    impact public
+    touches "@repo"
+    commit "eaf48c3911c117219fdbf13b38bb35a1a41ae5da"
+    detail "The release actions said GitHub refuses a release, a tag or a ref at a commit whose workflow files differ from the default branch's; the call refused was the draft release's creation, while the tag and its ref were accepted. The documentation and the 403 errors now say so, and keep explaining a 403 on any of these calls. release-homebrew documents that a private repository's asset url answers 404 and that Homebrew no longer ships a strategy for private release assets, so such a formula brings its own."
+}
