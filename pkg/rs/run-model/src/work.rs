@@ -1435,7 +1435,7 @@ fn names_source_dir(action: &Action) -> bool {
     work.is_some_and(|work| {
         work.env.iter().any(|(_, value)| named(value))
             || work.args.iter().any(|group| group.argv.iter().any(named))
-    }) || action.env.iter().any(|(_, value)| named(value))
+    }) || action.env.iter().any(|set| named(&set.value))
         || action.args.iter().any(|group| group.argv.iter().any(named))
         || [&action.check, &action.fix, &action.run]
             .into_iter()

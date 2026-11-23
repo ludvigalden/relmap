@@ -594,6 +594,8 @@ object_type! {
         "inputs" => inputs: ::std::vec::Vec<String>,
         "outputs" => outputs: ::std::vec::Vec<String>,
         "labels" => labels: ::std::vec::Vec<Name>,
+        "options" => options: ::std::vec::Vec<OptionDecl>,
+        "scoped" => scoped: ::core::option::Option<bool>,
         "args" => args: ::std::vec::Vec<ArgGroup>,
         "requires" => requires: ::std::vec::Vec<Requirement>,
         "check" => check: ::core::option::Option<Invocation>,
@@ -650,6 +652,17 @@ object_type! {
     exhaustive;
     pub struct EnvValue {
         "value" => value: String,
+        "when" => when: ::core::option::Option<Condition>,
+        "unless" => unless: ::core::option::Option<Condition>,
+    }
+}
+
+object_type! {
+    exhaustive;
+    pub struct OptionDecl {
+        "name" => name: Name,
+        "about" => about: ::core::option::Option<Text>,
+        "value" => value: bool,
     }
 }
 
@@ -917,6 +930,7 @@ pub(crate) const TYPES: &[::kdlith_engine::TypeShape] = &[
     <ConfigFiles as ::kdlith_engine::Shaped>::SHAPE,
     <Var as ::kdlith_engine::Shaped>::SHAPE,
     <EnvValue as ::kdlith_engine::Shaped>::SHAPE,
+    <OptionDecl as ::kdlith_engine::Shaped>::SHAPE,
     <ToolNeed as ::kdlith_engine::Shaped>::SHAPE,
     <Attach as ::kdlith_engine::Shaped>::SHAPE,
     <ArgGroup as ::kdlith_engine::Shaped>::SHAPE,

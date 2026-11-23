@@ -149,6 +149,10 @@ pub struct PlanRequest {
     /// `test --work`: the work tests to place and run, in place of the
     /// scope's own targets.
     pub work: Option<crate::work::WorkRequest>,
+    /// The options the request gives, by name (`--option NAME[=VALUE]`;
+    /// `--filter EXPR` is the option `filter`): a switch has no value.
+    /// An action takes those it declares.
+    pub options: BTreeMap<String, Option<String>>,
     /// What each suite-bound action is to run, by the action's name:
     /// the batches the selection of its suite's cases came to. An
     /// action bound to a suite and absent here is no candidate of the
@@ -204,6 +208,7 @@ impl PlanRequest {
             message: None,
             unclaimed: false,
             work: None,
+            options: BTreeMap::new(),
             suites: BTreeMap::new(),
         }
     }
@@ -286,6 +291,10 @@ pub struct Task {
     /// whose condition holds.
     pub tools: Vec<Ref>,
     pub vars: BTreeMap<String, String>,
+    /// The values of the options the request gives that the action
+    /// takes with a value, by name: what `{option.NAME}` stands for in
+    /// a requirement.
+    pub options: BTreeMap<String, String>,
     /// The action's outputs with the task's variables expanded, one
     /// pattern per value of a variable that holds several.
     pub outputs: Vec<String>,
@@ -407,6 +416,23 @@ pub enum PlanError {
     },
     /// `needs` or gates order tasks in a circle.
     Cycle(String),
+    /// The request gives an option no action it plans takes.
+    OptionNotTaken {
+        option: String,
+        /// The actions in effect that take it, for the request that
+        /// plans none of them.
+        takers: Vec<String>,
+    },
+    /// An option is given without the value an action takes it with,
+    /// or with a value where an action takes it as a switch.
+    OptionValue {
+        option: String,
+        action: String,
+        value: bool,
+    },
+    /// A scoped action is named, or asked for by its label, on a
+    /// request that names no path.
+    Unscoped(String),
 }
 
 impl PlanError {
@@ -455,6 +481,31 @@ impl std::fmt::Display for PlanError {
             PlanError::NoForm { action, verb } => {
                 write!(out, "{action} declares no form {verb} can run")
             }
+            PlanError::OptionNotTaken { option, takers } if takers.is_empty() => write!(
+                out,
+                "no action in effect takes the option {option}; relmap list actions shows the options each action takes"
+            ),
+            PlanError::OptionNotTaken { option, takers } => write!(
+                out,
+                "no action this request plans takes the option {option}; the actions that take it: {}",
+                takers.join(", ")
+            ),
+            PlanError::OptionValue {
+                option,
+                action,
+                value: true,
+            } => write!(
+                out,
+                "{action} takes the option {option} with a value: write --option {option}=VALUE"
+            ),
+            PlanError::OptionValue { option, action, .. } => write!(
+                out,
+                "{action} takes the option {option} as a switch, with no value: write --option {option}"
+            ),
+            PlanError::Unscoped(action) => write!(
+                out,
+                "{action} runs only on a request that names its paths (scoped): name the paths it is to run on"
+            ),
             PlanError::ChoiceConflict {
                 concern,
                 actions,
@@ -598,6 +649,7 @@ impl Cx<'_> {
             tools: Vec::new(),
             outputs: Vec::new(),
             vars,
+            options: BTreeMap::new(),
             argv: Vec::new(),
             probe_argv: None,
             env: Vec::new(),
@@ -1386,6 +1438,7 @@ impl Cx<'_> {
                     requires_off: Vec::new(),
                     tools: Vec::new(),
                     vars: vars.into_iter().collect(),
+                    options: BTreeMap::new(),
                     outputs,
                     argv: Vec::new(),
                     probe_argv: None,
@@ -1564,6 +1617,33 @@ pub fn plan(decls: &Decls, index: &dyn Index, req: &PlanRequest) -> Plan {
             Some(_) => {}
         }
     }
+    // An option is given as the actions in effect that take it take
+    // it, and some action in effect takes it.
+    for (option, given) in &req.options {
+        let takers: Vec<&Action> = decls
+            .actions
+            .values()
+            .filter(|resolved| resolved.enabled)
+            .map(|resolved| &resolved.action)
+            .filter(|action| action.option(option).is_some())
+            .collect();
+        if takers.is_empty() {
+            plan.errors.push(PlanError::OptionNotTaken {
+                option: option.clone(),
+                takers: Vec::new(),
+            });
+        }
+        // Once per option, by the first action that takes it otherwise.
+        if let Some(action) = takers.iter().find(|action| {
+            action.option(option).is_some_and(|declared| declared.value) != given.is_some()
+        }) {
+            plan.errors.push(PlanError::OptionValue {
+                option: option.clone(),
+                action: action.name.clone(),
+                value: given.is_none(),
+            });
+        }
+    }
     if plan.errors.iter().any(PlanError::is_usage) {
         return plan;
     }
@@ -1646,6 +1726,19 @@ pub fn plan(decls: &Decls, index: &dyn Index, req: &PlanRequest) -> Plan {
                 SkipReason::OptIn,
                 format!("runs with --with {}", action.labels.join(" or --with ")),
             );
+            continue;
+        }
+        // A scoped action never runs over a whole repository: asked
+        // for, the request is refused; otherwise it passes by.
+        if action.scoped && req.scope.is_whole() {
+            if named || !action.labels.is_empty() {
+                plan.errors.push(PlanError::Unscoped(name.clone()));
+            } else {
+                skip(
+                    SkipReason::Unscoped,
+                    "runs only on a request that names its paths".to_string(),
+                );
+            }
             continue;
         }
         // A suite-bound action runs the batches its suite's selection
@@ -1994,6 +2087,29 @@ pub fn plan(decls: &Decls, index: &dyn Index, req: &PlanRequest) -> Plan {
     relate(&cx, &mut tasks, &mut plan.errors);
     for task in &mut tasks {
         expand_task(decls, index, req, task);
+    }
+    // An option the request gives is taken by some task it plans,
+    // unless it plans none.
+    if !tasks.is_empty() {
+        for option in req.options.keys() {
+            let taken = tasks
+                .iter()
+                .any(|task| cx.action(&task.action).option(option).is_some());
+            if !taken {
+                let mut takers: Vec<String> = decls
+                    .actions
+                    .values()
+                    .filter(|resolved| resolved.enabled)
+                    .filter(|resolved| resolved.action.option(option).is_some())
+                    .map(|resolved| resolved.action.name.clone())
+                    .collect();
+                takers.sort();
+                plan.errors.push(PlanError::OptionNotTaken {
+                    option: option.clone(),
+                    takers,
+                });
+            }
+        }
     }
     plan.tasks = tasks;
     if let Some(work) = &req.work {
@@ -2780,6 +2896,18 @@ fn task_lookup(
             )
         });
     }
+    if let Some(option) = name.strip_prefix("option.") {
+        // The value the request gives an option the action takes; a
+        // switch, or an option not given, expands to nothing it can
+        // stand for.
+        let taken = decls
+            .action(&task.action)
+            .is_some_and(|action| action.option(option).is_some());
+        return match req.options.get(option) {
+            Some(Some(given)) if taken => value(given.clone()),
+            _ => Lookup::Unknown,
+        };
+    }
     if let Some(var) = name.strip_prefix("var.") {
         // A variable of several values, where one value is wanted, is
         // them all, spaced.
@@ -2964,6 +3092,7 @@ fn holds(world: World<'_>, task: &Task, cond: &Cond) -> Result<bool, ExpandError
             true
         }
         Cond::Claim(form) => task.claims.get(form).is_some_and(|found| !found.is_empty()),
+        Cond::Option(name) => req.options.contains_key(name),
         Cond::Value(test) => Reader::new(index).value_holds(
             decls.action(&task.action),
             test,
@@ -3329,7 +3458,24 @@ fn expand_task(decls: &Decls, index: &dyn Index, req: &PlanRequest, task: &mut T
         (Some(_), Some(spec)) => &spec.env,
         _ => &[],
     };
-    for (name, value) in decls.env.iter().chain(&action.env).chain(work_env) {
+    // The repository's, then the action's where its condition holds,
+    // then the work block's.
+    let mut declared: Vec<(&String, &String)> = decls.env.iter().map(|(n, v)| (n, v)).collect();
+    for set in &action.env {
+        let world = || World { decls, index, req };
+        let on = match (&set.when, &set.unless) {
+            (Some(when), _) => holds(world(), &view, when),
+            (None, Some(unless)) => holds(world(), &view, unless).map(|held| !held),
+            (None, None) => Ok(true),
+        };
+        match on {
+            Ok(true) => declared.push((&set.name, &set.value)),
+            Ok(false) => {}
+            Err(error) => errors.push(error),
+        }
+    }
+    declared.extend(work_env.iter().map(|(n, v)| (n, v)));
+    for (name, value) in declared {
         match expand::expand(value, &lookup) {
             Ok(arg) => {
                 env.retain(|(existing, _)| existing != name);
@@ -3386,6 +3532,12 @@ fn expand_task(decls: &Decls, index: &dyn Index, req: &PlanRequest, task: &mut T
         None if told => req.max_tools.max(1),
         None => 1,
     };
+    task.options = req
+        .options
+        .iter()
+        .filter(|(name, _)| action.option(name).is_some())
+        .filter_map(|(name, given)| Some((name.clone(), given.clone()?)))
+        .collect();
     task.argv = argv;
     task.probe_argv = probe_argv;
     task.env = env;
@@ -3431,6 +3583,9 @@ pub fn tool_unusable(
     }
     for (name, value) in &task.vars {
         values.insert(format!("var.{name}"), value.clone());
+    }
+    for (name, value) in &task.options {
+        values.insert(format!("option.{name}"), value.clone());
     }
     let of_tool = task
         .tool

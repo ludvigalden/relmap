@@ -7,10 +7,11 @@ use map_kdl::types as read;
 use crate::declared::{Declarations, EffectiveAction, EffectiveTool, Layer, State};
 use crate::model::{
     Action, ActionKind, ArgsGroup, Attach, Capture, Choose, Claim, ClaimBase, ClaimForm, ClaimThen,
-    Concern, Cond, ConfigKey, Constants, Decls, DeployForms, Field, FieldMatch, FieldSpec, Form,
-    Format, Framing, Gate, Group, JsonTotal, LineRule, LineTest, On, OutcomeClass, OutcomeRule,
-    ParseUse, Parser, Prefer, Require, ResolvedAction, Selector, Severity, Signal, SignalSource,
-    Stream, SwitchTest, TestSpec, TestStatus, Tool, ValueTest, Var, VarRead, Where, WorkDir,
+    Concern, Cond, ConfigKey, Constants, Decls, DeployForms, EnvSet, Field, FieldMatch, FieldSpec,
+    Form, Format, Framing, Gate, Group, JsonTotal, LineRule, LineTest, On, OptionDecl,
+    OutcomeClass, OutcomeRule, ParseUse, Parser, Prefer, Require, ResolvedAction, Selector,
+    Severity, Signal, SignalSource, Stream, SwitchTest, TestSpec, TestStatus, Tool, ValueTest, Var,
+    VarRead, Where, WorkDir,
 };
 use crate::secret;
 
@@ -516,6 +517,9 @@ pub fn condition(condition: &str) -> Option<Cond> {
         ("claim", form) if !form.is_empty() && !form.contains(' ') => {
             Some(Cond::Claim(form.to_owned()))
         }
+        ("option", name) if !name.is_empty() && !name.contains(' ') => {
+            Some(Cond::Option(name.to_owned()))
+        }
         ("json" | "toml" | "yaml", rest) => value_test(head, rest).map(Cond::Value),
         _ => None,
     }
@@ -799,7 +803,18 @@ fn action(effective: &EffectiveAction, state: State, site: &str) -> Action {
         env: declared
             .env
             .iter()
-            .map(|(name, value)| (name.as_str().to_owned(), value.value.clone()))
+            .map(|(name, value)| EnvSet {
+                name: name.as_str().to_owned(),
+                value: value.value.clone(),
+                when: value
+                    .when
+                    .as_ref()
+                    .and_then(|when| condition(when.as_str())),
+                unless: value
+                    .unless
+                    .as_ref()
+                    .and_then(|unless| condition(unless.as_str())),
+            })
             .collect(),
         timeout_secs: declared
             .timeout
@@ -853,6 +868,20 @@ fn action(effective: &EffectiveAction, state: State, site: &str) -> Action {
             .iter()
             .map(|label| label.as_str().to_owned())
             .collect(),
+        options: declared
+            .options
+            .iter()
+            .map(|option| OptionDecl {
+                name: option.name.as_str().to_owned(),
+                about: option
+                    .about
+                    .as_ref()
+                    .map(|about| about.as_str().to_owned())
+                    .unwrap_or_default(),
+                value: option.value,
+            })
+            .collect(),
+        scoped: declared.scoped.unwrap_or(false),
         default_on: state != State::OptIn,
         args: declared
             .args

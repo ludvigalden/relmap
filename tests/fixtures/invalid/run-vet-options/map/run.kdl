@@ -1,0 +1,28 @@
+// Options an action names without declaring them, declared twice, the
+// filter declared as a switch, and a condition on a tool's
+// environment.
+repo tern {
+    tool optioned {
+        provide host
+    }
+    action options kind=lint tool=tern.optioned {
+        on files {
+            classes rust-source
+        }
+        option race about="Builds with the race detector"
+        option race about="Declared again"
+        option filter about="A switch, where --filter gives a value"
+        // no option deep to test
+        args deep "--deep" when="option deep"
+        // race is a switch: it carries no value to expand
+        args raced "--race={option.race}" when="option race"
+        // no option target to read
+        env TARGET "{option.target}" when="option race"
+        // no option cross to test
+        env CROSS "1" unless="option cross"
+        check "optioned" "{deep}" "{raced}" "{files}"
+    }
+    configure tern.optioned {
+        env SETTING "on" when="option race"
+    }
+}

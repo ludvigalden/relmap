@@ -77,6 +77,8 @@ pub enum SkipReason {
     ResourceUnavailable,
     /// A lock the batch claims is held.
     ResourceBusy,
+    /// A scoped action, on a request that names no path.
+    Unscoped,
     /// A reason an `outcome skip` rule declares.
     Declared(String),
 }
@@ -105,6 +107,7 @@ impl SkipReason {
             SkipReason::PreconditionUnsupported => "precondition-unsupported",
             SkipReason::ResourceUnavailable => "resource-unavailable",
             SkipReason::ResourceBusy => "resource-busy",
+            SkipReason::Unscoped => "unscoped",
             SkipReason::Declared(reason) => reason,
         }
     }

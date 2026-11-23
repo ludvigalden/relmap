@@ -478,7 +478,11 @@ profile node layer=ecosystem {
         group config
         config "vitest.config.ts" "vitest.config.mts" "vitest.config.cts" "vitest.config.js" "vitest.config.mjs" "vitest.config.cjs" required=#true
         needs node.install node.npm-install node.yarn-install
-        run "pnpm" "exec" "vitest" "run" "--reporter=junit" "--silent" "--passWithNoTests" "{work-config}" {
+        // `relmap test --filter EXPR`: vitest's --testNamePattern, a
+        // regular expression over test names (a work run names its own).
+        option filter value=#true about="The tests to run: vitest's --testNamePattern, a regular expression over test names"
+        args filter "--testNamePattern" "{option.filter}" when="option filter and not work"
+        run "pnpm" "exec" "vitest" "run" "--reporter=junit" "--silent" "--passWithNoTests" "{filter}" "{work-config}" {
             ok 0
             findings 1
             outcome skip match=#"Command "vitest" not found"# stream=both reason="not-installed: no package here depends on vitest"

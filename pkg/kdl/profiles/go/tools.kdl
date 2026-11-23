@@ -7,6 +7,15 @@
 // index holds. The module is the group: one invocation per module, run
 // from its root. Verified against Go 1.24.7 and 1.26.1, gofumpt 0.9.1
 // and golangci-lint 2.5.0 and 2.15.0.
+//
+// The options of a request reach the actions that declare them:
+// `tags=LIST` (build tags) the packages' loaders, `goos=OS` and
+// `goarch=ARCH` the toolchain's target, and `race` and `filter=EXPR`
+// (go test's -run) the tests. The caller's GOOS and GOARCH never reach
+// a task (the toolchain's env-drop): only a request that names the
+// target builds for another one. Tests built for a target the host
+// cannot run are refused (tool-unusable); go.build and go.vet compile
+// and vet them for it, the build as a test of the target.
 profile go layer=ecosystem {
     import "profile.kdl" repeated=coalesce
     import "../core/parsers.kdl" repeated=coalesce
@@ -15,7 +24,9 @@ profile go layer=ecosystem {
 
     tool go {
         about "The Go toolchain"
-        version "go" "version" match=#"go version go(?<version>\d+\.\d+(?:\.\d+)?)"#
+        // Beside the release, the platform the toolchain runs on,
+        // which is the one it builds for unless a task says otherwise.
+        version "go" "version" match=#"go version go(?<version>\d+\.\d+(?:\.\d+)?)\S*(?: \S+)*? (?<goos>[a-z0-9]+)/(?<goarch>[a-z0-9]+)\s*$"#
         // The toolchain go.mod names, else its language version.
         pin line "go.mod" #"^toolchain\s+go(?<version>\d+\.\d+(?:\.\d+)?)"#
         pin line "go.mod" #"^go\s+(?<version>\d+\.\d+(?:\.\d+)?)"#
@@ -26,7 +37,9 @@ profile go layer=ecosystem {
         // The go that runs is the one relmap resolved: never one go
         // downloads and switches to on its own.
         env GOTOOLCHAIN "local"
-        // What would build something else than the declarations say.
+        // What would build something else than the declarations say:
+        // a task builds for another platform only where its action sets
+        // GOOS or GOARCH, from the request's goos and goarch options.
         env-drop GOFLAGS GOOS GOARCH GOBIN GOROOT
         cache build env=GOCACHE scope=user
         provide host
@@ -265,7 +278,13 @@ profile go layer=ecosystem {
         except "**/testdata/**" "**/_*/**"
         group go-module
         member "./{dir}"
-        check "go" "list" "-e" "-export" "-test" "-json=Dir,ImportPath,Error,DepsErrors" "{members}" {
+        option tags value=#true about="Build tags, comma-separated, as go's -tags takes them"
+        option goos value=#true about="The GOOS to build for"
+        option goarch value=#true about="The GOARCH to build for"
+        env GOOS "{option.goos}" when="option goos"
+        env GOARCH "{option.goarch}" when="option goarch"
+        args tags "-tags" "{option.tags}" when="option tags"
+        check "go" "list" "-e" "-export" "-test" "-json=Dir,ImportPath,Error,DepsErrors" "{tags}" "{members}" {
             ok 0
             parse go.list-errors rule="compile"
             parse go.list-dependents rule="dependency-does-not-compile"
@@ -283,7 +302,13 @@ profile go layer=ecosystem {
         except "**/testdata/**" "**/_*/**"
         group go-module
         member "./{dir}"
-        check "go" "vet" "{members}" {
+        option tags value=#true about="Build tags, comma-separated, as go's -tags takes them"
+        option goos value=#true about="The GOOS to build for"
+        option goarch value=#true about="The GOARCH to build for"
+        env GOOS "{option.goos}" when="option goos"
+        env GOARCH "{option.goarch}" when="option goarch"
+        args tags "-tags" "{option.tags}" when="option tags"
+        check "go" "vet" "{tags}" "{members}" {
             ok 0
             findings 1
             stream stderr
@@ -311,13 +336,19 @@ profile go layer=ecosystem {
         }
         require "{fact.go}" at-least="{var.go}" why="golangci-lint is built with an older Go than this module's go line"
         args cfg "--config" "{config}" when=config
-        check "golangci-lint" "run" "--output.json.path=stdout" "--show-stats=false" "--path-mode=abs" "--allow-parallel-runners" "--max-issues-per-linter=0" "--max-same-issues=0" "{cfg}" "{members}" {
+        option tags value=#true about="Build tags, comma-separated, as go's -tags takes them"
+        option goos value=#true about="The GOOS to build for"
+        option goarch value=#true about="The GOARCH to build for"
+        env GOOS "{option.goos}" when="option goos"
+        env GOARCH "{option.goarch}" when="option goarch"
+        args tags "--build-tags" "{option.tags}" when="option tags"
+        check "golangci-lint" "run" "--output.json.path=stdout" "--show-stats=false" "--path-mode=abs" "--allow-parallel-runners" "--max-issues-per-linter=0" "--max-same-issues=0" "{cfg}" "{tags}" "{members}" {
             ok 0
             findings 1
             parse go.golangci
             parse go.golangci-typecheck rule="typecheck" severity=error
         }
-        fix "golangci-lint" "run" "--fix" "--output.json.path=stdout" "--show-stats=false" "--path-mode=abs" "--allow-parallel-runners" "--max-issues-per-linter=0" "--max-same-issues=0" "{cfg}" "{members}" {
+        fix "golangci-lint" "run" "--fix" "--output.json.path=stdout" "--show-stats=false" "--path-mode=abs" "--allow-parallel-runners" "--max-issues-per-linter=0" "--max-same-issues=0" "{cfg}" "{tags}" "{members}" {
             // 1: findings remain that have no fix.
             ok 0 1
         }
@@ -368,7 +399,24 @@ profile go layer=ecosystem {
         // go vet is an action of its own: -vet=off keeps its findings out
         // of the test verdict. A work test is vetted as go test vets.
         args vet "-vet=off" unless="work"
-        run "go" "test" "-json" "{vet}" "{work-overlay}" "{members}" {
+        // `relmap test --filter EXPR`: go test's -run, a regular
+        // expression over test names (a work run names its own).
+        option filter value=#true about="The tests to run: go test -run's regular expression"
+        option race about="Builds the tests with the race detector, which needs cgo"
+        option tags value=#true about="Build tags, comma-separated, as go's -tags takes them"
+        option goos value=#true about="The GOOS to build for"
+        option goarch value=#true about="The GOARCH to build for"
+        env GOOS "{option.goos}" when="option goos"
+        env GOARCH "{option.goarch}" when="option goarch"
+        args filter "-run" "{option.filter}" when="option filter and not work"
+        args race "-race" when="option race"
+        args tags "-tags" "{option.tags}" when="option tags"
+        // A test binary runs where it was built for: tests for another
+        // platform are refused here, not reported failed; go.build
+        // compiles them for it, which a test run's gate plans.
+        require "{option.goos}" equals="{fact.goos}" when="option goos" why="the tests are built for GOOS {option.goos}, which this host ({fact.goos}) cannot run; go.build compiles them for it"
+        require "{option.goarch}" equals="{fact.goarch}" when="option goarch" why="the tests are built for GOARCH {option.goarch}, which this host ({fact.goarch}) cannot run; go.build compiles them for it"
+        run "go" "test" "-json" "{vet}" "{race}" "{tags}" "{filter}" "{work-overlay}" "{members}" {
             ok 0
             findings 1
             parse go.test
@@ -476,7 +524,13 @@ profile go layer=ecosystem {
         group go-module
         member "./{dir}"
         config "staticcheck.conf"
-        check "staticcheck" "-f" "json" "{members}" {
+        option tags value=#true about="Build tags, comma-separated, as go's -tags takes them"
+        option goos value=#true about="The GOOS to build for"
+        option goarch value=#true about="The GOARCH to build for"
+        env GOOS "{option.goos}" when="option goos"
+        env GOARCH "{option.goarch}" when="option goarch"
+        args tags "-tags" "{option.tags}" when="option tags"
+        check "staticcheck" "-f" "json" "{tags}" "{members}" {
             ok 0
             findings 1
             parse go.staticcheck

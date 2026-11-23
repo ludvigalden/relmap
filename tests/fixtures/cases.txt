@@ -6039,6 +6039,24 @@ case invalid-run-condition
     stderr args fixing of tern.conditions tests "fix", which needs the fix form the action lacks
     stderr args modern of tern.conditions tests "version >=3", which needs a tool with a version probe
 
+# Options named and not declared, declared twice, the filter as a
+# switch, a switch's value expanded, and a condition on a tool's
+# environment.
+case invalid-run-options
+    kind relmap
+    fixture tern
+    layer invalid/run-vet-options
+    run vet map
+    exit 1
+    errors RELMAP-RUN003 RELMAP-RUN003 RELMAP-RUN004 RELMAP-RUN004 RELMAP-RUN026 RELMAP-RUN026 RELMAP-RUN008
+    stderr args deep of tern.options tests "option deep", which names an option the action does not declare
+    stderr env CROSS of tern.options tests "option cross"
+    stderr args raced of tern.options uses {option.race}
+    stderr env TARGET of tern.options uses {option.target}
+    stderr tern.options declares the option race twice
+    stderr tern.options declares the option filter as a switch
+    stderr configure tern.optioned writes env SETTING with a condition
+
 # Two format actions in effect claim the Rust sources for one concern
 # and nothing decides between them: one finding for the pair.
 case invalid-run-formatter-conflict
@@ -10842,6 +10860,18 @@ case libs-rust-test-clean
     exit 0
     records expect/test-clean.jsonl
 
+# rust.test: --filter is libtest's filter, after --.
+case libs-rust-test-filter
+    kind relmap
+    fixture run/libs/rust
+    env STUB_TOOLS %tree%/rec/test-clean:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin cargo rustfmt cargo-clippy
+    run test --only rust.test crates/good --filter adds --json
+    exit 0
+    stdout "--",
+    stdout "adds"]
+
 # rust.test: a manifest cargo cannot read is the gate's cargo finding, which
 # withholds the tests and fails the run by itself.
 case libs-rust-test-error
@@ -11276,6 +11306,134 @@ case libs-go-test-build
     exit 1
     records expect/test-build.jsonl
 
+# ---- go library: the request's options, the heavy checks ----
+
+# go.test: --filter is go test's -run, the options race and tags its
+# -race and -tags; go.build, the gate, loads the packages with the tags.
+case libs-go-test-options
+    kind relmap
+    fixture run/libs/go
+    env STUB_TOOLS %tree%/rec/test-clean:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin go gofmt gofumpt golangci-lint
+    run test --only go.test good --filter ^TestAdd$ --option race --option tags=integration,unit --json
+    exit 0
+    records expect/test-options.jsonl
+
+# go.build and go.vet build for the platform the goos and goarch options
+# name: GOOS and GOARCH are in their environment, and only there.
+case libs-go-plan-target
+    kind relmap
+    fixture run/libs/go
+    env STUB_TOOLS %tree%/rec/test-clean:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin go gofmt gofumpt golangci-lint
+    run plan check --only go.build --only go.vet good --option goos=darwin --option goarch=arm64 --json
+    exit 0
+    records expect/plan-target.jsonl
+
+# go.test for a platform the host cannot run: refused as tool-unusable,
+# its reason naming both; go.build compiles the tests for it all the
+# same.
+case libs-go-test-cross
+    kind relmap
+    fixture run/libs/go
+    env STUB_TOOLS %tree%/rec/test-clean:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin go gofmt gofumpt golangci-lint
+    run test --only go.test good --option goos=darwin --json
+    exit 3
+    records expect/test-cross.jsonl
+
+# An option no action in effect takes is a usage error.
+case libs-go-option-unknown
+    kind relmap
+    fixture run/libs/go
+    env STUB_TOOLS %tree%/rec/test-clean:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin go gofmt gofumpt golangci-lint
+    run test --option rcae good
+    exit 2
+    errors RELMAP-REQ036
+    stderr no action in effect takes the option rcae
+
+# An option the actions in effect take, but none of those the request
+# plans: the usage error names those that do.
+case libs-go-option-not-planned
+    kind relmap
+    fixture run/libs/go
+    env STUB_TOOLS %tree%/rec/test-clean:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin go gofmt gofumpt golangci-lint
+    run check --option race good
+    exit 2
+    errors RELMAP-REQ036
+    stderr no action this request plans takes the option race; the actions that take it: go.test
+
+# A switch given a value, and an option that carries one given none:
+# one usage error each.
+case libs-go-option-value
+    kind relmap
+    fixture run/libs/go
+    env STUB_TOOLS %tree%/rec/test-clean:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin go gofmt gofumpt golangci-lint
+    run test --option race=yes --option tags good
+    exit 2
+    errors RELMAP-REQ037 RELMAP-REQ037
+    stderr go.test takes the option race as a switch, with no value: write --option race
+    stderr takes the option tags with a value: write --option tags=VALUE
+
+# --filter is the option filter: it is not given twice, it selects
+# tests only, and a work run names its own tests.
+case libs-go-filter-twice
+    kind relmap
+    fixture run/libs/go
+    run test --filter A --option filter=B good
+    exit 2
+    stderr --filter is the option filter: give it once
+
+case libs-go-filter-plan-check
+    kind relmap
+    fixture run/libs/go
+    run plan check --filter A good
+    exit 2
+    stderr --filter selects tests
+
+case libs-go-filter-work
+    kind relmap
+    fixture run/libs/go
+    run test --work %tree%/good --filter A
+    exit 2
+    errors RELMAP-REQ018
+    stderr --filter does not go with --work
+
+# A scoped action no label holds back passes by a request that names no
+# path, and runs on one that does.
+case libs-go-scoped-skip
+    kind relmap
+    fixture run/libs/go
+    layer run/libs/go-scoped
+    env STUB_TOOLS %tree%/rec/test-clean:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin go gofmt gofumpt golangci-lint
+    run plan test
+    exit 0
+    stdout unscoped: runs only on a request that names its paths
+    stdout-lacks sample.probe@
+
+case libs-go-scoped-named
+    kind relmap
+    fixture run/libs/go
+    layer run/libs/go-scoped
+    env STUB_TOOLS %tree%/rec/test-clean:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin go gofmt gofumpt golangci-lint
+    run plan test good
+    exit 0
+    stdout sample.probe@.
+    stdout-lacks unscoped
+
 
 # ---- node library ----
 
@@ -11542,6 +11700,17 @@ case libs-node-vitest-clean
     run test --only node.vitest packages/good --json
     exit 0
     records expect/vitest-clean.jsonl
+
+# node.vitest: --filter is vitest's --testNamePattern.
+case libs-node-vitest-filter
+    kind relmap
+    fixture run/libs/node
+    env STUB_TOOLS %tree%/rec/vitest-clean:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin node pnpm biome sh
+    run test --only node.vitest packages/good --filter ^adds$ --json
+    exit 0
+    stdout "argv":["pnpm","exec","vitest","run","--reporter=junit","--silent","--passWithNoTests","--testNamePattern","^adds$"]
 
 # node.vitest: a configuration that does not load exits 1 with no report.
 case libs-node-vitest-error

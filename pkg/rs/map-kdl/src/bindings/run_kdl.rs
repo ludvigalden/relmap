@@ -98,9 +98,11 @@ pub(crate) const NODES: &[NodeShape] = &[
         .under(&["action", "configure", "file"])
         .ty("Var"),
     NodeShape::new("read").under(&["var"]).ty("Extractor"),
+    NodeShape::new("env").under(&["tool", "run"]).ty("EnvValue"),
     NodeShape::new("env")
-        .under(&["tool", "action", "configure", "run"])
+        .under(&["action", "configure"])
         .ty("EnvValue"),
+    NodeShape::new("option").under(&["action"]).ty("OptionDecl"),
     NodeShape::new("needs-tool")
         .under(&["action"])
         .ty("ToolNeed"),

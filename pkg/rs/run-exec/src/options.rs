@@ -144,6 +144,9 @@ pub struct Options {
     pub kinds: Vec<ActionKind>,
     /// `--with LABEL`.
     pub with: Vec<String>,
+    /// `--option NAME[=VALUE]`, and `--filter EXPR` as the option
+    /// `filter`: a switch has no value.
+    pub options: BTreeMap<String, Option<String>>,
     /// `--dependents`.
     pub dependents: bool,
     /// `--widen`: a fixer wider than the request keeps what it writes.
@@ -246,6 +249,7 @@ impl Default for Options {
             only: Vec::new(),
             kinds: Vec::new(),
             with: Vec::new(),
+            options: BTreeMap::new(),
             dependents: false,
             widen: false,
             fail_on: None,
@@ -296,6 +300,7 @@ impl Options {
         request.only = self.only.clone();
         request.kinds = self.kinds.clone();
         request.with = self.with.clone();
+        request.options = self.options.clone();
         request.dependents = self.dependents;
         request.widen = self.widen;
         request.offline = self.offline;

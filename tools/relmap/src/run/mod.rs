@@ -104,6 +104,25 @@ impl SeverityArg {
     }
 }
 
+/// `--option NAME[=VALUE]`: an option's name, as an action declares
+/// it, and its value where it is given one.
+fn option_arg(text: &str) -> Result<(String, Option<String>), String> {
+    let (name, value) = match text.split_once('=') {
+        Some((name, value)) => (name, Some(value.to_owned())),
+        None => (text, None),
+    };
+    let named = name.starts_with(|c: char| c.is_ascii_lowercase())
+        && name
+            .chars()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-');
+    if !named {
+        return Err(format!(
+            "`{name}` is no option name: an option is named in lower case, digits and -, as NAME or NAME=VALUE"
+        ));
+    }
+    Ok((name.to_owned(), value))
+}
+
 /// The options every run verb takes.
 #[derive(Clone, Debug, clap::Args)]
 pub(crate) struct RunFlags {
@@ -120,6 +139,12 @@ pub(crate) struct RunFlags {
     /// Also run the actions that carry this label; repeatable
     #[arg(long = "with", value_name = "LABEL")]
     pub(crate) with: Vec<String>,
+    /// Give the actions that take it this option: NAME for a switch,
+    /// NAME=VALUE for one that carries a value (`race`, `tags=a,b`,
+    /// `goos=darwin`); repeatable, a later one of a name replacing an
+    /// earlier
+    #[arg(long = "option", value_name = "NAME[=VALUE]", value_parser = option_arg)]
+    pub(crate) options: Vec<(String, Option<String>)>,
     /// Also run on every unit that depends on a requested one
     #[arg(long)]
     pub(crate) dependents: bool,
@@ -188,6 +213,7 @@ impl RunFlags {
             only: self.only.clone(),
             kinds: self.kinds.iter().map(|kind| kind.kind()).collect(),
             with: self.with.clone(),
+            options: self.options.iter().cloned().collect(),
             dependents: self.dependents,
             fail_on: self.fail_on.map(SeverityArg::severity),
             max_tools: self.max_tools,

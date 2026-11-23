@@ -134,6 +134,9 @@ pub fn of_plan_error(error: &PlanError) -> &'static Code {
         PlanError::NoForm { .. } => &diagnostics::NO_FORM,
         PlanError::ChoiceConflict { .. } => &diagnostics::CHOICE_CONFLICT,
         PlanError::Cycle(_) => &diagnostics::TASK_CYCLE,
+        PlanError::OptionNotTaken { .. } => &diagnostics::OPTION_NOT_TAKEN,
+        PlanError::OptionValue { .. } => &diagnostics::OPTION_VALUE,
+        PlanError::Unscoped(_) => &diagnostics::UNSCOPED,
     }
 }
 

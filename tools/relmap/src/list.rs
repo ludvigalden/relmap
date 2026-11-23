@@ -118,8 +118,9 @@ pub(crate) fn units(session: &Session<'_>) -> Exit {
 
 /// `action <name> kind <kind> state <on|disabled|opt-in> tool <tool>
 /// on <level> forms [<form>...] except [<pattern>...] timeout <limit>
-/// configured [<layer>...]` for every action the map and its libraries
-/// declare, as it stands once each configure is laid over it.
+/// configured [<layer>...] labels [<label>...] options [<option>...]
+/// [scoped]` for every action the map and its libraries declare, as it
+/// stands once each configure is laid over it.
 pub(crate) fn actions(session: &Session<'_>) -> Exit {
     let declared = match session.mapped() {
         Ok(found) => &found.declared,
@@ -149,8 +150,20 @@ pub(crate) fn actions(session: &Session<'_>) -> Exit {
             .iter()
             .map(|(layer, _)| layer.as_str())
             .collect();
+        let labels: Vec<&str> = action.labels.iter().map(|label| label.as_str()).collect();
+        let options: Vec<String> = action
+            .options
+            .iter()
+            .map(|option| {
+                if option.value {
+                    format!("{}=VALUE", option.name.as_str())
+                } else {
+                    option.name.as_str().to_owned()
+                }
+            })
+            .collect();
         println!(
-            "action {name} kind {} state {state} tool {} on {} forms [{}] except [{}] timeout {} configured [{}]",
+            "action {name} kind {} state {state} tool {} on {} forms [{}] except [{}] timeout {} configured [{}] labels [{}] options [{}]{}",
             action.kind.member(),
             action.tool.as_ref().map_or("-", |tool| tool.written()),
             action.on.level.member(),
@@ -160,7 +173,14 @@ pub(crate) fn actions(session: &Session<'_>) -> Exit {
                 .timeout
                 .as_ref()
                 .map_or("-", |timeout| timeout.as_str()),
-            layers.join(" ")
+            layers.join(" "),
+            labels.join(" "),
+            options.join(" "),
+            if action.scoped == Some(true) {
+                " scoped"
+            } else {
+                ""
+            }
         );
     }
     Exit::Clean

@@ -582,6 +582,9 @@ codes! {
     /// of them, so every run covers its whole group.
     MEMBERS_NOT_HANDED = "RELMAP-RUN025", "members-not-handed", Warning,
         "the <form> form of <action> hands its tool none of the files it selects: it runs over its whole group, and a narrower request is widened";
+    /// An action declares an option twice, or `filter` as a switch.
+    OPTION_SHAPE = "RELMAP-RUN026", "option-shape", Error,
+        "<action> declares the option <option> <how>";
     // ---- tool choice: RUN040-RUN049 ----
     /// A `choose` names an action the map does not have in effect, or a
     /// concern no action in effect serves.
@@ -704,6 +707,17 @@ codes! {
     /// A deploy action is named outside `relmap deploy`.
     DEPLOY_ACTION_NAMED = "RELMAP-REQ035", "deploy-action-named", Error,
         "<action> is a deploy action: only relmap deploy runs it";
+    /// An option of the request (`--option`, `--filter`) that no action
+    /// of the request takes.
+    OPTION_NOT_TAKEN = "RELMAP-REQ036", "option-not-taken", Error,
+        "no action this request plans takes the option <option>";
+    /// An option given without the value an action takes it with, or
+    /// with one where an action takes it as a switch.
+    OPTION_VALUE = "RELMAP-REQ037", "option-value", Error,
+        "<action> takes the option <option> <how>";
+    /// A scoped action is asked for on a request that names no path.
+    UNSCOPED = "RELMAP-REQ038", "unscoped", Error,
+        "<action> runs only on a request that names its paths (scoped)";
     /// A tool ended with an exit code its action lists neither as ok
     /// nor as findings.
     UNEXPECTED_EXIT = "RELMAP-EXE001", "unexpected-exit", Error,

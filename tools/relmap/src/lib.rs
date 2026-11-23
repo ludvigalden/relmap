@@ -388,6 +388,12 @@ struct TestArgs {
     /// mirroring the repository, or a reference the map's resolver answers
     #[arg(long, value_name = "DIR|REF", num_args = 0..)]
     work: Option<Vec<String>>,
+    /// Run only the tests this expression selects, in the syntax of each
+    /// test action's own filter (go test -run's regular expression for
+    /// go.test): the option `filter`, which the actions that have a
+    /// filter take
+    #[arg(long, value_name = "EXPR")]
+    filter: Option<String>,
     #[command(flatten)]
     suites: run::SuiteFlags,
     /// The files and directories to test, from the current directory
@@ -463,6 +469,9 @@ struct PlanArgs {
     /// placed paths, test names and filter
     #[arg(long, value_name = "DIR|REF", num_args = 0..)]
     work: Option<Vec<String>>,
+    /// Plan test as with its --filter: the option `filter`
+    #[arg(long, value_name = "EXPR")]
+    filter: Option<String>,
     #[command(flatten)]
     select: run::SelectFlags,
     /// The verb to plan
@@ -1330,7 +1339,13 @@ pub fn run(cli: Cli) -> Exit {
         Command::Test(args) if args.work.is_some() && args.suites.select.any() => {
             work_filter_refusal()
         }
-        Command::Test(args) => {
+        Command::Test(args) if args.work.is_some() && args.filter.is_some() => {
+            work_test_filter_refusal()
+        }
+        Command::Test(mut args) => {
+            if let Err(exit) = filter_option(&mut args.flags, args.filter.take()) {
+                return exit;
+            }
             let (paths, work) = match run::work_arguments(args.flags.json, args.work, args.paths) {
                 Ok(request) => request,
                 Err(exit) => return exit,
@@ -1393,6 +1408,17 @@ pub fn run(cli: Cli) -> Exit {
             }
             if args.select.any() && args.work.is_some() {
                 return work_filter_refusal();
+            }
+            if args.filter.is_some() && verb != run::Verb::Test {
+                eprintln!("relmap: --filter selects tests: relmap plan test --filter EXPR …");
+                return Exit::Usage;
+            }
+            if args.filter.is_some() && args.work.is_some() {
+                return work_test_filter_refusal();
+            }
+            let mut args = args;
+            if let Err(exit) = filter_option(&mut args.flags, args.filter.take()) {
+                return exit;
             }
             let (mut paths, work) =
                 match run::work_arguments(args.flags.json, args.work, args.paths) {
@@ -1664,6 +1690,36 @@ fn decide_verb(command: Command, session: &session::Session<'_>) -> Exit {
 
 /// A work run selects by path only: its cases are those of the
 /// directories it names.
+/// `--filter EXPR` is the option `filter`; given both ways, the
+/// request is refused.
+fn filter_option(flags: &mut run::RunFlags, filter: Option<String>) -> Result<(), Exit> {
+    let Some(filter) = filter else {
+        return Ok(());
+    };
+    if flags.options.iter().any(|(name, _)| name == "filter") {
+        eprintln!("relmap: --filter is the option filter: give it once, as --filter EXPR");
+        return Err(Exit::Usage);
+    }
+    flags.options.push(("filter".to_owned(), Some(filter)));
+    Ok(())
+}
+
+/// `--filter` with `--work`: a work run selects its tests by the work
+/// tests' own names.
+fn work_test_filter_refusal() -> Exit {
+    eprintln!(
+        "{}",
+        diagnostics::render(
+            diagnostics::Level::Error,
+            &diagnostics::WORK_FILTER_UNSUPPORTED,
+            "--filter does not go with --work: a work run runs exactly the tests its work files name",
+            "the request",
+            None,
+        )
+    );
+    Exit::Usage
+}
+
 fn work_filter_refusal() -> Exit {
     eprintln!(
         "{}",

@@ -1317,6 +1317,18 @@ impl Vet<'_> {
                 );
             }
         }
+        for (key, value) in &action.env {
+            for condition in [&value.when, &value.unless].into_iter().flatten() {
+                self.condition(
+                    &format!("env {key} of {name}"),
+                    condition.as_str(),
+                    action,
+                    probed,
+                    site,
+                );
+            }
+        }
+        self.options(name, action, site);
         self.concerns(name, action, probed, site);
         self.claims(name, action, site);
         // What an argument, an environment value and a key may name.
@@ -1396,6 +1408,14 @@ impl Vet<'_> {
         if !self.declared.suites_of(name).is_empty() {
             common.extend(plain(crate::cases::PLACEHOLDERS));
         }
+        // The value of each option the action takes with one.
+        common.extend(
+            action
+                .options
+                .iter()
+                .filter(|option| option.value)
+                .map(|option| format!("option.{}", option.name.as_str())),
+        );
         let value_names = Names {
             plain: common.clone(),
             vars: action
@@ -2192,6 +2212,31 @@ impl Vet<'_> {
         }
     }
 
+    /// An action's options: each declared once, and `filter`, which
+    /// `relmap test --filter EXPR` gives, with a value.
+    fn options(&mut self, name: &str, action: &Action, site: &Site) {
+        let mut seen: BTreeSet<&str> = BTreeSet::new();
+        for option in &action.options {
+            let option_name = option.name.as_str();
+            if !seen.insert(option_name) {
+                self.report(
+                    &diagnostics::OPTION_SHAPE,
+                    format!("{name} declares the option {option_name} twice"),
+                    site,
+                );
+            }
+            if option_name == "filter" && !option.value {
+                self.report(
+                    &diagnostics::OPTION_SHAPE,
+                    format!(
+                        "{name} declares the option filter as a switch; relmap test --filter EXPR gives it a value: write option filter value=#true"
+                    ),
+                    site,
+                );
+            }
+        }
+    }
+
     /// A condition of `args`, `require` or `concern`, at `place`.
     fn condition(
         &mut self,
@@ -2237,6 +2282,11 @@ impl Vet<'_> {
                 .iter()
                 .any(|claim| claim.form.member() == form))
             .then_some("names a claim form the action does not declare"),
+            ("option", option) if !option.is_empty() && !option.contains(' ') => (!declared
+                .options
+                .iter()
+                .any(|declared| declared.name.as_str() == option))
+            .then_some("names an option the action does not declare: declare it with option NAME"),
             ("json" | "toml" | "yaml", rest)
                 if rest.split(' ').filter(|word| !word.is_empty()).count() >= 2 =>
             {
@@ -2244,7 +2294,7 @@ impl Vet<'_> {
                     .then_some("reads {config}, which needs the config node the action lacks")
             }
             _ => Some(
-                "is no condition; write config, fix, narrowed, work, file PATH, var NAME, version >=N, claim FORM or json|toml|yaml FILE POINTER [equals=VALUE], each optionally after not, several joined by and",
+                "is no condition; write config, fix, narrowed, work, file PATH, var NAME, version >=N, claim FORM, option NAME or json|toml|yaml FILE POINTER [equals=VALUE], each optionally after not, several joined by and",
             ),
         };
         if let Some(problem) = problem {
@@ -2527,6 +2577,21 @@ impl Vet<'_> {
                     format!("configure {target} writes {field}, which {reason}"),
                     site,
                 );
+            }
+            // A tool's environment holds for every task of the tool:
+            // only an action's sets a variable on a condition.
+            if kind == "tool" {
+                for (key, env) in value.env.iter().flatten() {
+                    if env.when.is_some() || env.unless.is_some() {
+                        self.report(
+                            &diagnostics::CONFIGURE_FIELD,
+                            format!(
+                                "configure {target} writes env {key} with a condition, which a tool's environment does not take: an action's env does"
+                            ),
+                            site,
+                        );
+                    }
+                }
             }
             for need in value.needs.iter().flatten() {
                 let need = need.as_str();

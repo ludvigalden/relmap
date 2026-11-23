@@ -119,7 +119,7 @@ A finding replaces `ok:` with `failed:` and exits 1.
     $ relmap list units
     unit pkg/rs/ledger kinds [rust-crate] id tern-ledger workspaces [node-workspace:. rust-workspace:.] tags [library rust]
     $ relmap list actions
-    action rust.rustfmt kind format state on tool rust.cargo on files forms [check fix] except [vendor/**] timeout 5m configured [repo]
+    action rust.rustfmt kind format state on tool rust.cargo on files forms [check fix] except [vendor/**] timeout 5m configured [repo] labels [] options []
     $ relmap list tools
     tool rust.cargo provide [host] prune [target] configured [] hints 1
     $ relmap list repositories
@@ -150,7 +150,10 @@ holds no file of an area is a usage error (exit 2).
 `list actions` shows each action as it stands once every `configure`
 is laid over it: `state` is `on`, `disabled` (the map disables it) or
 `opt-in` (declared `default=off` and not enabled), and `configured`
-lists the layer of each configure applied, lowest first. A file in an
+lists the layer of each configure applied, lowest first; `labels` the
+labels that hold it back until asked for, `options` the options of the
+request it takes (`NAME=VALUE` one that carries a value), and `scoped`
+closes the line of one that runs only on a request naming its paths. A file in an
 area declared `role=fixture` ends its `classify` line with `role
 fixture`; one in an area that the walk left out (ignored, excluded,
 pruned, a symbolic link) is `absent`.
@@ -696,25 +699,26 @@ writes anything.
 `check`, `fix`, `test`, `install`, `run` and `plan` take one set of
 flags:
 
-| Flag                   | Does                                                                                                                                                                                                                                                           |
-| ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `--only NS.ACTION`     | run only this action; repeatable; for `check` and `fix`, `files`, `commits`, `committed-tests` and `scan` name the built-in tasks of those names, alone or beside actions                                                                                      |
-| `--kind KIND`          | run only actions of this kind (`typecheck`, `lint`, `format`, `test`, `generate`, `build`, `install`, `run`); repeatable; a kind the verb does not run is `RELMAP-REQ005`                                                                                      |
-| `--with LABEL`         | also run the actions that carry this label; repeatable                                                                                                                                                                                                         |
-| `--dependents`         | also run on every unit that depends, by map edge, on a requested one: the actions on units, workspaces and directories, and those on files that type-check, build or test; a format or lint of files reads only the files it is given and stays on the request |
-| `--fail-on SEVERITY`   | the lowest finding severity that fails the run: `error`, `warn`, `info` or `hint` (default: the map's `fail-on`, else any finding)                                                                                                                             |
-| `--max-tools N`        | the most tool processes alive at once, each weighted by its action's `slots` (default: the processors the run may use, its CPU affinity and cgroup quota considered; 2 where that cannot be read)                                                              |
-| `--offline`            | fetch nothing: a tool is used only where it is already had                                                                                                                                                                                                     |
-| `--no-install`         | run no tool recipe: a tool is used only where it is installed                                                                                                                                                                                                  |
-| `--frozen`             | do not rewrite `map.local/tools.lock.kdl`; resolving a tool it records to anything else fails (`RELMAP-TOOL005`); a tool it does not record resolves as usual                                                                                                  |
-| `--env inherit\|clean` | what a task inherits of the caller's environment (default `inherit`); `reference/tools_and_store.md`                                                                                                                                                           |
-| `--env-allow NAME`     | pass this variable of the caller's environment to every task, in both modes: one `--env clean` leaves out, or a credential `--env inherit` withholds; repeatable or comma-separated                                                                            |
-| `--keep-scratch`       | keep the run's scratch directory and print its path                                                                                                                                                                                                            |
-| `--no-cache`           | run every format check, taking no clean verdict an earlier run kept for the same inputs (`reference/run_verdicts.md`, Remembered format verdicts)                                                                                                              |
-| `--output-limit KIB`   | the most of one output stream of a task read back to judge it (default 262144, 256 MiB); a longer one is `output-truncated`                                                                                                                                    |
-| `--json`               | one JSON record per task and finding, then a summary record, on stdout                                                                                                                                                                                         |
-| `--base REF`           | where an action `on commits` starts its range, and where the change the `committed-tests` task checks starts (default: the merge base with the branch's upstream, else with `origin/HEAD`)                                                                     |
-| `--allow-skip REASON`  | list a prominent skip of this reason without withholding the verdict; `network-denied` or `credentials-missing`; repeatable                                                                                                                                    |
+| Flag                    | Does                                                                                                                                                                                                                                                           |
+| ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--only NS.ACTION`      | run only this action; repeatable; for `check` and `fix`, `files`, `commits`, `committed-tests` and `scan` name the built-in tasks of those names, alone or beside actions                                                                                      |
+| `--kind KIND`           | run only actions of this kind (`typecheck`, `lint`, `format`, `test`, `generate`, `build`, `install`, `run`); repeatable; a kind the verb does not run is `RELMAP-REQ005`                                                                                      |
+| `--with LABEL`          | also run the actions that carry this label; repeatable                                                                                                                                                                                                         |
+| `--option NAME[=VALUE]` | give the actions that take it this option: `NAME` a switch, `NAME=VALUE` one that carries a value; repeatable, a later one of a name replacing an earlier (below)                                                                                              |
+| `--dependents`          | also run on every unit that depends, by map edge, on a requested one: the actions on units, workspaces and directories, and those on files that type-check, build or test; a format or lint of files reads only the files it is given and stays on the request |
+| `--fail-on SEVERITY`    | the lowest finding severity that fails the run: `error`, `warn`, `info` or `hint` (default: the map's `fail-on`, else any finding)                                                                                                                             |
+| `--max-tools N`         | the most tool processes alive at once, each weighted by its action's `slots` (default: the processors the run may use, its CPU affinity and cgroup quota considered; 2 where that cannot be read)                                                              |
+| `--offline`             | fetch nothing: a tool is used only where it is already had                                                                                                                                                                                                     |
+| `--no-install`          | run no tool recipe: a tool is used only where it is installed                                                                                                                                                                                                  |
+| `--frozen`              | do not rewrite `map.local/tools.lock.kdl`; resolving a tool it records to anything else fails (`RELMAP-TOOL005`); a tool it does not record resolves as usual                                                                                                  |
+| `--env inherit\|clean`  | what a task inherits of the caller's environment (default `inherit`); `reference/tools_and_store.md`                                                                                                                                                           |
+| `--env-allow NAME`      | pass this variable of the caller's environment to every task, in both modes: one `--env clean` leaves out, or a credential `--env inherit` withholds; repeatable or comma-separated                                                                            |
+| `--keep-scratch`        | keep the run's scratch directory and print its path                                                                                                                                                                                                            |
+| `--no-cache`            | run every format check, taking no clean verdict an earlier run kept for the same inputs (`reference/run_verdicts.md`, Remembered format verdicts)                                                                                                              |
+| `--output-limit KIB`    | the most of one output stream of a task read back to judge it (default 262144, 256 MiB); a longer one is `output-truncated`                                                                                                                                    |
+| `--json`                | one JSON record per task and finding, then a summary record, on stdout                                                                                                                                                                                         |
+| `--base REF`            | where an action `on commits` starts its range, and where the change the `committed-tests` task checks starts (default: the merge base with the branch's upstream, else with `origin/HEAD`)                                                                     |
+| `--allow-skip REASON`   | list a prominent skip of this reason without withholding the verdict; `network-denied` or `credentials-missing`; repeatable                                                                                                                                    |
 
 `test` and `plan test` also take the flags that say which cases of the
 suites a request means (`reference/suite_runs.md`):
@@ -732,6 +736,29 @@ suites a request means (`reference/suite_runs.md`):
 | `--with LABEL`                  | as above, and also run the cases under a suite label of this name                                       |
 | `--solo`                        | run every selected case in a batch of its own; refused where a suite's engine cannot be handed one case |
 | `--order sorted\|reverse`       | the order the cases of a batch are run in, for the suites whose engine takes one                        |
+| `--filter EXPR`                 | the option `filter`: only the tests the expression selects, in each test action's own filter syntax     |
+
+An option is a value of the request that the actions which declare it
+take (`option NAME`, `reference/run_declarations.md` of the authoring
+profile): each puts it in its command line or environment as it says,
+and the actions that do not declare it run as they would without it.
+`relmap list actions` shows the options each action takes. An option
+no action in effect takes, or none of those the request plans, is
+refused (`RELMAP-REQ036`), as is a value given to a switch or none
+given to an option that carries one (`RELMAP-REQ037`). `--filter
+EXPR` on `test` and `plan test` is the option `filter`, which a test
+action maps to its own filter (go test's `-run`, libtest's filter,
+vitest's `--testNamePattern`); with `--work`, which runs exactly the
+tests its work files name, it is refused (`RELMAP-REQ018`). The go
+library's options, `reference/run_libraries.md`:
+
+    $ relmap test --filter '^TestParse' --option race --option tags=integration pkg/go/parse
+    $ relmap check --option goos=darwin --option goarch=arm64 pkg/go/proc
+
+An action that declares `scoped` runs only on a request that names
+its paths: asked for on one that names none, by its label or by name,
+the request is refused (`RELMAP-REQ038`), and one no label holds back
+is skipped `unscoped`.
 
 `test` further takes `--evidence DIR` and `--no-evidence`, which say
 where a run over suites keeps its evidence tree, or that it keeps none,

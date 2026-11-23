@@ -85,7 +85,10 @@ not run, is listed with a reason: `no-targets`, `disabled`,
 serve to another action; the evidence names it and its signals),
 `config-missing`, `cannot-narrow`, `blocked-by`, `opt-in`
 (declared `default=off`, or carrying a label not asked for with
-`--with`), `no-base` (an action on commits with no base), a reason an
+`--with`), `no-base` (an action on commits with no base), `unscoped`
+(a `scoped` action no label holds back, on a request that names no
+path; asked for by its label or by name there, the request is refused,
+`RELMAP-REQ038`), a reason an
 `outcome skip` rule declares, or one of the prominent reasons:
 `prerequisite-failed`, `needs-install`, `tool-missing`,
 `tool-unusable`, `tool-pin-mismatch`, `network-denied` and
