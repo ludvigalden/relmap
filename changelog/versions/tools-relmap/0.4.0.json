@@ -1,0 +1,266 @@
+{
+  "artifacts": [
+    "relmap-archive"
+  ],
+  "bump": "minor",
+  "changes": [
+    {
+      "commits": [
+        "5af584c20ad8aebc5d3716066e92e866f050aa65"
+      ],
+      "id": "cloud-deploy-probes",
+      "via": [
+        "input:library",
+        "data",
+        "tools/relmap"
+      ]
+    },
+    {
+      "commits": [
+        "2b098d0337db3b6a9a893e6503389c507736af36"
+      ],
+      "id": "cloudflare-probe-helm-namespace",
+      "via": [
+        "input:library",
+        "data",
+        "tools/relmap"
+      ]
+    },
+    {
+      "commits": [
+        "21c014f0f77b417f4bc2d47055442ed52a44c36b"
+      ],
+      "id": "comment-blocks-shortened",
+      "via": [
+        "tools/relmap"
+      ]
+    },
+    {
+      "commits": [
+        "e34e30c5376318711e7ec031241ac0d78fbe559c"
+      ],
+      "id": "comment-limits",
+      "via": [
+        "tools/relmap"
+      ]
+    },
+    {
+      "commits": [
+        "d424695a6df498e88d3a8525762ffc85f3f79fa2"
+      ],
+      "id": "commit-check-verb",
+      "via": [
+        "tools/relmap"
+      ]
+    },
+    {
+      "commits": [
+        "cfe435fd20b403b97966737e7d2291c13043d45f"
+      ],
+      "id": "commit-policy-floor",
+      "via": [
+        "tools/relmap"
+      ]
+    },
+    {
+      "commits": [
+        "60ba23060868dac85df3f7ef27dca9bb8c1c7ea2"
+      ],
+      "id": "commit-policy-rules",
+      "via": [
+        "tools/relmap"
+      ]
+    },
+    {
+      "commits": [
+        "1967de8a456397ac4698051eb48cf5422f25e153"
+      ],
+      "id": "coverage-exempt-commit",
+      "via": [
+        "tools/relmap"
+      ]
+    },
+    {
+      "commits": [
+        "66c2f3e89044eff6e39ea9e1e4a76f739d57100f"
+      ],
+      "id": "ctxmod-profile",
+      "via": [
+        "tools/relmap"
+      ]
+    },
+    {
+      "commits": [
+        "4ceccb65bae5be30e28012c453e79bcf521a260a",
+        "ca6cb969f55eae6a4fd62a9d6fd217a196c549d6"
+      ],
+      "id": "ctxmod-work-resolver",
+      "via": [
+        "input:library",
+        "data",
+        "tools/relmap"
+      ]
+    },
+    {
+      "commits": [
+        "8cc27239dca332fe29630596dd1205f89fd896a5"
+      ],
+      "id": "decide-sealed-releases",
+      "via": [
+        "tools/relmap"
+      ]
+    },
+    {
+      "commits": [
+        "41cb63d6ed300035bd78b86cd10c7ffacc5458f2",
+        "8e18b8ddb609fd70dc594cdcaed669fb1529d2ee"
+      ],
+      "id": "decide-targets-published",
+      "via": [
+        "tools/relmap"
+      ]
+    },
+    {
+      "commits": [
+        "37ae8a22723d9211099b57a87d72948ac91b2e32",
+        "50bc333ebad0d60960d7a03aa3faac10e1b1175f",
+        "541b905b887c7cdae84a49f3973d2168112996bf",
+        "71c3a834199a388c67d4f4aa691cf0717118acf1",
+        "726dfc23729e72192bdb782a2ae0bf0a6389bb50",
+        "854a988511c0b234b0c8e65a312526f219d5b48f",
+        "8cd0a3f98858e79265605032ac13a1f393d4f395",
+        "bb70af57393fd9e104c184d9de217ed4d9112dc8",
+        "c3e22a6815bf863738be517e4cad67e28c18dcba",
+        "d5a090ecbcf268dacbc8008265970d4b0b0c4990",
+        "ed04de8167ddefb6c59529b68298093c77daa262"
+      ],
+      "id": "deployments",
+      "via": [
+        "tools/relmap"
+      ]
+    },
+    {
+      "commits": [
+        "618da4b59c0fe24139176667470ec97515fd6898"
+      ],
+      "id": "fail-on-judges-findings-exit",
+      "via": [
+        "tools/relmap"
+      ]
+    },
+    {
+      "commits": [
+        "51503e7a1723a90a77f37f8f0820b299e8f00baa"
+      ],
+      "id": "heavy-checks",
+      "via": [
+        "input:library",
+        "data",
+        "tools/relmap"
+      ]
+    },
+    {
+      "commits": [
+        "658e9c6b05191c9e5a4e371a7599ba735c7b8e57"
+      ],
+      "id": "hook-install-shared-hooks",
+      "via": [
+        "tools/relmap"
+      ]
+    },
+    {
+      "commits": [
+        "e956af5c6bc4af66c625d458acb7721ed3a5b8e3"
+      ],
+      "id": "request-options",
+      "via": [
+        "tools/relmap"
+      ]
+    },
+    {
+      "commits": [
+        "c3f4ebe1882eb448b8e9edcea6a0cbcfe887fd2e"
+      ],
+      "id": "rust-tests-dir-and-cfg-tests",
+      "via": [
+        "input:library",
+        "data",
+        "tools/relmap"
+      ]
+    },
+    {
+      "commits": [
+        "8f16d799323bcc902b649aabe18985e29bf8467d"
+      ],
+      "id": "scan-merges-and-large-files",
+      "via": [
+        "tools/relmap"
+      ]
+    },
+    {
+      "commits": [
+        "252c00bb3d050cf01530bb5c33a70359a26b02a3",
+        "7ffaa506fb23d7a1e79adab4698206249a521956",
+        "ab53443a862a5d2ddd61ca30b1da06e050d5bbab",
+        "bb7c39b7bd3df859d6aa9187c8a93fd4b1c5bc44"
+      ],
+      "id": "scan-scopes-and-markers",
+      "via": [
+        "tools/relmap"
+      ]
+    },
+    {
+      "commits": [
+        "16479ada98e67e91c4cc0fa5abfece031d3ec9a4"
+      ],
+      "id": "secret-source-positional",
+      "via": [
+        "input:library",
+        "data",
+        "tools/relmap"
+      ]
+    },
+    {
+      "commits": [
+        "505d5ed4abe96a45fa075e1f9ac88941319eaafd"
+      ],
+      "id": "sources-keep-library",
+      "via": [
+        "tools/relmap"
+      ]
+    },
+    {
+      "commits": [
+        "87aa6fdd4971ad13d21c061e12ce232367f4938f"
+      ],
+      "id": "tools-doctor-named",
+      "via": [
+        "tools/relmap"
+      ]
+    },
+    {
+      "commits": [
+        "79644cdb7398c59df38978c923d2eee8bc3b010d"
+      ],
+      "id": "tools-outside-runs",
+      "via": [
+        "tools/relmap"
+      ]
+    }
+  ],
+  "channel": "stable",
+  "component": "tools-relmap",
+  "heads": [
+    "16479ada98e67e91c4cc0fa5abfece031d3ec9a4"
+  ],
+  "id": "relmap",
+  "identity": "blake3:4774773888b6019ee4fa11ccdd3cd0030360076742db7a2ae8bbb29b3c0461df",
+  "line": "relmap",
+  "path": "tools/relmap",
+  "promotes": null,
+  "reason": "affected",
+  "rebuilt_at": "16479ada98e67e91c4cc0fa5abfece031d3ec9a4",
+  "release": "changelog/releases/2026/11/23/relmap-0.4.0.kdl",
+  "schema": 1,
+  "version": "0.4.0"
+}
