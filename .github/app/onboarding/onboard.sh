@@ -447,7 +447,7 @@ onboard_repo() {
   if [ "$write" = 1 ]; then
     jq -n --arg content "$repo_content" --arg branch "$branch" --arg sha "$file_sha" \
       '{message: "Add relmap'"'"'s workflow", content: $content, branch: $branch}
-       + (if $sha == "" then {} else {sha: $sha} end)' >"$work/put.json"
+      + (if $sha == "" then {} else {sha: $sha} end)' >"$work/put.json"
     api "$token" -X PUT "repos/$repo/contents/$workflow_path" --input "$work/put.json" >/dev/null ||
       repo_fail "could not write $workflow_path on $branch" "$(fix_for Workflows)"
   fi

@@ -37,14 +37,14 @@ check "the saved plan of the image is under prepared/<id>/, with prepared.json" 
   '[ -f "$out_dir/prepared/api-image@api-run/production/plan" ] && jq -e ".build | startswith(\"blake3:\")" "$out_dir/prepared/api-image@api-run/production/prepared.json" >/dev/null && is prepared "$out_dir/prepared" && is out "$out_dir"'
 check "the summary tables live and target, and shows the saved plan's text and relmap's stderr" eval \
   'grep -q "^| \`api-image@api-run/production\` | 2.7.0 since 2026-11-20T10:02:00Z | 3.0.0 | \`api-image@api-run/production/plan\` |" "$work/summary" &&
-   grep -q "^| \`api-bundle@api-worker/production\` | absent | 3.0.0 |  |" "$work/summary" &&
-   grep -q "^plan api-image@api-run/production: 3.0.0 to apply" "$work/summary" &&
-   grep -q "^Plan: api-image@api-run/production to 3.0.0, 1 to change.$" "$work/summary"'
+  grep -q "^| \`api-bundle@api-worker/production\` | absent | 3.0.0 |  |" "$work/summary" &&
+  grep -q "^plan api-image@api-run/production: 3.0.0 to apply" "$work/summary" &&
+  grep -q "^Plan: api-image@api-run/production to 3.0.0, 1 to change.$" "$work/summary"'
 check "nothing is complete yet" eval \
   'is complete false && is missing "[\"api-bundle@api-worker/production\",\"api-image@api-run/production\"]" && is drifted "[]"'
 check "the plan's text is left out of the directory the job uploads, and is in the log" eval \
   '[ ! -e "$out_dir/prepared/api-image@api-run/production/plan.txt" ] && said "^::group::The saved plan api-image@api-run/production/plan$" &&
-   said "^Plan: api-image@api-run/production to 3.0.0, 1 to change.$"'
+  said "^Plan: api-image@api-run/production to 3.0.0, 1 to change.$"'
 INPUT_ENVIRONMENT=production run "probe it again" 0 "" probe
 check "saves the plans afresh" eval '[ -f "$out_dir/prepared/api-image@api-run/production/plan" ]'
 

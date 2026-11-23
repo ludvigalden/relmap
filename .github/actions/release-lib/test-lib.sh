@@ -50,33 +50,33 @@ tern_decision() {
   jq -nc --arg v "$v" --arg word "$word" --arg c "$COMMIT" --arg tags "$tags" '
     ($tags | split(" ") | map(select(length > 0))) as $tags
     | {decision: $word, line: "tern", channel: "stable", version: $v,
-       tag: "tern-v\($v)", build_commit: $c, at_head: false,
-       identity: "blake3:1111", tag_message: "blake3:2222",
-       release: "changelog/releases/2026/11/22/tern-\($v).kdl",
-       order: ["cli-tarball", "runtime-npm", "api-image", "docs-site"],
-       components: [{component: "tools-tern", record: "changelog/versions/tools-tern/\($v).json",
-         identity: "blake3:3333",
-         publish: [
-           {artifact: "docs-site", kind: "site", package: null, checksum: null, version_embedded: false,
+      tag: "tern-v\($v)", build_commit: $c, at_head: false,
+      identity: "blake3:1111", tag_message: "blake3:2222",
+      release: "changelog/releases/2026/11/22/tern-\($v).kdl",
+      order: ["cli-tarball", "runtime-npm", "api-image", "docs-site"],
+      components: [{component: "tools-tern", record: "changelog/versions/tools-tern/\($v).json",
+        identity: "blake3:3333",
+        publish: [
+          {artifact: "docs-site", kind: "site", package: null, checksum: null, version_embedded: false,
             files: [{platform: null, name: "tern-docs-\($v).zip"}],
             targets: [{name: "pages", kind: "cloudflare-pages"}]},
-           {artifact: "cli-tarball", kind: "tarball", package: null, checksum: "sha256", version_embedded: true,
+          {artifact: "cli-tarball", kind: "tarball", package: null, checksum: "sha256", version_embedded: true,
             files: [{platform: "x86_64-unknown-linux-gnu", name: "tern-\($v)-x86_64-unknown-linux-gnu.tar.gz"},
                     {platform: "aarch64-apple-darwin", name: "tern-\($v)-aarch64-apple-darwin.tar.gz"}],
             targets: [
               {name: "github", kind: "github-release", repo: "tern-dev/tern"},
               {name: "tap", kind: "homebrew-tap", repo: "tern-dev/homebrew-tap", formula: "tern"},
               {name: "dist", kind: "object-store", url: "s3://tern-dist/releases",
-               objects: [{file: "tern-\($v)-x86_64-unknown-linux-gnu.tar.gz", key: "tern/\($v)/tern-\($v)-x86_64-unknown-linux-gnu.tar.gz"},
-                         {file: "tern-\($v)-aarch64-apple-darwin.tar.gz", key: "tern/\($v)/tern-\($v)-aarch64-apple-darwin.tar.gz"}]},
+              objects: [{file: "tern-\($v)-x86_64-unknown-linux-gnu.tar.gz", key: "tern/\($v)/tern-\($v)-x86_64-unknown-linux-gnu.tar.gz"},
+                        {file: "tern-\($v)-aarch64-apple-darwin.tar.gz", key: "tern/\($v)/tern-\($v)-aarch64-apple-darwin.tar.gz"}]},
               {name: "mirror-gs", kind: "object-store", url: "gs://tern-mirror/",
-               objects: [{file: "tern-\($v)-x86_64-unknown-linux-gnu.tar.gz", key: "tern/\($v)/linux.tar.gz"}]},
+              objects: [{file: "tern-\($v)-x86_64-unknown-linux-gnu.tar.gz", key: "tern/\($v)/linux.tar.gz"}]},
               {name: "mirror-az", kind: "object-store", url: "https://ternstore.blob.core.windows.net/releases/tern",
-               objects: [{file: "tern-\($v)-aarch64-apple-darwin.tar.gz", key: "\($v)/darwin.tar.gz"}]}]},
-           {artifact: "runtime-npm", kind: "npm-tarball", package: "@tern/runtime", checksum: null, version_embedded: true,
+              objects: [{file: "tern-\($v)-aarch64-apple-darwin.tar.gz", key: "\($v)/darwin.tar.gz"}]}]},
+          {artifact: "runtime-npm", kind: "npm-tarball", package: "@tern/runtime", checksum: null, version_embedded: true,
             files: [{platform: null, name: "tern-runtime-\($v).tgz"}],
             targets: [{name: "npm", kind: "npm-registry", access: "public", channel_tags: $tags}]},
-           {artifact: "api-image", kind: "oci-image", package: "tern-api", checksum: null, version_embedded: true,
+          {artifact: "api-image", kind: "oci-image", package: "tern-api", checksum: null, version_embedded: true,
             files: [{platform: null, name: "tern-api-\($v).oci.tar"}],
             targets: [{name: "ghcr", kind: "oci-registry", registry: "ghcr.io", repository: "tern-dev/api", channel_tags: $tags}]}]}]}'
 }
@@ -153,7 +153,7 @@ contract_published() {
     assets: [{id: 8, name: "api-bundle-3.0.0.js", state: "uploaded", digest: $d}]}]' >"$FAKE_GH_STATE/releases.json"
   environments_set '{"tern-dev/tern/production": {name: "production",
     protection_rules: [{type: "required_reviewers", reviewers: [{type: "User", reviewer: {login: "reviewer"}}]},
-                       {type: "branch_policy"}],
+                      {type: "branch_policy"}],
     deployment_branch_policy: {protected_branches: false, custom_branch_policies: true}},
     "tern-dev/tern/staging": {name: "staging", protection_rules: [], deployment_branch_policy: null}}'
 }
