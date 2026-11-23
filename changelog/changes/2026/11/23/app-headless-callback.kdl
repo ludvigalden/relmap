@@ -1,0 +1,8 @@
+change app-headless-callback {
+    summary "Create the GitHub App from a headless host"
+    category added
+    impact public
+    touches "@repo"
+    commit "8506a719980488a5f719b3cedc14503f553f3012"
+    detail "The App creator takes --listen HOST:PORT for the address it serves its page and callback on, and --callback-url URL for the address GitHub sends the browser back to, which must end in /callback. The defaults are unchanged, and the README shows an SSH port forward and a tunnel."
+}

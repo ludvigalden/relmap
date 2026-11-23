@@ -1,0 +1,8 @@
+change setup-relmap-unusable-token {
+    summary "Refuse a token the local action cannot use"
+    category changed
+    impact public
+    touches "@repo"
+    commit "1db18b5b1aa4eb7f611234846a7c1866dd41275a"
+    detail "Used as a local action or with source, setup-relmap builds relmap from that checkout and reads nothing remote. A token given there that is empty or cannot read the repository now fails the step instead of being ignored; the default token is not checked."
+}
