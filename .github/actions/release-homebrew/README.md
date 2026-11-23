@@ -72,6 +72,20 @@ above), or a fine-grained token with that permission on the tap alone.
 `token` (the workflow's own, `contents: read`) reads the release's tag
 and its GitHub release.
 
+## Private releases
+
+`{{url:PLATFORM}}` is the asset's browser download url, which answers
+404 for a private repository's release even with a token. Homebrew no
+longer ships a download strategy for private GitHub release assets
+(`GitHubPrivateRepositoryReleaseDownloadStrategy` was removed), so the
+formula of a private release needs its own: a `CurlDownloadStrategy`
+subclass in the tap that fetches the asset through the API
+(`https://api.github.com/repos/OWNER/NAME/releases/assets/ID` with
+`Accept: application/octet-stream`), authenticated with
+`HOMEBREW_GITHUB_API_TOKEN`, and the template names it with
+`using:`. The action renders the template as written and does not add
+one. A public repository needs none of this.
+
 ## What it does
 
 For each homebrew-tap target (all of them, or the one `target` names):

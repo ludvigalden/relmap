@@ -289,9 +289,9 @@ for mode in digest download; do
   run "published release with another digest" 1 "does not carry what its tag lists: relmap-0.3.0-x86_64-unknown-linux-gnu.tar.gz (sha256"
   check "changes nothing" no_writes
 
-  # GitHub refuses the workflow's token a ref at a release commit whose
-  # workflow files differ from the default branch's: one error, naming
-  # the cause and the token to store.
+  # GitHub refuses the workflow's token the draft, its publishing or the
+  # ref at a release commit whose workflow files differ from the default
+  # branch's: one error, naming the cause and the token to store.
   for call in '^POST .*/releases$' '^PATCH ' 'POST .*/git/refs$'; do
     fresh
     build 0.3.0

@@ -375,7 +375,7 @@ jobs:
           private-key: ${{ secrets.RELMAP_APP_KEY }}
           permission-contents: write
           permission-workflows: write
-      # Which token the release steps get, so a refused ref says which
+      # Which token the release steps get, so a refused call says which
       # one GitHub refused (release-lib's ref_failed).
       - name: Name the release token
         env:

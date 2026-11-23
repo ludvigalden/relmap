@@ -105,12 +105,15 @@ for its own repository.
 
 ## The release token
 
-GitHub refuses to create a release, a tag or a ref (HTTP 403,
-"Resource not accessible by integration") at a commit whose
-`.github/workflows` differ from the default branch's unless the token
-may write workflows, and the workflow's own `GITHUB_TOKEN` never may,
-whatever its `contents: write`. A release is built from its own
-commit, so after any later workflow edit this is the common case.
+GitHub refuses to create a draft release (HTTP 403, "Resource not
+accessible by integration") at a commit whose `.github/workflows`
+differ from the default branch's unless the token may write workflows,
+and the workflow's own `GITHUB_TOKEN` never may, whatever its
+`contents: write`. A release is built from its own commit, so after
+any later workflow edit this is the common case. The annotated tag and
+its ref at such a commit were accepted with each of these tokens; the
+steps that create them still explain a 403 the same way, should GitHub
+refuse them too.
 
 The general answer is a GitHub App of your own: one App, installed on
 the repositories that release, gives every run a token of its own that

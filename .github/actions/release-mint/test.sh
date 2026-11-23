@@ -75,8 +75,8 @@ FAKE_GH_FAIL='POST .*/git/refs$' run "the ref fails" 1 "could not create the tag
 run "re-run after it (a stray tag object, no ref)" 0 "minted the tag" mint
 check "mints the tag" minted_ok
 
-# GitHub refuses the workflow's token a ref at a release commit whose
-# workflow files differ from the default branch's.
+# GitHub refusing the workflow's token the tag object or ref at a
+# release commit whose workflow files differ from the default branch's.
 for call in 'POST .*/git/refs$' 'POST .*/git/tags$'; do
   fresh
   tern_build 1.4.0
