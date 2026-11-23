@@ -159,6 +159,10 @@ codes! {
     /// by no imported library.
     DEPLOY_ACTION_UNIMPORTED = "RELMAP-MAP021", "deploy-action-unimported", Warning,
         "target <name> kind=<kind> deploys through <action> by default, which no imported library declares";
+    /// A delivery to a homebrew-tap target names no formula, so a
+    /// release cannot write it into the tap.
+    HOMEBREW_FORMULA_MISSING = "RELMAP-MAP022", "homebrew-formula-missing", Error,
+        "artifact <name> is delivered to homebrew-tap target <target> with no formula; write to <target> formula=\"NAME\"";
     /// A unit reference names no component, or a part path no file.
     UNKNOWN_UNIT = "RELMAP-LINK001", "unknown-unit", Error,
         "<what> names unit \"<path>\", which the map does not hold";

@@ -120,4 +120,6 @@ other kind has none.
   is built for;
 - `to TARGET formula=NAME channel=CHANNEL` — a delivery. A formula
   delivery names the formula file; a channel delivery publishes only
-  that channel's releases to the target.
+  that channel's releases to the target. A delivery to a
+  `homebrew-tap` target must name its `formula=`; `vet map` refuses
+  one that does not (`RELMAP-MAP022`).

@@ -4,7 +4,7 @@
 
 use map_kdl::types::{Target, TargetKind};
 
-use crate::{Finding, Site};
+use crate::{Finding, Model, Site};
 
 /// The placeholders an object key template may name.
 const KEY_PLACEHOLDERS: &[&str] = &["line", "version", "channel", "file", "component"];
@@ -99,6 +99,32 @@ pub(crate) fn check(target: &Target, site: &Site, findings: &mut Vec<Finding>) {
         }
     }
     deployment(target, site, findings);
+}
+
+/// Each delivery to a homebrew-tap target that names no formula: the
+/// tap is written formula by formula, so a release has nothing to write.
+pub fn formulas(model: &Model) -> Vec<Finding> {
+    let mut findings = Vec::new();
+    for (artifact, site) in model.artifact_sites() {
+        for delivery in &artifact.deliveries {
+            let target = delivery.target.written();
+            if delivery.formula.is_none()
+                && model
+                    .target(target)
+                    .is_some_and(|bound| bound.kind == TargetKind::HomebrewTap)
+            {
+                findings.push(Finding::new(
+                    &diagnostics::HOMEBREW_FORMULA_MISSING,
+                    format!(
+                        "artifact {} is delivered to homebrew-tap target {target} with no formula; write to {target} formula=\"NAME\"",
+                        artifact.name.as_str()
+                    ),
+                    site.clone(),
+                ));
+            }
+        }
+    }
+    findings
 }
 
 /// What a deployment target needs: a deploy action unless its kind has

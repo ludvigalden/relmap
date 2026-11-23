@@ -1,0 +1,15 @@
+// A delivery to a homebrew-tap target must name the formula a release
+// writes into the tap; the rc delivery names none.
+repo tern {
+    target github-release kind=github-release repo="tern-dev/tern"
+    target tap kind=homebrew-tap repo="tern-dev/homebrew-tern"
+
+    artifact cli-tarball component="tools/tern" kind=tarball {
+        name "{binary}-{version}-{triple}.tar.gz"
+        to github-release
+    }
+    artifact homebrew-formula component="tools/tern" kind=formula from=cli-tarball {
+        to tap formula="tern" channel=stable
+        to tap channel=rc
+    }
+}

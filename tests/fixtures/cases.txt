@@ -34101,6 +34101,17 @@ case invalid-deploy-declarations
     stderr warning[RELMAP-MAP021]: target worker kind=cloudflare-worker deploys through cloudflare.worker-deploy by default
     stderr action tern.stack-deploy has no probe form, which a deploy action needs
 
+# A delivery to a homebrew-tap target names the formula a release
+# writes; one that names none is refused before any publish.
+case vet-homebrew-delivery-no-formula
+    kind relmap
+    fixture tern
+    layer invalid/homebrew-no-formula
+    run vet map
+    exit 1
+    errors RELMAP-MAP022
+    stderr artifact homebrew-formula is delivered to homebrew-tap target tap with no formula
+
 # decide never publishes a yanked release.
 case decide-yanked
     kind relmap

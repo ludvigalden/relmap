@@ -829,6 +829,7 @@ impl DocumentSet {
                 ));
             }
             findings.extend(run_model::vet(&declared, &catalog, &index, &self.root));
+            findings.extend(map_model::target::formulas(&model));
             findings.extend(crate::deploy::vet::findings(
                 &model,
                 &run_model::convert::decls(&declared),
