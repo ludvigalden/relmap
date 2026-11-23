@@ -1,0 +1,29 @@
+// Files named by their stems, and the same files named by their paths.
+repo demo {
+    action by-stems kind=test tool=demo.stub {
+        on repo
+        run "stub" "replay" "replay/all" "{cases}" {
+            parse demo.tap
+        }
+    }
+    action by-paths kind=test tool=demo.stub {
+        on repo
+        run "stub" "replay" "replay/all" "{cases}" {
+            parse demo.tap
+        }
+    }
+    suite by-stems action=demo.by-stems {
+        root "corpus/stems"
+        discover static files "*.yaml" id=stem {
+            except "skip.yaml"
+        }
+        select case
+    }
+    suite by-paths action=demo.by-paths {
+        root "corpus/stems"
+        discover static files "*.yaml" id=path {
+            except "skip.yaml"
+        }
+        select case
+    }
+}

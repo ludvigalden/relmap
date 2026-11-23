@@ -60,10 +60,12 @@ pub enum Enumerator {
         marker: Option<String>,
         depth: Option<u32>,
     },
-    /// Each file under a root matching a pattern and no exception.
+    /// Each file under a root matching a pattern and no exception,
+    /// named by its path from the root or by its stem.
     Files {
         patterns: Vec<String>,
         except: Vec<String>,
+        id: FileId,
     },
     /// Each line of `file` the case expression matches.
     Lines {
@@ -73,6 +75,17 @@ pub enum Enumerator {
     },
     /// Each file matching a pattern, named by the scalar at its `key`.
     Markers { patterns: Vec<String>, key: String },
+}
+
+/// What names a case the files enumerator finds.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum FileId {
+    /// The file's path from the root.
+    #[default]
+    Path,
+    /// The file's name up to its last `.`; a name with no `.` past its
+    /// first character is kept whole.
+    Stem,
 }
 
 impl Enumerator {

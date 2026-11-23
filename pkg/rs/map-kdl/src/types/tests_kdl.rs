@@ -26,6 +26,14 @@ enum_type! {
 
 enum_type! {
     exhaustive;
+    pub enum FileId {
+        "path" => Path,
+        "stem" => Stem,
+    }
+}
+
+enum_type! {
+    exhaustive;
     pub enum SelectUnit {
         "case" => Case,
         "group" => Group,
@@ -135,6 +143,7 @@ object_type! {
         "depth" => depth: ::core::option::Option<i64>,
         "key" => key: ::core::option::Option<String>,
         "except" => except: ::std::vec::Vec<String>,
+        "id" => id: ::core::option::Option<FileId>,
         "case" => case: ::core::option::Option<Regex>,
         "deps" => deps: ::std::vec::Vec<DepRule>,
         "run" => run: ::core::option::Option<DiscoverCommand>,
@@ -273,6 +282,7 @@ object_type! {
 pub(crate) const TYPES: &[::kdlith_engine::TypeShape] = &[
     <DiscoverMode as ::kdlith_engine::Shaped>::SHAPE,
     <Enumerator as ::kdlith_engine::Shaped>::SHAPE,
+    <FileId as ::kdlith_engine::Shaped>::SHAPE,
     <SelectUnit as ::kdlith_engine::Shaped>::SHAPE,
     <WholePolicy as ::kdlith_engine::Shaped>::SHAPE,
     <ChecksPolicy as ::kdlith_engine::Shaped>::SHAPE,

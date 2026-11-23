@@ -71,17 +71,20 @@ share the name of the action it binds.
 | Form                                                                     | A case is                                                                                                                                      |
 | ------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------- |
 | `discover static dirs [marker="FILE"] [depth=N]`                         | each directory `N` levels below a root (default 1), holding `FILE` when one is named                                                           |
-| `discover static files "GLOB"… { except "GLOB"… }`                       | each file under a root matching a pattern and no exception                                                                                     |
+| `discover static files "GLOB"… [id=path\|stem] { except "GLOB"… }`       | each file under a root matching a pattern and no exception                                                                                     |
 | `discover static lines "FILE" { case REGEX; dep REGEX [prefix="DIR/"] }` | each line of `FILE` the `case` expression matches; its group `id` is the case, and a `dep` line's group `path` names a file the open case uses |
 | `discover static markers "GLOB" key="KEY"`                               | each file matching a pattern, named by the scalar at its top-level `KEY`                                                                       |
 
 A pattern of `files`, `except` and `markers` without a `/` matches a
 name at any depth below the root; one with a `/` is read from the root.
-A case's id is its path from the root (`dirs`, `files`), the captured
-name (`lines`) or the scalar (`markers`): never a position, so
-reordering a manifest or a directory changes no id. An id is at most
-512 bytes, holds no control character, has no whitespace at either end
-and does not start with `-`: it is handed to engines as an argument.
+A case's id is its path from the root (`dirs`, and `files` by
+default), the file's stem with `id=stem` (`files`: the name up to its
+last `.`, wherever below the root the file lies, so two files of one
+stem are one case found twice), the captured name (`lines`) or the
+scalar (`markers`): never a position, so reordering a manifest or a
+directory changes no id. An id is at most 512 bytes, holds no control
+character, has no whitespace at either end and does not start with
+`-`: it is handed to engines as an argument.
 
 The enumerators read the tree as the map's walk does: what git ignores,
 what the map declares `untracked` or a tool prunes, nested work trees

@@ -24720,7 +24720,7 @@ case suite-static-root-inside-exclude-keeps-file-count
     run vet map
     exit 0
     errors
-    stdout ok: vet map documents=3 files=15 components=0
+    stdout ok: vet map documents=3 files=17 components=0
 
 # The same map without the suites counts one file less: the document
 # that declared them, and nothing of the corpus either way.
@@ -24733,7 +24733,7 @@ case suite-static-root-inside-exclude-without-suites
     run vet map
     exit 0
     errors
-    stdout ok: vet map documents=2 files=14 components=0
+    stdout ok: vet map documents=2 files=16 components=0
 
 # What the walk leaves out is no case: a directory git ignores, and a
 # symbolic link.
@@ -24792,6 +24792,49 @@ case suite-static-engine-suites-run-nothing
     stdout suite demo.listed not-discovered
     stdout case demo.both::a.yaml at corpus/files/a.yaml source coarse
     no-file spawned.txt
+
+# A files suite may name each case by its file's stem: the name up to
+# its last `.`, wherever the file lies below the root. id=path names
+# them by their paths, as a suite that says nothing does.
+case suite-static-stems-list
+    kind relmap
+    fixture run/base
+    layer run/suite-static
+    step stub cp variants/stems.kdl map/extra.kdl
+    run list cases demo.by-stems demo.by-paths
+    exit 0
+    errors
+    stdout case demo.by-stems::a at corpus/stems/a.yaml source static
+    stdout case demo.by-stems::b at corpus/stems/sub/b.yaml source static
+    stdout case demo.by-stems::c.draft at corpus/stems/sub/c.draft.yaml source static
+    stdout case demo.by-paths::a.yaml at corpus/stems/a.yaml source static
+    stdout case demo.by-paths::sub/b.yaml at corpus/stems/sub/b.yaml source static
+    stdout-lacks skip
+
+# Two files of one stem are one case found twice: the suite is not
+# discovered.
+case suite-static-stems-duplicate
+    kind relmap
+    fixture run/base
+    layer run/suite-static
+    step stub cp variants/stems.kdl map/extra.kdl
+    step stub write corpus/stems/sub/a.yaml x
+    run list cases demo.by-stems
+    exit 1
+    errors RELMAP-EXE042
+    stderr discovery of demo.by-stems found the case a more than once: corpus/stems/a.yaml, corpus/stems/sub/a.yaml
+    stdout suite demo.by-stems not-discovered
+
+# An id belongs to the files enumerator alone.
+case suite-static-stems-on-dirs
+    kind relmap
+    fixture run/base
+    layer run/suite-static
+    step stub cp variants/stem-on-dirs.kdl map/extra.kdl
+    run vet map
+    exit 1
+    errors RELMAP-TST006
+    stderr discover static of demo.wrong: dirs takes no id; it belongs to files
 
 # Running a suite. Each case the engine is handed is reconciled with
 # what it reports: every case has exactly one record, and anything else

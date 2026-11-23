@@ -8,8 +8,8 @@ use regex::Regex;
 use run_model::{Declarations, namespace_of};
 
 use crate::model::{
-    Check, Claim, DepRule, EngineDiscovery, Enumerator, Exclusion, Label, LockScope, Provider,
-    ProviderKind, Relate, Select, Share, Suite, Tests, Unit, Untested, Whole, parse_size,
+    Check, Claim, DepRule, EngineDiscovery, Enumerator, Exclusion, FileId, Label, LockScope,
+    Provider, ProviderKind, Relate, Select, Share, Suite, Tests, Unit, Untested, Whole, parse_size,
 };
 
 /// Which declaration a shape problem is about.
@@ -265,6 +265,7 @@ impl Reader<'_> {
                 "dirs",
             ),
             stray(!files && !discover.except.is_empty(), "except", "files"),
+            stray(!files && discover.id.is_some(), "id", "files"),
             stray(
                 !lines && (discover.case.is_some() || !discover.deps.is_empty()),
                 "case or dep",
@@ -301,6 +302,10 @@ impl Reader<'_> {
                 sound.then(|| Enumerator::Files {
                     patterns: discover.patterns.clone(),
                     except: discover.except.clone(),
+                    id: match discover.id {
+                        Some(read::FileId::Stem) => FileId::Stem,
+                        Some(read::FileId::Path) | None => FileId::Path,
+                    },
                 })
             }
             read::Enumerator::Lines => {

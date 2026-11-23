@@ -9,7 +9,7 @@ use run_model::convert::file_pattern;
 use run_model::glob::{Glob, GlobSet, join, parent, relative, under};
 
 use crate::cases::{Case, Fault, Knowledge, Origin, Problem, Rel, Source, SuiteIndex, id_fault};
-use crate::model::{Enumerator, Suite};
+use crate::model::{Enumerator, FileId, Suite};
 
 /// The tree an enumerator reads.
 pub struct Walked<'a> {
@@ -94,6 +94,7 @@ fn files(
     walked: &Walked<'_>,
     wanted: &[String],
     except: &[String],
+    id: FileId,
     found: &mut Vec<Found>,
 ) {
     let (wanted, except) = (patterns(wanted), patterns(except));
@@ -101,13 +102,26 @@ fn files(
         for (file, inside) in below(walked.files, root) {
             if wanted.matches(&inside) && !except.matches(&inside) {
                 found.push(Found {
-                    id: inside,
+                    id: match id {
+                        FileId::Path => inside,
+                        FileId::Stem => stem(&inside).to_owned(),
+                    },
                     at: file.to_owned(),
                     line: None,
                     uses: Vec::new(),
                 });
             }
         }
+    }
+}
+
+/// A file's name up to its last `.`; a name whose only `.` leads it
+/// is kept whole.
+fn stem(path: &str) -> &str {
+    let name = path.rsplit('/').next().unwrap_or(path);
+    match name.rfind('.') {
+        Some(dot) if dot > 0 => &name[..dot],
+        _ => name,
     }
 }
 
@@ -223,8 +237,12 @@ pub fn enumerate(suite: &Suite, walked: &Walked<'_>) -> SuiteIndex {
         Enumerator::Dirs { marker, depth } => {
             dirs(suite, walked, marker.as_deref(), *depth, &mut found);
         }
-        Enumerator::Files { patterns, except } => {
-            files(suite, walked, patterns, except, &mut found);
+        Enumerator::Files {
+            patterns,
+            except,
+            id,
+        } => {
+            files(suite, walked, patterns, except, *id, &mut found);
         }
         Enumerator::Lines { file, case, deps } => {
             if let Err(reason) = lines(walked, file, case, deps, &mut found) {
@@ -352,8 +370,12 @@ pub fn enumerate_work(suite: &Suite, walked: &Walked<'_>) -> WorkFound {
         Enumerator::Dirs { marker, depth } => {
             dirs(suite, walked, marker.as_deref(), *depth, &mut found);
         }
-        Enumerator::Files { patterns, except } => {
-            files(suite, walked, patterns, except, &mut found);
+        Enumerator::Files {
+            patterns,
+            except,
+            id,
+        } => {
+            files(suite, walked, patterns, except, *id, &mut found);
         }
         Enumerator::Lines { file, case, deps } => {
             let beside = parent(file);

@@ -25,6 +25,11 @@ schema map version="0" {
             member markers \
                     description="Each file matching a pattern, named by the scalar at its key"
         }
+        // What names a case the files enumerator finds.
+        enum FileId {
+            member path description="The file's path from the root; the default"
+            member stem description="The file's name without its last extension"
+        }
         // The finest unit the engine accepts.
         enum SelectUnit {
             member case
@@ -118,6 +123,8 @@ schema map version="0" {
             field key "optional<String>"
             // files: patterns of files that are no case.
             field except "list<String>"
+            // files: what names a case, its path or its stem.
+            field id "optional<FileId>"
             // lines: the expression a case line matches; its group `id`
             // is the case.
             field case "optional<Regex>"
@@ -363,6 +370,7 @@ schema map version="0" {
         field marker property=marker
         field depth property=depth
         field key property=key
+        field id property=id
         field except {
             from {
                 children except {

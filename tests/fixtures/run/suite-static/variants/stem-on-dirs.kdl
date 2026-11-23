@@ -1,0 +1,14 @@
+// A stem id on an enumerator that names no file.
+repo demo {
+    action wrong kind=test tool=demo.stub {
+        on repo
+        run "stub" "replay" "replay/all" "{cases}" {
+            parse demo.tap
+        }
+    }
+    suite wrong action=demo.wrong {
+        root "corpus/dirs"
+        discover static dirs id=stem
+        select case
+    }
+}
