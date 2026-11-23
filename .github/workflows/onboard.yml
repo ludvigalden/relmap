@@ -1,5 +1,5 @@
-# Onboards the repositories the relmap App is installed on: within the
-# hour of an install, each one with a map/ gets a pull request adding
+# Onboards the repositories the relmap App is installed on: within six
+# hours of an install, each one with a map/ gets a pull request adding
 # relmap's caller workflow (.github/app/onboarding/onboard.sh; see the
 # Onboarding section of .github/app/README.md). Merging it opts in;
 # closing it unmerged declines for good, which a run by hand overrides
@@ -12,9 +12,11 @@ name: onboard
 
 on:
   schedule:
-    # Hourly, off the top of the hour, when GitHub's scheduler is
-    # busiest and drops or delays runs.
-    - cron: "41 * * * *"
+    # Every six hours, off the top of the hour, when GitHub's scheduler
+    # is busiest and drops or delays runs. Each run bills at least a
+    # minute; hourly runs would bill 720 a month for a handful of
+    # installs. Run it by hand to onboard a repository at once.
+    - cron: "41 */6 * * *"
   workflow_dispatch:
     inputs:
       repositories:
