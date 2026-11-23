@@ -129,7 +129,7 @@ release() {
   release_id=$((release_id + 2))
   jq --arg v "$v" --arg c "$build_commit" --arg d "sha256:$sha" --argjson id "$release_id" \
     '. + [{id: $id, tag_name: "api-v\($v)", draft: false, target_commitish: $c,
-           assets: [{id: ($id + 1), name: "api-bundle-\($v).js", state: "uploaded", digest: $d}]}]' \
+          assets: [{id: ($id + 1), name: "api-bundle-\($v).js", state: "uploaded", digest: $d}]}]' \
     "$FAKE_GH_STATE/releases.json" >"$work/r" && mv "$work/r" "$FAKE_GH_STATE/releases.json"
 }
 
@@ -270,7 +270,7 @@ check "2. what is live in staging has not drifted" eval '[ "$(output probe-stagi
 dispatch=production check "3. past the soak, a dispatch of production alone" flow 3 "$(at 31)"
 check "3. staging is probed as the source production promotes from, observe only" eval \
   '[ "$(output desired environments | jq -c "[.[] | [.name, .source]]")" = "[[\"staging\",true],[\"production\",false]]" ] &&
-   [ "$(output probe-staging prepared)" = "" ] && [ "$(jq -c "[.environments[] | [.name, .apply]]" "$run/plan/plan.json")" = "[[\"staging\",false],[\"production\",true]]" ]'
+  [ "$(output probe-staging prepared)" = "" ] && [ "$(jq -c "[.environments[] | [.name, .apply]]" "$run/plan/plan.json")" = "[[\"staging\",false],[\"production\",true]]" ]'
 check "3. production deploys 0.2.0 after its reviewer's environment is checked" eval \
   '[ "$(applied)" = production ] && [ "$(live_in production)" = 0.2.0 ] && grep -q "^GET repos/tern-dev/tern/environments/production$" "$FAKE_GH_LOG"'
 
@@ -291,10 +291,10 @@ if [ "$variant" = fake ]; then
   check "5. after the yank, a commit lands before production's apply" eval 'lands_before=production; ! flow 5 "$(at 50)"'
   check "5. both roll back in the plan, staging first, and staging does" eval \
     '[ "$(applied)" = "staging production" ] && [ "$(planned staging)" = "deploy back -" ] && [ "$(planned production)" = "deploy back -" ] &&
-     [ "$(live_in staging)" = 0.1.0 ]'
+    [ "$(live_in staging)" = 0.1.0 ]'
   check "5. production's apply refuses the plan of the older head, and applies nothing" eval \
     'grep -q "error\[RELMAP-DEP020\]: .* and main on origin is at .*: a newer run plans again; nothing was applied" "$run/stderr" && [ "$(live_in production)" = 0.2.0 ] &&
-     ! grep -q "^apply api-bundle@api-run/production " "$FAKE_CLOUD/calls"'
+    ! grep -q "^apply api-bundle@api-run/production " "$FAKE_CLOUD/calls"'
   lands_before=""
   g pull -q --ff-only origin main
   check "6. the run of the newer head" flow 6 "$(at 55)"

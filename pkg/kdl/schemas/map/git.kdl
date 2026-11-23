@@ -79,7 +79,8 @@ schema map version="0" {
         object Commits {
             field style "optional<CommitStyle>"
             // The conventional types a subject may start with, in place
-            // of the default list (style conventional only).
+            // of the default list (style conventional only); the one
+            // word open alone takes any type of the form [a-z0-9/@_-]+.
             field types "list<String>"
             // The scopes a conventional subject may name; any when none.
             field scopes "list<String>"
@@ -100,6 +101,9 @@ schema map version="0" {
             field forbidden-trailers "list<TrailerKey>"
             // The values a trailer may hold, where it is present.
             field trailer-values "list<CommitTrailer>"
+            // The commit at or before which no message is checked:
+            // anything git resolves, read again at every check.
+            field floor "optional<String>"
             field authors "list<CommitAuthor>"
             field committers "list<CommitAuthor>"
             constraints {
@@ -325,6 +329,13 @@ schema map version="0" {
                 children trailer
             }
         }
+        field floor {
+            from {
+                child floor {
+                    argument 0
+                }
+            }
+        }
         field authors {
             from {
                 children author
@@ -339,6 +350,7 @@ schema map version="0" {
         children max-subject max-occurs=1
         children body max-occurs=1
         children trailers max-occurs=1
+        children floor max-occurs=1
     }
     node subject type=CommitSubject parent=commits {
         field regex arg=0

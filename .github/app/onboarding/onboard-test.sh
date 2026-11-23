@@ -81,7 +81,7 @@ world() {
 installation() {
   edit --argjson id "$1" --arg login "$2" --arg type "$3" --arg s "${4:-}" \
     '.installations += [{id: $id, account: {login: $login, type: $type},
-       suspended_at: (if $s == "" then null else "2026-11-01T00:00:00Z" end)}]'
+      suspended_at: (if $s == "" then null else "2026-11-01T00:00:00Z" end)}]'
 }
 
 # repo NAME INSTALLATION [JQ-OBJECT]: the object's `files` make the

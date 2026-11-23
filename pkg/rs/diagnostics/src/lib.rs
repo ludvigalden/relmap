@@ -1021,17 +1021,27 @@ codes! {
     /// that cannot hold together or do not read.
     COMMIT_DECLARATION = "RELMAP-COMMIT006", "commit-declaration", Error,
         "<what>: <reason>";
+    /// A commit subject holds an uppercase character.
+    COMMIT_CASE = "RELMAP-COMMIT007", "commit-case", Error,
+        "<commit>: the subject is not lowercase";
+    /// A commit subject ends in a period.
+    COMMIT_PERIOD = "RELMAP-COMMIT008", "commit-period", Error,
+        "<commit>: the subject ends in a period";
+    /// The declared floor of the commit policy names no commit of the
+    /// repository, or one HEAD does not descend from.
+    COMMIT_FLOOR = "RELMAP-COMMIT009", "commit-floor", Error,
+        "the floor <floor> <reason>";
     /// A commit message lacks a trailer the policy requires, or holds
     /// one it forbids, or one whose value is none the map names.
-    COMMIT_TRAILER = "RELMAP-COMMIT007", "commit-trailer", Error,
+    COMMIT_TRAILER = "RELMAP-COMMIT010", "commit-trailer", Error,
         "<commit>: the message <reason>";
     /// The commit is, or would be, committed as an identity a list of
     /// committers in effect does not name.
-    COMMIT_COMMITTER = "RELMAP-COMMIT008", "commit-committer", Error,
+    COMMIT_COMMITTER = "RELMAP-COMMIT011", "commit-committer", Error,
         "<commit> committed as <identity>, which the <layer> commits block does not name (<expected>)";
     /// A commit message is not UTF-8, or holds a carriage return that
     /// ends no line.
-    COMMIT_TEXT = "RELMAP-COMMIT009", "commit-text", Error,
+    COMMIT_TEXT = "RELMAP-COMMIT012", "commit-text", Error,
         "<commit>: the message <reason>";
 
     // ---- discovery of a suite's cases (RELMAP-EXE040…050) ------------------

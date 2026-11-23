@@ -173,7 +173,11 @@ pub(crate) fn policy(root: Option<PathBuf>, as_json: bool) -> Exit {
         };
         json!({
             "style": if policy.conventional { Some("conventional") } else { None },
-            "types": if policy.conventional { Some(&policy.types) } else { None },
+            "types": match (policy.conventional, policy.open_types) {
+                (false, _) => None,
+                (true, true) => Some(vec![run_model::commits::OPEN.to_owned()]),
+                (true, false) => Some(policy.types.clone()),
+            },
             "scopes": policy.scopes,
             "subjects": forms(&policy.subjects),
             "refuse_subjects": forms(&policy.refusals),
@@ -187,6 +191,7 @@ pub(crate) fn policy(root: Option<PathBuf>, as_json: bool) -> Exit {
                 "values": named.values,
                 "layer": if named.local { "map.local" } else { "map" },
             })).collect::<Vec<_>>(),
+            "floor": policy.floor,
         })
     });
     if as_json {
@@ -203,7 +208,9 @@ pub(crate) fn policy(root: Option<PathBuf>, as_json: bool) -> Exit {
     match &policy {
         None => println!("message: no policy"),
         Some(policy) => {
-            if policy.conventional {
+            if policy.conventional && policy.open_types {
+                println!("style conventional types={}", run_model::commits::OPEN);
+            } else if policy.conventional {
                 println!("style conventional types={}", policy.types.join(","));
             }
             if !policy.scopes.is_empty() {
@@ -233,6 +240,9 @@ pub(crate) fn policy(root: Option<PathBuf>, as_json: bool) -> Exit {
                     named.values.len(),
                     if named.local { "map.local" } else { "map" }
                 );
+            }
+            if let Some(floor) = &policy.floor {
+                println!("floor {floor}");
             }
         }
     }

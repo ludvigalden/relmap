@@ -303,12 +303,13 @@ commits {
     style conventional
     types "feat" "fix" "docs" "changelog"
     scopes "cli" "core"
-    subject #"^[a-z]+(\([^)]*\))?!?: [a-z]"# about="the description starts in lower case"
-    refuse-subject #"\.$"# about="a subject ends without a full stop"
+    subject #": \S+ \S"# about="the description is more than one word"
+    refuse-subject #"\bwip\b"# about="no work-in-progress commit"
     max-subject 72
     body #false
     require-trailer "Co-authored-by"
     forbid-trailer "Assisted-by"
+    floor "1a2b3c4"
     author {
         email "agent@example.org"
     }
@@ -328,7 +329,9 @@ commits {
 ### The subject
 
 - `style conventional`: the subject reads `TYPE(SCOPE)!: DESCRIPTION`,
-  the scope and the `!` optional, TYPE one of `build changelog chore ci
+  the scope and the `!` optional, lowercase throughout
+  (`RELMAP-COMMIT007` refuses an uppercase character, `RELMAP-COMMIT008`
+  a subject ending in a period), TYPE one of `build changelog chore ci
 docs feat fix perf refactor revert style test` (`RELMAP-COMMIT001`,
   which also refuses an empty subject or one ending in whitespace).
   `changelog` is not a Conventional Commits type: it is the type of the
@@ -336,19 +339,24 @@ docs feat fix perf refactor revert style test` (`RELMAP-COMMIT001`,
   exempts from coverage (`changelog_config.md`).
 - `types "TYPE"…` (repeatable) replaces that list: the types the
   repository writes. A type is a lowercase word (a letter, then letters,
-  digits and hyphens). `scopes "SCOPE"…` (repeatable) names the scopes a
-  subject may carry; each part of a comma-separated scope (`(cli, core)`)
-  must be one. Without `scopes` any scope is allowed. Both belong to
-  `style conventional`; without it they are `RELMAP-COMMIT006`.
+  digits and hyphens). `types open`, the one word alone, widens TYPE to
+  any word of the form `[a-z0-9/@_-]+` instead; `open` beside other
+  types is `RELMAP-COMMIT006`. `scopes "SCOPE"…` (repeatable) names the
+  scopes a subject may carry; each part of a comma-separated scope
+  (`(cli, core)`) must be one. Without `scopes` any scope is allowed.
+  Both belong to `style conventional`; without it they are
+  `RELMAP-COMMIT006`.
 - `subject "REGEX" about="…"` (repeatable): a form of the repository's
   own, which the subject must match, beside or instead of the
   conventional style: a component form (`#"^[a-z0-9][a-z0-9/_.-]*:
-[a-z]"#`), a description in lower case. `about` says it in words in
-  the finding.
+[a-z]"#`), a description of more than one word. `about` says it in
+  words in the finding.
 - `refuse-subject "REGEX" about="…"` (repeatable): what no subject may
-  match, such as a full stop at the end (`#"\.$"#`). Both forms are
-  `RELMAP-COMMIT001`; one that is no regular expression is
-  `RELMAP-COMMIT006`.
+  match, such as a work-in-progress marker (`#"\bwip\b"#`). Both forms
+  are `RELMAP-COMMIT001`; one that is no regular expression is
+  `RELMAP-COMMIT006`. Under `style conventional` the case and the full
+  stop are the style's own rules (`RELMAP-COMMIT007`,
+  `RELMAP-COMMIT008`): a form need not repeat them.
 - `max-subject N`: the subject's length in characters
   (`RELMAP-COMMIT002`).
 
@@ -361,15 +369,15 @@ git reads them. Keys compare without regard to case.
 
 - `body #false`: nothing but the subject, and the trailers where they
   are allowed (`RELMAP-COMMIT003`); `#true` (default) allows a body.
-- `trailers #false`: no trailer paragraph (`RELMAP-COMMIT004`); `#true`
-  (default) allows one.
+- `trailers #false`: no trailer paragraph (`Co-authored-by: …`,
+  `RELMAP-COMMIT004`); `#true` (default) allows one.
 - `require-trailer "KEY"…` (repeatable): the message ends in a trailer
   of each key; `forbid-trailer "KEY"…`: in none of them
-  (`RELMAP-COMMIT007`). A key both required and forbidden, or required
+  (`RELMAP-COMMIT010`). A key both required and forbidden, or required
   under `trailers #false`, is `RELMAP-COMMIT006`.
 - `trailer "KEY" { value "…"… }` (repeatable): a trailer of the key,
   where the message holds one, carries one of these values, as written
-  (`RELMAP-COMMIT007`); one with no value is `RELMAP-COMMIT006`. Values
+  (`RELMAP-COMMIT010`); one with no value is `RELMAP-COMMIT006`. Values
   are often identities (`Co-authored-by: Name <email>`), so the block
   may stand under `map.local/`.
 
@@ -382,15 +390,15 @@ address). Addresses compare without regard to case. One with neither is
 `RELMAP-COMMIT006`. The identity checked is the one git would make the
 commit as, `git var GIT_AUTHOR_IDENT` and `GIT_COMMITTER_IDENT`, which
 `GIT_AUTHOR_*` and `GIT_COMMITTER_*` steer: an author no list in effect
-names is `RELMAP-COMMIT005`, a committer `RELMAP-COMMIT008`.
+names is `RELMAP-COMMIT005`, a committer `RELMAP-COMMIT011`.
 
 ### Layers
 
 The rules (`style`, `types`, `scopes`, `subject`, `refuse-subject`,
-`max-subject`, `body`, `trailers`, `require-trailer`, `forbid-trailer`)
-hold for every machine and belong to the committed map, in one `commits`
-block; in `map.local/` they are `RELMAP-COMMIT006`, and so are two
-committed blocks. Identities and trailer values may stand in either
+`max-subject`, `body`, `trailers`, `require-trailer`, `forbid-trailer`,
+`floor`) hold for every machine and belong to the committed map, in one
+`commits` block; in `map.local/` they are `RELMAP-COMMIT006`, and so are
+two committed blocks. Identities and trailer values may stand in either
 layer, and mean different things there:
 
 - **committed** (`map/`): who may author, commit or be named in a
@@ -408,6 +416,10 @@ block with which value.
 
 ### Exceptions and where it is checked
 
+- `floor REV`: the commit at or before which no message is checked;
+  anything git resolves (a hash, a tag, a branch), read again at every
+  check. `RELMAP-COMMIT009` when it names no commit of the repository,
+  or one `HEAD` does not descend from.
 - Subjects git writes itself (its merge messages `Merge branch '…'`,
   `Merge branches '…'`, `Merge remote-tracking branch '…'`, `Merge
 commit '…'`, `Merge tag '…'`, a forge's `Merge pull request #N …`;
@@ -417,13 +429,14 @@ commit '…'`, `Merge tag '…'`, a forge's `Merge pull request #N …`;
 --verbose` are not part of the message.
 - A message file that is not UTF-8, or that holds a carriage return
   ending no line (a CRLF line end is read as a line end), is
-  `RELMAP-COMMIT009`.
+  `RELMAP-COMMIT012`.
 
 The policy is checked by `relmap check`, as its `commits` task, over
-the commits from the base (`--base`, else the merge base with the
-branch's upstream or `origin/HEAD`) to `HEAD`, merges aside, against the
-committed map: each message, and each commit's author and committer
-against the committed lists; without a base the task is skipped
+the commits of its window to `HEAD`, merges aside, against the committed
+map: each message, and each commit's author and committer against the
+committed lists. The window starts after an explicit `--base`, else
+after the declared `floor`, else after the merge base with the branch's
+upstream or `origin/HEAD`; without a start the task is skipped
 (`no-base`). The `commit-msg` hook checks the message being committed,
 and reads it with the map's scan patterns (`pattern_scans.md`); the
 `pre-commit` hook checks the identities the commit would be made as;

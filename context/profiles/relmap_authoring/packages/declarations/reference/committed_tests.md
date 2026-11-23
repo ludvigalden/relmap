@@ -32,14 +32,16 @@ work test:
 
 So a file relmap would run as a work test is one it refuses as a
 committed one, per language, from the same declarations: the test
-classes of the libraries (`*_test.go`, `test_*.py`, …) and the
-`test-names` of their test actions' `work` blocks, which also find
-tests inside ordinary sources (a `#[test]` function in any Rust source,
-a `test(` or `it(` call in a JavaScript or TypeScript source). The
-expressions of every test action the map's libraries declare are read,
-whether or not the map runs the action: a repository that disables its
-language's test action because it holds no test is checked all the
-same.
+classes of the libraries (`*_test.go`, `test_*.py`, a Rust file under a
+`tests/` directory, …) and the `test-names` of their test actions'
+`work` blocks, which also find tests inside ordinary sources (a
+`#[test]` function in any Rust source, one its `cfg` gates name
+without a `#[test]` of its own — `#[tokio::test]`, `cfg(all(test, …))`,
+an inner `#![cfg(test)]` —, a `test(` or `it(` call in a JavaScript or
+TypeScript source). The expressions of every test action the map's
+libraries declare are read, whether or not the map runs the action: a
+repository that disables its language's test action because it holds no
+test is checked all the same.
 
 Not test code, by construction:
 

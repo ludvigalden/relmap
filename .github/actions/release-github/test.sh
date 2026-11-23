@@ -33,16 +33,16 @@ decision() {
   jq -nc --arg v "$version" --arg c "$commit" --arg triples "$TARGETS" '
     ($triples | split(" ")) as $t
     | {decision: "release", line: "relmap", channel: "stable", version: $v,
-       tag: "v\($v)", build_commit: $c, at_head: false,
-       identity: "blake3:aaaa", tag_message: "blake3:bbbb",
-       release: "changelog/releases/2026/11/22/relmap-\($v).kdl",
-       components: [{component: "tools-relmap",
-         record: "changelog/versions/tools-relmap/\($v).json", identity: "blake3:cccc",
-         publish: [{artifact: "relmap-archive", kind: "tarball", checksum: "sha256",
-           version_embedded: true,
-           files: [$t[] | {platform: ., name: "relmap-\($v)-\(.).tar.gz"}],
-           targets: [{name: "github", kind: "github-release", repo: "o/r"}]}]}],
-       order: ["relmap-archive"]}'
+      tag: "v\($v)", build_commit: $c, at_head: false,
+      identity: "blake3:aaaa", tag_message: "blake3:bbbb",
+      release: "changelog/releases/2026/11/22/relmap-\($v).kdl",
+      components: [{component: "tools-relmap",
+        record: "changelog/versions/tools-relmap/\($v).json", identity: "blake3:cccc",
+        publish: [{artifact: "relmap-archive", kind: "tarball", checksum: "sha256",
+          version_embedded: true,
+          files: [$t[] | {platform: ., name: "relmap-\($v)-\(.).tar.gz"}],
+          targets: [{name: "github", kind: "github-release", repo: "o/r"}]}]}],
+      order: ["relmap-archive"]}'
 }
 
 # Built files of version $1 in $work/files, their content salted with

@@ -335,9 +335,12 @@ where the row names none) for the tasks that need it, and fails
 | RELMAP-COMMIT004 | error   | a commit message ends in trailers and the policy says `trailers #false`                                                                                              |
 | RELMAP-COMMIT005 | error   | the commit is (the pre-commit hook, `commit check`) or was (the `commits` task) authored as an identity a list of authors in effect does not name                    |
 | RELMAP-COMMIT006 | error   | a `commits` block in the wrong layer (the rules in `map.local/`), two committed blocks, or rules that do not read or cannot hold together                            |
-| RELMAP-COMMIT007 | error   | a commit message lacks a `require-trailer` key, holds a `forbid-trailer` key, or a trailer whose value no `trailer` block names                                      |
-| RELMAP-COMMIT008 | error   | the commit is or was committed as an identity a list of committers in effect does not name                                                                           |
-| RELMAP-COMMIT009 | error   | a commit message is not UTF-8, or holds a carriage return that ends no line                                                                                          |
+| RELMAP-COMMIT007 | error   | a commit subject holds an uppercase character under `style conventional`                                                                                             |
+| RELMAP-COMMIT008 | error   | a commit subject ends in a period under `style conventional`                                                                                                         |
+| RELMAP-COMMIT009 | error   | the declared `floor` names no commit of the repository, or one `HEAD` does not descend from                                                                          |
+| RELMAP-COMMIT010 | error   | a commit message lacks a `require-trailer` key, holds a `forbid-trailer` key, or a trailer whose value no `trailer` block names                                      |
+| RELMAP-COMMIT011 | error   | the commit is or was committed as an identity a list of committers in effect does not name                                                                           |
+| RELMAP-COMMIT012 | error   | a commit message is not UTF-8, or holds a carriage return that ends no line                                                                                          |
 
 | Code          | Level | Condition (`vet map`; a run verb refuses to start, exit 2)                                                                                  |
 | ------------- | ----- | ------------------------------------------------------------------------------------------------------------------------------------------- |

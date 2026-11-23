@@ -1,0 +1,7 @@
+// The rule holds for every file the tree tracks, not only what a
+// change adds.
+repo demo {
+    policy {
+        committed-tests strict
+    }
+}

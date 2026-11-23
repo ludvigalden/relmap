@@ -74,7 +74,7 @@ commit is now checked and not tested, and tests run when someone runs
 Where the map declares `commits { author … }` or `committer`, committed
 or under `map.local/`, pre-commit compares `git var GIT_AUTHOR_IDENT` and
 `GIT_COMMITTER_IDENT` with each list in effect and refuses a commit made
-as anyone a list does not name (`RELMAP-COMMIT005`, `RELMAP-COMMIT008`);
+as anyone a list does not name (`RELMAP-COMMIT005`, `RELMAP-COMMIT011`);
 this runs whether or not the checks do. The commit-msg hook reads the
 message with the commit policy (the committed rules, and the trailer
 values of both layers) and with the map's scan patterns

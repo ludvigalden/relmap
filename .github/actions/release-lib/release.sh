@@ -77,7 +77,7 @@ def semver_key:
   | if test("^[0-9]+\\.[0-9]+\\.[0-9]+(-[0-9A-Za-z.-]+)?$") then
       capture("^(?<c>[0-9]+\\.[0-9]+\\.[0-9]+)(-(?<p>.*))?$") as $m
       | [($m.c | split(".") | map(tonumber)),
-         (if $m.p == null then [[2]]
+        (if $m.p == null then [[2]]
           else [$m.p | split(".")[] | if test("^[0-9]+$") then [0, tonumber] else [1, .] end]
           end)]
     else null end;
@@ -148,8 +148,8 @@ artifacts() {
 targets_of() {
   jq -c --arg kind "$1" --arg name "${2:-}" '
     [.components[].publish[].targets[]
-     | select($kind == "" or .kind == $kind)
-     | select($name == "" or .name == $name)] | unique_by(.name)' <<<"$decision"
+    | select($kind == "" or .kind == $kind)
+    | select($name == "" or .name == $name)] | unique_by(.name)' <<<"$decision"
 }
 
 # Warns once for each target whose kind no release action knows.

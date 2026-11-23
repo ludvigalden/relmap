@@ -411,8 +411,11 @@ profile core layer=core {
         group config
         config ".yamllint" ".yamllint.yaml" ".yamllint.yml"
         // Without a configuration of the repository's own, yamllint's
-        // default rules with longer lines allowed.
-        args defaults "-d" "{{extends: default, rules: {{line-length: {{max: 120}}}}}}" unless=config
+        // default rules with longer lines allowed, the document-start
+        // marker not required, and truthy keys (GitHub's `on:` among
+        // them) not flagged: the three every metadata-carrying YAML
+        // file would otherwise trip.
+        args defaults "-d" "{{extends: default, rules: {{document-start: disable, truthy: {{check-keys: false}}, line-length: {{max: 120, allow-non-breakable-words: true, allow-non-breakable-inline-mappings: true}}}}}}" unless=config
         args cfg "-c" "{config}" when=config
         check "yamllint" "--format" "parsable" "{cfg}" "{defaults}" "{files}" {
             ok 0

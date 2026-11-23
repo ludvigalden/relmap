@@ -5,12 +5,12 @@ secret set`, and refusing any other.
 
   FAKE_GH_STATE  the JSON file the state lives in (see onboard-test.sh)
   FAKE_GH_LOG    a file each call is appended to, as `METHOD PATH as=WHO`,
-                 WHO being `jwt` for the App or the token used
+                WHO being `jwt` for the App or the token used
   FAKE_GH_JWT    a file each JWT the App presents is appended to
   FAKE_GH_FAIL   an extended regex over `METHOD PATH`: a matching call
-                 fails as a server error (HTTP 502) and changes nothing
+                fails as a server error (HTTP 502) and changes nothing
   FAKE_GH_FORBID the same, refused as an installation lacking a
-                 permission (HTTP 403)
+                permission (HTTP 403)
 
 Like GitHub, a call as an installation's token sees only that
 installation's repositories; any other is not found.

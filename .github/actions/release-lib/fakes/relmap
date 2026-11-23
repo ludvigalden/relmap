@@ -224,7 +224,7 @@ case "$verb" in
           | (.deployments[] | select(.id == "api-bundle@api-worker/production"))
             |= (.state = "error" | .reason = "probe-unknown" | .code = "RELMAP-DEP014" | .direction = null | .until = null | .waits_on = []
                 | .live = {state: "unknown", version: null, build: null, since: null, drift: null,
-                           detail: "two versions serve traffic", probed_at: .live.probed_at})
+                          detail: "two versions serve traffic", probed_at: .live.probed_at})
           | '"$SHOWN"
         diagnostic RELMAP-DEP014 "api-bundle@api-worker/production: the probe cannot say what is live: two versions serve traffic" \
           api-bundle@api-worker/production
@@ -331,8 +331,8 @@ case "$verb" in
           started_at: .now, finished_at: .now, complete: false,
           deployments: [.deployments[] | select(.environment.name == "production")
             | {id, outcome: "waiting", direction, version, build, reason, code,
-               previous: (if .live.state == "live" then {version: .live.version, build: .live.build} else null end),
-               live: (.live | del(.probed_at)), tasks: [{form: "probe", exit: 0, seconds: 0}]}]}'
+              previous: (if .live.state == "live" then {version: .live.version, build: .live.build} else null end),
+              live: (.live | del(.probed_at)), tasks: [{form: "probe", exit: 0, seconds: 0}]}]}'
         ;;
       refused:staging)
         print result-staging.json "$item"' |= (.outcome = "refused" | .code = "RELMAP-DEP006" | .reason = "live-changed"

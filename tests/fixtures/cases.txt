@@ -12242,6 +12242,33 @@ case libs-web-editorconfig
     exit 1
     records expect/editorconfig.jsonl
 
+# core.editorconfig-check: a tree the rules hold for, nothing found.
+case libs-web-editorconfig-clean
+    kind relmap
+    fixture run/libs/web
+    env STUB_TOOLS %tree%/rec/editorconfig-clean:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin editorconfig-checker
+    run check --only core.editorconfig-check --json
+    exit 0
+    records expect/editorconfig-clean.jsonl
+
+# core.editorconfig-check: the configuration is required, so a tree
+# without .editorconfig cannot run it; the skip says so and the run is
+# vacuous, which no verdict is read from.
+case libs-web-editorconfig-missing
+    kind relmap
+    fixture run/libs/web
+    remove .editorconfig
+    env STUB_TOOLS %tree%/rec/editorconfig:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin editorconfig-checker
+    run check --only core.editorconfig-check
+    exit 3
+    stderr core.editorconfig-check@.
+    stderr config-missing: no .editorconfig at or above .
+    stderr vacuous (config-missing)
+
 # Markdown: two trailing spaces are a line break; one is trailing
 # whitespace, which the general check leaves to this one.
 case libs-web-markdown-whitespace
@@ -18932,7 +18959,7 @@ case commits-style
     step git commit -q -m base
     run hook run commit-msg msg/style
     exit 1
-    errors RELMAP-COMMIT001
+    stderr RELMAP-COMMIT001
     stderr the subject does not read TYPE(SCOPE): DESCRIPTION
 
 case commits-type
@@ -18944,7 +18971,7 @@ case commits-type
     step git commit -q -m base
     run hook run commit-msg msg/type
     exit 1
-    errors RELMAP-COMMIT001
+    stderr RELMAP-COMMIT001
     stderr starts with feature, which is no conventional type
 
 case commits-long
@@ -18956,7 +18983,7 @@ case commits-long
     step git commit -q -m base
     run hook run commit-msg msg/long
     exit 1
-    errors RELMAP-COMMIT002
+    stderr RELMAP-COMMIT002
     stderr the subject is 47 characters long; the policy allows 40
 
 case commits-body
@@ -18968,7 +18995,7 @@ case commits-body
     step git commit -q -m base
     run hook run commit-msg msg/body
     exit 1
-    errors RELMAP-COMMIT003
+    stderr RELMAP-COMMIT003
 
 case commits-trailers
     kind relmap
@@ -18979,7 +19006,7 @@ case commits-trailers
     step git commit -q -m base
     run hook run commit-msg msg/trailers
     exit 1
-    errors RELMAP-COMMIT004
+    stderr RELMAP-COMMIT004
     stderr ends in trailers (Co-authored-by)
 
 # Comment lines and what follows the scissors line are no part of the
@@ -19047,7 +19074,7 @@ case commits-author-refused
     env GIT_AUTHOR_NAME Someone
     run hook run pre-commit
     exit 1
-    errors RELMAP-COMMIT005
+    stderr RELMAP-COMMIT005
     stderr would be authored as Someone <fixture@example.invalid>
 
 case commits-author-matches
@@ -19070,9 +19097,10 @@ case commits-vet
     step git commit -q -m base
     run vet map
     exit 1
-    errors RELMAP-COMMIT006 RELMAP-COMMIT006 RELMAP-COMMIT006 RELMAP-COMMIT006 RELMAP-COMMIT006 RELMAP-COMMIT006
+    errors RELMAP-COMMIT006 RELMAP-COMMIT006 RELMAP-COMMIT006 RELMAP-COMMIT006 RELMAP-COMMIT006 RELMAP-COMMIT006 RELMAP-COMMIT006
     stderr the rules a message follows hold for every machine
     stderr types and scopes are those of the conventional style
+    stderr types open stands alone
     stderr type "Fix" is no lowercase word
     stderr trailer Signed-off-by is both required and forbidden
     stderr /(unclosed/ is no regular expression: unclosed group
@@ -19089,7 +19117,7 @@ case commits-text-encoding
     step git commit -q -m base
     run hook run commit-msg msg/latin1
     exit 1
-    errors RELMAP-COMMIT009
+    errors RELMAP-COMMIT012
     stderr the message is not UTF-8
 case commits-text-carriage
     kind relmap
@@ -19100,11 +19128,12 @@ case commits-text-carriage
     step git commit -q -m base
     run hook run commit-msg msg/carriage
     exit 1
-    errors RELMAP-COMMIT009
+    errors RELMAP-COMMIT012
     stderr holds a carriage return that ends no line
 # The conventional style narrowed to the types and scopes the map names
 # (each of a comma-separated list), with a form of its own the subject
-# must match and one it must not.
+# must match and one it must not; the case and the full stop are the
+# style's own rules, which no form repeats.
 case commits-forms-good
     kind relmap
     fixture gitfiles/base
@@ -19147,8 +19176,8 @@ case commits-forms-case
     step git commit -q -m base
     run hook run commit-msg msg/case
     exit 1
-    errors RELMAP-COMMIT001
-    stderr does not match /^[a-z]+(\([^)]*\))?!?: [a-z]/ (the description starts in lower case)
+    errors RELMAP-COMMIT007
+    stderr the subject is not lowercase
 case commits-forms-period
     kind relmap
     fixture gitfiles/base
@@ -19158,8 +19187,30 @@ case commits-forms-period
     step git commit -q -m base
     run hook run commit-msg msg/period
     exit 1
+    errors RELMAP-COMMIT008
+    stderr the subject ends in a period
+case commits-forms-form
+    kind relmap
+    fixture gitfiles/base
+    overlay commits-forms
+    step git init -q -b main
+    step git add -f --pathspec-from-file=tracked.txt
+    step git commit -q -m base
+    run hook run commit-msg msg/oneword
+    exit 1
     errors RELMAP-COMMIT001
-    stderr matches /\.$/ (a subject ends without a full stop) at ".", which the policy refuses
+    stderr does not match /: \S+ \S/ (the description is more than one word)
+case commits-forms-refused
+    kind relmap
+    fixture gitfiles/base
+    overlay commits-forms
+    step git init -q -b main
+    step git add -f --pathspec-from-file=tracked.txt
+    step git commit -q -m base
+    run hook run commit-msg msg/wip
+    exit 1
+    errors RELMAP-COMMIT001
+    stderr matches /\bwip\b/ (no work-in-progress commit) at "wip", which the policy refuses
 # A repository's own form, without the conventional style: the
 # component, a colon and a lower-case description.
 case commits-own-form-good
@@ -19216,7 +19267,7 @@ case commits-trailers-missing
     step git commit -q -m base
     run hook run commit-msg msg/missing
     exit 1
-    errors RELMAP-COMMIT007
+    errors RELMAP-COMMIT010
     stderr the message lacks the trailer Co-authored-by, which the policy requires
 case commits-trailers-forbidden
     kind relmap
@@ -19227,7 +19278,7 @@ case commits-trailers-forbidden
     step git commit -q -m base
     run hook run commit-msg msg/forbidden
     exit 1
-    errors RELMAP-COMMIT007
+    errors RELMAP-COMMIT010
     stderr the message holds the trailer Assisted-by, which the policy forbids
 case commits-trailers-value
     kind relmap
@@ -19238,7 +19289,7 @@ case commits-trailers-value
     step git commit -q -m base
     run hook run commit-msg msg/value
     exit 1
-    errors RELMAP-COMMIT007 RELMAP-COMMIT007
+    errors RELMAP-COMMIT010 RELMAP-COMMIT010
     stderr ends in the trailer Co-authored-by: Someone Else <else@example.invalid>, whose value is none the local commits block names for it (A Person <person@example.invalid>)
     stderr ends in the trailer Signed-off-by: Someone Else <else@example.invalid>, whose value is none the committed commits block names for it
 # The history is judged by the committed map alone: a co-author this
@@ -19257,7 +19308,7 @@ case commits-trailers-history
     run check --base HEAD~2
     exit 0
     stderr 2 commit(s) since HEAD~2
-    stderr-lacks RELMAP-COMMIT007
+    stderr-lacks RELMAP-COMMIT010
 
 # A committed list of authors and committers: an author by address
 # alone, compared without regard to case, and a committer by name.
@@ -19293,7 +19344,7 @@ case commits-identities-committer
     step git commit -q -m base
     run hook run pre-commit
     exit 1
-    errors RELMAP-COMMIT008
+    errors RELMAP-COMMIT011
     stderr the commit would be committed as Someone <fixture@example.invalid>, which the committed commits block does not name (A Fixture)
 # The check task holds each commit since the base to the committed
 # lists.
@@ -19413,8 +19464,8 @@ case commit-check-text
     step git commit -q -m base
     run commit check --message msg/bad
     exit 1
-    errors RELMAP-COMMIT001 RELMAP-COMMIT003 RELMAP-COMMIT007 RELMAP-POL004
-    stdout failed: commit check problems=4
+    errors RELMAP-COMMIT001 RELMAP-COMMIT003 RELMAP-COMMIT007 RELMAP-COMMIT010 RELMAP-POL004
+    stdout failed: commit check problems=5
 case commit-check-unreadable
     kind relmap
     fixture gitfiles/base
@@ -20023,7 +20074,7 @@ case commits-merge-written
     step git commit -q -m base
     run hook run commit-msg msg/merge-written
     exit 1
-    errors RELMAP-COMMIT001
+    stderr RELMAP-COMMIT001
     stderr the subject does not read TYPE(SCOPE): DESCRIPTION
 
 case commits-merge-pr
@@ -24489,6 +24540,45 @@ case committed-tests-checked-languages-not-named
     exit 0
     stderr-lacks unchecked for
 
+# A crate's tests directory and the cfg-gated forms: strict refuses
+# them all -- a file under tests/ by construction (the class), the
+# attribute-macro and compound-cfg fns by their names, whatever the
+# #[test] form.
+case committed-test-crate-tests-dir-and-cfg-forms-refused
+    kind relmap
+    fixture committed/base
+    overlay tests-dir
+    step git init -q -b main
+    step git add -A
+    step git commit -q -m base
+    run check
+    exit 1
+    stderr strict, every tracked file: 9 file(s) of test code
+    stderr tests/helper.rs holds committed test code (a file of the test class rust-test)
+    stderr tests/it.rs holds committed test code (test two_is_two)
+    stderr src/harness.rs holds committed test code (test polls and 1 more)
+    stderr tests/forms.rs holds committed test code (test polls and 2 more)
+    stderr src/gated.rs holds committed test code (test util)
+    stderr src/cfgmod.rs holds committed test code (test probe)
+
+# The same directory under the default rule: a NEW file under tests/ is
+# refused as test code by construction, whatever it holds; the earlier
+# ones stay unreported.
+case committed-test-new-crate-tests-file-refused
+    kind relmap
+    fixture committed/base
+    overlay tests-dir
+    remove map/policy.kdl
+    step git init -q -b main
+    step git add -A
+    step git commit -q -m base
+    step stub write tests/new.rs pub
+    step git add -A
+    run check
+    exit 1
+    stderr tests/new.rs is a new file holding a file of the test class rust-test
+    stderr-lacks src/gated.rs holds committed test code
+
 # In the pre-commit hook the change is what is staged: a staged test
 # file refuses the commit from the check duty, and no test runs.
 case committed-test-staged-refused-by-hook
@@ -24680,6 +24770,267 @@ case tracked-ignored-generated-gitignore-reported-once
     stderr RELMAP-FILE011
     stderr-lacks RELMAP-POL003
     stderr-lacks git ignores not reported
+
+# ---- the commit policy (commits/base) ---------------------------------
+#
+# A repository whose variants/ hold the messages its cases commit; each
+# case builds its history with git itself, the floor naming main's tip
+# where a scenario says so, and the check is the `commits` task over
+# whatever else a map this small asks for.
+
+# Conventional subjects pass, scoped and scopeless, over the window the
+# floor names.
+case commit-policy-conventional-subjects-pass
+    kind relmap
+    fixture commits/base
+    overlay policy
+    step git init -q -b main
+    step git add -A
+    step git commit -q -F variants/base-ok.txt
+    step git switch -c work
+    step stub write variants/track.txt two
+    step git add -A
+    step git commit -q -F variants/ok.txt
+    step stub write variants/track.txt three
+    step git add -A
+    step git commit -q -F variants/scopeless.txt
+    run check
+    exit 0
+    stderr commits          check clean
+    stderr 2 commit(s) since
+    stderr (the floor)
+    stderr-lacks RELMAP-COMMIT
+
+# Each ruled rule refuses what breaks it: the subject too long.
+case commit-policy-long-subject-refused
+    kind relmap
+    fixture commits/base
+    overlay policy
+    step git init -q -b main
+    step git add -A
+    step git commit -q -F variants/base-ok.txt
+    step git switch -c work
+    step stub write variants/track.txt two
+    step git add -A
+    step git commit -q -F variants/long.txt
+    run check
+    exit 1
+    stderr RELMAP-COMMIT002
+    stderr the subject is 73 characters long; the policy allows 72
+
+# An uppercase character in the subject.
+case commit-policy-uppercase-subject-refused
+    kind relmap
+    fixture commits/base
+    overlay policy
+    step git init -q -b main
+    step git add -A
+    step git commit -q -F variants/base-ok.txt
+    step git switch -c work
+    step stub write variants/track.txt two
+    step git add -A
+    step git commit -q -F variants/upper.txt
+    run check
+    exit 1
+    stderr RELMAP-COMMIT007
+    stderr the subject is not lowercase
+
+# A subject ending in a period.
+case commit-policy-trailing-period-refused
+    kind relmap
+    fixture commits/base
+    overlay policy
+    step git init -q -b main
+    step git add -A
+    step git commit -q -F variants/base-ok.txt
+    step git switch -c work
+    step stub write variants/track.txt two
+    step git add -A
+    step git commit -q -F variants/period.txt
+    run check
+    exit 1
+    stderr RELMAP-COMMIT008
+    stderr the subject ends in a period
+
+# A body after the subject.
+case commit-policy-body-refused
+    kind relmap
+    fixture commits/base
+    overlay policy
+    step git init -q -b main
+    step git add -A
+    step git commit -q -F variants/base-ok.txt
+    step git switch -c work
+    step stub write variants/track.txt two
+    step git add -A
+    step git commit -q -F variants/body.txt
+    run check
+    exit 1
+    stderr RELMAP-COMMIT003
+    stderr the message has a body
+
+# A trailer paragraph ending the message.
+case commit-policy-trailers-refused
+    kind relmap
+    fixture commits/base
+    overlay policy
+    step git init -q -b main
+    step git add -A
+    step git commit -q -F variants/base-ok.txt
+    step git switch -c work
+    step stub write variants/track.txt two
+    step git add -A
+    step git commit -q -F variants/trailers.txt
+    run check
+    exit 1
+    stderr RELMAP-COMMIT004
+    stderr the message ends in trailers
+
+# A type outside the known list.
+case commit-policy-unknown-type-refused
+    kind relmap
+    fixture commits/base
+    overlay policy
+    step git init -q -b main
+    step git add -A
+    step git commit -q -F variants/base-ok.txt
+    step git switch -c work
+    step stub write variants/track.txt two
+    step git add -A
+    step git commit -q -F variants/nontype.txt
+    run check
+    exit 1
+    stderr RELMAP-COMMIT001
+    stderr starts with add, which is no conventional type
+
+# `types open` takes any lowercase type as conventional, where the
+# closed list refuses the same subject.
+case commit-policy-open-types-accept-the-unknown
+    kind relmap
+    fixture commits/base
+    overlay open
+    step git init -q -b main
+    step git add -A
+    step git commit -q -F variants/base-ok.txt
+    step git switch -c work
+    step stub write variants/track.txt two
+    step git add -A
+    step git commit -q -F variants/opentype.txt
+    run check
+    exit 0
+    stderr commits          check clean
+    stderr-lacks no conventional type
+
+case commit-policy-open-type-refused-when-closed
+    kind relmap
+    fixture commits/base
+    overlay policy
+    step git init -q -b main
+    step git add -A
+    step git commit -q -F variants/base-ok.txt
+    step git switch -c work
+    step stub write variants/track.txt two
+    step git add -A
+    step git commit -q -F variants/opentype.txt
+    run check
+    exit 1
+    stderr RELMAP-COMMIT001
+    stderr starts with deps, which is no conventional type
+
+# The commit at the floor itself is not judged: history before the rule
+# stays as it is.
+case commit-policy-floor-covers-the-floor-commit
+    kind relmap
+    fixture commits/base
+    overlay policy
+    step git init -q -b main
+    step git add -A
+    step git commit -q -F variants/base-bad.txt
+    step git switch -c work
+    step stub write variants/track.txt two
+    step git add -A
+    step git commit -q -F variants/ok.txt
+    run check
+    exit 0
+    stderr commits          check clean
+    stderr 1 commit(s) since
+    stderr-lacks RELMAP-COMMIT
+
+# A floor that names no commit of the repository is a finding of its
+# own; nothing else names where the window starts, so nothing is
+# checked against the rules.
+case commit-policy-floor-naming-nothing-refused
+    kind relmap
+    fixture commits/base
+    overlay floor-gone
+    step git init -q -b main
+    step git add -A
+    step git commit -q -F variants/base-ok.txt
+    step git switch -c work
+    step stub write variants/track.txt two
+    step git add -A
+    step git commit -q -F variants/ok.txt
+    run check
+    exit 1
+    stderr RELMAP-COMMIT009
+    stderr the floor deadbeefdeadbeefdeadbeefdeadbeefdeadbeef names no commit of this repository
+
+# A floor on a commit HEAD does not descend from is a finding too.
+case commit-policy-floor-aside-from-head-refused
+    kind relmap
+    fixture commits/base
+    overlay floor-side
+    step git init -q -b main
+    step git add -A
+    step git commit -q -F variants/base-ok.txt
+    step git switch -c side
+    step stub write variants/track.txt two
+    step git add -A
+    step git commit -q -F variants/ok.txt
+    step git switch main
+    step stub write variants/track.txt three
+    step git add -A
+    step git commit -q -F variants/ok.txt
+    run check
+    exit 1
+    stderr RELMAP-COMMIT009
+    stderr the floor side names a commit HEAD does not descend from
+
+# Without a floor and without a branch to start from, the task is
+# skipped; an explicit --base is a window of its own.
+case commit-policy-without-floor-or-base-skips
+    kind relmap
+    fixture commits/base
+    overlay no-floor
+    step git init -q -b main
+    step git add -A
+    step git commit -q -F variants/base-ok.txt
+    step stub write variants/track.txt two
+    step git add -A
+    step git commit -q -F variants/upper.txt
+    run check
+    exit 0
+    stderr commits          check skipped
+    stderr no-base
+    stderr-lacks not lowercase
+
+# An explicit --base names the window even where a floor is declared.
+case commit-policy-explicit-base-wins-over-the-floor
+    kind relmap
+    fixture commits/base
+    overlay policy
+    step git init -q -b main
+    step git add -A
+    step git commit -q -F variants/base-ok.txt
+    step git switch -c work
+    step stub write variants/track.txt two
+    step git add -A
+    step git commit -q -F variants/upper.txt
+    run check --base HEAD
+    exit 0
+    stderr commits          check clean
+    stderr 0 commit(s) since
+    stderr-lacks not lowercase
 
 # ---- engine discovery, its cache, and the case protocol ----------------
 #

@@ -59,9 +59,9 @@ render() {
     | [.components[].publish[] | select(any(.targets[]; .name == $t)) | .files[]] as $files
     | ([$files[] | select(.platform != null)
         | {("url:" + .platform): "\($base)/\(.name)", ("sha256:" + .platform): $sha[.name]}]
-       + (if ($files | length) == 1
+      + (if ($files | length) == 1
           then [{url: "\($base)/\($files[0].name)", sha256: $sha[$files[0].name]}] else [] end)
-       + [{version: .version, tag: .tag, line: .line}])
+      + [{version: .version, tag: .tag, line: .line}])
     | add' <<<"$decision")"
   jq -e 'to_entries | all(.value != null)' >/dev/null <<<"$values" ||
     fail "the tag $tag lists no digest for a file the tap $target downloads"

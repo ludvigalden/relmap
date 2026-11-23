@@ -78,7 +78,11 @@ check "this run's callback finishes it (exit $code)" [ "$code" = 0 ]
 check "it prints the App's slug" [ "$(cat "$work/stdout")" = relmap-octocat ]
 key="$work/config/relmap/apps/relmap-octocat.pem"
 check "the key is kept for its owner alone" [ "$(stat -c %a "$key" 2>/dev/null || stat -f %Lp "$key")" = 600 ]
+# The eval expands the variables its single quotes hold for it.
+# shellcheck disable=SC2016
 check "both repositories get the ID" eval '[ "$(grep -c "^variable set RELMAP_APP_ID --repo octocat/\(tern\|gull\) --body 4242$" "$FAKE_LOG")" = 2 ]'
+# The eval expands the variables its single quotes hold for it.
+# shellcheck disable=SC2016
 check "both repositories get the key" eval '[ "$(grep -c "^secret set RELMAP_APP_KEY --repo octocat/" "$FAKE_LOG")" = 2 ] && [ "$(grep -c "^fake-app-key$" "$FAKE_SECRETS")" = 2 ]'
 check "it says where to install the App" grep -q "https://github.com/apps/relmap-octocat/installations/new" "$work/stderr"
 
@@ -91,6 +95,8 @@ curl -sf "http://127.0.0.1:$port/callback?code=the-code&state=$state" >/dev/null
 code=0
 wait "$pid" || code=$?
 check "it finishes (exit $code)" [ "$code" = 0 ]
+# The eval expands the variables its single quotes hold for it.
+# shellcheck disable=SC2016
 check "the organization gets the ID and the key for all its repositories" eval \
   'grep -q "^variable set RELMAP_APP_ID --org tern-org --visibility all --body 4242$" "$FAKE_LOG" && grep -q "^secret set RELMAP_APP_KEY --org tern-org --visibility all$" "$FAKE_LOG"'
 
@@ -102,6 +108,8 @@ curl -sf "http://127.0.0.1:$port/callback?code=spent&state=$state" >/dev/null
 code=0
 wait "$pid" || code=$?
 check "a spent code fails the run (exit $code)" [ "$code" = 1 ]
+# The eval expands the variables its single quotes hold for it.
+# shellcheck disable=SC2016
 check "and stores nothing" eval '! grep -q "set " "$FAKE_LOG"'
 
 if [ "$failed" = 0 ]; then

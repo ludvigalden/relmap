@@ -42,12 +42,21 @@ const GIT_MERGE: &str =
 const SCISSORS: &str = "------------------------ >8 ------------------------";
 
 /// The conventional subject: a type, an optional scope, an optional `!`,
-/// a colon and the description.
+/// a colon and the description. `{type}` is the type's form: a
+/// lowercase word for the closed list, `OPEN_TYPE` under `types open`.
 const CONVENTIONAL: &str =
-    r"^(?<type>[a-z][a-z0-9-]*)(\((?<scope>[^()\s][^()]*)\))?(?<bang>!)?: (?<description>\S.*)$";
+    r"^(?<type>{type})(\((?<scope>[^()\s][^()]*)\))?(?<bang>!)?: (?<description>\S.*)$";
 
-/// A type the map names: what the conventional form reads as one.
-const TYPE_WORD: &str = r"^[a-z][a-z0-9-]*$";
+/// A type of the closed list: a lowercase word, which is also what a
+/// type the map names must be.
+const TYPE_WORD: &str = r"[a-z][a-z0-9-]*";
+
+/// The form of a type under `types open`, where any type its consumers
+/// write reads as conventional.
+const OPEN_TYPE: &str = r"[a-z0-9/@_-]+";
+
+/// The one word `types` takes, alone, for the open set of types.
+pub const OPEN: &str = "open";
 
 /// One line of a trailer paragraph: a key, `: ` and the value.
 const TRAILER_LINE: &str = r"^(?<key>[A-Za-z0-9][A-Za-z0-9-]*|BREAKING CHANGE): (?<value>\S.*)$";
@@ -99,6 +108,9 @@ pub struct Policy {
     pub conventional: bool,
     /// The types a conventional subject may start with.
     pub types: Vec<String>,
+    /// Whether any type of the open form reads as conventional, not
+    /// only those of `types` (`types open`).
+    pub open_types: bool,
     /// The scopes a conventional subject may name; any when empty.
     pub scopes: Vec<String>,
     pub subjects: Vec<Form>,
@@ -111,6 +123,9 @@ pub struct Policy {
     pub required: Vec<String>,
     pub forbidden: Vec<String>,
     pub values: Vec<TrailerValues>,
+    /// The commit at or before which no message is checked: anything
+    /// git resolves, read again at every check.
+    pub floor: Option<String>,
 }
 
 /// Who a list of identities is about.
@@ -195,6 +210,7 @@ fn rules(value: &Commits) -> bool {
         || value.trailers.is_some()
         || !value.required_trailers.is_empty()
         || !value.forbidden_trailers.is_empty()
+        || value.floor.is_some()
 }
 
 fn forms(declared: &[map_kdl::types::CommitSubject]) -> Vec<Form> {
@@ -248,7 +264,9 @@ pub fn policy(declared: &Declarations, reach: Reach) -> Option<Policy> {
         if let Some(style) = value.style {
             policy.conventional = style == CommitStyle::Conventional;
         }
-        if !value.types.is_empty() {
+        if value.types.iter().map(String::as_str).eq([OPEN]) {
+            policy.open_types = true;
+        } else if !value.types.is_empty() {
             policy.types = value.types.clone();
         }
         policy.scopes.extend(value.scopes.iter().cloned());
@@ -275,6 +293,9 @@ pub fn policy(declared: &Declarations, reach: Reach) -> Option<Policy> {
                 .iter()
                 .map(|k| k.as_str().to_owned()),
         );
+        if let Some(floor) = &value.floor {
+            policy.floor = Some(floor.clone());
+        }
     }
     found
 }
@@ -445,14 +466,24 @@ pub fn check(policy: &Policy, commit: &str, message: &str) -> Vec<Problem> {
         found.push(style("ends in whitespace".to_owned()));
     }
     if policy.conventional {
-        let form = Regex::new(CONVENTIONAL).expect("constant pattern");
+        // An open policy takes any type of the form its consumers write;
+        // the closed one a lowercase word of the list.
+        let form = Regex::new(&CONVENTIONAL.replace(
+            "{type}",
+            if policy.open_types {
+                OPEN_TYPE
+            } else {
+                TYPE_WORD
+            },
+        ))
+        .expect("constant pattern");
         match form.captures(subject) {
             None => found.push(style(
                 "does not read TYPE(SCOPE): DESCRIPTION (the scope and a ! before the colon are optional)".to_owned(),
             )),
             Some(parts) => {
                 let kind = &parts["type"];
-                if !policy.types.iter().any(|held| held == kind) {
+                if !policy.open_types && !policy.types.iter().any(|held| held == kind) {
                     let default = policy.types.iter().map(String::as_str).eq(CONVENTIONAL_TYPES.iter().copied());
                     found.push(style(format!(
                         "starts with {kind}, which is no {} type ({})",
@@ -473,6 +504,18 @@ pub fn check(policy: &Policy, commit: &str, message: &str) -> Vec<Problem> {
                     }
                 }
             }
+        }
+        if subject.chars().any(char::is_uppercase) {
+            found.push(Problem {
+                code: &diagnostics::COMMIT_CASE,
+                message: format!("{commit}: the subject is not lowercase"),
+            });
+        }
+        if subject.ends_with('.') {
+            found.push(Problem {
+                code: &diagnostics::COMMIT_PERIOD,
+                message: format!("{commit}: the subject ends in a period"),
+            });
         }
     }
     for form in &policy.subjects {
@@ -636,7 +679,7 @@ pub fn vet(declared: &Declarations) -> Vec<Finding> {
         }
         if layer == Layer::Local {
             if rules(value) {
-                say(&mut findings, "commits in map.local/: the rules a message follows hold for every machine; declare style, types, scopes, subject, refuse-subject, max-subject, body, trailers, require-trailer and forbid-trailer in map/".to_owned());
+                say(&mut findings, "commits in map.local/: the rules a message follows hold for every machine; declare style, types, scopes, subject, refuse-subject, max-subject, body, trailers, require-trailer, forbid-trailer and floor in map/".to_owned());
             }
             continue;
         }
@@ -690,7 +733,13 @@ fn vet_rules(commits: &Declared<Commits>, findings: &mut Vec<Finding>) {
     if !conventional && (!value.types.is_empty() || !value.scopes.is_empty()) {
         say("commits: types and scopes are those of the conventional style; add style conventional, or declare the repository's own form with subject".to_owned());
     }
-    let word = Regex::new(TYPE_WORD).expect("constant pattern");
+    if value.types.len() > 1 && value.types.iter().any(|kind| kind == OPEN) {
+        say(
+            "commits: types open stands alone: it takes any type, so no list goes with it"
+                .to_owned(),
+        );
+    }
+    let word = Regex::new(&format!("^{TYPE_WORD}$")).expect("constant pattern");
     for kind in &value.types {
         if !word.is_match(kind) {
             say(format!(

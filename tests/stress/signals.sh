@@ -35,6 +35,7 @@ one() {
     cp -R "$here/tests/fixtures/run/base/." "$dir/tree"
     cp -R "$here/tests/fixtures/run/interrupt/." "$dir/tree"
     # The sentinel: its own session and group, logging what reaches it.
+    # shellcheck disable=SC2016
     setsid sh -c 'for s in INT TERM HUP; do trap "echo $s >> \"$1\"" $s; done; while :; do sleep 1; done' sentinel "$dir/sentinel.log" &
     sentinel=$!
     (

@@ -12,13 +12,19 @@
       "message": "commit message: the subject does not read TYPE(SCOPE): DESCRIPTION (the scope and a ! before the colon are optional)"
     },
     {
+      "code": "RELMAP-COMMIT007",
+      "name": "commit-case",
+      "subject": "message",
+      "message": "commit message: the subject is not lowercase"
+    },
+    {
       "code": "RELMAP-COMMIT003",
       "name": "commit-body",
       "subject": "message",
       "message": "commit message: the message has a body; the policy allows the subject alone"
     },
     {
-      "code": "RELMAP-COMMIT007",
+      "code": "RELMAP-COMMIT010",
       "name": "commit-trailer",
       "subject": "message",
       "message": "commit message: the message lacks the trailer Co-authored-by, which the policy requires"

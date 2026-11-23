@@ -4,10 +4,12 @@
 !/*.md
 !/*.toml
 !/.betterleaksignore
+!/.editorconfig
 !/.gitattributes
 !/.github/
 !/.gitignore
 !/.prettierrc.json
+!/.yamllint.yaml
 !/Cargo.lock
 !/LICENSE
 !/changelog/

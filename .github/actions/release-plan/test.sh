@@ -89,7 +89,7 @@ run() {
     if ! jq -en --rawfile out "$work/out" --rawfile log "$work/gh.log" "
       (\$out | split(\"\n\") | map(select(length > 0) | capture(\"^(?<key>[^=]*)=(?<value>.*)\$\"))
         | from_entries | .releases |= fromjson | .waiting |= fromjson | .count |= tonumber
-         | .published |= fromjson | .\"published-count\" |= tonumber)
+        | .published |= fromjson | .\"published-count\" |= tonumber)
       | .log = \$log | $check" >/dev/null; then
       verdict="FAIL (outputs: $(tr '\n' ' ' <"$work/out"))"
     fi

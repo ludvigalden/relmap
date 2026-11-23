@@ -674,7 +674,7 @@ not, 2 when the message cannot be read. `--json` writes one document:
 
     {"verb":"commit check","ok":false,"message":{"checked":true},
      "author":{"name":"…","email":"…","named":true},"committer":null,
-     "problems":[{"code":"RELMAP-COMMIT007","name":"commit-trailer","subject":"message",
+     "problems":[{"code":"RELMAP-COMMIT010","name":"commit-trailer","subject":"message",
                   "message":"commit message: the message lacks the trailer Co-authored-by, which the policy requires"}]}
 
 `subject` is `message`, `author` or `committer`; `author` and `committer`
@@ -685,9 +685,10 @@ given.
 
 states what the map declares for the commit being made, both layers
 read: `message` (`null` without a policy) with `style`, `types` (with
-the style), `scopes`, `subjects` and `refuse_subjects` (`regex`,
-`about`), `max_subject`, `body`, `trailers`, `require_trailers`,
-`forbid_trailers` and `trailer_values` (`key`, `values`, `layer`);
+the style; `["open"]` under `types open`), `scopes`, `subjects` and
+`refuse_subjects` (`regex`, `about`), `max_subject`, `body`,
+`trailers`, `require_trailers`, `forbid_trailers`, `trailer_values`
+(`key`, `values`, `layer`) and `floor` (`null` without one);
 `authors` and `committers` (`layer`, `name` or `null` for any,
 `emails`); and `scan`, the names of the patterns in effect. A tool
 composes from it: the trailers it must add, with their value where one

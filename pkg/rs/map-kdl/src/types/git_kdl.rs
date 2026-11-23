@@ -96,6 +96,7 @@ object_type! {
         "required-trailers" => required_trailers: ::std::vec::Vec<TrailerKey>,
         "forbidden-trailers" => forbidden_trailers: ::std::vec::Vec<TrailerKey>,
         "trailer-values" => trailer_values: ::std::vec::Vec<CommitTrailer>,
+        "floor" => floor: ::core::option::Option<String>,
         "authors" => authors: ::std::vec::Vec<CommitAuthor>,
         "committers" => committers: ::std::vec::Vec<CommitAuthor>,
     }

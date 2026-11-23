@@ -13,7 +13,8 @@
     "forbid_trailers": [],
     "trailer_values": [
       { "key": "Co-authored-by", "values": ["A Person <person@example.invalid>"], "layer": "map.local" }
-    ]
+    ],
+    "floor": null
   },
   "authors": [
     { "layer": "map", "name": "A Fixture", "emails": ["fixture@example.invalid"] }

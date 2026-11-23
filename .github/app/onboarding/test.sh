@@ -78,7 +78,7 @@ problems() {
       | ($job.permissions // {}) as $grant
       | (($need | to_entries[] | select(($grant[.key] // "none" | rank) < (.value | rank))
           | "the call grants \(.key): \($grant[.key] // "none"), and a job asks for \(.value)"),
-         ($grant | to_entries[] | select(($need[.key] // "none" | rank) < (.value | rank))
+        ($grant | to_entries[] | select(($need[.key] // "none" | rank) < (.value | rank))
           | "the call grants \(.key): \(.value), more than any job asks for")),
       (if $c.permissions != {} then "the caller grants permissions beyond its one job" else empty end),
       (if $w.permissions != {} then "the workflow grants permissions beyond its jobs" else empty end),

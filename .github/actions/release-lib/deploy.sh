@@ -90,7 +90,7 @@ doc_check() {
 plan_environments() {
   jq -c '.order as $order
     | [.environments[]
-       | {name, observe: "\(.name)-observe", apply, approval, after: (.after // []),
+      | {name, observe: "\(.name)-observe", apply, approval, after: (.after // []),
           source: (all(.deployments[]; . as $d | $order | index($d) == null) and (.deployments | length) > 0)}]' "$1"
 }
 
