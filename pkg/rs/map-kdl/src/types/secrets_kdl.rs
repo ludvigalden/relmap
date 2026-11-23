@@ -76,6 +76,7 @@ object_type! {
         "tool" => tool: ::core::option::Option<ToolRef>,
         "about" => about: ::core::option::Option<Text>,
         "run" => run: SourceRun,
+        "positional" => positional: ::core::option::Option<Name>,
         "expires" => expires: ::core::option::Option<Expiry>,
         "release" => release: ::core::option::Option<Release>,
         "vars" => vars: ::std::collections::BTreeMap<Name, SourceVar>,
@@ -146,6 +147,7 @@ object_type! {
     exhaustive;
     pub struct SourceUse {
         "source" => source: SourceName,
+        "value" => value: ::core::option::Option<String>,
         "args" => args: ::std::collections::BTreeMap<Name, SourceArg>,
     }
 }

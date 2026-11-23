@@ -67,17 +67,39 @@ secret CLOUDFLARE_API_TOKEN {
 // map.local (this machine): replaces the map's list for the name
 secret CLOUDFLARE_API_TOKEN {
     dotenv "~/.config/deploy/cloudflare.env"
-    from security.vault {
-        arg key "cloudflare/token"
-    }
+    from security.vault "cloudflare/token"
 }
 ```
 
-| In `secret NAME { … }`             | Looks in                                                                                                                                                                        |
-| ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `from env`                         | the caller's environment                                                                                                                                                        |
-| `dotenv "FILE"`                    | a dotenv file (`NAME=VALUE` lines, `export` and quotes allowed): from the repository root, absolute or `~/`. One inside the repository must be ignored by git (`RELMAP-RUN032`) |
-| `from SOURCE { arg NAME "VALUE" }` | a `secret-source`: the repository's own by its name, a library's as `NS.NAME`; each `arg` is `{arg.NAME}` in its command and the value of its `var NAME`                        |
+A source's one main argument can follow its name: `from security.op
+"op://Deploy/Cloudflare/credential"` is `from security.op { arg ref
+"op://Deploy/Cloudflare/credential" }`, since `security.op` names
+`ref` its positional arg. A repository that keeps its credentials in
+one store binds each name in two lines, and the one credential a
+machine or a CI job is then given is the store's own:
+
+```kdl
+secret CLOUDFLARE_API_TOKEN {
+    from env
+    from security.op "op://Deploy/Cloudflare/credential"
+}
+secret FORGE_API_TOKEN {
+    from env
+    from security.op "op://Deploy/Atlassian/credential"
+}
+```
+
+With `OP_SERVICE_ACCOUNT_TOKEN` set (a 1Password service account that
+reads the vault), `op` signs in with it; without, it uses the account
+`op signin` keeps. Either way `op` is fetched by its recipe where the
+host has none.
+
+| In `secret NAME { … }`             | Looks in                                                                                                                                                                              |
+| ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `from env`                         | the caller's environment                                                                                                                                                              |
+| `dotenv "FILE"`                    | a dotenv file (`NAME=VALUE` lines, `export` and quotes allowed): from the repository root, absolute or `~/`. One inside the repository must be ignored by git (`RELMAP-RUN032`)       |
+| `from SOURCE { arg NAME "VALUE" }` | a `secret-source`: the repository's own by its name, a library's as `NS.NAME`; each `arg` is `{arg.NAME}` in its command and the value of its `var NAME`                              |
+| `from SOURCE "VALUE" { … }`        | the same, `VALUE` given as the arg the source names `positional`; giving that arg again as `arg` is `RELMAP-RUN031`, and so is a value after a source that names none, or after `env` |
 
 The first that yields a value stands. A binding under `map.local/`
 replaces the committed one for that name, so a machine chooses its own
@@ -107,6 +129,7 @@ secret-source cf-profile tool=cloudflare.cf {
 
 | In `secret-source NAME tool=NS.T { … }` | Means                                                                                                                                                                                                                                                                                      |
 | --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `positional NAME`                       | the arg a binding may give right after the source's name, `from SOURCE "VALUE"`; the command must read `{arg.NAME}` (`RELMAP-RUN031`)                                                                                                                                                      |
 | `run PROGRAM ARG… { format … }`         | the command whose standard output is the value: `format value` (the output, less one trailing line break; the default), `format dotenv` (`NAME=VALUE` lines: every name it prints, from one run), `format json` with `value "/POINTER"` and optionally `handle "/POINTER"` (JSON pointers) |
 | `expires "/POINTER" { min-left "60s" }` | json: when the value stops working (RFC 3339, or seconds since the epoch); a value with less than `min-left` to live is not taken, and the next source is tried                                                                                                                            |
 | `release PROGRAM ARG… { stdin handle }` | run once when the run ends, and when it is interrupted (SIGINT, SIGTERM, SIGHUP), for what the source yielded; `stdin handle` or `stdin value` hands it the handle or the value on standard input, never in its arguments. A release that fails is `RELMAP-EXE031`, a warning              |
@@ -128,9 +151,9 @@ runs once per run for one set of arguments. `relmap plan` resolves
 nothing.
 
 The libraries ship sources as data: `security.op` (`op read`,
-`arg ref "op://…"`), `security.sops` (a SOPS file decrypted as dotenv,
-`arg file`), `security.vault` (`vault kv get`, `arg key`, vars `mount`
-and `field`), `cloud.gcloud-token` (`gcloud auth print-access-token`)
+`from security.op "op://…"`, positional `ref`), `security.sops` (a
+SOPS file decrypted as dotenv, positional `file`), `security.vault`
+(`vault kv get`, positional `key`, vars `mount` and `field`), `cloud.gcloud-token` (`gcloud auth print-access-token`)
 and `cloudflare.cf-profile` (an account token minted through the cf
 login, `arg account` and `arg policies`, revoked when the run ends).
 

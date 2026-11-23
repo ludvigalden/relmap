@@ -42,6 +42,14 @@ impl Vet<'_> {
                     .to_owned(),
             );
         }
+        if let Some(positional) = &source.positional {
+            let positional = positional.as_str();
+            if !Self::source_args(source).contains(positional) {
+                problems.push(format!(
+                    "names positional {positional}, which its command does not read; write {{arg.{positional}}} where the value goes"
+                ));
+            }
+        }
         let json = source.run.format == SourceFormat::Json;
         if json && source.run.value.is_none() {
             problems.push(
@@ -197,6 +205,17 @@ impl Vet<'_> {
                 match from {
                     SecretFrom::From(used) => {
                         let named = used.source.as_str();
+                        if used.value.as_deref().is_some_and(|value| {
+                            value.contains("{secret.") || value.contains("{env.")
+                        }) {
+                            self.report(
+                                &diagnostics::SECRET_IN_ARGV,
+                                format!(
+                                    "the value of secret {name} after {named} names a value; it is written as it is, and a source reads credentials from its environment"
+                                ),
+                                site,
+                            );
+                        }
                         for (arg, given) in &used.args {
                             if given.value.contains("{secret.") || given.value.contains("{env.") {
                                 self.report(
@@ -209,6 +228,13 @@ impl Vet<'_> {
                             }
                         }
                         if named == "env" {
+                            if used.value.is_some() {
+                                self.report(
+                                    &diagnostics::SECRET_DECLARATION,
+                                    format!("secret {name} gives env a value, which the caller's environment does not take"),
+                                    site,
+                                );
+                            }
                             if !used.args.is_empty() {
                                 self.report(
                                     &diagnostics::SECRET_DECLARATION,
@@ -230,6 +256,30 @@ impl Vet<'_> {
                             continue;
                         };
                         let source = &source.value;
+                        // The positional value stands for the arg the source
+                        // names; it counts as given below.
+                        let positional = source.positional.as_ref().map(|arg| arg.as_str());
+                        if used.value.is_some() {
+                            match positional {
+                                None => self.report(
+                                    &diagnostics::SECRET_DECLARATION,
+                                    format!(
+                                        "secret {name} gives {reference} a value after its name, but {reference} names no positional arg; write arg NAME \"VALUE\""
+                                    ),
+                                    site,
+                                ),
+                                Some(arg) if used.args.keys().any(|given| given.as_str() == arg) => self.report(
+                                    &diagnostics::SECRET_DECLARATION,
+                                    format!(
+                                        "secret {name} gives {reference} arg {arg} twice: after its name and as arg {arg}"
+                                    ),
+                                    site,
+                                ),
+                                Some(_) => {}
+                            }
+                        }
+                        let given_positional =
+                            |arg: &str| used.value.is_some() && positional == Some(arg);
                         let used_args = Self::source_args(source);
                         let vars: BTreeSet<String> = source
                             .vars
@@ -250,6 +300,7 @@ impl Vet<'_> {
                         }
                         for arg in &used_args {
                             if !used.args.keys().any(|given| given.as_str() == arg)
+                                && !given_positional(arg)
                                 && !vars.contains(arg)
                             {
                                 self.report(
