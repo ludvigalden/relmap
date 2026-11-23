@@ -553,6 +553,27 @@ fn run(command: &str, args: &[String]) -> Result<u8, String> {
             let meta = fs::metadata(arg(0)?).map_err(io)?;
             println!("{:o}", meta.permissions().mode() & 0o7777);
         }
+        "after" => {
+            // A sync point between concurrent tasks: wait until FILE
+            // holds the line TEXT, at most SECONDS, then run CMD ARGS.
+            let (file, text, seconds) = (arg(0)?, arg(1)?, arg(2)?);
+            let bound: f64 = seconds
+                .parse()
+                .map_err(|_| format!("{seconds} is no number of seconds"))?;
+            let deadline = std::time::Instant::now() + Duration::from_secs_f64(bound.max(0.0));
+            while !fs::read_to_string(file).is_ok_and(|held| held.lines().any(|line| line == text))
+            {
+                if std::time::Instant::now() >= deadline {
+                    return Err(format!("after: {file} never held {text}"));
+                }
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            let rest = &args[3.min(args.len())..];
+            let Some((then, then_args)) = rest.split_first() else {
+                return Err("after takes a command".to_owned());
+            };
+            return run(then, then_args);
+        }
         "hold" => {
             let (log, name) = (arg(0)?, arg(1)?);
             write_lines(log, &[format!("start {name}")], true).map_err(io)?;
