@@ -265,7 +265,7 @@ profile cloud layer=ecosystem {
     // one) or traffic is split, what is live is unknown, not the
     // template's build.
     parser cloud-run-live format=json {
-        live "probe" {
+        live "probe" absent-when-unstamped=#true {
             state "state" {
                 map live live
                 map unknown unknown
@@ -345,7 +345,8 @@ profile cloud layer=ecosystem {
         apply "gcloud" "run" "deploy" "{deploy.deployment}" "--image" "{deploy.image}" "--region" "{deploy.setting.region}" "--update-env-vars" "RELMAP_VERSION={deploy.version},RELMAP_BUILD={deploy.build}" "--quiet"
     }
     // Lambda: the function's image updated, then tagged. The image must
-    // be in ECR, in the function's region.
+    // be in ECR, in the function's region, and the repository's policy
+    // must let lambda.amazonaws.com pull it.
     action lambda-deploy kind=deploy tool=cloud.awscli {
         about "Updates a Lambda function's image per deployment and tags it"
         on repo
@@ -370,9 +371,10 @@ profile cloud layer=ecosystem {
     // container's image replaced by the digest (the `container` setting,
     // or the only container), every other field and the definition's
     // tags kept; the service moved to it, and tagged once it is stable
-    // on that revision. With the deployment circuit breaker's rollback,
-    // a service can be stable on the old revision: that fails the
-    // deploy, untagged.
+    // on that revision. When the deployment circuit breaker rolls back,
+    // the services-stable waiter usually fails first; a service that
+    // still stabilises, on the old revision, fails the check after it.
+    // Either way the deploy fails, untagged.
     action ecs-deploy kind=deploy tool=cloud.awscli {
         about "Moves an ECS service per deployment to a task definition of the image digest"
         on repo
@@ -432,8 +434,10 @@ profile cloud layer=ecosystem {
             exec aws ecs tag-resource --resource-arn "$service" --tags "key=relmap-version,value=$RELMAP_DEPLOY_VERSION" "key=relmap-build,value=$RELMAP_DEPLOY_BUILD"
             """# "sh" "{deploy.setting.cluster}"
     }
-    // Container Apps: the app's image updated and tagged in one call;
-    // --tags adds to the app's tags and replaces none of the others.
+    // Container Apps: the app's image updated, then the stamp merged into
+    // its tags (update --tags would replace them all). The probe reads
+    // systemData.lastModifiedAt, which ARM keeps in UTC but may print
+    // without a zone: a zone-less time gets its Z.
     action container-app-deploy kind=deploy tool=cloud.azure-cli {
         about "Updates an Azure Container App per deployment by image digest"
         on repo
@@ -445,11 +449,18 @@ profile cloud layer=ecosystem {
         secret "AZURE_*" {
             optional #true
         }
-        probe "az" "containerapp" "show" "--name" "{deploy.deployment}" "--resource-group" "{deploy.setting.resource-group}" "--query" "{{app: {{tags: tags, modified: systemData.lastModifiedAt}}}}" "--output" "json" {
+        probe "sh" "-c" #"""
+            out=$(az containerapp show --name "$RELMAP_DEPLOY_NAME" --resource-group "$1" --query '{{app: {{tags: tags, modified: systemData.lastModifiedAt}}}}' --output json) || exit
+            printf '%s\n' "$out" | sed -E 's/("modified":[[:space:]]*"[0-9]+-[0-9]+-[0-9]+T[0-9]+:[0-9]+:[0-9]+(\.[0-9]+)?)"/\1Z"/'
+            """# "sh" "{deploy.setting.resource-group}" {
             parse cloud.container-app-live
             outcome absent exit=3 match="ResourceNotFound|was not found" stream=stderr
         }
-        apply "az" "containerapp" "update" "--name" "{deploy.deployment}" "--resource-group" "{deploy.setting.resource-group}" "--image" "{deploy.image}" "--tags" "relmap-version={deploy.version}" "relmap-build={deploy.build}" "--output" "none"
+        apply "sh" "-c" #"""
+            set -e
+            id=$(az containerapp update --name "$RELMAP_DEPLOY_NAME" --resource-group "$1" --image "$RELMAP_DEPLOY_IMAGE" --query id --output tsv)
+            exec az tag update --resource-id "$id" --operation Merge --tags "relmap-version=$RELMAP_DEPLOY_VERSION" "relmap-build=$RELMAP_DEPLOY_BUILD" --output none
+            """# "sh" "{deploy.setting.resource-group}"
     }
 
     // ---- run ----------------------------------------------------------------

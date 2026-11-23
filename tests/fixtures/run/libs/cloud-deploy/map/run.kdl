@@ -1,0 +1,7 @@
+// The cloud run library, imported after tern's profiles. The cases put
+// recorded az and gcloud answers on PATH
+// (fixtures/rec/<scenario>/<tool>/<key>), so the shipped probe and apply
+// scripts run as they would against the cloud.
+repo tern {
+    import "$relmap/profiles/cloud/tools.kdl"
+}
