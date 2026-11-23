@@ -1,0 +1,8 @@
+change sources-keep-library {
+    summary "Keep the built-in library when sources.kdl names no relmap source"
+    category fixed
+    impact public
+    touches "context" "tools/relmap"
+    commit "505d5ed4abe96a45fa075e1f9ac88941319eaafd"
+    detail "A sources.kdl at the repository root replaced the library embedded in relmap even when it declared no relmap source, as one kept only for a code generator's own sources does, so every $relmap/ import failed with KDLITH-LOC003. relmap now registers the embedded library whenever the manifest does not declare source relmap; a manifest that does declare it still re-points $relmap/ as before."
+}
