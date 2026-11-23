@@ -267,7 +267,7 @@ The publishers' credentials stay the repository's:
 | Target kind      | Credentials                                                                                                                          |
 | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
 | `github-release` | the release token (above)                                                                                                            |
-| `npm-registry`   | the secret `NPM_TOKEN`, or npm's trusted publishing; provenance through the job's OIDC token                                         |
+| `npm-registry`   | the secret `NPM_TOKEN`, or npm's trusted publishing; provenance through the job's OIDC token, from a public repository only          |
 | `oci-registry`   | ghcr.io with the workflow's token; ECR, Artifact Registry and ACR through the cloud logins; others `oci-username` and `OCI_PASSWORD` |
 | `object-store`   | the cloud logins (`aws-role`, `gcp-workload-identity-provider`, `azure-client-id`)                                                   |
 | `homebrew-tap`   | the tap token (above), and `homebrew-template`                                                                                       |

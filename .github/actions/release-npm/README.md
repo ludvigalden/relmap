@@ -23,11 +23,25 @@ release's tag.
 The registry and token are the caller's npm configuration:
 `actions/setup-node` with `registry-url` (and `scope` for a scoped
 package on another registry) writes an `.npmrc` that reads the token
-from `NODE_AUTH_TOKEN`. The action never names a registry itself. With
-the job's `id-token: write` permission, GitHub sets
-`ACTIONS_ID_TOKEN_REQUEST_URL` and the action publishes with
-`--provenance`; npm's trusted publishing (OIDC instead of a token) works
-the same way once the package is set up for it.
+from `NODE_AUTH_TOKEN`. The action never names a registry itself.
+npm's trusted publishing (OIDC instead of a token) works the same way
+once the package is set up for it.
+
+## Provenance
+
+With the job's `id-token: write` permission, GitHub sets
+`ACTIONS_ID_TOKEN_REQUEST_URL`, which `npm publish --provenance` needs.
+npm refuses provenance from a private repository (HTTP 422, "Unsupported
+GitHub Actions source repository visibility"), so the `provenance`
+input decides:
+
+- `auto` (the default) adds `--provenance` when the job has an OIDC
+  token and `github.event.repository.private` is `false`. When it is
+  `true`, or empty because the event carries no repository, the action
+  publishes without it and says why in the log.
+- `true` always adds it, and fails before any write when the job has no
+  OIDC token.
+- `false` never adds it.
 
 ## What it does
 
@@ -76,13 +90,17 @@ integrity can never be fixed by a re-run: npm versions are immutable.
 | `target`     |                     | the npm-registry target; by default every one            |
 | `repository` | `github.repository` | the repository holding the release's tag                 |
 | `token`      | `github.token`      | reads the tag (`contents: read`)                         |
+| `provenance` | `auto`              | `--provenance`: `auto`, `true` or `false` (above)        |
 
 ## Testing
 
 `test.sh` runs the script against the fake `npm` and `gh` of
 [`../release-lib/fakes`](../release-lib/README.md): a fresh publish
-(with `--access`, `--tag`, and `--provenance` under an OIDC token); a
-re-run once published; a re-run after `npm publish`, a `dist-tag add`
+(with `--access` and `--tag`); `--provenance` under an OIDC token from a
+public repository, and not from a private or unknown one, or with
+`provenance: false`; `provenance: true` from a private repository, and
+without an OIDC token (refused), and a value that is none of the three;
+a re-run once published; a re-run after `npm publish`, a `dist-tag add`
 and the parking tag's removal fail; the registry holding another build
 (refused, no writes); a patch release while `latest` and `1` point at a
 higher version (skipped with a warning) and a prerelease channel; an

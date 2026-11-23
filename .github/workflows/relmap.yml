@@ -531,7 +531,7 @@ jobs:
 
   # The npm packages, once the tags are minted: NODE_AUTH_TOKEN is the
   # secret NPM_TOKEN, or npm's trusted publishing through the job's OIDC
-  # token, which also signs the provenance.
+  # token, which also signs the provenance of a public repository.
   npm:
     needs: [plan, publish]
     if: >-

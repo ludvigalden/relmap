@@ -34,6 +34,29 @@ decision_load "${INPUT_RELEASE:?the release input is empty}"
 files="${INPUT_FILES:?the files input is empty}"
 repo="${INPUT_REPOSITORY:-${GITHUB_REPOSITORY:-}}"
 [ -n "$repo" ] || fail "no repository holding the tag $tag: give the repository input"
+
+# npm refuses provenance (HTTP 422) from a private repository, so auto asks
+# for it only from a public one; an unknown visibility counts as private.
+oidc="${ACTIONS_ID_TOKEN_REQUEST_URL:-}"
+provenance=""
+case "${INPUT_PROVENANCE:-auto}" in
+auto)
+  if [ -n "$oidc" ]; then
+    case "${INPUT_REPOSITORY_PRIVATE:-}" in
+    false) provenance=--provenance ;;
+    true) say "the repository is private: publishing without --provenance, which npm refuses from a private repository" ;;
+    *) say "the repository's visibility is unknown: publishing without --provenance (set the provenance input to true to ask for it)" ;;
+    esac
+  fi
+  ;;
+true)
+  [ -n "$oidc" ] ||
+    fail "provenance is true, but the job has no OIDC token: give it the permission id-token: write"
+  provenance=--provenance
+  ;;
+false) ;;
+*) fail "the provenance input is ${INPUT_PROVENANCE}, not auto, true or false" ;;
+esac
 report_unknown_kinds
 
 # The (artifact, target) pairs to publish, one JSON object a line.
@@ -112,8 +135,7 @@ while IFS= read -r item; do
       [ -n "$publish_tag" ] || publish_tag="$PARKING_TAG"
       set -- publish "$(jq -r .file <<<"$item")" --tag "$publish_tag"
       [ -n "$access" ] && set -- "$@" --access "$access"
-      # Provenance needs the run's OIDC token (id-token: write).
-      [ -n "${ACTIONS_ID_TOKEN_REQUEST_URL:-}" ] && set -- "$@" --provenance
+      [ -n "$provenance" ] && set -- "$@" "$provenance"
       npm "$@" >&2 </dev/null || fail "npm publish of $package@$version to $target failed"
       say "published $package@$version to $target under the tag $publish_tag"
     elif [ "$remote" != "$(jq -r .integrity <<<"$item")" ]; then

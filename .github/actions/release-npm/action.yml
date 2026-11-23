@@ -23,6 +23,12 @@ inputs:
   token:
     description: A token that can read the repository's tags (contents read).
     default: ${{ github.token }}
+  provenance:
+    description: >-
+      Whether to publish with --provenance: auto (only from a public
+      repository, under an OIDC token), true (fails without an OIDC
+      token) or false.
+    default: auto
 
 runs:
   using: composite
@@ -35,3 +41,5 @@ runs:
         INPUT_FILES: ${{ inputs.files }}
         INPUT_TARGET: ${{ inputs.target }}
         INPUT_REPOSITORY: ${{ inputs.repository }}
+        INPUT_PROVENANCE: ${{ inputs.provenance }}
+        INPUT_REPOSITORY_PRIVATE: ${{ github.event.repository.private }}

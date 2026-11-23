@@ -47,8 +47,43 @@ check "writes nothing" npm_writes 0
 
 fresh
 prepare 1.4.0 "latest 1"
-ACTIONS_ID_TOKEN_REQUEST_URL=https://token.test run "with an OIDC token" 0 "published" publish
+ACTIONS_ID_TOKEN_REQUEST_URL=https://token.test INPUT_REPOSITORY_PRIVATE=false \
+  run "public repository with an OIDC token" 0 "published" publish
 check "publishes with --provenance" eval 'count_is "^npm publish .* --provenance$" 1'
+
+fresh
+prepare 1.4.0 "latest 1"
+ACTIONS_ID_TOKEN_REQUEST_URL=https://token.test INPUT_REPOSITORY_PRIVATE=true \
+  run "private repository with an OIDC token" 0 "the repository is private: publishing without --provenance" publish
+check "publishes without --provenance" eval 'count_is "^npm publish " 1 && count_is "--provenance" 0'
+
+fresh
+prepare 1.4.0 "latest 1"
+ACTIONS_ID_TOKEN_REQUEST_URL=https://token.test \
+  run "unknown visibility with an OIDC token" 0 "the repository's visibility is unknown: publishing without --provenance" publish
+check "publishes without --provenance" eval 'count_is "^npm publish " 1 && count_is "--provenance" 0'
+
+fresh
+prepare 1.4.0 "latest 1"
+ACTIONS_ID_TOKEN_REQUEST_URL=https://token.test INPUT_REPOSITORY_PRIVATE=false INPUT_PROVENANCE=false \
+  run "provenance false with an OIDC token" 0 "published" publish
+check "publishes without --provenance" eval 'count_is "^npm publish " 1 && count_is "--provenance" 0'
+
+fresh
+prepare 1.4.0 "latest 1"
+ACTIONS_ID_TOKEN_REQUEST_URL=https://token.test INPUT_REPOSITORY_PRIVATE=true INPUT_PROVENANCE=true \
+  run "provenance true in a private repository" 0 "published" publish
+check "publishes with --provenance as told" eval 'count_is "^npm publish .* --provenance$" 1'
+
+fresh
+prepare 1.4.0 "latest 1"
+INPUT_PROVENANCE=true run "provenance true without an OIDC token" 1 "provenance is true, but the job has no OIDC token: give it the permission id-token: write" publish
+check "calls npm for nothing" eval 'count_is "^npm " 0'
+
+fresh
+prepare 1.4.0 "latest 1"
+INPUT_PROVENANCE=yes run "a provenance that is not auto, true or false" 1 "the provenance input is yes, not auto, true or false" publish
+check "calls npm for nothing" eval 'count_is "^npm " 0'
 
 fresh
 prepare 1.4.0 "latest 1"

@@ -341,7 +341,7 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
-      id-token: write # npm --provenance
+      id-token: write # npm --provenance, from a public repository
     steps:
       - uses: actions/download-artifact@v4
         with:
