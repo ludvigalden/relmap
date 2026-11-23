@@ -118,6 +118,7 @@ runs:
       run: '"$GITHUB_ACTION_PATH/setup.sh" plan'
       env:
         GH_TOKEN: ${{ inputs.token }}
+        INPUT_TOKEN_GIVEN: ${{ inputs.token != github.token }}
         INPUT_VERSION: ${{ inputs.version }}
         INPUT_SOURCE: ${{ inputs.source }}
         INPUT_REF: ${{ inputs.ref }}

@@ -20,7 +20,9 @@ action is named by in `uses:` is the relmap the job gets.
   toolchain the revision pins.
 - Used as a local action (`uses: ./.github/actions/setup-relmap`), as
   relmap's own gate uses it, it is the relmap of the checkout it sits
-  in: a pull request gets the relmap of its own tree.
+  in: a pull request gets the relmap of its own tree. It reads nothing
+  remote, so it needs no token; a `token` given anyway must read
+  `repository`, or the step fails rather than ignore a broken secret.
 
 A revision is a release when its workspace version is `X.Y.Z` and the
 tag `vX.Y.Z` is that commit. The version the job's relmap presents is
@@ -54,7 +56,7 @@ revision of `repository`, or another relmap checkout (with its history).
 | `ref`               |                                                                                 | a branch, tag or commit of `repository` whose relmap to install instead                                                                            |
 | `source`            |                                                                                 | the path of a relmap checkout whose relmap to build instead                                                                                        |
 | `repository`        | the action's own                                                                | where releases and revisions come from                                                                                                             |
-| `token`             | `github.token`                                                                  | reads the releases and the history of `repository`                                                                                                 |
+| `token`             | `github.token`                                                                  | reads the releases and the history of `repository`; unused for a checkout, but refused there when given and unable to read `repository`            |
 | `libc`              | `auto`                                                                          | `gnu` or `musl` for Linux; `auto` takes `musl` on Alpine or another musl system                                                                    |
 | `store`             | `$RUNNER_TEMP/relmap-ci/store`                                                  | the store directory, exported as `RELMAP_STORE`; point a self-hosted runner at a lasting one and set `cache: false`                                |
 | `cache`             | `true`                                                                          | restore and save relmap and its store through the Actions cache                                                                                    |

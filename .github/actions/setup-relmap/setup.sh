@@ -149,6 +149,19 @@ resolve_ref() {
   fail "$repository has no tag or branch $ref; give a tag, a branch or a full commit hash"
 }
 
+# A token given (not the default github.token) where the plan never
+# needs one: the checkout's relmap is built from the checkout. A token
+# that cannot read the repository is a mistake that would otherwise pass
+# silently, so it is refused; a working one is left unused.
+refuse_unusable_token() {
+  local repository="$1" why
+  why="the token given cannot read $repository; with the local action or source,"
+  why="$why relmap is built from that checkout and needs no token, so leave token out or give one that reads $repository"
+  [ -n "${GH_TOKEN:-}" ] || fail "token is given but empty (an unset secret?); leave it out, or set the secret"
+  GIT_TERMINAL_PROMPT=0 git -c http.extraheader="$(auth_header)" ls-remote "$(repo_url "$repository")" HEAD \
+    >/dev/null 2>&1 || fail "$why"
+}
+
 # The repository and ref the action was named by, from where the runner
 # put it: _actions/OWNER/REPO/REF/.github/actions/setup-relmap.
 action_origin() {
@@ -211,6 +224,7 @@ plan() {
       if [ -n "$(git -C "$root" status --porcelain --untracked-files=no)" ]; then
         commit="$commit-dirty-$(git -C "$root" diff HEAD | sha256_stdin | cut -c1-16)"
       fi
+      [ "${INPUT_TOKEN_GIVEN:-false}" != true ] || refuse_unusable_token "$repository"
     else
       mode=clone
       commit="$(resolve_ref "$repository" "$ref")"
