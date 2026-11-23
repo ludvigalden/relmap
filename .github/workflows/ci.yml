@@ -38,7 +38,8 @@
 # from its own commit for six platforms, and `publish` stages the
 # archives on a draft GitHub release, mints the annotated tag that
 # commits to their digests (release-mint) and publishes the draft (the
-# release-github action), one release after another in decide's order.
+# release-github action), one release after another in decide's order,
+# then moves the major tag (v0) to the newest release.
 # `verify` probes each line's current release (decide's `published`
 # decisions) and fails the run when one is incomplete. With nothing
 # planned, the jobs after `plan` are skipped. A publish is never
@@ -394,6 +395,13 @@ jobs:
           step: publish
           release: ${{ toJSON(matrix.release) }}
           token: ${{ steps.app-token.outputs.token || secrets.RELMAP_RELEASE_TOKEN || github.token }}
+      # Callers of the reusable workflow name @v0: it follows the
+      # newest release, whose archive setup-relmap installs.
+      - name: Move the major tag to the newest release
+        env:
+          VERSION: ${{ matrix.release.version }}
+          GH_TOKEN: ${{ steps.app-token.outputs.token || secrets.RELMAP_RELEASE_TOKEN || github.token }}
+        run: .github/gate/move-major.sh
 
   # Each line's current release is complete: published on GitHub with
   # the assets its tag lists. One whose publish broke off after the tag

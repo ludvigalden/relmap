@@ -107,4 +107,42 @@ case_ "draft pull request runs no fixtures and records nothing" \
   "fixtures=false actions=false record=false" \
   EVENT=pull_request BASE="$C" DRAFT=true FAKE_GATED="$(tree "$C")"
 
+# move-major.sh against a gh that serves $FAKE_TAGS (one ref per line),
+# resolves v<version> through an annotated tag to a commit, and logs
+# its writes.
+cat >"$work/bin/gh" <<'STUB'
+#!/usr/bin/env bash
+echo "gh $*" >>"$FAKE_GH_LOG"
+case "$*" in
+  *"git/matching-refs/tags/"*) printf '%s\n' $FAKE_TAGS ;;
+  *"git/ref/tags/v0 "*|*"git/ref/tags/v0") [ -n "${FAKE_V0:-}" ] || exit 1; echo "{}" ;;
+  *"git/ref/tags/v"*"--jq .object.sha"*) echo tagobject ;;
+  *"git/ref/tags/v"*"--jq .object.type"*) echo tag ;;
+  *"git/tags/tagobject"*) echo "c0ffee commit" ;;
+  *"-X PATCH"*|*"-X POST"*) ;;
+  *) echo "unexpected: gh $*" >&2; exit 64 ;;
+esac
+STUB
+chmod +x "$work/bin/gh"
+
+# major NAME VERSION TAGS V0 WANT: runs move-major.sh and compares its
+# writes to WANT ("" for none).
+major() {
+  local name="$1" got
+  : >"$work/gh.log"
+  if ! env -i PATH="$work/bin:$PATH" GITHUB_REPOSITORY=o/r GH_TOKEN=t VERSION="$2" \
+    FAKE_TAGS="$3" FAKE_V0="$4" FAKE_GH_LOG="$work/gh.log" "$here/move-major.sh" >"$work/log" 2>&1; then
+    echo "FAIL $name: move-major.sh failed"; sed 's/^/  /' "$work/log"; failed=1; return
+  fi
+  got="$(grep -E -- '-X (PATCH|POST)' "$work/gh.log" | sed 's/^gh api //' || true)"
+  if [ "$got" = "$5" ]; then echo "ok   $name"; else
+    echo "FAIL $name"; echo "  want: $5"; echo "  got:  $got"; failed=1
+  fi
+}
+major "the newest release creates v0" 0.4.0 "refs/tags/v0.3.0 refs/tags/v0.4.0" "" \
+  "-X POST repos/o/r/git/refs -f ref=refs/tags/v0 -f sha=c0ffee"
+major "the newest release moves v0" 0.10.0 "refs/tags/v0.9.0 refs/tags/v0.10.0 refs/tags/v0" 1 \
+  "-X PATCH repos/o/r/git/refs/tags/v0 -f sha=c0ffee -F force=true"
+major "an older release leaves v0" 0.3.1 "refs/tags/v0.3.1 refs/tags/v0.4.0" 1 ""
+
 exit "$failed"
