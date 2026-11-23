@@ -185,6 +185,14 @@ RELEASE="$(tern_decision 1.4.0)"
 tern_build 1.4.0
 run "a release with files against a tag that lists none" 1 "lists other files than tern 1.4.0 carries" mint
 
+# A download that matched no artifact: an empty files directory, for a
+# release that names files.
+fresh
+RELEASE="$(tern_decision 1.4.0)"
+rm -rf "$work/files" && mkdir -p "$work/files"
+run "an empty download directory" 1 "$work/files holds no files, and should hold" mint
+check "writes nothing" no_writes
+
 RELEASE='{"decision":"none","line":"tern"}'
 run "a none decision" 1 "not a release or published decision" mint
 check "calls nothing" eval '[ ! -s "$work/log" ]'

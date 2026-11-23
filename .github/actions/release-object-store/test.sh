@@ -124,4 +124,13 @@ RELEASE="$(tern_decision 1.4.0)"
 run "only the target named" 0 "" env INPUT_TARGET=mirror-az INPUT_RELEASE="$RELEASE" INPUT_FILES="$work/files" "$here/publish.sh"
 check "uploads the one Azure blob" eval 'uploads 1 && holds "$AZ" "$DARWIN"'
 
+# A download that matched no artifact: an empty files directory.
+fresh
+RELEASE="$(tern_decision 1.4.0)"
+tern_build 1.4.0
+tern_mint
+rm -rf "$work/files" && mkdir -p "$work/files"
+run "an empty download directory" 1 "$work/files holds no files, and should hold" publish
+check "calls no cloud" eval 'count_is "^(aws|gcloud|az) " 0'
+
 finish

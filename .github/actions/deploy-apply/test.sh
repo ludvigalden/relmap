@@ -210,6 +210,14 @@ INPUT_ENVIRONMENT=staging INPUT_EVIDENCE="$work/evidence
 $work/missing" run "an evidence directory that is not there" 1 "the evidence directory $work/missing is not there" apply
 check "relmap not called" relmap_not_called
 
+# A download that matched no artifact leaves its directory empty.
+mkdir -p "$work/empty"
+INPUT_ENVIRONMENT=staging INPUT_EVIDENCE="$work/evidence
+$work/empty" run "an empty evidence directory" 1 "$work/empty holds no files, and should hold" apply
+check "relmap not called" relmap_not_called
+INPUT_ENVIRONMENT=staging INPUT_FILES="$work/empty" run "an empty files directory" 1 "$work/empty holds no files, and should hold" apply
+check "relmap not called" relmap_not_called
+
 # The split of plan and apply.
 setup
 INPUT_ENVIRONMENT=staging INPUT_PREPARED="" run "split without prepared" 1 "split is true and no prepared input" apply

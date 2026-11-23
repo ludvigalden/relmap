@@ -129,10 +129,12 @@ fi
 while IFS= read -r dir; do
   [ -n "$dir" ] || continue
   [ -d "$dir" ] || fail "the evidence directory $dir is not there: download the other environments' deploy artifacts there, or leave it out"
+  dir_has_files "$dir" "this run's deploy documents"
   args+=(--evidence "$dir")
 done <<<"$evidence"
 if [ -n "$files" ]; then
   [ -d "$files" ] || fail "the files directory $files is not there"
+  dir_has_files "$files" "the artifacts' files"
   args+=(--files "$files")
 fi
 [ -z "${INPUT_NOW:-}" ] || args+=(--now "$INPUT_NOW")

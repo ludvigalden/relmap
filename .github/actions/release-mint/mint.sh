@@ -37,6 +37,7 @@ files="${INPUT_FILES:?the files input is empty}"
 repo="${INPUT_REPOSITORY:-${GITHUB_REPOSITORY:-}}"
 [ -n "$repo" ] || fail "no repository to mint $tag in: give the repository input"
 
+[ ! -s "$work/release.names" ] || dir_has_files "$files" "the files of $what"
 files_check "$files" "$work/release.names" "$work/built.sums"
 say "built $(wc -l <"$work/release.names" | tr -d ' ') file(s) of $what"
 

@@ -53,6 +53,7 @@ for target in $(jq -r '.[].name' <<<"$targets"); do
 done
 
 jq -r .file "$work/objects" | LC_ALL=C sort -u >"$work/send.names"
+dir_has_files "$files" "the files of $what"
 tag_require "$repo" "$files" "$work/send.names"
 
 # Every object is probed before anything is uploaded.

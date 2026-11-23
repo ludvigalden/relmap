@@ -89,6 +89,11 @@ deployment whose plan it expected. With `split: false`, as on
 deploy-probe, no saved plan is used and each deployment is planned and
 applied here.
 
+An `evidence` or `files` directory that holds no file fails the step
+before relmap runs: `actions/download-artifact` succeeds with nothing
+when its pattern matches no artifact, and an empty download is that,
+not evidence.
+
 ## Inputs and outputs
 
 | Input               | Default                            | What it does                                                              |

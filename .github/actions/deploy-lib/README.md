@@ -144,15 +144,16 @@ hours, or daily) and dispatch the workflow when a promotion is due.
 
 ## What is read, not observed
 
-The template and the actions rely on five GitHub behaviours known only
-from GitHub's documentation, to confirm in a sandbox repository before
-relying on them:
+The template and the actions rely on five GitHub behaviours. Item 2 was
+observed in a sandbox repository; the others are known only from
+GitHub's documentation, to confirm in one before relying on them:
 
 1. a job waiting for an environment's approval counts as pending in its
    concurrency group, so a newer run's job replaces it;
-2. `actions/download-artifact` with a `pattern` that matches nothing
-   fails rather than succeeds empty (deploy-plan's decide stage refuses
-   an empty directory either way);
+2. `actions/download-artifact@v4` with a `pattern` that matches nothing
+   succeeds and downloads nothing, so every action that reads a download
+   refuses an empty directory: deploy-plan's decide stage, deploy-apply's
+   `evidence` and `files`, and the release actions' `files`;
 3. the token permission `GET /repos/{repo}/environments/{name}` needs in
    a private repository (the template grants `actions: read`;
    deploy-apply fails when the call is refused);

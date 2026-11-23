@@ -169,6 +169,19 @@ files_for_target() {
     | .files[].name] | unique | .[]' <<<"$decision" | LC_ALL=C sort -u
 }
 
+# Fails unless the directory $1 holds a file (SHA256SUMS aside); $2 says
+# what it should hold, in the message. actions/download-artifact
+# succeeds with no files when its pattern matches no artifact, so an
+# empty download is refused here, naming that cause.
+dir_has_files() {
+  local dir="$1" whatfor="$2"
+  if [ -d "$dir" ] &&
+    [ -n "$(find "$dir" -type f ! -path "$dir/SHA256SUMS" -print 2>/dev/null | head -n1)" ]; then
+    return 0
+  fi
+  fail "$dir holds no files, and should hold $whatfor: a download step whose name or pattern matches no artifact succeeds with nothing; check that it matches the artifacts the build job uploaded"
+}
+
 # Holds the directory $1 to the names in the file $2: every one must be
 # there, and nothing else but the names in the file $5 (by default $2)
 # may be; a SHA256SUMS is ignored (release-github writes it). Writes the

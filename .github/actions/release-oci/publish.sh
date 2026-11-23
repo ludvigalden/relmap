@@ -49,6 +49,7 @@ jq -c 'select(.artifact.kind == "oci-image")' "$work/pairs" >"$work/oci.pairs"
 [ -s "$work/oci.pairs" ] || exit 0
 
 jq -r '.artifact.files[].name' "$work/oci.pairs" | LC_ALL=C sort -u >"$work/send.names"
+dir_has_files "$files" "the files of $what"
 tag_require "$repo" "$files" "$work/send.names"
 
 # Every pair is probed before anything is written.

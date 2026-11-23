@@ -160,4 +160,13 @@ tern_build 1.4.0
 run "no npm-registry target" 0 "goes to an npm-registry target: nothing to do" publish
 check "calls nothing" eval '[ ! -s "$work/log" ]'
 
+# A download that matched no artifact: an empty files directory.
+fresh
+RELEASE="$(tern_decision 1.4.0)"
+tern_build 1.4.0
+tern_mint
+rm -rf "$work/files" && mkdir -p "$work/files"
+run "an empty download directory" 1 "$work/files holds no files, and should hold" publish
+check "calls npm for nothing" eval 'count_is "^npm " 0'
+
 finish

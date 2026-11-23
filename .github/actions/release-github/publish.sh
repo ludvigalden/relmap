@@ -61,6 +61,7 @@ if [ "$step" = stage ]; then
   files="${INPUT_FILES:?the files input is empty: stage uploads the built files}"
   # The other files of the release may be there too: one download of a
   # release's every artifact serves both this step and release-mint.
+  dir_has_files "$files" "the files of $what for $target"
   files_check "$files" "$work/expected" "$work/built.sums" "$target" "$work/release.names"
   say "built $(wc -l <"$work/expected" | tr -d ' ') file(s) of $what for $repo"
   tag_read "$repo"

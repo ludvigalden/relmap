@@ -338,6 +338,14 @@ for mode in digest download; do
     check "calls nothing" no_calls
   done
 
+  # A download that matched no artifact leaves the files directory
+  # empty; stage says so before anything else.
+  fresh
+  build 0.3.0
+  rm -rf "$work/files" && mkdir -p "$work/files"
+  STEPS=stage run "stage from an empty download directory" 1 "$work/files holds no files, and should hold"
+  check "calls nothing" no_calls
+
   # Two releases in a row, as the publish job runs them.
   fresh
   build 0.3.0

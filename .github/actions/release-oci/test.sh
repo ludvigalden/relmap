@@ -115,4 +115,13 @@ tern_build 1.4.0
 run "no oci-registry target" 0 "goes to an oci-registry target: nothing to do" publish
 check "calls nothing" eval '[ ! -s "$work/log" ]'
 
+# A download that matched no artifact: an empty files directory.
+fresh
+RELEASE="$(tern_decision 1.4.0)"
+tern_build 1.4.0
+tern_mint
+rm -rf "$work/files" && mkdir -p "$work/files"
+run "an empty download directory" 1 "$work/files holds no files, and should hold" publish
+check "calls crane for nothing" eval 'count_is "^crane " 0'
+
 finish
