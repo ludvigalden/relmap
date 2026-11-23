@@ -802,8 +802,8 @@ fn written(
 }
 
 /// `Ok` when `got` holds the bytes `oracle` holds. A `.json` oracle is
-/// first compared as a JSON document, so a content difference is
-/// reported by its JSON pointer before a layout one.
+/// first compared as a JSON document, then by layout with its
+/// `seconds` numbers levelled as that comparison levels them.
 fn same_bytes(got: &[u8], oracle: &Path) -> Result<(), String> {
     if oracle
         .extension()
@@ -811,10 +811,22 @@ fn same_bytes(got: &[u8], oracle: &Path) -> Result<(), String> {
     {
         let text = std::str::from_utf8(got).map_err(|_| "the output is not UTF-8".to_owned())?;
         json::matches(text, oracle)?;
+        let want = std::fs::read_to_string(oracle)
+            .map_err(|error| format!("cannot read {}: {error}", oracle.display()))?;
+        return same_layout(
+            json::level_seconds(text).as_bytes(),
+            json::level_seconds(&want).as_bytes(),
+        );
     }
     let want = std::fs::read(oracle)
         .map_err(|error| format!("cannot read {}: {error}", oracle.display()))?;
-    match got.iter().zip(&want).position(|(got, want)| got != want) {
+    same_layout(got, &want)
+}
+
+/// `Ok` when `got` and `want` are the same bytes; otherwise where they
+/// first differ.
+fn same_layout(got: &[u8], want: &[u8]) -> Result<(), String> {
+    match got.iter().zip(want).position(|(got, want)| got != want) {
         None if got.len() == want.len() => Ok(()),
         None => Err(format!(
             "{} bytes found, {} expected",

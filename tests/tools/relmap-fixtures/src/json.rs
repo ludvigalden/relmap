@@ -1,6 +1,6 @@
 //! The `json FILE` expectation: stdout and the expected file each hold
-//! one JSON document, compared structurally. Objects are maps, so key
-//! order does not matter; arrays are sequences, so element order does.
+//! one JSON document, compared structurally, key order aside. A
+//! `seconds` member is wall-clock time: any number matches any other.
 
 use std::path::Path;
 
@@ -69,6 +69,7 @@ fn first_difference(got: &Value, want: &Value, at: String) -> Option<(String, St
             keys.into_iter().find_map(|key| {
                 let here = format!("{at}/{}", key.replace('~', "~0").replace('/', "~1"));
                 match (got.get(key), want.get(key)) {
+                    (Some(Value::Number(_)), Some(Value::Number(_))) if key == "seconds" => None,
                     (Some(got), Some(want)) => first_difference(got, want, here),
                     (got, want) => Some((here, shown(got), shown(want))),
                 }
@@ -86,4 +87,27 @@ fn first_difference(got: &Value, want: &Value, at: String) -> Option<(String, St
         _ if got == want => None,
         _ => Some((at, got.to_string(), want.to_string())),
     }
+}
+
+/// `text` with the number after every `"seconds":` cut down to `0`, so
+/// a byte comparison of two JSON layouts ignores durations as
+/// [`matches`] does.
+pub(crate) fn level_seconds(text: &str) -> String {
+    const MARKER: &str = "\"seconds\":";
+    let mut out = String::new();
+    let mut rest = text;
+    while let Some(at) = rest.find(MARKER) {
+        let after = &rest[at + MARKER.len()..];
+        let number = after.trim_start_matches([' ', '\t']);
+        out.push_str(&rest[..at + MARKER.len() + after.len() - number.len()]);
+        let tail = number.trim_start_matches(|ch: char| {
+            ch.is_ascii_digit() || matches!(ch, '.' | '-' | '+' | 'e' | 'E')
+        });
+        if tail.len() != number.len() {
+            out.push('0');
+        }
+        rest = tail;
+    }
+    out.push_str(rest);
+    out
 }

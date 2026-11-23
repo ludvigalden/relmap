@@ -105,7 +105,9 @@
 #   json FILE          stdout is one JSON document structurally equal to
 #                      FILE in the composed tree: object keys in any
 #                      order, array elements in order; the first
-#                      difference is reported by its JSON pointer
+#                      difference is reported by its JSON pointer. A
+#                      `seconds` member is a wall-clock duration: any
+#                      number there matches any other
 #   json-fixture FILE  as json, but FILE is read from the committed
 #                      fixture directory before composition, so a
 #                      scenario's expected/ directory can be named
