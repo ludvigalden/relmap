@@ -1,0 +1,111 @@
+defaults kind=relmap fixture="run/libs/dart"
+
+// ---- dart library ----
+
+// dart.dart-format: `Changed PATH` per file.
+case libs-dart-format-findings {
+    env "STUB_TOOLS" "%tree%/rec/format-findings:%tree%/rec/versions"
+    env "STUB_ROOT" "%tree%"
+    step "stub" "link" "%case%/bin" "dart" "flutter"
+    run "check" "--only" "dart.dart-format" "--json"
+    exit 1
+    records "expect/format-findings.jsonl"
+}
+
+case libs-dart-format-clean {
+    env "STUB_TOOLS" "%tree%/rec/format-clean:%tree%/rec/versions"
+    env "STUB_ROOT" "%tree%"
+    step "stub" "link" "%case%/bin" "dart" "flutter"
+    run "check" "--only" "dart.dart-format" "dp/lib/dp.dart" "--json"
+    exit 0
+    records "expect/format-clean.jsonl"
+}
+
+// dart.dart-analyze: one JSON document; the package's dependencies are
+// a precondition its install probe holds.
+case libs-dart-analyze-findings {
+    env "STUB_TOOLS" "%tree%/rec/analyze-findings:%tree%/rec/versions"
+    env "STUB_ROOT" "%tree%"
+    step "stub" "link" "%case%/bin" "dart" "flutter"
+    step "stub" "write" "dp/.dart_tool/package_config.json" "{}"
+    run "check" "--only" "dart.dart-analyze" "--json"
+    exit 1
+    records "expect/analyze-findings.jsonl"
+}
+
+case libs-dart-analyze-clean {
+    env "STUB_TOOLS" "%tree%/rec/analyze-clean:%tree%/rec/versions"
+    env "STUB_ROOT" "%tree%"
+    step "stub" "link" "%case%/bin" "dart" "flutter"
+    step "stub" "write" "dp/.dart_tool/package_config.json" "{}"
+    run "check" "--only" "dart.dart-analyze" "--json"
+    exit 0
+    records "expect/analyze-clean.jsonl"
+}
+
+// dart.dart-analyze: without the package's dependencies it is skipped.
+case libs-dart-analyze-needs-install {
+    env "STUB_TOOLS" "%tree%/rec/analyze-clean:%tree%/rec/versions"
+    env "STUB_ROOT" "%tree%"
+    step "stub" "link" "%case%/bin" "dart" "flutter"
+    run "check" "--only" "dart.dart-analyze" "--json"
+    exit 3
+    stdout "needs-install"
+}
+
+// dart.dart-test: the JSON events; hidden tests (suite loading) left out.
+case libs-dart-test-findings {
+    env "STUB_TOOLS" "%tree%/rec/test-findings:%tree%/rec/versions"
+    env "STUB_ROOT" "%tree%"
+    step "stub" "link" "%case%/bin" "dart" "flutter"
+    step "stub" "write" "dp/.dart_tool/package_config.json" "{}"
+    run "test" "--only" "dart.dart-test" "--json"
+    exit 1
+    records "expect/test-findings.jsonl"
+}
+
+case libs-dart-test-clean {
+    env "STUB_TOOLS" "%tree%/rec/test-clean:%tree%/rec/versions"
+    env "STUB_ROOT" "%tree%"
+    step "stub" "link" "%case%/bin" "dart" "flutter"
+    step "stub" "write" "dp/.dart_tool/package_config.json" "{}"
+    run "test" "--only" "dart.dart-test" "--json"
+    exit 0
+    records "expect/test-clean.jsonl"
+}
+
+// dart.pub-get: no package configuration yet, so pub get runs and writes
+// one; a pubspec its lockfile does not satisfy fails.
+case libs-dart-pubget-run {
+    env "STUB_TOOLS" "%tree%/rec/pubget-run:%tree%/rec/versions"
+    env "STUB_ROOT" "%tree%"
+    env "STUB_STATE" "%case%/stub-applied"
+    step "stub" "link" "%case%/bin" "dart" "flutter"
+    run "install" "--only" "dart.pub-get" "--json"
+    exit 0
+    records "expect/pubget-run.jsonl"
+}
+
+case libs-dart-pubget-error {
+    env "STUB_TOOLS" "%tree%/rec/pubget-error:%tree%/rec/versions"
+    env "STUB_ROOT" "%tree%"
+    step "stub" "link" "%case%/bin" "dart" "flutter"
+    run "install" "--only" "dart.pub-get" "--json"
+    exit 3
+    records "expect/pubget-error.jsonl"
+}
+
+case libs-dart-vet {
+    run "vet" "map"
+    exit 0
+}
+
+case libs-dart-configure {
+    layer "run/libs/dart-configure"
+    env "STUB_TOOLS" "%tree%/rec/format-clean:%tree%/rec/versions"
+    env "STUB_ROOT" "%tree%"
+    step "stub" "link" "%case%/bin" "dart" "flutter"
+    run "check" "--only" "dart.dart-format" "--json"
+    exit 0
+    stdout "\"members\":[\"dp/lib/dp.dart\",\"dp/test/dp_test.dart\"]"
+}

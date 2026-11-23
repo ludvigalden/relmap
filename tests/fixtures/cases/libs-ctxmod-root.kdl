@@ -1,0 +1,22 @@
+defaults kind=relmap fixture="run/libs/ctxmod-root"
+
+// A repository that is a module itself: its root is the component, and
+// the profile is in effect by the marker with no import.
+case libs-ctxmod-root-module {
+    run "list" "units"
+    exit 0
+    stdout "unit . kinds [ctxmod-module] id github.com/example/state workspaces [] tags [ctxmod]"
+}
+
+case libs-ctxmod-root-marker {
+    run "list" "profiles"
+    exit 0
+    stdout "profile ctxmod on [marker module.yaml]"
+}
+
+case libs-ctxmod-root-vet {
+    run "vet" "map"
+    exit 0
+    stdout "ok: vet map documents=1 files=3 components=1 parts=0 edges=0"
+    errors
+}

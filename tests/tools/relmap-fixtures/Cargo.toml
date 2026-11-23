@@ -8,4 +8,5 @@ autotests = false
 workspace = true
 
 [dependencies]
+cases-kdl = { path = "../../../pkg/rs/cases-kdl" }
 serde_json = { workspace = true }

@@ -127,30 +127,28 @@ repo relmap {
         }
         needs relmap.bins
     }
-    // The manifest's cases, one per `case NAME` block. A case reads the
-    // fixture, the layer and the config home its block names, and the
-    // embedded library; everything else under tests/fixtures is some
-    // other case's. The suite is cheap enough to run whole unasked.
+    // The case files, one per group of cases under tests/fixtures/cases:
+    // relmap names a group by its file's stem and hands the harness
+    // stems, and the harness reports each case of a group as a part of
+    // it. A group reads the fixtures, layers and config homes its cases
+    // name, and the embedded library. The suite is cheap enough to run
+    // whole unasked.
     suite fixtures action=relmap.fixtures {
-        about "The fixture manifest: one case per `case NAME` block"
-        root "tests/fixtures"
-        discover static lines "tests/fixtures/cases.txt" {
-            case #"^case (?<id>\S+)$"#
-            dep #"^\s+(?:fixture|layer|config-home) (?<path>\S+)(?: at=\S+)?$"# \
-                    prefix="tests/fixtures/"
-        }
-        // The harness lists the same cases itself, with what each reads;
+        about "The fixture cases: one group per case file under tests/fixtures/cases"
+        root "tests/fixtures/cases"
+        discover static files "*.kdl" id=stem
+        // The harness lists the same groups itself, with what each reads;
         // it is one of the binaries the build makes.
         discover engine {
             run "{capture.bins.relmap-fixtures}" "--repo" "." "--list" "--format" \
                     "relmap-cases"
-            inputs "tests/fixtures/cases.txt"
+            inputs "tests/fixtures/cases/**" "pkg/kdl/schemas/cases/**"
             timeout "1m"
         }
-        // At most 150 cases a run of the harness, so the suite's batches
+        // At most 12 groups a run of the harness, so the suite's batches
         // run side by side as the action's slots allow: each run has its
         // own scratch root and each case its own home.
-        select case max=150
+        select case max=12
         uses "pkg/kdl/**"
         // The workspace manifest, the lock and the toolchain pin fix what
         // the binaries under test are built from, beside the crates the

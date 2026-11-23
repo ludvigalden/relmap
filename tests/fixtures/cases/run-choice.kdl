@@ -1,0 +1,205 @@
+defaults kind=relmap fixture="run/choice"
+
+// ==== end release records ====
+
+
+// ==== tool choice: concerns, claims, choose and prefer ====
+//
+// run/choice: two formatters of the text and data files, each narrowed
+// by claims read from its own configuration (an include list a nested
+// configuration extends, a switch, ignore files at the root and beside
+// the configuration, gitignore excludes, a list of kinds, a key of a
+// manifest as the configuration, a module that does not read), a linter
+// that also type-checks where its configuration says so, a type checker
+// of a crate's text files, and an action with no concern. Each scenario
+// layer adds a preference or a choice.
+
+// Nothing decides between the two formatters, nor between the linter's
+// type checks and the type checker: one finding per pair and class.
+case choice-conflict-vet {
+    run "vet" "map"
+    exit 1
+    errors "RELMAP-RUN005" "RELMAP-RUN005" "RELMAP-RUN005"
+    stderr "two tools claim a.txt (and 3 more files) for format; signals: demo.fa none; demo.fb none; add `choose format demo.fa { classes text }`"
+    stderr "two tools claim sub/f.dat for format; signals: demo.fa none; demo.fb none; add `choose format demo.fa { classes data }`"
+    stderr "two tools claim crate/n.txt for types; signals: demo.ln none; demo.tc none; add `choose types demo.ln { classes text }`"
+    stderr-lacks "demo.hygiene"
+}
+
+// The same conflict found while planning a run: the map is invalid.
+case choice-conflict-check {
+    run "check" "--json"
+    exit 2
+    errors "RELMAP-RUN005" "RELMAP-RUN005" "RELMAP-RUN005"
+    stdout "\"cause\":\"map-invalid\",\"exit\":2"
+}
+
+// Every claim form, file by file: what each claim left out and the file
+// it read, and who serves a concern where the map chose.
+case choice-claims-explain {
+    layer "run/choice-choose"
+    run "plan" "check" "--explain" "--json"
+    exit 0
+    records "expect/claims-explain.jsonl"
+}
+
+// The same as lines, beside the plan's table: the ignore files a claim
+// read are passed by path, from each group's directory.
+case choice-explain-text {
+    layer "run/choice-choose"
+    run "plan" "check" "--explain"
+    exit 0
+    stdout "claim demo.fa leaves skip.txt: ignore-file .faignore (.faignore)"
+    stdout "claim demo.fa leaves sub/e.dat: ignore-file .faignore (sub/.faignore)"
+    stdout "claim demo.fa leaves sub/c2.txt: includes /include (sub/fa.json)"
+    stdout "claim demo.fa leaves sub/gen/g.txt: includes /include (sub/fa.json)"
+    stdout "claim demo.fa leaves sub2/i.dat: switch /data (sub2/fa.json)"
+    stdout "claim demo.fb leaves b.dat: excludes /exclude (fb.toml)"
+    stdout "claim demo.fb leaves sub2/h.txt: switch /kinds/* (sub2/fbpkg.json)"
+    stdout "choice format a.txt: demo.fa over demo.fb (map: the map chooses it (map/choose.kdl:5:5))"
+    stdout "choice types crate/n.txt: demo.tc over demo.ln (map: the map chooses it (map/choose.kdl:11:5))"
+    stdout "stub fmt-check --ignore-path=../.faignore --ignore-path=.faignore c.txt"
+    stdout "findings of types on 8 file(s) withheld: another action serves types there"
+}
+
+// Without --explain, the plan says nothing of claims.
+case choice-explain-off {
+    layer "run/choice-choose"
+    run "plan" "check"
+    exit 0
+    stdout-lacks "claim demo.fa leaves"
+}
+
+// The repository's preference: fb wherever its configuration resolves
+// (fb.toml at the root, the fb key of sub2/fbpkg.json), fa before it
+// nowhere; fa keeps what fb's claims leave; ln type-checks the crate's
+// text, so tc is superseded with the evidence.
+case choice-prefer {
+    layer "run/choice-prefer"
+    run "plan" "check" "--json" "--explain"
+    exit 0
+    records "expect/prefer.jsonl"
+}
+
+// Signals by strength: a dependency outweighs a script, a value and a
+// file; a value of the configuration decides the type checks.
+case choice-signals {
+    layer "run/choice-signals"
+    run "plan" "check" "--json" "--explain"
+    exit 0
+    records "expect/signals.jsonl"
+}
+
+// A run under the map's choices: tc type-checks the crate's text, so
+// ln's type finding there is withheld and its style finding reported.
+case choice-choose-run {
+    layer "run/choice-choose"
+    run "check" "--json"
+    exit 1
+    records "expect/choose-run.jsonl"
+}
+
+// A local choice outweighs the map's.
+case choice-local {
+    layer "run/choice-local"
+    run "plan" "check" "--json"
+    exit 0
+    records "expect/local.jsonl"
+}
+
+// choose none: nobody formats the data files, which vet does not note.
+case choice-none {
+    layer "run/choice-none"
+    run "plan" "check" "--json"
+    exit 0
+    records "expect/none.jsonl"
+}
+
+case choice-none-vet {
+    layer "run/choice-none"
+    run "vet" "map"
+    exit 0
+    stderr-lacks "RELMAP-RUN042"
+}
+
+// Several actions chosen: both formatters run where both claim.
+case choice-overlap {
+    layer "run/choice-overlap"
+    run "plan" "check" "--json"
+    exit 0
+    records "expect/overlap.jsonl"
+}
+
+// fix writes only what the chosen formatter serves: the text files fa
+// claims, never the ones its claims leave out; the data files to fb,
+// which leaves b.dat to nobody.
+case choice-fix {
+    layer "run/choice-choose"
+    run "fix"
+    file-holds "a.txt" "GOOD"
+    file-holds "sub/c.txt" "GOOD"
+    file-holds "sub/f.dat" "GOOD"
+    file-holds "skip.txt" "BAD"
+    file-holds "sub/c2.txt" "BAD"
+    file-holds "b.dat" "BAD"
+}
+
+// A configuration that does not read claims everything, and a class
+// whose every file the claims leave out is noted; neither fails.
+case choice-vet-info {
+    layer "run/choice-info"
+    run "vet" "map"
+    exit 0
+    errors
+    stderr "info[RELMAP-RUN041]: demo.fa reads mod/fa.ts, which relmap cannot read (fa.ts is a module a runtime evaluates, which relmap does not run): it claims every file it selects there; add `choose format demo.fa { classes … }` where another tool should serve them"
+    stderr "info[RELMAP-RUN042]: no action claims listing files for format: demo.fc select(s) them and their claims leave every one out"
+}
+
+// Claims, concerns and choices that cannot be read as written.
+case choice-vet-invalid {
+    layer "run/choice-invalid"
+    run "vet" "map"
+    exit 1
+    errors "RELMAP-RUN003" "RELMAP-RUN004" "RELMAP-RUN040" "RELMAP-RUN040" "RELMAP-RUN040" "RELMAP-RUN040" "RELMAP-RUN040" "RELMAP-RUN043" "RELMAP-RUN043" "RELMAP-RUN043" "RELMAP-RUN043" "RELMAP-RUN043" "RELMAP-RUN043" "RELMAP-RUN043" "RELMAP-RUN043" "RELMAP-RUN045" "RELMAP-RUN045"
+    stderr "choose format names demo.missing, which is no action the map imports"
+    stderr "choose format names none, which cannot stand beside actions"
+    stderr "choose styles names styles, which no action in effect serves as a concern"
+    stderr "choose lint names demo.hygiene, which does not serve lint"
+    stderr #"concern format of demo.bad tests "claim nothing", which names a claim form the action does not declare"#
+    stderr "claim switch of demo.bad tests its value one way: equals, matches or lacks"
+    stderr "concern format of demo.unitfmt never serves a file"
+    stderr "concern lint of demo.filecover takes covers"
+}
+
+// vet --probe runs the claim probe and compares: the tool lists a file
+// the claims leave out, and leaves out one they keep.
+case choice-probe {
+    layer "run/choice-probe"
+    run "vet" "map" "--probe"
+    exit 0
+    stdout "probe demo.fp tool=2 claims=2"
+    stderr "warning[RELMAP-RUN044]: demo.fp: the tool would touch old.lst, which its claims leave out"
+    stderr "warning[RELMAP-RUN044]: demo.fp: its claims keep kept.lst, which the tool would not touch"
+    stdout "ok: vet map --probe actions=1 differences=2"
+}
+
+// A requirement with when applies only where its condition holds.
+case choice-require-when {
+    layer "run/choice-require"
+    run "plan" "check" "--json" "--only" "demo.strict"
+    exit 0
+    records "expect/require.jsonl"
+}
+
+// ==== tool choice: configuration formats ====
+
+// A configuration is read by its extension in the standard formats
+// only: a JSON5 file is not read as JSONC, so its claims are unknown and
+// the action claims every file it selects.
+case choice-json5-not-read {
+    layer "run/choice-json5"
+    run "vet" "map"
+    exit 0
+    errors
+    stderr "info[RELMAP-RUN041]: demo.fc reads fc.json5, which relmap cannot read (fc.json5 is JSON5, which relmap does not read (it reads JSON, JSONC, TOML and YAML))"
+}

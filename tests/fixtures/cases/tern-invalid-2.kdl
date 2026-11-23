@@ -1,0 +1,775 @@
+defaults kind=relmap fixture="tern"
+
+// A fallback target the history does not hold fails against its record.
+// vet changelog reads no git, so it passes the same tree.
+case invalid-rewrite-unresolved-fallback-target {
+    layer "invalid/rewrite-unresolved-fallback-target"
+    in-history
+    run "list" "refs"
+    exit 1
+    errors "RELMAP-RWR004"
+    stderr "rewrite lost-squash falls back to dead000000000000000000000000000000000001, which does not resolve: no such commit"
+    stderr "--> changelog/rewrites/2026/10/20/lost-squash.kdl"
+}
+
+case rewrite-unresolved-fallback-target-vet {
+    layer "invalid/rewrite-unresolved-fallback-target"
+    path-without "git"
+    run "vet" "changelog"
+    exit 0
+    errors
+}
+
+// A release of a line the map does not declare.
+case invalid-link-unknown-release-line {
+    layer "invalid/link-unknown-release-line"
+    run "vet" "changelog"
+    exit 1
+    errors "RELMAP-LINK003"
+    stderr "error[RELMAP-LINK003]: release ghost 1.0.0 names line ghost, which the map does not declare"
+    stderr "--> changelog/releases/2026/10/23/ghost-1.0.0.kdl"
+}
+
+// A compat range against a line the map does not declare.
+case invalid-link-unknown-compat-line {
+    layer "invalid/link-unknown-compat-line"
+    run "vet" "changelog"
+    exit 1
+    errors "RELMAP-LINK004"
+    stderr "error[RELMAP-LINK004]: release es-runtime 1.2.1 declares compat with line ghost, which the map does not declare"
+    stderr "--> changelog/releases/2026/10/23/es-runtime-1.2.1.kdl"
+}
+
+// A release of a line declaring compat with=tern required=#true that
+// carries no compat range for tern.
+case compat-required-missing {
+    layer "invalid/compat-required-missing"
+    run "vet" "changelog"
+    exit 1
+    errors "RELMAP-LINK011"
+    stderr "error[RELMAP-LINK011]: release es-runtime 1.2.1 declares no compat range for line tern, which line es-runtime requires"
+    stderr "--> changelog/releases/2026/10/23/es-runtime-1.2.1.kdl"
+}
+
+// A caret range is not in the accepted grammar.
+case compat-range-caret {
+    layer "invalid/compat-range-caret"
+    run "vet" "changelog"
+    exit 1
+    errors "RELMAP-REL004"
+    stderr #"error[RELMAP-REL004]: release es-runtime 1.2.1 declares compat range "^0.3.0" for line tern, which is malformed: "^0.3.0" starts with no operator relmap accepts (>=, < or =)"#
+    stderr "--> changelog/releases/2026/10/23/es-runtime-1.2.1.kdl"
+}
+
+// A trailing || leaves an empty alternative.
+case compat-range-empty-alternative {
+    layer "invalid/compat-range-empty-alternative"
+    run "vet" "changelog"
+    exit 1
+    errors "RELMAP-REL004"
+    stderr #"error[RELMAP-REL004]: release es-runtime 1.2.1 declares compat range ">=0.3.0 <0.5.0 ||" for line tern, which is malformed: a || alternative is empty"#
+    stderr "--> changelog/releases/2026/10/23/es-runtime-1.2.1.kdl"
+}
+
+// A comparator against a partial version is malformed.
+case compat-range-partial-version {
+    layer "invalid/compat-range-partial-version"
+    run "vet" "changelog"
+    exit 1
+    errors "RELMAP-REL004"
+    stderr #"error[RELMAP-REL004]: release es-runtime 1.2.1 declares compat range ">=0.3 <0.5.0" for line tern, which is malformed: ">=0.3" does not compare against a full MAJOR.MINOR.PATCH version after >="#
+    stderr "--> changelog/releases/2026/10/23/es-runtime-1.2.1.kdl"
+}
+
+// A malformed range fails every verb that reads the release records,
+// not only vet changelog.
+case compat-range-caret-pending {
+    layer "invalid/compat-range-caret"
+    run "pending"
+    exit 1
+    errors "RELMAP-REL004"
+}
+
+// A release on a channel the configuration lacks is reported as such,
+// once, and not again against its line.
+case invalid-link-release-channel-undeclared {
+    layer "invalid/link-release-channel-undeclared"
+    run "vet" "changelog"
+    exit 1
+    errors "RELMAP-LINK005"
+    stderr "error[RELMAP-LINK005]: release notify 1.0.1 is on channel nightly, which changelog/config.kdl does not declare (declared: stable rc beta preview)"
+    stderr "--> changelog/releases/2026/10/23/notify-1.0.1.kdl"
+}
+
+// A release on a declared channel its line does not list.
+case invalid-link-release-channel-not-on-line {
+    layer "invalid/link-release-channel-not-on-line"
+    run "vet" "changelog"
+    exit 1
+    errors "RELMAP-LINK006"
+    stderr "error[RELMAP-LINK006]: release notify 1.0.1 is on channel beta, which line notify does not list (listed: stable rc)"
+    stderr "--> changelog/releases/2026/10/23/notify-1.0.1.kdl"
+}
+
+// A change in a category the configuration does not declare.
+case invalid-link-unknown-category {
+    layer "invalid/link-unknown-category"
+    run "vet" "changelog"
+    exit 1
+    errors "RELMAP-LINK007"
+    stderr "error[RELMAP-LINK007]: change digest-timezone names category cosmetic, which changelog/config.kdl does not declare (declared: breaking added changed fixed performance security docs internal dependencies)"
+    stderr "--> changelog/changes/2026/10/23/digest-timezone.kdl"
+}
+
+// A change touching a path no component, part, or input claims; the
+// touched path that a component claims is not reported.
+case invalid-link-unclaimed-touch {
+    layer "invalid/link-unclaimed-touch"
+    run "vet" "changelog"
+    exit 1
+    errors "RELMAP-LINK008"
+    stderr "error[RELMAP-LINK008]: change digest-timezone touches services/billing/src/invoice.ts, which no component, part, or input of the map claims"
+    stderr "--> changelog/changes/2026/10/23/digest-timezone.kdl"
+    stderr-lacks "touches services/notify/src/digest.ts"
+}
+
+// A change with a note for a unit the map does not hold.
+case invalid-link-unknown-note-unit {
+    layer "invalid/link-unknown-note-unit"
+    run "vet" "changelog"
+    exit 1
+    errors "RELMAP-LINK009"
+    stderr #"error[RELMAP-LINK009]: change digest-timezone has a note for unit "services/billing", which the map does not hold"#
+    stderr "--> changelog/changes/2026/10/23/digest-timezone.kdl"
+}
+
+// A release's notes file for a component of another line.
+case invalid-link-notes-outside-line {
+    layer "invalid/link-notes-outside-line"
+    run "vet" "changelog"
+    exit 1
+    errors "RELMAP-LINK010"
+    stderr #"error[RELMAP-LINK010]: release notify 1.0.1 has notes for "services/api", which is not a component of line notify"#
+    stderr "--> changelog/releases/2026/10/23/notify-1.0.1/services/api.kdl"
+}
+
+// One grapheme over each limit fails with the limit code.
+case invalid-limit-change-summary {
+    layer "invalid/limit-change-summary"
+    run "vet" "changelog"
+    exit 1
+    errors "RELMAP-LEN001"
+    stderr "error[RELMAP-LEN001]: the summary of change digest-timezone is 73 graphemes, over the limit of 72"
+    stderr "--> changelog/changes/2026/10/23/digest-timezone.kdl"
+}
+
+case invalid-limit-release-summary {
+    layer "invalid/limit-release-summary"
+    run "vet" "changelog"
+    exit 1
+    errors "RELMAP-LEN001"
+    stderr "error[RELMAP-LEN001]: the summary of release notify 1.0.1 is 50 graphemes, over the limit of 49"
+    stderr "--> changelog/releases/2026/10/23/notify-1.0.1.kdl"
+}
+
+case invalid-limit-release-paragraph {
+    layer "invalid/limit-release-paragraph"
+    run "vet" "changelog"
+    exit 1
+    errors "RELMAP-LEN001"
+    stderr "error[RELMAP-LEN001]: the paragraph of release notify 1.0.1 is 250 graphemes, over the limit of 249"
+    stderr "--> changelog/releases/2026/10/23/notify-1.0.1.kdl"
+}
+
+// The limit is the settled configuration's: lowering the change summary
+// limit to 50 makes the fixture's 51-grapheme cli-carriers summary fail,
+// while the other limits keep the core values.
+case invalid-limit-lowered-by-config {
+    layer "invalid/limit-lowered-by-config"
+    run "vet" "changelog"
+    exit 1
+    errors "RELMAP-LEN001"
+    stderr "error[RELMAP-LEN001]: the summary of change cli-carriers is 51 graphemes, over the limit of 50"
+    stderr "--> changelog/changes/2026/10/16/cli-carriers.kdl"
+}
+
+case limit-lowered-by-config-settles {
+    layer "invalid/limit-lowered-by-config"
+    run "config"
+    exit 0
+    stdout "set /limits/change-summary/max 50 from repo"
+    stdout "set /limits/release-summary/max 49 from core"
+    stdout "set /limits/release-paragraph/max 249 from core"
+}
+
+case tern-latest-rewrites-unparseable {
+    layer "invalid/rewrite-records-unparseable"
+    run "latest" "--json"
+    exit 0
+    json "expected/latest.json"
+}
+
+case tern-pending-rewrites-unparseable {
+    layer "invalid/rewrite-records-unparseable"
+    run "pending"
+    exit 0
+    stdout "pending 5 changes"
+}
+
+case invalid-versions-drift {
+    layer "invalid/version-drift"
+    run "versions"
+    exit 1
+    errors "RELMAP-VER001"
+    stderr "error[RELMAP-VER001]: version file pkg/es/cli/package.json of line tern says 0.4.1, but the changelog's latest release of that line is 0.4.0-rc.2"
+    stderr "--> pkg/es/cli/package.json"
+    stdout "line tern 0.4.0-rc.2"
+}
+
+// A prerelease below the line's stable release, dated after it.
+case invalid-release-prerelease-below-stable {
+    layer "invalid/release-prerelease-below-stable"
+    run "vet" "changelog"
+    exit 1
+    errors "RELMAP-REL003"
+    stderr "error[RELMAP-REL003]: release notify 0.9.0-rc.1 on channel rc is dated 2026/10/23, but is not greater than the line's stable 1.0.0"
+    stderr "--> changelog/releases/2026/10/23/notify-0.9.0-rc.1.kdl"
+}
+
+// A replace pair no ref names is reported and kept; the run still
+// passes, because another branch may hold the items it corrects.
+case invalid-rewrite-unused-replacement {
+    layer "invalid/rewrite-unused-replacement"
+    run "vet" "changelog"
+    exit 0
+    errors
+    stderr "info[RELMAP-RWR005]: rewrite unused-pair replaces f00d000000000000000000000000000000000099, which no change or release ref names"
+    stderr "--> changelog/rewrites/2026/10/23/unused-pair.kdl"
+}
+
+// A floor naming a commit outside the repository's history is a
+// configuration error: the run fails closed instead of silently
+// excluding nothing.
+case invalid-coverage-since-unknown {
+    layer "invalid/coverage-since-unknown"
+    in-history
+    run "coverage"
+    exit 1
+    errors "RELMAP-COV009"
+    stderr #"error[RELMAP-COV009]: coverage { since "c0ffee0000000000000000000000000000000099" } names commit c0ffee0000000000000000000000000000000099, which the repository's history does not hold"#
+    stderr "--> changelog/config.kdl"
+    stdout-lacks "coverage verdict="
+}
+
+// A hash the repository's history does not hold is a configuration
+// error: the run fails closed instead of exempting nothing.
+case invalid-exempt-commit-unknown {
+    layer "invalid/exempt-commit-unknown"
+    in-history
+    run "coverage"
+    exit 1
+    errors "RELMAP-COV011"
+    stderr #"error[RELMAP-COV011]: exempt-commit "c0ffee0000000000000000000000000000000099" names commit c0ffee0000000000000000000000000000000099, which the repository's history does not hold"#
+    stderr "--> changelog/config.kdl"
+    stdout-lacks "coverage verdict="
+}
+
+// Only a full hash names a commit: an abbreviated one is rejected when
+// the configuration is read, before any git read.
+case invalid-exempt-commit-abbreviated {
+    layer "invalid/exempt-commit-abbreviated"
+    in-history
+    run "coverage"
+    exit 1
+    errors "KDLITH-BND003"
+    stderr #"the key of exempt-commit expects Hash, found string "c0ffee000000""#
+    stdout-lacks "coverage verdict="
+}
+
+// A subject that itself carries the breaking marker can never exempt
+// anything: the configuration is rejected before any git read.
+case invalid-exempt-breaking-subject {
+    layer "invalid/exempt-breaking-subject"
+    run "coverage"
+    exit 1
+    errors "RELMAP-COV001"
+    stderr #"exemption hot subject "fix!: " carries the breaking marker, which is never exempt"#
+    stderr "--> changelog/config.kdl"
+    stderr-lacks "git cannot be run"
+}
+
+// A file naming a sealed release that no longer derives it is never
+// deleted: relmap map refuses, naming the file and the record.
+case invalid-map-sealed-orphan {
+    layer "invalid/map-sealed-orphan"
+    in-history
+    run "map"
+    exit 1
+    errors "RELMAP-GEN004"
+    stderr "version file changelog/versions/services-api-v1/2.7.0.json names sealed release changelog/releases/2026/10/05/api-2.7.0/release.kdl"
+    stdout-lacks "deleted"
+}
+
+// Settings a target's kind does not take, a missing registry or bucket
+// URL, and object key templates that name an unknown placeholder or no
+// file fail vet map.
+case invalid-target-declarations {
+    layer "invalid/target-declarations"
+    run "vet" "map"
+    exit 1
+    errors "RELMAP-MAP016" "RELMAP-MAP016" "RELMAP-MAP016" "RELMAP-MAP016" "RELMAP-MAP016" "RELMAP-MAP016" "RELMAP-MAP016" "RELMAP-MAP016"
+    stderr "target tagged-release kind=github-release has channel-tag, which only npm-registry and oci-registry targets take"
+    stderr "target no-registry kind=oci-registry names no registry"
+    stderr "target no-url kind=object-store names no url"
+    stderr #"target ftp-store kind=object-store has url "ftp://tern-downloads/cli", which names no bucket"#
+    stderr #"target unknown-placeholder kind=object-store has key "{line}/{sha}/{file}", which names placeholder {sha}"#
+    stderr #"target one-key kind=object-store has key "{line}/{version}", which does not name {file}"#
+    stderr "target misplaced kind=npm-registry has registry, which only oci-registry targets take"
+    stderr "target misplaced kind=npm-registry has url, which only object-store targets take"
+}
+
+// decide distinguishes deciding from not deciding: decisions that hold
+// an error exit 1 (tern-decide-main), and a run that could not decide
+// at all prints no decision and exits 3. Here one release record is out
+// of order, so the changelog does not load.
+case decide-could-not-decide {
+    layer "invalid/release-out-of-order"
+    run "decide" "--branch" "main"
+    exit 3
+    errors "RELMAP-REL002"
+    stdout-lacks "decision"
+}
+
+// A delivery document is never written from declarations that fail
+// vet, from stale version files or from an order with a cycle; nothing
+// the invocation selects is written then, and each cause is named.
+case invalid-export-delivery-vet-map {
+    layer "invalid/rule-forbid-direct"
+    path-without "git"
+    run "export" "--target" "graph,delivery" "--out" "out"
+    exit 1
+    errors "RELMAP-RULE001"
+    no-file "out/delivery.json"
+    no-file "out/graph.json"
+}
+
+case invalid-export-delivery-vet-changelog {
+    layer "invalid/limit-lowered-by-config"
+    path-without "git"
+    run "export" "--target" "graph,delivery" "--out" "out"
+    exit 1
+    errors "RELMAP-LEN001"
+    no-file "out/delivery.json"
+    no-file "out/graph.json"
+}
+
+case invalid-release-item-covers-undeclared {
+    layer "invalid/release-item-covers-undeclared"
+    run "vet" "changelog"
+    exit 1
+    errors "KDLITH-REF001"
+    stderr "reference digest-timezone in changes"
+}
+
+// A marker's unless names a workspace kind; one nothing declares fails
+// to resolve.
+case invalid-marker-unless-unknown-kind {
+    layer "invalid/marker-unless-unknown-kind"
+    run "vet" "map"
+    exit 1
+    errors "KDLITH-REF001"
+    stderr "reference no-such-workspace in kinds held by component.markers does not resolve"
+}
+
+// A root file no workspace claims stays unclaimed.
+case invalid-touch-unclaimed-root-file {
+    layer "invalid/touch-unclaimed-root-file"
+    run "vet" "changelog"
+    exit 1
+    errors "RELMAP-LINK008"
+    stderr "error[RELMAP-LINK008]: change readme-wording touches README.md, which no component, part, or input of the map claims"
+}
+
+// Only the license names themselves: a file that merely starts with
+// the word is still matched by no class.
+case license-lookalike-is-unclassified {
+    layer "invalid/license-lookalike"
+    run "vet" "map"
+    exit 1
+    errors "RELMAP-MAP005"
+    stderr "LICENSING.txt is matched by no class"
+}
+
+case tern-unclassified-is-not-fatal {
+    layer "invalid/map-unclassified-file"
+    run "list" "components"
+    exit 0
+    errors
+    stderr-lacks "NOTES.txt"
+    stdout "component tools/tern kinds [rust-crate]"
+}
+
+case invalid-run-configure-layer {
+    layer "invalid/run-vet-layer"
+    run "vet" "map"
+    exit 1
+    errors "RELMAP-RUN010" "RELMAP-RUN010"
+    stderr "configure rust.rustfmt writes no layer; a library says layer=core, ecosystem or structure"
+    stderr "configure rust writes a layer of the map; a library says layer=core, ecosystem or structure"
+    stderr "--> profiles/house/tools.kdl:6:5"
+}
+
+// What the schema refuses, by the node that breaks it.
+case invalid-run-bind-action {
+    layer "invalid/run-bind-action"
+    run "vet" "map"
+    exit 1
+    errors "KDLITH-BND011" "KDLITH-BND002" "KDLITH-BND002" "KDLITH-BND002" "KDLITH-BND008" "KDLITH-BND003" "KDLITH-BND003" "KDLITH-BND003" "KDLITH-BND012" "KDLITH-BND003" "KDLITH-BND013" "KDLITH-BND012" "KDLITH-BND002" "KDLITH-BND004" "KDLITH-BND008" "KDLITH-BND008" "KDLITH-BND005" "KDLITH-BND008"
+    stderr "fix is supplied but check is absent"
+    stderr "classes under on occurs 1 times; expected at most 0"
+    stderr "kinds under on occurs 1 times; expected at most 0"
+    stderr #"action.kind expects a member of ActionKind, found string "release""#
+    stderr #"check.args expects Arg, found string "{Files}""#
+    stderr #"action.timeout expects Duration, found string "10 minutes""#
+    stderr "ok holds 300, outside the bound"
+    stderr #"args.when expects Condition, found string "sometimes""#
+    stderr "args violates at-most-one when unless of ArgGroup"
+    stderr "batch holds 0, outside the bound"
+    stderr "on under action occurs 0 times; expected at least 1"
+    stderr #"outcome.class expects a member of OutcomeClass, found string "retry""#
+    stderr #"parse.severity expects a member of Level, found string "warning""#
+    stderr "property colour of parse is not bound"
+    stderr #"action.narrow expects a member of Narrow, found string "refuse""#
+}
+
+case invalid-run-bind-parser {
+    layer "invalid/run-bind-parser"
+    run "vet" "map"
+    exit 1
+    errors "KDLITH-BND002" "KDLITH-BND002" "KDLITH-BND002" "KDLITH-BND013" "KDLITH-BND013" "KDLITH-BND003" "KDLITH-BND011" "KDLITH-BND002" "KDLITH-BND013" "KDLITH-BND008" "KDLITH-BND008" "KDLITH-BND002" "KDLITH-BND008" "KDLITH-BND002"
+    stderr "where under parser occurs 1 times; expected at most 0"
+    stderr "header under parser occurs 1 times; expected at most 0"
+    stderr "match under parser occurs 1 times; expected at most 0"
+    stderr "where violates exactly-one-field equals differs exists of Where: fields holding a value: equals exists"
+    stderr "where violates exactly-one-field equals differs exists of Where: fields holding a value: none"
+    stderr #"path.path expects JsonPath, found string "a..b""#
+    stderr "key is supplied but status is absent"
+    stderr "test under parser occurs 2 times; expected at most 1"
+    stderr "fixable violates exactly-one-field contains equals exists of FlagSource"
+    stderr #"parser.framing expects a member of Framing, found string "ndjson""#
+    stderr #"parser.format expects a member of ParserFormat, found string "yaml""#
+    stderr #"map.status expects a member of TestStatus, found string "green""#
+    stderr "run under parser occurs 1 times; expected at most 0"
+}
+
+case invalid-run-bind-tool {
+    layer "invalid/run-bind-tool"
+    run "vet" "map"
+    exit 1
+    errors "KDLITH-BND002" "KDLITH-BND003" "KDLITH-BND008" "KDLITH-BND008" "KDLITH-BND008" "KDLITH-BND003" "KDLITH-BND005" "KDLITH-BND004" "KDLITH-BND002"
+    stderr "fetch under provide occurs 1 times; expected at most 0"
+    stderr #"sha256.any expects Sha256, found string "abc123""#
+    stderr #"cache.scope expects a member of CacheScope, found string "forever""#
+    stderr #"provide.method expects a member of ProvideMethod, found string "npm""#
+    stderr #"unpack.format expects a member of UnpackFormat, found string "unrar""#
+    stderr #"the key of env expects EnvName, found string "1BAD""#
+    stderr "property windows of os is not bound"
+    stderr "cache is missing required scope"
+    stderr "version under tool occurs 2 times; expected at most 1"
+}
+
+case invalid-run-bind-references {
+    layer "invalid/run-bind-refs"
+    run "vet" "map"
+    exit 1
+    errors "KDLITH-BND003" "KDLITH-REF002" "KDLITH-REF001" "KDLITH-REF001" "KDLITH-REF001" "KDLITH-REF001" "KDLITH-REF001" "KDLITH-REF001" "KDLITH-REF001"
+    stderr #"action.tool expects ToolRef, found string "cargo""#
+    stderr "actions tern.twice declared more than once"
+    stderr "reference tern.nothing in actions held by action.needs does not resolve"
+    stderr "reference core.nothing in parsers held by action.check does not resolve"
+    stderr "reference rust.nothing in tools held by action.tool does not resolve"
+    stderr "reference nothing-source in classes held by action.on does not resolve"
+    stderr "reference nothing-crate in kinds held by action.on does not resolve"
+    stderr "reference rust.nothing in actions held by disable.actions does not resolve"
+    stderr "reference go.nothing in actions held by enable.actions does not resolve"
+}
+
+case invalid-run-bind-repository {
+    layer "invalid/run-bind-repo"
+    run "vet" "map"
+    exit 1
+    errors "KDLITH-BND008" "KDLITH-BND008" "KDLITH-BND002" "KDLITH-BND002" "KDLITH-BND003" "KDLITH-BND001" "KDLITH-BND001" "KDLITH-BND002" "KDLITH-BND008" "KDLITH-BND004"
+    stderr #"area.role expects a member of AreaRole, found string "archive""#
+    stderr #"fail-on.severity expects a member of Level, found string "fatal""#
+    stderr "fail-on under repo occurs 2 times; expected at most 1"
+    stderr #"configure.target expects ConfigureTarget, found string "Rust.Fmt""#
+    stderr "unknown node on under configure"
+    stderr "unknown node subsumes under configure"
+    stderr "blocks under gate occurs 0 times; expected at least 1"
+    stderr #"configure.layer expects a member of ConfigureLayer, found string "global""#
+    stderr "env is missing required value"
+}
+
+// What relmap checks itself when it vets the map: the schema binds an
+// expression as a string and a placeholder by its braces.
+case invalid-run-regex {
+    layer "invalid/run-vet-regex"
+    run "vet" "map"
+    exit 1
+    errors "RELMAP-RUN001" "RELMAP-RUN002" "RELMAP-RUN002" "RELMAP-RUN002" "RELMAP-RUN002" "RELMAP-RUN002" "RELMAP-RUN002" "RELMAP-RUN002" "RELMAP-RUN001" "RELMAP-RUN001" "RELMAP-RUN001"
+    stderr "a match of parser tern.unbalanced is no regular expression: unclosed group"
+    stderr "a match of parser tern.nothing-captured: the expression captures none of the groups path, message"
+    stderr "a match of parser tern.stray-group: the group lineno is read by nothing"
+    stderr "a test of parser tern.test-without-status: the expression captures no group named status"
+    stderr "the total of parser tern.total-without-counts: the expression captures none of the groups passed, failed, skipped, total"
+    stderr "the locate of a test in parser tern.locate-without-path: the expression captures no group named path"
+    stderr "the version match of tool tern.unversioned: the expression captures no group named version"
+    stderr "the line pin of tool tern.pinned-by-line: the expression captures no group named version"
+    stderr "an outcome of check of tern.classified is no regular expression"
+    stderr "a like of severity in parser tern.liked is no regular expression"
+    stderr "content of class headed is no regular expression"
+}
+
+case invalid-run-placeholder {
+    layer "invalid/run-vet-placeholder"
+    run "vet" "map"
+    exit 1
+    errors "RELMAP-RUN003" "RELMAP-RUN003" "RELMAP-RUN003" "RELMAP-RUN003" "RELMAP-RUN003" "RELMAP-RUN003" "RELMAP-RUN003" "RELMAP-RUN003" "RELMAP-RUN003" "RELMAP-RUN003" "RELMAP-RUN003"
+    stderr "the recipe of tool tern.probe uses {scratch}, which names nothing expanded here; this place expands {arch} {host.distro} {host.distro.compact} {host.distro.id} {host.distro.version} {libc} {os} {platform} {prefix} {repo} {triple} {version} {version.build} {version.major} {version.minor} {version.patch} {version.pre} {version.raw} {work} {tool.NAME}"
+    stderr "check of tern.units-with-files uses {files}, which names nothing expanded here"
+    stderr "check of tern.units-with-files uses {var.channel}, which names no var the action declares"
+    stderr "check of tern.units-with-files uses {fact.runtime}, which names no group the tool's version probe captures"
+    stderr "check of tern.units-with-files uses {tool.other}, which names no executable of the tool in use or of a tool it needs"
+    stderr "check of tern.units-with-files uses {capture.bins.probe}, which names no action this one needs"
+    stderr "member of tern.config-without-node uses {files}, which names nothing expanded here"
+    stderr "env LINT_CONFIG of tern.config-without-node uses {config}, which names nothing expanded here"
+    stderr "args files of tern.config-without-node uses {files}, which is a name relmap expands itself"
+    stderr "path of a parse in check of tern.config-without-node uses {unit.root}, which names nothing expanded here"
+    stderr "path of parser tern.prefixed uses {scratch}, which names nothing expanded here"
+    stderr-lacks "{fact.engine}"
+    stderr-lacks "{var.edition}"
+    stderr-lacks "{tool.probe}"
+}
+
+case invalid-run-condition {
+    layer "invalid/run-vet-condition"
+    run "vet" "map"
+    exit 1
+    errors "RELMAP-RUN004" "RELMAP-RUN004" "RELMAP-RUN004"
+    stderr #"args configured of tern.conditions tests "config", which needs the config node the action lacks"#
+    stderr #"args fixing of tern.conditions tests "fix", which needs the fix form the action lacks"#
+    stderr #"args modern of tern.conditions tests "version >=3", which needs a tool with a version probe"#
+}
+
+// Options named and not declared, declared twice, the filter as a
+// switch, a switch's value expanded, and a condition on a tool's
+// environment.
+case invalid-run-options {
+    layer "invalid/run-vet-options"
+    run "vet" "map"
+    exit 1
+    errors "RELMAP-RUN003" "RELMAP-RUN003" "RELMAP-RUN004" "RELMAP-RUN004" "RELMAP-RUN026" "RELMAP-RUN026" "RELMAP-RUN008"
+    stderr #"args deep of tern.options tests "option deep", which names an option the action does not declare"#
+    stderr #"env CROSS of tern.options tests "option cross""#
+    stderr "args raced of tern.options uses {option.race}"
+    stderr "env TARGET of tern.options uses {option.target}"
+    stderr "tern.options declares the option race twice"
+    stderr "tern.options declares the option filter as a switch"
+    stderr "configure tern.optioned writes env SETTING with a condition"
+}
+
+// Two format actions in effect claim the Rust sources for one concern
+// and nothing decides between them: one finding for the pair.
+case invalid-run-formatter-conflict {
+    layer "invalid/run-vet-formatters"
+    run "vet" "map"
+    exit 1
+    errors "RELMAP-RUN005"
+    stderr "two tools claim pkg/rs/ledger/src/cache.rs (and 13 more files) for format; signals: rust.rustfmt none; tern.other-fmt none; add `choose format rust.rustfmt { classes rust-source }`"
+    stderr "--> map/run.kdl:4:5"
+}
+
+// A tool and an action never share a name in one namespace, so a
+// configure of NS.NAME always means one declaration.
+case invalid-run-tool-action-name {
+    layer "invalid/run-vet-names"
+    run "vet" "map"
+    exit 1
+    errors "RELMAP-RUN006"
+    stderr "tern.lint names both a tool and an action"
+}
+
+case invalid-run-configure {
+    layer "invalid/run-vet-configure"
+    run "vet" "map"
+    exit 1
+    errors "RELMAP-RUN007" "RELMAP-RUN007" "RELMAP-RUN008" "RELMAP-RUN008" "RELMAP-RUN008" "RELMAP-RUN010" "RELMAP-RUN017" "RELMAP-RUN017" "RELMAP-RUN017"
+    stderr "configure rust.nothing names no action, tool, owned file or library the map imports"
+    stderr "configure python names no action, tool, owned file or library the map imports"
+    stderr "configure rust.rustfmt writes pin, which an action does not have"
+    stderr "configure rust.cargo writes check, which a tool does not have"
+    stderr "configure go writes check, which cannot be set for every action of a library at once"
+    stderr "configure node.biome-format writes layer; a map document's layer is repo, as its place decides"
+    stderr "configure rust.rustfmt needs rust.cargo, which is no action the map imports"
+    stderr "configure rust.rustfmt needs tern.nothing, which is no action the map imports"
+    stderr "configure rust.cargo needs rust.rustfmt, which is no tool the map imports"
+}
+
+// The fields a configure holds for one kind of target are refused on
+// every other, never laid over it unseen.
+case invalid-run-configure-fields {
+    layer "invalid/run-vet-configure-fields"
+    run "vet" "map"
+    exit 1
+    errors "RELMAP-RUN008" "RELMAP-RUN008" "RELMAP-RUN008" "RELMAP-RUN008"
+    stderr "configure rust writes cwd, which cannot be set for every action of a library at once"
+    stderr "configure rust.cargo writes network, which a tool does not have"
+    stderr "configure rust.clippy writes versions, which an action does not have"
+    stderr "configure rust.clippy writes default-version, which an action does not have"
+}
+
+case invalid-run-forms {
+    layer "invalid/run-vet-forms"
+    run "vet" "map"
+    exit 1
+    errors "RELMAP-RUN009" "RELMAP-RUN009" "RELMAP-RUN009" "RELMAP-RUN009" "RELMAP-RUN009" "RELMAP-RUN009" "RELMAP-RUN009" "RELMAP-RUN009"
+    stderr "action tern.formless has neither a check nor a run form"
+    stderr "action tern.lint-by-run has no check form"
+    stderr "action tern.lint-by-run has a run form"
+    stderr "action tern.test-by-check has no run form"
+    stderr "action tern.build-with-fix has a fix form; only a format or lint action fixes"
+    stderr "action tern.lint-with-outputs declares outputs; only a generate action owns files"
+    stderr "action tern.units-attached declares attach; only an action on the repository is attached to units"
+    stderr "action tern.bare-outcome writes an outcome of its check form with neither exit nor match"
+}
+
+case invalid-run-pin {
+    layer "invalid/run-vet-pin"
+    run "vet" "map"
+    exit 1
+    errors "RELMAP-RUN011" "RELMAP-RUN011" "RELMAP-RUN011"
+    stderr #"pin of tern.pinned is written "toml" "tools.toml"; write one version, or toml, json, yaml or line with a file and a key or expression"#
+    stderr #"pin of tern.pinned is written "xml" "tools.xml" "/tools/pinned""#
+    stderr "pin of tern.pinned writes capture beside a version; only a line pin captures"
+}
+
+case invalid-run-parser-shape {
+    layer "invalid/run-vet-parser"
+    run "vet" "map"
+    exit 1
+    errors "RELMAP-RUN012" "RELMAP-RUN012" "RELMAP-RUN012" "RELMAP-RUN012" "RELMAP-RUN012" "RELMAP-RUN012" "RELMAP-RUN012" "RELMAP-RUN012" "RELMAP-RUN012" "RELMAP-RUN012"
+    stderr "parser tern.two-operands writes a match with other than one expression"
+    stderr "parser tern.one-operand writes a match with other than a field path and an expression"
+    stderr "parser tern.framed-lines writes framing, which only format=json reads"
+    stderr "parser tern.adapter-without-run is an adapter with no program"
+    stderr "parser tern.lines-with-tool names a tool, which only format=adapter uses"
+    stderr "parser tern.lines-field-path gives rule a field path; in format=lines the value is the group of that name"
+    stderr "parser tern.json-field-nowhere gives rule neither a field path nor a default"
+    stderr "parser tern.lines-keyed-test writes a test with no expression"
+    stderr "parser tern.json-total-regex writes a total with an expression"
+    stderr "parser tern.json-total-empty writes a total that reads no count"
+}
+
+case invalid-run-group {
+    layer "invalid/run-vet-group"
+    run "vet" "map"
+    exit 1
+    errors "RELMAP-RUN013" "RELMAP-RUN013" "RELMAP-RUN013" "RELMAP-RUN013"
+    stderr "action tern.by-nothing groups by rust-module, which is neither config nor a unit or workspace kind"
+    stderr "action tern.by-config groups by config, which needs the config node the action lacks"
+    stderr "action tern.workspaces-by-unit groups by node-package, which is a unit kind, and workspaces group only by a workspace kind"
+    stderr "action tern.repo-grouped groups by rust-workspace, which groups nothing: an action on the repository is one invocation"
+}
+
+// fail-on stands once in a map, and a gate of one kind and a fix-order
+// once in a namespace, however many documents the map has.
+case invalid-run-repeated-nodes {
+    layer "invalid/run-vet-repeated"
+    run "vet" "map"
+    exit 1
+    errors "RELMAP-RUN015" "RELMAP-RUN015" "RELMAP-RUN015"
+    stderr "fail-on is declared more than once"
+    stderr "gate typecheck is declared more than once in tern; list everything it blocks in one node"
+    stderr "fix-order is declared more than once in tern"
+    stderr "note: first declared here (map/run-more.kdl:4:5)"
+}
+
+case invalid-run-requirement {
+    layer "invalid/run-vet-require"
+    run "vet" "map"
+    exit 1
+    errors "RELMAP-RUN016"
+    stderr #"require "{fact.runtime}" of tool tern.needy states no at-least, at-most or equals"#
+}
+
+case invalid-run-provider-shape {
+    layer "invalid/run-vet-provider"
+    run "vet" "map"
+    exit 1
+    errors "RELMAP-RUN018" "RELMAP-RUN018" "RELMAP-RUN018" "RELMAP-RUN018" "RELMAP-RUN018" "RELMAP-RUN018"
+    stderr #"provide env of tern.by-env names no variable; write provide env "VAR""#
+    stderr "provide env of tern.by-two-envs names more than one variable"
+    stderr "provide recipe of tern.empty-recipe has no fetch, unpack or run step"
+    stderr #"provide recipe of tern.empty-recipe names no executable; write bin NAME "PATH""#
+    stderr "provide recipe of tern.odd-recipe gives a fetch both sha256 and sha256-from"
+    stderr "provide recipe of tern.odd-recipe unpacks before any fetch"
+}
+
+// Two formatters over the same files found while planning a run: a
+// conflict in the declarations, exit 2 and cause map-invalid.
+case run-code-formatter-conflict {
+    layer "invalid/run-vet-formatters"
+    run "check" "--json"
+    exit 2
+    errors "RELMAP-RUN005"
+    stdout "\"cause\":\"map-invalid\",\"exit\":2"
+}
+
+// `and` joins conditions and `not` negates one; vet reads each part as
+// a condition of its own.
+case invalid-run-condition-and {
+    layer "invalid/run-vet-condition-and"
+    run "vet" "map"
+    exit 1
+    errors "RELMAP-RUN004" "RELMAP-RUN004"
+    stderr #"args half of tern.joined tests "config", which needs the config node the action lacks"#
+    stderr #"args nothing of tern.joined tests "var edition", which names a variable the action does not declare"#
+    stderr-lacks "args both"
+}
+
+// What vet map refuses of a target on its own: env and setting on a
+// kind that deploys nothing, route on a generic deployment, no deploy
+// action, a promotion from no env.
+case invalid-deploy-targets {
+    layer "invalid/deploy-targets"
+    run "vet" "map"
+    exit 1
+    errors "RELMAP-MAP016" "RELMAP-MAP016" "RELMAP-MAP016" "RELMAP-MAP017" "RELMAP-MAP017"
+    stderr "target npm kind=npm-registry has env, which only deployment and cloudflare-worker targets take"
+    stderr "target stack has env production promote from=qa, which is no env of the target"
+}
+
+// Deployment declarations across the map: a deploy action that is no
+// action or not kind=deploy, a promotion cycle, two artifacts to one
+// target, an image no registry holds (errors), a promotion across
+// channels, files no release holds, an unimported preset action
+// (warnings), and a deploy action with no probe.
+case invalid-deploy-declarations {
+    layer "invalid/deploy-declarations"
+    run "vet" "map"
+    exit 1
+    errors "RELMAP-MAP017" "RELMAP-MAP017" "RELMAP-MAP017" "RELMAP-MAP017" "RELMAP-MAP018" "RELMAP-MAP018" "RELMAP-RUN009"
+    stderr "warning[RELMAP-MAP019]: target ring-a env production promotes from staging on channel rc"
+    stderr "warning[RELMAP-MAP020]: artifact api-bundle is delivered to deployment target crowded"
+    stderr "warning[RELMAP-MAP021]: target worker kind=cloudflare-worker deploys through cloudflare.worker-deploy by default"
+    stderr "action tern.stack-deploy has no probe form, which a deploy action needs"
+}
+
+// Only a sealed release can be yanked: REL005.
+case invalid-yank-unsealed {
+    layer "invalid/yank-unsealed"
+    run "vet" "changelog"
+    exit 1
+    errors "RELMAP-REL005"
+    stderr "release tern 0.4.0-rc.2 is yanked but not sealed"
+}

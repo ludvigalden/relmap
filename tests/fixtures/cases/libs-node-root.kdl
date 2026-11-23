@@ -1,0 +1,23 @@
+defaults kind=relmap fixture="run/libs/node-root" {
+    step "stub" "link" "%case%/bin" "node" "biome"
+}
+
+// A file at the repository root is a check target of its own: asked for
+// package.json alone, with no --only, every action that serves it runs,
+// and the formatter's finding on it fails the check.
+case libs-node-root-manifest-findings {
+    env "STUB_TOOLS" "%tree%/rec/findings:%tree%/rec/versions"
+    env "STUB_ROOT" "%tree%"
+    run "check" "package.json" "--json"
+    exit 1
+    records "expect/findings.jsonl"
+}
+
+// The same request on a formatted package.json passes.
+case libs-node-root-manifest-clean {
+    env "STUB_TOOLS" "%tree%/rec/clean:%tree%/rec/versions"
+    env "STUB_ROOT" "%tree%"
+    run "check" "package.json" "--json"
+    exit 0
+    records "expect/clean.jsonl"
+}

@@ -53,4 +53,4 @@ pipeline.
 - `tools/relmap` — the CLI: it parses arguments and prints.
 - `tests/tools/{relmap-fixtures,relmap-stub}` and `tests/fixtures/` —
   the harness, the stub engine and the fixture corpus
-  (`tests/fixtures/cases.txt`).
+  (`tests/fixtures/cases/`, one KDL file per group of cases).

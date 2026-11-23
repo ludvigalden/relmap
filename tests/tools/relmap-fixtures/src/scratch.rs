@@ -7,7 +7,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use crate::manifest::Case;
+use crate::cases::Case;
 
 pub(crate) struct Root {
     path: PathBuf,

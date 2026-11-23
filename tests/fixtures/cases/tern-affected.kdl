@@ -1,0 +1,128 @@
+defaults kind=relmap fixture="tern"
+
+// relmap affected: one change judged from the map and the changelog's
+// declarations alone. A declared change is named by id; a hypothetical
+// one by the paths it touches.
+case affected-ledger-round {
+    run "affected" "ledger-rounding"
+    exit 0
+    json "expected/affected-ledger-round-rs.json"
+}
+
+// The same change as internal: everything is rebuilt, nothing released,
+// and line tern must include or defer it.
+case affected-ledger-round-internal {
+    run "affected" "ledger-rounding" "--impact" "internal"
+    exit 0
+    json "expected/affected-ledger-round-rs-internal.json"
+}
+
+// A shared part: wire belongs to the root module and to tools/syncd, so
+// go-sdk releases a patch and syncd is rebuilt.
+case affected-go-wire {
+    run "affected" "--path" "pkg/go/internal/wire/wire.go" "--impact" "public" "--category" "fixed"
+    exit 0
+    json "expected/affected-go-wire.json"
+}
+
+// A public change in a category that bumps the major is breaking: go-sdk
+// is still at 0.9.0, so the core zero-major rule (breaking=minor) gives
+// a minor bump and 0.10.0, not 1.0.0.
+case affected-category-breaking-zero-major {
+    run "affected" "--path" "pkg/go/internal/wire/wire.go" "--impact" "public" "--category" "breaking"
+    exit 0
+    stdout "\"line\": \"go-sdk\","
+    stdout "\"bump\": \"minor\","
+    stdout "\"stable\": \"0.10.0\""
+    stdout-lacks "\"bump\": \"major\""
+    stdout-lacks "1.0.0"
+}
+
+// The same category on notify, released at 1.0.0, takes the category's
+// own major bump: 2.0.0.
+case affected-category-breaking-major {
+    run "affected" "--path" "services/notify/src/digest.ts" "--impact" "public" "--category" "breaking"
+    exit 0
+    stdout "\"line\": \"notify\","
+    stdout "\"bump\": \"major\","
+    stdout "\"stable\": \"2.0.0\""
+}
+
+// A breaking contract change: api takes the major bump over its
+// contract edge; the client and the console are rebuilt only.
+case affected-api-contract-pagination {
+    run "affected" "api-contract-pagination"
+    exit 0
+    json "expected/affected-api-contract-pagination.json"
+}
+
+// The theme change: the tokens input releases site-docs, and api through
+// the console it ships; tern-gen is rebuilt and its output is stale.
+case affected-tern-gen-theme-tokens {
+    run "affected" "tern-gen-theme-tokens"
+    exit 0
+    json "expected/affected-tern-gen-theme-tokens.json"
+}
+
+case affected-unknown-change {
+    run "affected" "ledger-rounding-v3"
+    exit 2
+    stderr "no change ledger-rounding-v3 is declared under changelog/changes/"
+}
+
+case affected-unmapped-path {
+    run "affected" "--path" "expected/latest.json" "--impact" "public" "--category" "fixed"
+    exit 1
+    stderr "the change touches expected/latest.json, which belongs to no component or input of the map"
+}
+
+case no-git-affected-ledger-round {
+    path-without "git"
+    run "affected" "ledger-rounding"
+    exit 0
+    json "expected/affected-ledger-round-rs.json"
+}
+
+case no-git-affected-go-wire {
+    path-without "git"
+    run "affected" "--path" "pkg/go/internal/wire/wire.go" "--impact" "public" "--category" "fixed"
+    exit 0
+    json "expected/affected-go-wire.json"
+}
+
+// affected resolves no commit, so its index reads no rewrite record:
+// one phase, over the other 32 documents.
+case tern-index-trace-affected-no-rewrites {
+    run "--jobs" "4" "--trace" "affected" "ledger-rounding"
+    exit 0
+    json "expected/affected-ledger-round-rs.json"
+    stderr "trace: index phase 1 of 1: documents workers=4 documents=32"
+    stderr "trace: index done jobs=4 workers=4 documents=32"
+    stderr-lacks "rewrites"
+    errors
+}
+
+// Touching the repository itself reaches no unit and releases nothing.
+case affected-touch-repo-reaches-nothing {
+    run "affected" "--path" "@repo" "--impact" "public" "--category" "fixed"
+    exit 0
+    json-at "expected/affected-repo.json" "/units"
+    json-at "expected/affected-repo.json" "/lines"
+    json-at "expected/affected-repo.json" "/release"
+}
+
+// Neither does a file a workspace claims at the root.
+case affected-touch-workspace-manifest-reaches-nothing {
+    run "affected" "--path" "Cargo.toml" "--impact" "public" "--category" "fixed"
+    exit 0
+    json-at "expected/affected-repo.json" "/units"
+    json-at "expected/affected-repo.json" "/lines"
+    json-at "expected/affected-repo.json" "/release"
+}
+
+// An input named by its unit key reaches its consumers.
+case affected-touch-input-key {
+    run "affected" "--path" "input:rates" "--impact" "public" "--category" "fixed"
+    exit 0
+    stdout "\"unit\": \"pkg/rs/ledger\""
+}

@@ -1,0 +1,545 @@
+defaults fixture="tern"
+
+// The published stable version: the tag on the remote carries the
+// identity the version file has, so the decision is none, and the two
+// changes only the preview includes wait for a release record.
+case explain-tern-stable kind=relmap {
+    in-history
+    remote-tags "fixtures/tags.txt"
+    run "explain" "tern" "--channel" "stable" "--branch" "main"
+    exit 0
+    stdout "explain tern stable decision published 0.3.0 tag tern-v0.3.0 release-file changelog/releases/2026/10/02/tern-0.3.0/release.kdl"
+    stdout "tag tern-v0.3.0 published on remote origin: 0.3.0 is released at c0ffee0000000000000000000000000000000006, its release commit"
+    stdout "pending tern stable: 2 changes of line tern are in no release record after 0.3.0"
+    stdout "bump tools-tern 0.3.0 initial: first release of line tern"
+}
+
+// A line no release of is on the channel asked about, and a line its
+// uncovered commits block: the commit, what it touches, and the ships
+// edge that carries it to the line.
+case explain-api kind=relmap {
+    in-history
+    remote-tags "fixtures/tags.txt"
+    run "explain" "api" "--branch" "main"
+    exit 1
+    stdout "explain api stable decision error blocked"
+    stdout "explain api rc decision error blocked"
+    stdout #"uncovered c0ffee0000000000000000000000000000000029 2026-10-21 "build(deps): bump vite" paths [apps/console/package.json pnpm-lock.yaml] units [@repo apps/console] blocks [api]"#
+    stdout "carries c0ffee0000000000000000000000000000000029 to api: services/api ← ships ← apps/console"
+}
+
+case explain-api-json kind=relmap {
+    in-history
+    remote-tags "fixtures/tags.txt"
+    run "explain" "api" "--branch" "main" "--json"
+    exit 1
+    json "expected/explain-api.json"
+}
+
+case explain-notify-rc kind=relmap {
+    in-history
+    remote-tags "fixtures/tags.txt"
+    run "explain" "notify" "--channel" "rc" "--branch" "main"
+    exit 0
+    stdout "explain notify rc decision none nothing"
+    stdout "none notify rc: no release on this channel; no release record of line notify names channel rc"
+    stdout "releases notify [1.0.0 stable]"
+}
+
+// The per-version form: one version file as the derivation gives it.
+case explain-tools-tern-0.3.0 kind=relmap {
+    in-history
+    run "explain" "tools-tern" "0.3.0"
+    exit 0
+    stdout "explain tools-tern 0.3.0 line tern channel stable release-file changelog/releases/2026/10/02/tern-0.3.0/release.kdl"
+    stdout "bump tools-tern 0.3.0 initial: first release of line tern; categories [ledger-multi-currency added=minor, report-pdf-export added=minor]"
+    stdout "change tools-tern ledger-multi-currency commits [c0ffee0000000000000000000000000000000002] via tools/tern ← build ← pkg/rs/ledger"
+}
+
+case explain-tools-tern-0.3.0-json kind=relmap {
+    in-history
+    run "explain" "tools-tern" "0.3.0" "--json"
+    exit 0
+    json "expected/explain-tools-tern-0.3.0.json"
+}
+
+// Usage: a line the map does not declare, a line without --branch, a
+// version no file is derived for.
+case explain-unknown-line kind=relmap {
+    run "explain" "no-such-line" "--branch" "main"
+    exit 2
+    stderr "relmap: the map declares no line no-such-line"
+}
+
+case explain-needs-branch kind=relmap {
+    run "explain" "tern" "--channel" "rc"
+    exit 2
+    stderr "needs --branch"
+}
+
+case explain-unknown-version kind=relmap {
+    in-history
+    run "explain" "tools-tern" "9.9.9"
+    exit 1
+    stderr "relmap: tools-tern has no version file 9.9.9"
+}
+
+// Locks. `lock suggest` lists the closed periods no lock covers: ended
+// before every line's boundary, holding no pending change and no
+// unsealed release, and not the month of HEAD. Only September is.
+case tern-lock-suggest-json kind=relmap {
+    in-history
+    run "lock" "suggest" "--json"
+    exit 0
+    json "expected/lock-suggest.json"
+}
+
+case tern-lock-suggest kind=relmap {
+    in-history
+    run "lock" "suggest"
+    exit 0
+    stdout "suggest changes/2026/09"
+    stdout "not-closed releases/2026/10: not before the month of HEAD (2026-10-21)"
+    stdout "lock suggest granularity=month suggest=1 locked=0 not-closed=3"
+}
+
+// Suggesting dates the boundaries and HEAD, so it needs git.
+case tern-lock-suggest-without-git kind=relmap {
+    path-without "git"
+    run "lock" "suggest"
+    exit 1
+    stderr "lock suggest needs git"
+}
+
+// `lock --check` with no lock standing passes, and needs no git.
+case tern-lock-check-without-locks kind=relmap {
+    path-without "git"
+    run "lock" "--check" "--json"
+    exit 0
+    stdout "\"locks\": []"
+    stdout "\"verdict\": \"pass\""
+}
+
+// `lock regenerate` writes a period's lock without git.
+case tern-lock-regenerate-without-git kind=relmap {
+    path-without "git"
+    run "lock" "regenerate" "changes/2026/09"
+    exit 0
+    stdout "wrote changelog/changes/2026/09.lock.rkyv files=2"
+    stdout "was=absent"
+}
+
+case tern-lock-regenerate-bad-target kind=relmap {
+    run "lock" "regenerate" "changes/2026/13"
+    exit 2
+    stderr "changes/2026/13 names no lock"
+}
+
+case tern-lock-needs-check-or-verb kind=relmap {
+    run "lock"
+    exit 2
+    stderr "--check"
+}
+
+// tern 0.4.0 and 0.5.0 are released, and 0.3.1, a maintenance release
+// of the 0.3 series, is dated after them.
+case metadata-window-history kind=history {
+    overlay "metadata-window"
+    exit 0
+}
+
+case release-state-latest kind=relmap {
+    overlay "release-state"
+    run "latest" "--json"
+    exit 0
+    json-fixture "scenarios/release-state/expected/latest.json"
+}
+
+case release-state-pending kind=relmap {
+    overlay "release-state"
+    run "pending" "--json"
+    exit 0
+    json-fixture "scenarios/release-state/expected/pending.json"
+}
+
+// notify releases twelve minors after 1.0.0, two candidates, and a
+// maintenance release 1.4.1 of the 1.4 series dated after 1.9.0.
+case markdown-tiers-history kind=history {
+    overlay "markdown-tiers"
+    exit 0
+}
+
+case classify-without-git kind=relmap {
+    path-without "git"
+    run "classify" "pkg/rs/ledger/src/round.rs"
+    exit 0
+    stdout "file pkg/rs/ledger/src/round.rs class rust-source part pkg/rs/ledger/src/round.rs components [pkg/rs/ledger]"
+    errors
+}
+
+case identity-without-git kind=relmap {
+    path-without "git"
+    run "identity" "pkg/rs/ledger/src/round.rs"
+    exit 0
+    stdout "part pkg/rs/ledger/src/round.rs kind rust-module dimension rust id tern_ledger::round"
+    errors
+}
+
+case reach-without-git kind=relmap {
+    path-without "git"
+    run "reach" "--json" "pkg/rs/ledger/src/round.rs"
+    exit 0
+    json "expected/reach-ledger-round.json"
+}
+
+case config-without-git kind=relmap {
+    path-without "git"
+    run "config" "--json"
+    exit 0
+    json "expected/config-tern.json"
+}
+
+case versions-without-git kind=relmap {
+    path-without "git"
+    run "versions"
+    exit 0
+    errors
+    stdout "line tern 0.4.0-rc.2"
+    stdout "manifest Cargo.toml 0.4.0-rc.2 agrees"
+    stdout "line es-runtime 1.2.0"
+}
+
+case explain-without-git kind=relmap {
+    path-without "git"
+    run "explain" "tern" "--channel" "rc" "--branch" "main"
+    exit 1
+    stderr "relmap: git cannot be run"
+    stderr "decide needs git to read the tags of origin"
+    stdout-lacks "tern"
+}
+
+case library-check-without-git kind=relmap {
+    path-without "git"
+    run "library" "check" "../../../pkg/kdl"
+    exit 0
+    stdout "ok: library check files=106"
+    errors
+}
+
+// Writing the version files needs the commit graph as checking them
+// does; printing the hook scripts needs no repository at all.
+case map-write-without-git kind=relmap {
+    path-without "git"
+    run "map"
+    exit 1
+    stderr "relmap: git cannot be run"
+    stderr "per-version records need git"
+    stdout-lacks "map:"
+}
+
+case hook-install-print-without-git kind=relmap {
+    path-without "git"
+    run "hook" "install" "--print"
+    exit 0
+    errors
+    stdout "exec relmap hook run pre-commit"
+}
+
+// The tern map looks at its whole tree; the draft says the same.
+case tern-map-suggest kind=relmap {
+    run "map" "suggest"
+    exit 0
+    stdout #"area ".""#
+}
+
+case tern-map-suggest-check kind=relmap {
+    run "map" "suggest" "--check"
+    exit 0
+    errors
+    stdout "ok: map suggest --check areas=1 outside=0"
+}
+
+// ==== end git files ====
+
+// ==== release records: version files beside the changelog ====
+
+// A version file still where version files were kept before is read,
+// reported by map --check, and moved by relmap map.
+case map-check-legacy-version-file kind=relmap {
+    in-history
+    step "stub" "cp" "changelog/versions/tools-tern/0.3.0.json" ".config/generated/releases/tools-tern/0.3.0.json"
+    step "stub" "rm" "changelog/versions/tools-tern/0.3.0.json"
+    run "map" "--check"
+    exit 1
+    errors "RELMAP-GEN001"
+    stderr "version file .config/generated/releases/tools-tern/0.3.0.json lies where version files were kept before changelog/versions/; it belongs at changelog/versions/tools-tern/0.3.0.json"
+    stdout "failed: map --check records=19 differ=1"
+}
+
+case map-moves-legacy-version-file kind=relmap {
+    in-history
+    step "stub" "cp" "changelog/versions/tools-tern/0.3.0.json" ".config/generated/releases/tools-tern/0.3.0.json"
+    step "stub" "rm" "changelog/versions/tools-tern/0.3.0.json"
+    run "map"
+    exit 0
+    stdout "moved .config/generated/releases/tools-tern/0.3.0.json to changelog/versions/tools-tern/0.3.0.json"
+    stdout "map: records=19 written=0 deleted=0 moved=1 unchanged=18"
+    no-file ".config/generated/releases"
+    file-holds "changelog/versions/tools-tern/0.3.0.json" "\"version\": \"0.3.0\""
+}
+
+// Release isolation. The tern repository read with a test layer in its
+// map (a suite attached to every component, providers, declared
+// relations, tags, a label, a work block) answers every census and
+// release question as it does without one. The layer replaces one map
+// document, so even the document and file counts stand.
+case suite-layer-vets-with-the-plain-counts kind=relmap {
+    layer "tern-tests"
+    run "vet" "map"
+    exit 0
+    stdout "ok: vet map documents=7 files=121 components=15 parts=17 edges=21"
+    errors
+}
+
+case suite-layer-is-listed kind=relmap {
+    layer "tern-tests"
+    run "list" "suites"
+    exit 0
+    stdout "suite tern.scenarios action tern.scenarios discover static:files select case protocol - roots [fixtures] requires [tern.stack] tags [ledger] labels [slow] excludes 0 whole allow"
+}
+
+// Every census answer, compared byte for byte between the two readings.
+case suite-layer-leaves-census-identical kind=program {
+    layer "tern-tests"
+    run "sh" "fixtures/tests-layer/census.sh"
+    exit 0
+    stdout "same vet out"
+    stdout "same edges out"
+    stdout "same components out"
+    stdout "same units out"
+    stdout "same reach-file out"
+    stdout "same reach-input out"
+    stdout "same affected out"
+    stdout "same fingerprint-gen out"
+    stdout "same fingerprint-tern out"
+    stdout "same fingerprint-api out"
+    stdout "same versions out"
+    stdout-lacks "DIFFERS"
+}
+
+// The committed oracles of the release verbs, unchanged under the layer.
+case suite-layer-leaves-reach kind=relmap {
+    layer "tern-tests"
+    run "reach" "--json" "pkg/rs/ledger/src/round.rs"
+    exit 0
+    json "expected/reach-ledger-round.json"
+}
+
+case suite-layer-leaves-affected kind=relmap {
+    layer "tern-tests"
+    run "affected" "ledger-rounding"
+    exit 0
+    json "expected/affected-ledger-round-rs.json"
+}
+
+case suite-layer-leaves-fingerprint kind=relmap {
+    layer "tern-tests"
+    run "fingerprint" "--json" "tools/tern-gen"
+    exit 0
+    json "expected/fingerprint-tern-gen.json"
+}
+
+case suite-layer-leaves-map-check kind=relmap {
+    layer "tern-tests"
+    in-history
+    run "map" "--check"
+    exit 0
+    errors
+    stdout "ok: map --check records=19 differ=0"
+}
+
+case suite-layer-leaves-decide kind=relmap {
+    layer "tern-tests"
+    in-history
+    remote-tags "fixtures/tags.txt"
+    run "decide" "--branch" "main" "--json"
+    exit 1
+    errors
+    json "expected/decide-main.json"
+}
+
+case suite-layer-leaves-coverage kind=relmap {
+    layer "tern-tests"
+    in-history
+    run "coverage" "--json"
+    exit 1
+    json "expected/coverage.json"
+    errors "RELMAP-COV008"
+}
+
+case suite-layer-leaves-explain kind=relmap {
+    layer "tern-tests"
+    in-history
+    remote-tags "fixtures/tags.txt"
+    run "explain" "api" "--branch" "main" "--json"
+    exit 1
+    json "expected/explain-api.json"
+}
+
+case suite-layer-leaves-version kind=relmap {
+    layer "tern-tests"
+    in-history
+    run "version" "tools/tern" "--json"
+    exit 0
+    json "expected/version-tern.json"
+}
+
+// A declared relation that names no unit is the test layer's finding,
+// not a link error of the graph, and the graph reads as before.
+case suite-layer-dangling-relation-is-not-a-link-error kind=relmap {
+    layer "tern-tests"
+    step "stub" "subst" "map/rules.kdl" "\"pkg/rs/report\"" "\"pkg/rs/reports\""
+    run "vet" "map"
+    exit 1
+    errors "RELMAP-TST015"
+    stderr #"suite tern.scenarios declares exercises "pkg/rs/reports""#
+}
+
+case suite-layer-dangling-relation-leaves-edges kind=relmap {
+    layer "tern-tests"
+    step "stub" "subst" "map/rules.kdl" "\"pkg/rs/report\"" "\"pkg/rs/reports\""
+    run "list" "edges"
+    exit 0
+    errors
+    stdout "edge tools/tern pkg/rs/ledger kind build from [manifest:rust-crate]"
+    stdout "edge pkg/es/runtime tools/tern kind runtime from [declared]"
+}
+
+// The pre-commit hook refuses a staged change record that is misfiled.
+case changelog-misfiled-staged kind=relmap {
+    rename "changelog/changes/2026/10/21/tern-gen-theme-tokens.kdl" "changelog/changes/2026/10/01/tern-gen-theme-tokens.kdl"
+    in-history
+    step "git" "add" "changelog/changes/2026/10/01/tern-gen-theme-tokens.kdl"
+    run "hook" "run" "pre-commit" "--no-checks"
+    exit 1
+    errors "RELMAP-PATH005"
+    stderr "error[RELMAP-PATH005]: change record changelog/changes/2026/10/01/tern-gen-theme-tokens.kdl belongs in changelog/changes/2026/10/21"
+    stdout "hook pre-commit: refused"
+}
+
+case coverage-base-unknown kind=relmap {
+    in-history
+    run "coverage" "--base" "no-such-branch"
+    exit 1
+    errors "RELMAP-COV010"
+    stderr "error[RELMAP-COV010]: --base no-such-branch names no commit of the repository; coverage cannot be bounded at it"
+}
+
+// `rewrites add` writes the records `refs check` suggests, by the
+// commands it prints (compare expected/refs-check-before-correction.json):
+// the fallback for the change refs the squash orphaned, and a replace
+// pair for the release ref a fallback never covers. Each replaced commit
+// carries the committer timestamp git still reports for it.
+case rewrites-add-fallback kind=relmap {
+    overlay "feature-ledger-v2"
+    remove "changelog/rewrites/2026/10/19/ledger-v2-explicit.kdl"
+    remove "changelog/rewrites/2026/10/19/ledger-v2-squash.kdl"
+    remove "changelog/changes/2026/10/20/api-contract-pagination.kdl"
+    remove "changelog/changes/2026/10/20/syncd-batch-size.kdl"
+    remove "changelog/changes/2026/10/21/tern-gen-theme-tokens.kdl"
+    in-history "c0ffee0000000000000000000000000000000024"
+    run "rewrites" "add" "ledger-v2-squash" "--fallback" "c0ffee0000000000000000000000000000000023" "--changes" "ledger-v2-*"
+    exit 0
+    stdout "wrote changelog/rewrites/2026/10/19/ledger-v2-squash.kdl mode=fallback replaced=3"
+    file-holds "changelog/rewrites/2026/10/19/ledger-v2-squash.kdl" "rewrite ledger-v2-squash mode=fallback {"
+    file-holds "changelog/rewrites/2026/10/19/ledger-v2-squash.kdl" #"changes "ledger-v2-*""#
+    file-holds "changelog/rewrites/2026/10/19/ledger-v2-squash.kdl" #"committed="2026-10-17T09:00:00Z""#
+    file-holds "changelog/rewrites/2026/10/19/ledger-v2-squash.kdl" #"committed="2026-10-17T15:00:00Z""#
+    file-holds "changelog/rewrites/2026/10/19/ledger-v2-squash.kdl" #"committed="2026-10-18T09:00:00Z""#
+}
+
+case rewrites-add-replace kind=relmap {
+    overlay "feature-ledger-v2"
+    remove "changelog/rewrites/2026/10/19/ledger-v2-explicit.kdl"
+    remove "changelog/rewrites/2026/10/19/ledger-v2-squash.kdl"
+    remove "changelog/changes/2026/10/20/api-contract-pagination.kdl"
+    remove "changelog/changes/2026/10/20/syncd-batch-size.kdl"
+    remove "changelog/changes/2026/10/21/tern-gen-theme-tokens.kdl"
+    in-history "c0ffee0000000000000000000000000000000024"
+    run "rewrites" "add" "ledger-v2-explicit" "--replace" "f00d000000000000000000000000000000000004=c0ffee0000000000000000000000000000000023"
+    exit 0
+    stdout "wrote changelog/rewrites/2026/10/19/ledger-v2-explicit.kdl mode=manual replaced=1"
+    file-holds "changelog/rewrites/2026/10/19/ledger-v2-explicit.kdl" "rewrite ledger-v2-explicit mode=manual {"
+    file-holds "changelog/rewrites/2026/10/19/ledger-v2-explicit.kdl" #"committed="2026-10-18T12:00:00Z""#
+}
+
+// A replaced commit the repository no longer holds cannot be dated by
+// git: the verb says so and takes the timestamp from the author.
+case rewrites-add-undatable kind=relmap {
+    in-history
+    run "rewrites" "add" "lost-commit" "--replace" "dead000000000000000000000000000000000001=HEAD"
+    exit 1
+    stderr "relmap: git cannot date dead000000000000000000000000000000000001: the repository does not hold it. Give its committer timestamp: --committed dead000000000000000000000000000000000001=YYYY-MM-DDTHH:MM:SSZ"
+    no-files-below "changelog/rewrites/2026/10/21"
+}
+
+case rewrites-add-committed kind=relmap {
+    in-history
+    run "rewrites" "add" "lost-commit" "--replace" "dead000000000000000000000000000000000001=HEAD" "--committed" "dead000000000000000000000000000000000001=2026-10-20T08:00:00Z" "--reason" "lost-in-a-rebase"
+    exit 0
+    stdout "wrote changelog/rewrites/2026/10/21/lost-commit.kdl mode=manual replaced=1"
+    file-holds "changelog/rewrites/2026/10/21/lost-commit.kdl" #"reason "lost-in-a-rebase""#
+    file-holds "changelog/rewrites/2026/10/21/lost-commit.kdl" #"committed="2026-10-20T08:00:00Z""#
+}
+
+case rewrites-add-nothing-unresolved kind=relmap {
+    in-history
+    run "rewrites" "add" "again" "--fallback" "HEAD" "--changes" "ledger-v2-*"
+    exit 1
+    stderr "relmap: every ref of the changes ledger-v2-* resolves; a fallback has nothing to re-point"
+}
+
+case rewrites-add-name-taken kind=relmap {
+    in-history
+    run "rewrites" "add" "rc1-amend" "--replace" "c0ffee0000000000000000000000000000000017=c0ffee0000000000000000000000000000000018"
+    exit 1
+    stderr "relmap: a rewrite record named rc1-amend exists already"
+}
+
+case rewrites-add-needs-a-mode kind=relmap {
+    run "rewrites" "add" "some-name"
+    exit 2
+}
+
+// Coverage whose scope reaches the cut vouches for nothing: every seal
+// is behind it, so the lines are unbounded and the walk ends at the cut.
+case shallow-coverage kind=relmap {
+    in-history "c0ffee0000000000000000000000000000000028"
+    shallow 2
+    run "coverage"
+    exit 3
+    errors
+    stdout "commit c0ffee0000000000000000000000000000000027 lines [] referenced by [syncd-batch-size]"
+    stdout "coverage verdict=pass"
+    stderr "relmap: this checkout is shallow (2 commits); refs and coverage cannot be judged past its boundary. Deepen it: git fetch --unshallow"
+}
+
+// What it does see uncovered is still a finding.
+case shallow-coverage-uncovered kind=relmap {
+    in-history
+    shallow 3
+    run "coverage"
+    exit 1
+    errors "RELMAP-COV008"
+    stdout "commit c0ffee0000000000000000000000000000000028 lines [] referenced by [tern-gen-theme-tokens]"
+    stdout "commit c0ffee0000000000000000000000000000000029 lines [api] uncovered"
+    stderr "relmap: this checkout is shallow (3 commits)"
+}
+
+case shallow-lock-suggest kind=relmap {
+    in-history
+    shallow 2
+    run "lock" "suggest"
+    exit 3
+    stderr "relmap: this checkout is shallow (2 commits)"
+}

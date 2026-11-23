@@ -1,0 +1,230 @@
+defaults fixture="run/base" {
+    layer "run/suite-static"
+}
+
+// Static discovery. relmap enumerates a suite's cases itself, from the
+// walked tree, with matchers of paths and lines; nothing is run.
+
+// One suite per enumerator: directories one level down, directories
+// holding a marker at any depth, files by pattern less the exceptions,
+// the lines of a manifest with the fixtures each block names, and marker
+// files named by their key. A file directly in a root, a directory
+// without the marker, an excepted file and a file no pattern names are
+// no cases.
+case suite-static-enumerators-list-cases kind=relmap {
+    run "list" "cases"
+    exit 0
+    errors
+    stdout "case demo.by-dirs::alpha at corpus/dirs/alpha source static"
+    stdout "case demo.by-dirs::beta at corpus/dirs/beta source static"
+    stdout "case demo.by-marked::group/two at corpus/marked/group/two source static"
+    stdout "case demo.by-marked::one at corpus/marked/one source static"
+    stdout "case demo.by-files::a.yaml at corpus/files/a.yaml source static"
+    stdout "case demo.by-files::sub/b.yaml at corpus/files/sub/b.yaml source static"
+    stdout "case demo.by-lines::list-edges at corpus/lines/cases.txt source static exercises [] uses [corpus/lines/base corpus/lines/tern] tags []"
+    stdout "case demo.by-lines::reach-round at corpus/lines/cases.txt source static exercises [] uses [corpus/lines/tern] tags []"
+    stdout "case demo.by-lines::vet-base at corpus/lines/cases.txt source static exercises [] uses [corpus/lines/base] tags []"
+    stdout "case demo.by-markers::first at corpus/tools/one/tool.yaml source static"
+    stdout "case demo.by-markers::second-tool at corpus/tools/two/tool.yaml source static"
+    stdout-lacks "top.txt"
+    stdout-lacks "plain"
+    stdout-lacks "catalog.yaml"
+    stdout-lacks "c.draft.yaml"
+    stdout-lacks "notes.txt"
+}
+
+// Named suites alone are listed; a name no suite has is a usage error.
+case suite-static-list-cases-of-one-suite kind=relmap {
+    run "list" "cases" "demo.by-files"
+    exit 0
+    stdout "case demo.by-files::a.yaml"
+    stdout-lacks "demo.by-dirs"
+}
+
+case suite-static-list-cases-unknown-suite kind=relmap {
+    run "list" "cases" "demo.nowhere"
+    exit 2
+    errors "RELMAP-REQ008"
+    stderr "no suite is named demo.nowhere"
+}
+
+// The same tree made in another order, and the same manifest with its
+// blocks reordered, list the same cases in the same order.
+case suite-static-order-independent kind=program {
+    run "sh" "tools/static-order.sh"
+    exit 0
+    stdout "same listing: 11 lines"
+    stdout-lacks "DIFFERS"
+}
+
+// The static cases are vetted with the map.
+case suite-static-vets kind=relmap {
+    run "vet" "map"
+    exit 0
+    errors
+}
+
+// A manifest that names one case twice, and a root that holds no case:
+// neither suite is discovered.
+case suite-static-duplicate-case kind=relmap {
+    step "stub" "cp" "variants/cases-duplicate.txt" "corpus/lines/cases.txt"
+    run "list" "cases" "demo.by-lines"
+    exit 1
+    errors "RELMAP-EXE042"
+    stderr "discovery of demo.by-lines found the case reach-round more than once: corpus/lines/cases.txt:1, corpus/lines/cases.txt:7"
+    stdout "suite demo.by-lines not-discovered"
+}
+
+case suite-static-empty-suite kind=relmap {
+    step "stub" "cp" "variants/empty.kdl" "map/extra.kdl"
+    run "list" "cases" "demo.nothing"
+    exit 1
+    errors "RELMAP-EXE041"
+    stderr "discovery of demo.nothing found no case"
+    stdout "suite demo.nothing not-discovered"
+}
+
+case suite-static-empty-suite-fails-vet kind=relmap {
+    step "stub" "cp" "variants/empty.kdl" "map/extra.kdl"
+    run "vet" "map"
+    exit 1
+    errors "RELMAP-EXE041"
+}
+
+// A fixture a manifest names and the tree lacks: the case is listed as
+// undecided, the others stand.
+case suite-static-dangling-dependency kind=relmap {
+    step "stub" "cp" "variants/cases-dangling.txt" "corpus/lines/cases.txt"
+    run "list" "cases" "demo.by-lines"
+    exit 1
+    errors "RELMAP-EXE047"
+    stderr "demo.by-lines::list-edges uses corpus/lines/gone, which names nothing in the repository"
+    stdout "case demo.by-lines::list-edges at corpus/lines/cases.txt source static exercises [] uses [corpus/lines/gone] tags [] unresolved dangling-dependency"
+    stdout "case demo.by-lines::reach-round at corpus/lines/cases.txt source static exercises [] uses [corpus/lines/tern] tags []"
+}
+
+// A file whose name could be read as an option is no case id.
+case suite-static-id-starting-with-dash kind=relmap {
+    step "stub" "write" "corpus/files/-dash.yaml" "x"
+    run "list" "cases" "demo.by-files"
+    exit 1
+    errors "RELMAP-EXE044"
+    stderr "\"-dash.yaml\" at corpus/files/-dash.yaml is no case id: it starts with `-`"
+}
+
+// A root inside what the map excludes is still enumerated, and the
+// corpus stays out of the map's own files.
+case suite-static-root-inside-exclude kind=relmap {
+    step "stub" "cp" "variants/excluded-root.kdl" "map/extra.kdl"
+    run "list" "cases" "demo.by-dirs" "demo.by-lines"
+    exit 0
+    errors
+    stdout "case demo.by-dirs::alpha at corpus/dirs/alpha source static"
+    stdout "case demo.by-lines::vet-base at corpus/lines/cases.txt source static"
+}
+
+case suite-static-root-inside-exclude-keeps-file-count kind=relmap {
+    step "stub" "cp" "variants/excluded-root.kdl" "map/extra.kdl"
+    run "vet" "map"
+    exit 0
+    errors
+    stdout "ok: vet map documents=3 files=17 components=0"
+}
+
+// The same map without the suites counts one file less: the document
+// that declared them, and nothing of the corpus either way.
+case suite-static-root-inside-exclude-without-suites kind=relmap {
+    step "stub" "cp" "variants/excluded-root.kdl" "map/extra.kdl"
+    remove "map/static.kdl"
+    run "vet" "map"
+    exit 0
+    errors
+    stdout "ok: vet map documents=2 files=16 components=0"
+}
+
+// What the walk leaves out is no case: a directory git ignores, and a
+// symbolic link.
+case suite-static-ignored-and-linked-are-no-cases kind=relmap {
+    rename "gitignore" ".gitignore"
+    step "stub" "write" "corpus/dirs/hidden/h.txt" "h"
+    symlink "corpus/dirs/linked" "alpha"
+    run "list" "cases" "demo.by-dirs"
+    exit 0
+    errors
+    stdout "case demo.by-dirs::alpha"
+    stdout "case demo.by-dirs::beta"
+    stdout-lacks "hidden"
+    stdout-lacks "linked"
+}
+
+// A `cases` pattern that matches no case: the relation, the label and
+// the exclusion would each apply to nothing.
+case suite-static-cases-unmatched kind=relmap {
+    step "stub" "cp" "variants/unmatched.kdl" "map/extra.kdl"
+    run "list" "cases" "demo.picky"
+    exit 1
+    errors "RELMAP-EXE045" "RELMAP-EXE045" "RELMAP-EXE045"
+    stderr #"relate of demo.picky names cases "missing/**", which match no case"#
+    stderr #"label slow of demo.picky names cases "renamed.yaml", which match no case"#
+    stderr #"exclude "needs a licence" of demo.picky names cases "gone.yaml", which match no case"#
+    stdout "suite demo.picky not-discovered"
+}
+
+// Exclusions that cover every case leave a suite that can never run.
+case suite-static-all-excluded kind=relmap {
+    step "stub" "cp" "variants/all-excluded.kdl" "map/extra.kdl"
+    run "vet" "map"
+    exit 1
+    errors "RELMAP-TST016"
+    stderr "suite demo.barred excludes every case it holds"
+}
+
+// A suite only its engine can list is not discovered, one with both
+// kinds of discovery lists its static ids as coarse, and listing either
+// starts no process.
+case suite-static-engine-suites-run-nothing kind=relmap {
+    step "stub" "cp" "variants/engine.kdl" "map/extra.kdl"
+    run "list" "cases" "demo.listed" "demo.both"
+    exit 0
+    errors
+    stdout "suite demo.listed not-discovered"
+    stdout "case demo.both::a.yaml at corpus/files/a.yaml source coarse"
+    no-file "spawned.txt"
+}
+
+// A files suite may name each case by its file's stem: the name up to
+// its last `.`, wherever the file lies below the root. id=path names
+// them by their paths, as a suite that says nothing does.
+case suite-static-stems-list kind=relmap {
+    step "stub" "cp" "variants/stems.kdl" "map/extra.kdl"
+    run "list" "cases" "demo.by-stems" "demo.by-paths"
+    exit 0
+    errors
+    stdout "case demo.by-stems::a at corpus/stems/a.yaml source static"
+    stdout "case demo.by-stems::b at corpus/stems/sub/b.yaml source static"
+    stdout "case demo.by-stems::c.draft at corpus/stems/sub/c.draft.yaml source static"
+    stdout "case demo.by-paths::a.yaml at corpus/stems/a.yaml source static"
+    stdout "case demo.by-paths::sub/b.yaml at corpus/stems/sub/b.yaml source static"
+    stdout-lacks "skip"
+}
+
+// Two files of one stem are one case found twice: the suite is not
+// discovered.
+case suite-static-stems-duplicate kind=relmap {
+    step "stub" "cp" "variants/stems.kdl" "map/extra.kdl"
+    step "stub" "write" "corpus/stems/sub/a.yaml" "x"
+    run "list" "cases" "demo.by-stems"
+    exit 1
+    errors "RELMAP-EXE042"
+    stderr "discovery of demo.by-stems found the case a more than once: corpus/stems/a.yaml, corpus/stems/sub/a.yaml"
+    stdout "suite demo.by-stems not-discovered"
+}
+
+// An id belongs to the files enumerator alone.
+case suite-static-stems-on-dirs kind=relmap {
+    step "stub" "cp" "variants/stem-on-dirs.kdl" "map/extra.kdl"
+    run "vet" "map"
+    exit 1
+    errors "RELMAP-TST006"
+    stderr "discover static of demo.wrong: dirs takes no id; it belongs to files"
+}

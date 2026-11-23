@@ -1,0 +1,116 @@
+defaults kind=relmap fixture="run/libs/relmap"
+
+// The relmap binary is a tool like any other: the relmap library declares it
+// with the recipe that reads a release's archive and digest list. A
+// repository that pins it vets clean, with the default asset base.
+case env-release-tool-vets {
+    run "vet" "map"
+    exit 0
+    errors
+}
+
+case env-release-tool-listed {
+    run "list" "tools"
+    exit 0
+    stdout "tool relmap.relmap provide [host recipe] prune [] configured [repo] hints 0"
+}
+
+// The host's relmap is not at the pin, so the plan installs the release
+// first; nothing is fetched to say so.
+case env-release-tool-plans {
+    run "plan" "check"
+    exit 0
+    stdout "demo.relmap-version@."
+    stdout "relmap.relmap is not had yet: the run installs it first (tool-pin-mismatch: host: it is"
+    stdout "the pin wants 9.9.9; recipe: not in the store (no-install))"
+}
+
+case env-release-tool-doctor-installable {
+    run "tools" "doctor"
+    exit 0
+    errors
+    stdout "tool relmap.relmap installable: host: it is"
+}
+
+// The asset base is a value of the recipe a map sets. With a release
+// made as the release workflow makes one (an archive per target holding
+// `relmap` at its top level, and the sha256sum list of the archives)
+// served from a directory, the pinned relmap installs from the archive
+// of this platform, checked against the list, and the check runs it.
+case env-release-tool-installs-from-release {
+    layer "run/libs/relmap-release"
+    step "sh" "release.sh" "9.9.9"
+    run "tools" "install"
+    exit 0
+    errors
+    stdout "tool relmap.relmap ok version 9.9.9 provenance store:"
+    stdout "installed"
+    stderr "note: relmap.relmap: not host: it is"
+    file-holds "map.local/tools.lock.kdl" "/dist/v9.9.9/relmap-9.9.9-"
+    file-holds "map.local/tools.lock.kdl" "origin=upstream"
+}
+
+case env-release-tool-runs {
+    layer "run/libs/relmap-release"
+    step "sh" "release.sh" "9.9.9"
+    run "check" "--json"
+    exit 0
+    errors
+    stdout "\"id\":\"demo.relmap-version@.\",\"action\":\"demo.relmap-version\",\"form\":\"check\",\"status\":\"clean\""
+    stdout "\"version\":\"9.9.9\""
+}
+
+// An archive that is not the one the list names installs nothing.
+case env-release-tool-digest-mismatch {
+    layer "run/libs/relmap-release"
+    step "sh" "release.sh" "9.9.9"
+    step "sh" "tamper.sh" "9.9.9"
+    run "tools" "install"
+    exit 3
+    errors "RELMAP-TOOL006"
+    stdout "tool relmap.relmap tool-checksum-mismatch"
+    stderr "the upstream digest is sha256:00000000"
+    stderr "nothing was installed"
+}
+
+// A version the release does not hold has no archive to install.
+case env-release-tool-no-such-release {
+    layer "run/libs/relmap-release"
+    step "sh" "release.sh" "9.9.8"
+    run "tools" "install"
+    exit 3
+    stdout "tool relmap.relmap"
+}
+
+// By default a release is fetched from the releases of relmap's own
+// repository: BASE/vVERSION/relmap-VERSION-TRIPLE.tar.gz, the triple
+// this host's. Offline, the refusal names the archive it would fetch.
+case env-release-tool-default-base {
+    run "tools" "install" "--offline"
+    exit 3
+    errors "RELMAP-TOOL004"
+    stdout "tool relmap.relmap tool-offline-refused"
+    stderr "the checksum of https://github.com/ludvigalden/relmap/releases/download/v9.9.9/relmap-9.9.9-"
+    stderr ".tar.gz is not known yet"
+    stderr-lacks "relmap-releases"
+}
+
+// The versions are the vX.Y.Z tags of relmap's own repository. git is
+// pointed at a local repository standing in for it, so nothing is
+// fetched; a tag of another shape is no version.
+case env-release-tool-default-versions {
+    step "git" "init" "-q" "-b" "main" "origin"
+    step "git" "-C" "origin" "commit" "-q" "--allow-empty" "-m" "release"
+    step "git" "-C" "origin" "tag" "v9.9.9"
+    step "git" "-C" "origin" "tag" "v9.9.10"
+    step "git" "-C" "origin" "tag" "nightly"
+    env "GIT_CONFIG_COUNT" "1"
+    env "GIT_CONFIG_KEY_0" "url.file://%tree%/origin.insteadOf"
+    env "GIT_CONFIG_VALUE_0" "https://github.com/ludvigalden/relmap"
+    run "tools" "versions" "relmap.relmap"
+    exit 0
+    errors
+    stdout "9.9.10 raw v9.9.10"
+    stdout "9.9.9 raw v9.9.9"
+    stdout-lacks "nightly"
+}

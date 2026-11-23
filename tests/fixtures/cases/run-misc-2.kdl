@@ -1,0 +1,966 @@
+defaults fixture="run/base"
+
+// Request paths: outside the repository, missing, outside every area.
+case run-code-path-outside-repository kind=relmap {
+    layer "run/codes"
+    run "check" "../elsewhere" "--json"
+    exit 2
+    errors "RELMAP-REQ001"
+    stdout "\"state\":\"vacuous\",\"cause\":\"usage\",\"exit\":2"
+}
+
+case run-code-path-missing kind=relmap {
+    layer "run/codes"
+    run "check" "src/nope.txt"
+    exit 2
+    errors "RELMAP-REQ002"
+    stderr "src/nope.txt does not exist"
+}
+
+case run-code-path-outside-areas kind=relmap {
+    layer "run/codes-areas"
+    run "check" "other/x.txt"
+    exit 2
+    errors "RELMAP-REQ003"
+    stderr "other/x.txt lies outside every declared area"
+}
+
+// A path outside every area that an action's inputs reach is routed to
+// that action, a file or a directory of it; any other is still refused.
+case run-code-path-routed-by-inputs kind=relmap {
+    layer "run/inputs-outside"
+    run "test" "corpus/one/case.txt"
+    exit 0
+    errors
+    stderr "demo.suite@.  run   clean"
+    stderr "tests 1 passed"
+}
+
+case run-code-path-routed-by-inputs-dir kind=relmap {
+    layer "run/inputs-outside"
+    run "test" "corpus"
+    exit 0
+    errors
+    stderr "demo.suite@.  run   clean"
+}
+
+case run-code-path-not-routed kind=relmap {
+    layer "run/inputs-outside"
+    run "test" "other.txt"
+    exit 2
+    errors "RELMAP-REQ003"
+    stderr "other.txt lies outside every declared area"
+}
+
+// A kind the verb does not run, asked for by --kind or by naming one.
+case run-code-kind-not-run kind=relmap {
+    layer "run/codes"
+    run "check" "--kind" "test"
+    exit 2
+    errors "RELMAP-REQ005"
+    stderr "check does not run test actions"
+}
+
+case run-code-kind-not-run-named kind=relmap {
+    layer "run/codes"
+    run "install" "--only" "demo.killed"
+    exit 2
+    errors "RELMAP-REQ005"
+    stderr "demo.killed is a lint action; install does not run that kind"
+}
+
+// A named action of a kind the verb runs, left out by --kind: the
+// refusal names the --kind conflict, not the verb.
+case run-code-kind-left-out kind=relmap {
+    layer "run/codes"
+    run "check" "--only" "demo.killed" "--kind" "format"
+    exit 2
+    errors "RELMAP-REQ005"
+    stderr "demo.killed is a lint action, and --kind format leaves that kind out; drop --kind or add --kind lint"
+}
+
+// Naming under fix an action that has no fix form.
+case run-code-no-form kind=relmap {
+    layer "run/codes"
+    run "fix" "--only" "demo.refused" "--json"
+    exit 2
+    stdout "\"cause\":\"usage\",\"exit\":2"
+    errors "RELMAP-REQ006"
+    stderr "demo.refused declares no form fix can run"
+}
+
+// Actions that need each other in a circle cannot be ordered: the map
+// is at fault, a configuration error (exit 2, cause map-invalid).
+case run-code-task-cycle kind=relmap {
+    layer "run/codes"
+    run "test" "--only" "demo.first" "--json"
+    exit 2
+    errors "RELMAP-RUN019"
+    stderr "the order of tasks is circular"
+    stdout "\"state\":\"vacuous\",\"cause\":\"map-invalid\",\"exit\":2"
+}
+
+// A map that does not read refuses every run verb alike: exit 2, cause
+// map-invalid, the reading's own diagnostics on stderr.
+case run-code-map-unreadable kind=relmap {
+    step "stub" "write" "map/broken.kdl" "repo" "demo" "{"
+    run "check" "--json"
+    exit 2
+    stdout "\"state\":\"vacuous\",\"cause\":\"map-invalid\",\"exit\":2"
+}
+
+// ==== run: outcome rules and failure thresholds ====
+case run-outcome-skip-by-exit kind=relmap {
+    layer "run/outcome"
+    run "check" "--only" "demo.skip-by-exit" "--json"
+    exit 3
+    stdout "\"status\":\"skipped\",\"cause\":\"nothing-to-do\",\"detail\":\"declared outcome for exit 2\""
+    stdout "\"state\":\"vacuous\",\"cause\":\"nothing-to-do\""
+}
+
+case run-outcome-skip-by-match kind=relmap {
+    layer "run/outcome"
+    run "check" "--only" "demo.skip-by-match" "--json"
+    exit 3
+    stdout "\"status\":\"skipped\",\"cause\":\"no-files-matched\""
+}
+
+case run-outcome-clean-by-match kind=relmap {
+    layer "run/outcome"
+    run "check" "--only" "demo.clean-by-match" "--json"
+    exit 0
+    stdout "\"status\":\"clean\",\"cause\":null,\"detail\":null,\"exit\":1"
+}
+
+case run-outcome-findings-by-exit kind=relmap {
+    layer "run/outcome"
+    run "check" "--only" "demo.findings-by-exit" "--json"
+    exit 1
+    stdout "\"status\":\"findings\",\"cause\":null,\"detail\":null,\"exit\":3"
+    stdout "\"message\":\"bad\""
+}
+
+case run-outcome-error-by-stream kind=relmap {
+    layer "run/outcome"
+    run "check" "--only" "demo.error-by-stream" "--json"
+    exit 3
+    errors "RELMAP-EXE015"
+    stdout "\"status\":\"error\",\"cause\":\"outcome-error\""
+}
+
+case run-outcome-error-other-stream kind=relmap {
+    layer "run/outcome"
+    run "check" "--only" "demo.error-other-stream" "--json"
+    exit 1
+    errors
+    stdout "\"status\":\"findings\""
+}
+
+case run-outcome-unmatched kind=relmap {
+    layer "run/outcome"
+    run "check" "--only" "demo.unmatched" "--json"
+    exit 1
+    stdout "\"message\":\"real\""
+}
+
+// --fail-on, at each severity: findings below it are listed and pass.
+case run-fail-on-error-passes-lower kind=relmap {
+    layer "run/outcome"
+    run "check" "--only" "demo.below-error" "--fail-on" "error"
+    exit 0
+    stderr "0 error(s), 1 warning(s), 1 info, 1 hint(s); complete; exit 0"
+}
+
+case run-fail-on-warn kind=relmap {
+    layer "run/outcome"
+    run "check" "--only" "demo.below-error" "--fail-on" "warn"
+    exit 1
+}
+
+case run-fail-on-info-passes-hint kind=relmap {
+    layer "run/outcome"
+    run "check" "--only" "demo.hint-only" "--fail-on" "info"
+    exit 0
+}
+
+case run-fail-on-hint kind=relmap {
+    layer "run/outcome"
+    run "check" "--only" "demo.hint-only" "--fail-on" "hint"
+    exit 1
+}
+
+// A repository-level action attached to a unit needs the prerequisite
+// tasks of that unit's line only: the build of its own workspace.
+case run-needs-attached-unit-only kind=relmap {
+    layer "run/needs-attach"
+    run "plan" "test"
+    exit 0
+    stdout "demo.build@a"
+    stdout-lacks "demo.build@b"
+    stdout "demo.harness@."
+    stdout "[needs demo.build@a; after demo.types@a]"
+}
+
+// ---- pytest stream: {slots} ----
+// `{slots}` is the slots a task holds: one that names no number of its
+// own takes every slot the run allows; one that declares `slots` holds
+// that many, within --max-tools.
+case run-slots-placeholder-four kind=relmap {
+    layer "run/slots-told"
+    env "SLOTLOG" "%case%/slots.log"
+    run "check" "--max-tools" "4"
+    exit 0
+    file-holds "%case%/slots.log" #"told 4\n"#
+    file-holds "%case%/slots.log" #"pair 2\n"#
+}
+
+case run-slots-placeholder-one kind=relmap {
+    layer "run/slots-told"
+    env "SLOTLOG" "%case%/slots.log"
+    run "check" "--max-tools" "1"
+    exit 0
+    file-holds "%case%/slots.log" #"told 1\n"#
+    file-holds "%case%/slots.log" #"pair 1\n"#
+}
+
+// The plan says how many each takes.
+case run-slots-planned kind=relmap {
+    layer "run/slots-told"
+    run "plan" "check" "--max-tools" "3" "--json"
+    exit 0
+    stdout "\"id\":\"demo.pair@.\",\"action\":\"demo.pair\",\"tool\":\"demo.stub\",\"kind\":\"lint\",\"form\":\"check\",\"mode\":\"normal\",\"role\":\"requested\",\"phase\":0,\"cwd\":\".\",\"members\":[],\"widened\":false,\"config\":null,\"vars\":{},\"argv\":[\"sh\",\"-c\",\"echo \\\"pair $0\\\" >> \\\"$SLOTLOG\\\"\",\"{slots}\"],\"env\":[],\"timeout\":null,\"slots\":2,"
+    stdout "\"argv\":[\"sh\",\"-c\",\"echo \\\"told $0\\\" >> \\\"$SLOTLOG\\\"\",\"{slots}\"],\"env\":[],\"timeout\":null,\"slots\":3,"
+}
+
+// An interactive task has a time limit like any other: at it the session
+// is ended with its whole group, and the run is partial.
+case run-interactive-timeout kind=program {
+    layer "run/interactive-limit"
+    run "sh" "tty.sh" "demo.session"
+    exit 3
+    stdout "timeout: killed after 1s"
+}
+
+// The run waits for what an interactive task's leader left in its group,
+// within the limit, and ends it there: nothing outlives the run.
+case run-interactive-group-outlives-leader kind=program {
+    layer "run/interactive-limit"
+    settle 3
+    run "sh" "tty.sh" "demo.leaver"
+    exit 3
+    stdout "timeout: killed after 1s"
+    no-file "late.marker"
+}
+
+// Only an action of kind run can be interactive.
+case run-interactive-kind kind=relmap {
+    layer "invalid/run-interactive-kind"
+    run "vet" "map"
+    exit 1
+    errors "RELMAP-RUN022"
+}
+
+// A test action must read test verdicts: an exit code counts nothing.
+case run-test-exit-only kind=relmap {
+    layer "invalid/run-test-exit-only"
+    run "vet" "map"
+    exit 1
+    errors "RELMAP-RUN023"
+    stderr "test action demo.suite reads its output only with core.exit"
+}
+
+// ==== store: caches of checkouts that are gone ====
+
+// A checkout-scoped cache records its checkout. Once the checkout is
+// gone (its map with it), `relmap store gc` removes the cache whatever
+// its age; a cache shared by the user stays until it is old.
+case store-gc-checkout-gone kind=relmap {
+    layer "run/cache-gc"
+    step "relmap" "check"
+    step "mv" "map" "map.away"
+    run "store" "gc"
+    exit 0
+    stdout "removed cache demo.stub/checkout/co-"
+    stdout "checkout-gone="
+    stdout-lacks "removed cache demo.stub/user/shared"
+    stdout "caches=1 busy-caches=0"
+}
+
+// The cache of a checkout that is still there is kept until it is old.
+case store-gc-checkout-live kind=relmap {
+    layer "run/cache-gc"
+    step "relmap" "check"
+    run "store" "gc"
+    exit 0
+    stdout-lacks "removed cache"
+    stdout "caches=0 busy-caches=0"
+}
+
+// A cache of a gone checkout that a running task holds is skipped.
+case store-gc-checkout-gone-held kind=relmap {
+    layer "run/cache-gone"
+    run "check"
+    exit 0
+    file-holds "gc.log" "busy cache demo.stub/checkout/co-"
+    file-holds "gc.log" "caches=0 busy-caches=1"
+}
+
+// ==== credentials: a secret named by a pattern ====
+
+// `secret "PATTERN"` gives a task every variable of the caller the
+// pattern matches (a registry's token named after the registry), each
+// redacted; a task that declares none of them has them withheld, though
+// no core pattern matches them.
+case secrets-pattern-passes-matches kind=relmap {
+    layer "run/secret-pattern"
+    env "DEMO_REG_ALPHA_TOKEN" "alpha-t0ken-value-1"
+    env "DEMO_REG_BETA_TOKEN" "beta-t0ken-value-22"
+    env "DEMO_PLAIN" "plain-value"
+    run "run" "demo.fetch"
+    exit 0
+    stdout "DEMO_REG_ALPHA_TOKEN=***"
+    stdout "DEMO_REG_BETA_TOKEN=***"
+    stdout "DEMO_PLAIN=plain-value"
+    stdout-lacks "t0ken-value"
+}
+
+case secrets-pattern-withheld-elsewhere kind=relmap {
+    layer "run/secret-pattern"
+    env "DEMO_REG_ALPHA_TOKEN" "alpha-t0ken-value-1"
+    env "DEMO_PLAIN" "plain-value"
+    run "run" "demo.other"
+    exit 0
+    stdout "DEMO_REG_ALPHA_TOKEN is not set"
+    stdout "DEMO_PLAIN=plain-value"
+    stderr "DEMO_REG_ALPHA_TOKEN"
+}
+
+// A pattern is optional by nature: declaring it required is an error.
+case secrets-pattern-required-refused kind=relmap {
+    layer "run/secret-pattern-required"
+    run "vet" "map"
+    exit 1
+    errors "RELMAP-RUN031"
+    stderr "declares the pattern DEMO_REG_*_TOKEN as a required secret"
+}
+
+// ==== the running relmap, syncpack's empty runs, the allowlist head, per-unit files, plan --work ====
+
+// {relmap} is the executable running the task: a map hands it to a tool
+// that calls relmap back as RELMAP_BIN, which the caller's own value of
+// that name never reaches (relmap's variables are removed), and an
+// action may run it as its program.
+case run-env-relmap-placeholder kind=relmap {
+    layer "run/env-relmap"
+    env "RELMAP_BIN" "/somewhere/relmap"
+    run "check"
+    exit 0
+    file-holds "%case%/relmap.log" "relmap"
+    file-lacks "%case%/relmap.log" "/somewhere"
+}
+
+case run-env-relmap-plan kind=relmap {
+    layer "run/env-relmap"
+    run "plan" "check" "--json"
+    exit 0
+    stdout "\"RELMAP_BIN\","
+    stdout-lacks "{relmap}"
+    stdout #"/relmap","--version"]"#
+}
+
+case suite-run-action-blocked-by-gate kind=relmap {
+    layer "run/needs-blocked"
+    step "stub" "cp" "variants/suite.kdl" "map/suite.kdl"
+    run "test" "--json" "--no-evidence"
+    exit 3
+    stderr "blocked-by"
+    stdout "\"status\":\"not-run\",\"reason\":\"batch-skipped\""
+    stdout "\"detail\":\"blocked-by\""
+    stdout "\"cause\":\"batch-skipped\",\"exit\":3"
+}
+
+// ---- verdict stream: an action that hands its tool no member ----
+// An action on files whose check names no {files} runs over its whole
+// working directory: a narrower request widens it, so a finding outside
+// the request is filtered, and a failure only outside it leaves the
+// task unverified, not a finding of the request.
+case run-unhanded-widened-outside kind=relmap {
+    layer "run/unhanded"
+    run "check" "u/a.txt" "--only" "demo.scan" "--json"
+    exit 3
+    stdout "\"action\":\"demo.scan\",\"form\":\"check\",\"status\":\"unverified\",\"cause\":\"outside-request\""
+    stdout "\"widened\":true"
+    stdout-lacks "\"path\":\"u/b.txt\""
+    stdout "\"state\":\"withheld\",\"cause\":\"outside-request\",\"exit\":3"
+}
+
+// The finding inside the request is kept and fails the run.
+case run-unhanded-widened-inside kind=relmap {
+    layer "run/unhanded"
+    run "check" "u/b.txt" "--only" "demo.scan" "--json"
+    exit 1
+    stdout "\"status\":\"findings\""
+    stdout "\"widened\":true"
+    stdout "\"path\":\"u/b.txt\""
+    stdout "\"state\":\"complete\",\"cause\":null,\"exit\":1"
+}
+
+// The whole repository is no narrower request: not widened.
+case run-unhanded-whole-not-widened kind=relmap {
+    layer "run/unhanded"
+    run "check" "--only" "demo.scan" "--json"
+    exit 1
+    stdout "\"widened\":false"
+    stdout "\"path\":\"u/b.txt\""
+}
+
+// `plan` marks the task widened, and an action declared `narrow skip`
+// is skipped instead.
+case run-unhanded-plan kind=relmap {
+    layer "run/unhanded"
+    run "plan" "check" "u/a.txt" "c.dat"
+    exit 0
+    stdout "demo.scan@."
+    stdout "[widened]"
+    stdout "cannot-narrow: the request is narrower than ."
+}
+
+// vet says which form hands its tool none of what it selects, and is
+// quiet about the one that says so with `narrow`.
+case run-unhanded-vet-warns kind=relmap {
+    layer "run/unhanded"
+    run "vet" "map"
+    exit 0
+    errors
+    stderr "warning[RELMAP-RUN025]: the check form of demo.scan hands its tool none of the files it selects"
+    stderr-lacks "of demo.scan-skip hands"
+}
+
+// ---- verdict stream: a prerequisite that fails with findings ----
+// A build that fails with a finding at the threshold fails the run by
+// itself: what it withholds from the lint that needs it is no loss, as
+// for a gate. The run is complete and exits 1.
+case run-needs-findings-complete kind=relmap {
+    layer "run/needs-findings"
+    run "check" "--json"
+    exit 1
+    stdout "\"action\":\"demo.build\",\"form\":\"run\",\"status\":\"findings\""
+    stdout "\"action\":\"demo.lint\",\"form\":\"check\",\"status\":\"skipped\",\"cause\":\"prerequisite-failed\""
+    stdout "\"state\":\"complete\",\"cause\":null,\"exit\":1"
+}
+
+// The same failure below the threshold fails nothing by itself: the
+// lint it withheld leaves the run withheld.
+case run-needs-findings-below-threshold kind=relmap {
+    layer "run/needs-findings"
+    step "stub" "cp" "replay/warn/stdout" "replay/build/stdout"
+    run "check" "--fail-on" "error" "--json"
+    exit 3
+    stdout "\"action\":\"demo.lint\",\"form\":\"check\",\"status\":\"skipped\",\"cause\":\"prerequisite-failed\""
+    stdout "\"state\":\"withheld\",\"cause\":\"prerequisite-failed\",\"exit\":3"
+}
+
+// ---- verdict stream: a test run that executed no test ----
+// Every test task asked for passed itself by (a declared outcome skip:
+// no test collected) while its build ran: the run executed no test and
+// vouches for none, so it is vacuous, not complete.
+case run-tests-none-vacuous kind=relmap {
+    layer "run/tests-none"
+    run "test" "--json"
+    exit 3
+    stdout "\"action\":\"demo.build\",\"form\":\"run\",\"status\":\"clean\""
+    stdout "\"action\":\"demo.collect\",\"form\":\"run\",\"status\":\"skipped\",\"cause\":\"no-tests-collected\""
+    stdout "\"state\":\"vacuous\",\"cause\":\"no-tests-collected\",\"exit\":3"
+}
+
+// A test that runs beside it makes the run complete; the skip is listed.
+case run-tests-none-beside-one-that-runs kind=relmap {
+    layer "run/tests-none"
+    step "stub" "cp" "alt/on.kdl" "map/on.kdl"
+    run "test" "--json"
+    exit 0
+    stdout "\"action\":\"demo.collect\",\"form\":\"run\",\"status\":\"skipped\",\"cause\":\"no-tests-collected\""
+    stdout "\"state\":\"complete\",\"cause\":null,\"exit\":0"
+}
+
+// ---- verdict stream: files of the request nothing checks ----
+// A file no action in effect selects was checked by nothing: the run
+// says so in a note and in its summary, and, without the map's
+// `unchecked withhold` policy, stays complete.
+case run-unchecked-noted kind=relmap {
+    layer "run/unchecked"
+    run "check" "u" "--json"
+    exit 0
+    stderr "note: 1 file(s) of the request are selected by no action in effect, so nothing checked them: u/b.lst;"
+    stdout "\"state\":\"complete\",\"cause\":null,\"exit\":0,\"skipped\":[],\"map_local\":[],\"unchecked\":1"
+    stderr-lacks "RELMAP-EXE026"
+}
+
+// Nothing unchecked: no note, and the summary says 0.
+case run-unchecked-none kind=relmap {
+    layer "run/unchecked"
+    run "check" "u/a.txt" "--json"
+    exit 0
+    stderr-lacks "selected by no action in effect"
+    stdout "\"map_local\":[],\"unchecked\":0"
+}
+
+// `test` is no check of files: it carries no such count.
+case run-unchecked-not-for-test kind=relmap {
+    layer "run/unchecked"
+    run "test" "u" "--json"
+    exit 3
+    stdout-lacks "\"unchecked\""
+}
+
+// Under the map's `unchecked withhold` policy a file of the check
+// nothing selects withholds the verdict: each one is named with its
+// code, and the run never reports complete.
+case run-unchecked-withheld kind=relmap {
+    layer "run/unchecked"
+    step "stub" "cp" "alt/withhold.kdl" "map/withhold.kdl"
+    step "stub" "write" "u/c.lst" "LISTED"
+    run "check" "u" "--json"
+    exit 3
+    stdout "\"tasks\":1,\"state\":\"withheld\",\"cause\":\"unchecked\",\"exit\":3,\"skipped\":[],\"map_local\":[],\"unchecked\":2"
+    stdout-lacks "\"state\":\"complete\""
+    stderr "error[RELMAP-EXE026]: u/b.lst is selected by no action in effect, so nothing checked it; the map's policy (unchecked withhold) withholds the verdict"
+    stderr "error[RELMAP-EXE026]: u/c.lst is selected by no action in effect, so nothing checked it"
+    stderr "withheld (unchecked); exit 3"
+}
+
+// The policy changes nothing where every file of the request is checked.
+case run-unchecked-withhold-served kind=relmap {
+    layer "run/unchecked"
+    step "stub" "cp" "alt/withhold.kdl" "map/withhold.kdl"
+    run "check" "u/a.txt" "--json"
+    exit 0
+    stdout "\"state\":\"complete\",\"cause\":null,\"exit\":0,\"skipped\":[],\"map_local\":[],\"unchecked\":0"
+    stderr-lacks "RELMAP-EXE026"
+}
+
+// A line under map.local/ stands on that machine: it only tightens.
+case run-unchecked-withhold-local kind=relmap {
+    layer "run/unchecked"
+    step "stub" "cp" "alt/withhold.kdl" "map.local/withhold.kdl"
+    run "check" "u" "--json"
+    exit 3
+    stdout "\"state\":\"withheld\",\"cause\":\"unchecked\",\"exit\":3,\"skipped\":[],\"map_local\":[\"map.local/withhold.kdl\"],\"unchecked\":1"
+    stderr "error[RELMAP-EXE026]: u/b.lst is selected by no action in effect"
+}
+
+// ---- verdict stream: a version probe that panics ----
+// A probe runs with RUST_BACKTRACE=0 whatever the caller set, and its
+// failure is said in one line: what it said up to a backtrace.
+case run-probe-panic-one-line kind=relmap {
+    layer "run/probe-panic"
+    env "RUST_BACKTRACE" "1"
+    run "tools" "doctor"
+    exit 3
+    stderr "demo.panicky: host: the version probe failed: exit 101: thread 'main' panicked at src/main.rs:1:1:; it broke"
+    stderr-lacks "stack backtrace"
+    stderr-lacks "frame_zero"
+    stderr-lacks "RUST_BACKTRACE=1"
+}
+
+case run-probe-panic-plan kind=relmap {
+    layer "run/probe-panic"
+    env "RUST_BACKTRACE" "1"
+    run "plan" "check"
+    exit 0
+    stdout "tool-missing: demo.panicky: host: the version probe failed: exit 101: thread 'main' panicked at src/main.rs:1:1:; it broke"
+    stdout-lacks "frame_zero"
+}
+
+// ---- verdict stream: many skips of one action for one reason ----
+// More than three skips of one action for one reason that withholds
+// nothing are one row of the human view, at the first, saying how many
+// more there are; the JSON keeps one record each.
+case run-skips-many-one-row kind=relmap {
+    layer "run/skips-many"
+    run "check"
+    exit 0
+    stderr "demo.cfg           skipped"
+    stderr "skipped                                   config-missing: no lint.toml at or above d1 (and 4 more group(s) for the same reason)"
+    stderr-lacks "demo.cfg@d2"
+    stderr-lacks "demo.cfg@d5"
+}
+
+case run-skips-many-json-each kind=relmap {
+    layer "run/skips-many"
+    run "check" "--json"
+    exit 0
+    stdout #"{"id":"demo.cfg@d5","action":"demo.cfg","reason":"config-missing","evidence":"no lint.toml at or above d5"}"#
+}
+
+case run-skips-many-plan kind=relmap {
+    layer "run/skips-many"
+    run "plan" "check"
+    exit 0
+    stdout "config-missing: no lint.toml at or above d1 (and 4 more group(s) for the same reason)"
+    stdout-lacks "demo.cfg@d3"
+    stdout "skipped=5"
+}
+
+// Three are listed each.
+case run-skips-few-each kind=relmap {
+    layer "run/skips-many"
+    run "check" "d1" "d2" "d3"
+    exit 0
+    stderr "demo.cfg@d1"
+    stderr "demo.cfg@d3"
+    stderr-lacks "more group(s)"
+}
+
+// ---- verdict stream: a test run whose every test action is disabled ----
+// The map disables every test action the request asks for: nothing ran,
+// and the repository says so. The run is disabled, exit 0.
+case run-tests-all-disabled kind=relmap {
+    layer "run/tests-disabled"
+    step "stub" "cp" "alt/off-both.kdl" "map/off.kdl"
+    run "test" "--json"
+    exit 0
+    errors
+    stdout "\"tasks\":0,\"state\":\"disabled\",\"cause\":null,\"exit\":0,\"skipped\":[{\"id\":\"demo.first\",\"action\":\"demo.first\",\"reason\":\"disabled\",\"evidence\":\"disabled by the repository\"},{\"id\":\"demo.second\",\"action\":\"demo.second\",\"reason\":\"disabled\",\"evidence\":\"disabled by the repository\"}]"
+}
+
+case run-tests-all-disabled-human kind=relmap {
+    layer "run/tests-disabled"
+    step "stub" "cp" "alt/off-both.kdl" "map/off.kdl"
+    run "test"
+    exit 0
+    stderr "disabled: disabled by the repository"
+    stderr "0 task(s): 0 error(s), 0 warning(s), 0 info, 0 hint(s); disabled; exit 0"
+}
+
+// One test action disabled and one that runs: the run is complete as
+// usual, the disabled one listed.
+case run-tests-some-disabled kind=relmap {
+    layer "run/tests-disabled"
+    step "stub" "cp" "alt/off-one.kdl" "map/off.kdl"
+    run "test" "--json"
+    exit 0
+    stdout "\"reason\":\"disabled\",\"evidence\":\"disabled by the repository\""
+    stdout "\"action\":\"demo.second\",\"form\":\"run\",\"status\":\"clean\""
+    stdout "\"state\":\"complete\",\"cause\":null,\"exit\":0"
+}
+
+// A map that declares no test action at all: still vacuous.
+case run-tests-none-declared kind=relmap {
+    run "test" "--json"
+    exit 3
+    errors "RELMAP-EXE019"
+    stdout "\"state\":\"vacuous\",\"cause\":\"no-tasks\",\"exit\":3"
+}
+
+// A request path no test action selects, beside actions all disabled:
+// still vacuous.
+case run-tests-all-disabled-path-selects-nothing kind=relmap {
+    layer "run/tests-disabled"
+    step "stub" "cp" "alt/off-both.kdl" "map/off.kdl"
+    run "test" "src/b.dat" "--json"
+    exit 3
+    stdout "\"state\":\"vacuous\""
+    stdout-lacks "\"state\":\"disabled\""
+}
+
+// --only naming an action declared default=off and not enabled: it is
+// skipped as disabled, but the map did not disable it, so the run stays
+// vacuous.
+case run-tests-only-default-off kind=relmap {
+    layer "run/tests-disabled"
+    run "test" "--only" "demo.extra" "--json"
+    exit 3
+    stdout "\"reason\":\"disabled\",\"evidence\":\"declared default=off and not enabled\""
+    stdout "\"state\":\"vacuous\",\"cause\":\"disabled\",\"exit\":3"
+}
+
+// ---- environments: schema ----
+
+// A tool may carry hints: commands that would make the host provide
+// it. `tools doctor` prints the hints in effect after the tool's line
+// when the tool did not resolve from the host: the one whose `when`
+// holds and the one with none, in the order written, with `{exe}` and
+// `{version}` (the pin) filled; not the one for another system.
+case env-hint-doctor-in-effect kind=relmap {
+    layer "run/hints"
+    env "RELMAP_OS_RELEASE" "%tree%/etc/os-release"
+    run "tools" "doctor"
+    exit 3
+    errors "RELMAP-TOOL001" "RELMAP-TOOL001"
+    stdout "tool demo.cc tool-missing"
+    stderr "hint: demo.cc: apt-get install -y build-essential"
+    stderr "hint: demo.cc: install no-such-cc-anywhere at 12.2 by hand"
+    stderr-lacks "xcode-select"
+}
+
+// On another distribution the hint for ubuntu is not in effect; the
+// unconditional one still is.
+case env-hint-doctor-not-in-effect kind=relmap {
+    layer "run/hints"
+    env "RELMAP_OS_RELEASE" "%tree%/etc/os-release.fedora"
+    run "tools" "doctor"
+    exit 3
+    stderr-lacks "apt-get"
+    stderr-lacks "xcode-select"
+    stderr "hint: demo.cc: install no-such-cc-anywhere at 12.2 by hand"
+}
+
+// A tool the host provides has no hint line: nothing is left to do.
+case env-hint-host-present-silent kind=relmap {
+    layer "run/hints"
+    run "tools" "doctor"
+    exit 3
+    stdout "tool demo.here ok version 1.2.3 provenance host:"
+    stderr-lacks "hint: demo.here"
+    stderr-lacks "never said"
+}
+
+// A hint that names `{version}` is left out while the tool has no pin;
+// the tool's other hints are shown.
+case env-hint-version-needs-pin kind=relmap {
+    layer "run/hints"
+    run "tools" "doctor"
+    exit 3
+    stderr "hint: demo.unpinned: get no-such-unpinned-anywhere"
+    stderr-lacks "needs a pin"
+}
+
+// A tool a recipe would install after the host was refused shows its
+// hints: they say how to stop using the store's copy.
+case env-hint-doctor-installable kind=relmap {
+    layer "run/hints"
+    run "tools" "doctor"
+    exit 3
+    stdout "tool demo.rt installable: host: rt is not on PATH; recipe: not in the store (no-install)"
+    stderr "hint: demo.rt: host-rt-setup 3.1"
+}
+
+// Installed from the recipe, the tool still did not resolve from the
+// host: the note says why the host was refused and the hint what would
+// make it acceptable.
+case env-hint-resolved-from-recipe kind=relmap {
+    layer "run/hints"
+    try "relmap" "tools" "install"
+    run "tools" "doctor"
+    exit 3
+    stdout "tool demo.rt ok version 3.1.4 provenance store:"
+    stderr "note: demo.rt: not host: rt is not on PATH"
+    stderr "hint: demo.rt: host-rt-setup 3.1"
+}
+
+// A run's tool-missing skip carries the same hints in its evidence, in
+// the table and in the record.
+case env-hint-skip-evidence kind=relmap {
+    layer "run/hints"
+    env "RELMAP_OS_RELEASE" "%tree%/etc/os-release"
+    run "check" "--json"
+    exit 3
+    errors "RELMAP-TOOL001" "RELMAP-TOOL001"
+    stderr "tool-missing: demo.cc: host: no-such-cc-anywhere is not on PATH; hint: demo.cc: apt-get install -y build-essential; hint: demo.cc: install no-such-cc-anywhere at 12.2 by hand"
+    stdout "\"cause\":\"tool-missing\",\"detail\":\"demo.cc: host: no-such-cc-anywhere is not on PATH; hint: demo.cc: apt-get install -y build-essential; hint: demo.cc: install no-such-cc-anywhere at 12.2 by hand\""
+    stderr "demo.with-here@.      check clean"
+    stderr-lacks "never said"
+    stderr-lacks "xcode-select"
+}
+
+// The plan says the same skip before anything runs.
+case env-hint-plan-skip kind=relmap {
+    layer "run/hints"
+    run "plan" "check"
+    exit 0
+    stdout "tool-missing: demo.unpinned: host: no-such-unpinned-anywhere is not on PATH; hint: demo.unpinned: get no-such-unpinned-anywhere"
+}
+
+// A `when` that names no condition a provider's `when` takes fails
+// `vet map`, as a provider's does.
+case env-hint-unknown-condition kind=relmap {
+    layer "run/hints"
+    step "stub" "cp" "variants/unknown.kdl" "map/hints.kdl"
+    run "vet" "map"
+    exit 1
+    errors "KDLITH-BND003"
+    stderr #"hint.when expects ProvideCondition, found string "planet mars""#
+}
+
+// A hint takes `{version}` and `{exe}` and nothing else.
+case env-hint-unknown-placeholder kind=relmap {
+    layer "run/hints"
+    step "stub" "cp" "variants/placeholder.kdl" "map/hints.kdl"
+    run "vet" "map"
+    exit 1
+    errors "RELMAP-RUN003"
+    stderr "a hint of tool demo.cc uses {prefix}, which names nothing expanded here; this place expands {exe} {version}"
+}
+
+// `list tools` counts a tool's hints.
+case env-hint-list-tools kind=relmap {
+    layer "run/hints"
+    run "list" "tools"
+    exit 0
+    stdout "tool demo.cc provide [host] prune [] configured [] hints 3"
+    stdout "tool demo.rt provide [host recipe] prune [] configured [] hints 1"
+    stdout "tool demo.stub provide [host] prune [] configured [] hints 0"
+}
+
+// ---- environments: tools needed outside runs ----
+
+// A tool may be needed outside the repository's runs, by what builds or
+// checks it without relmap: `outside-runs #true` on the tool, or on a
+// configure of a library's tool. `vet map` takes both.
+case env-outside-runs-vet kind=relmap {
+    layer "run/outside-runs"
+    run "vet" "map"
+    exit 0
+    errors
+}
+
+// `list tools` says which tools are; a configure counts as a layer.
+case env-outside-runs-list-tools kind=relmap {
+    layer "run/outside-runs"
+    run "list" "tools"
+    exit 0
+    stdout "tool demo.cc provide [host] prune [] configured [] hints 2 outside-runs"
+    stdout "tool demo.gr provide [recipe] prune [] configured [] hints 0 outside-runs"
+    stdout "tool kit.zz provide [recipe] prune [] configured [repo] hints 0 outside-runs"
+    stdout "tool demo.helper provide [recipe] prune [] configured [] hints 0"
+    stdout-lacks "tool demo.helper provide [recipe] prune [] configured [] hints 0 outside-runs"
+    stdout-lacks "tool demo.idle provide [recipe] prune [] configured [] hints 0 outside-runs"
+}
+
+// No action uses them, so they are not used; `tools list` says they are
+// needed outside runs, with the tools they need. A tool that is neither
+// is as it was.
+case env-outside-runs-tools-list kind=relmap {
+    layer "run/outside-runs"
+    run "tools" "list"
+    exit 0
+    stdout "tool demo.cc pin - from - version - provenance - used no outside-runs yes"
+    stdout "tool demo.gr pin 0.5.1 from declared version - provenance - used no outside-runs yes"
+    stdout "tool demo.helper pin - from - version - provenance - used no outside-runs yes"
+    stdout "tool demo.fromenv pin - from - version - provenance - used no outside-runs yes"
+    stdout "tool kit.zz pin 1.0 from declared version - provenance - used no outside-runs yes"
+    stdout "tool demo.idle pin - from - version - provenance - used no"
+    stdout-lacks "demo.idle pin - from - version - provenance - used no outside-runs"
+    stdout-lacks "demo.stub pin - from - version - provenance - used no outside-runs"
+}
+
+// With no tool named, `tools install` installs them as it installs the
+// tools in use: a recipe's tool, the tool it needs and a library's
+// tool from the store, an environment's tool from its variable. The
+// host-only tool cannot be had here: it withholds the exit, and its
+// hints in effect say how to have it. The tool needed nowhere is left
+// alone.
+case env-outside-runs-install kind=relmap {
+    layer "run/outside-runs"
+    env "RELMAP_OS_RELEASE" "%tree%/etc/os-release"
+    env "FROMENV_BIN" "%case%/bin/stub"
+    run "tools" "install"
+    exit 3
+    errors "RELMAP-TOOL001"
+    stdout "tool demo.gr ok version 0.5.1 provenance store:"
+    stdout "tool demo.helper ok version 1.0.0 provenance store:"
+    stdout "tool kit.zz ok version 1.0.0 provenance store:"
+    stdout "tool demo.fromenv ok version 1.2.3 provenance env:FROMENV_BIN"
+    stdout "tool demo.cc tool-missing"
+    stderr "hint: demo.cc: apt-get install -y build-essential"
+    stderr-lacks "xcode-select"
+    stdout-lacks "demo.idle"
+    stdout-lacks "demo.stub"
+    file-holds "map.local/tools.lock.kdl" #"tool "demo.gr""#
+    file-holds "map.local/tools.lock.kdl" #"tool "kit.zz""#
+    file-lacks "map.local/tools.lock.kdl" #"tool "demo.idle""#
+}
+
+// `tools doctor` reports them, installing nothing, and prints the
+// host-only tool's hints.
+case env-outside-runs-doctor kind=relmap {
+    layer "run/outside-runs"
+    env "RELMAP_OS_RELEASE" "%tree%/etc/os-release"
+    env "FROMENV_BIN" "%case%/bin/stub"
+    run "tools" "doctor"
+    exit 3
+    errors "RELMAP-TOOL001"
+    stdout "tool demo.cc tool-missing"
+    stderr "hint: demo.cc: apt-get install -y build-essential"
+    stdout "tool demo.gr installable"
+    stdout "tool demo.helper installable"
+    stdout "tool kit.zz installable"
+    stdout "tool demo.fromenv ok version 1.2.3 provenance env:FROMENV_BIN"
+    stdout-lacks "demo.idle"
+    no-files-below "map.local"
+}
+
+// Named, `tools doctor` asks about those tools alone: a tool needed
+// nowhere included, the tools needed outside runs left out.
+case env-outside-runs-doctor-named kind=relmap {
+    layer "run/outside-runs"
+    run "tools" "doctor" "demo.gr" "demo.idle"
+    exit 0
+    stdout "tool demo.gr installable"
+    stdout "tool demo.idle installable"
+    stdout-lacks "demo.cc"
+    stdout-lacks "tool demo.helper"
+}
+
+// The records say it in `outside_runs`, beside `used`, which stays what
+// the runs use.
+case env-outside-runs-doctor-json kind=relmap {
+    layer "run/outside-runs"
+    env "RELMAP_OS_RELEASE" "%tree%/etc/os-release"
+    env "FROMENV_BIN" "%case%/bin/stub"
+    run "tools" "doctor" "--json"
+    exit 3
+    errors "RELMAP-TOOL001"
+    records "scenarios/records/env-outside-runs-doctor.jsonl"
+}
+
+// `tools path` with no name takes them too.
+case env-outside-runs-path kind=relmap {
+    layer "run/outside-runs"
+    env "FROMENV_BIN" "%case%/bin/stub"
+    run "tools" "path"
+    exit 3
+    stdout "exe gr tool demo.gr version 0.5.1 provenance store:"
+    stdout "exe helper tool demo.helper version 1.0.0 provenance store:"
+    stdout "exe zz tool kit.zz version 1.0.0 provenance store:"
+    stdout "exe fromenv tool demo.fromenv version 1.2.3 provenance env:FROMENV_BIN"
+    stdout-lacks "exe idle"
+}
+
+// Shims are written for every tool relmap can deliver, as before; the
+// host-only tool gets none and is counted.
+case env-outside-runs-shims kind=relmap {
+    layer "run/outside-runs"
+    run "tools" "shims" "--out" "%tree%/shims"
+    exit 0
+    stdout "shim gr"
+    stdout "shim helper"
+    stdout "shim zz"
+    stdout "shim fromenv"
+    stdout "names=5 written=5 unchanged=0 removed=0 foreign=0 host-only=2"
+    no-file "shims/no-such-cc-anywhere"
+    no-file "shims/stub"
+}
+
+// A configure in this host's map.local/ replaces the value the map
+// writes: the library's tool is needed nowhere again.
+case env-outside-runs-local-off kind=relmap {
+    layer "run/outside-runs"
+    step "stub" "cp" "variants/off.kdl" "map.local/off.kdl"
+    run "tools" "list"
+    exit 0
+    stdout "tool kit.zz pin 1.0 from declared version - provenance - used no"
+    stdout-lacks "kit.zz pin 1.0 from declared version - provenance - used no outside-runs"
+}
+
+// Only a tool is needed outside runs: a configure of an action that
+// writes it fails `vet map`.
+case env-outside-runs-configure-action kind=relmap {
+    layer "run/outside-runs"
+    step "stub" "cp" "variants/action.kdl" "map/action.kdl"
+    run "vet" "map"
+    exit 1
+    errors "RELMAP-RUN008"
+    stderr "configure demo.lint writes outside-runs, which an action does not have"
+}

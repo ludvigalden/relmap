@@ -2,15 +2,15 @@
 //! selection listed as discovery records, and a run written as case
 //! records beside the lines it prints.
 
+use std::collections::BTreeSet;
 use std::fs::File;
 use std::io::Write as _;
 use std::path::Path;
 
 use serde_json::json;
 
-use crate::args::Options;
-use crate::manifest::Case;
-use crate::{Checked, Exit};
+use crate::cases::Group;
+use crate::{Exit, Part, Verdict};
 
 const PROTOCOL: u64 = 1;
 const ENGINE: &str = "relmap-fixtures";
@@ -32,12 +32,12 @@ fn fixture_path(inside: &str) -> String {
     format!("tests/fixtures/{inside}")
 }
 
-/// `--list --format relmap-cases`: the selected cases as discovery
-/// records. A case is defined at its line of the manifest and reads the
-/// fixture, the overlay, the layer and the config home its block names;
-/// what it reads of the profile library is not told apart per case, so
+/// `--list --format relmap-cases`: the selected groups as discovery
+/// records. A group is one case for relmap, defined by its file, and
+/// reads the fixtures, overlays, layers and config homes its cases name;
+/// what they read of the profile library is not told apart per case, so
 /// the dependencies are stated as partial.
-pub(crate) fn list(options: &Options, cases: &[Case]) -> Exit {
+pub(crate) fn list(groups: &[Group]) -> Exit {
     if !accepted() {
         eprintln!(
             "relmap-fixtures: the caller takes case protocols {}, and this harness speaks {PROTOCOL}",
@@ -45,12 +45,6 @@ pub(crate) fn list(options: &Options, cases: &[Case]) -> Exit {
         );
         return Exit::Setup;
     }
-    let manifest = options.manifest();
-    let manifest = manifest
-        .strip_prefix(&options.repo)
-        .unwrap_or(&manifest)
-        .to_string_lossy()
-        .into_owned();
     println!(
         "{}",
         json!({
@@ -62,38 +56,40 @@ pub(crate) fn list(options: &Options, cases: &[Case]) -> Exit {
             "deps": "partial",
         })
     );
-    for case in cases {
-        let mut deps = vec![json!({
-            "rel": "uses",
-            "path": fixture_path(&case.fixture),
-            "role": "fixture",
-        })];
-        if let Some(overlay) = &case.overlay {
-            deps.push(json!({
-                "rel": "uses",
-                "path": fixture_path(&format!("{}/scenarios/{overlay}", case.fixture)),
-                "role": "overlay",
-            }));
+    for group in groups {
+        let mut deps: BTreeSet<(String, &str)> = BTreeSet::new();
+        for case in &group.cases {
+            deps.insert((fixture_path(&case.fixture), "fixture"));
+            if let Some(overlay) = &case.overlay {
+                deps.insert((
+                    fixture_path(&format!("{}/scenarios/{overlay}", case.fixture)),
+                    "overlay",
+                ));
+            }
+            for layer in &case.layers {
+                deps.insert((fixture_path(&layer.dir), "layer"));
+            }
+            if let Some(home) = &case.config_home {
+                deps.insert((fixture_path(home), "config-home"));
+            }
         }
-        for layer in &case.layers {
-            deps.push(json!({ "rel": "uses", "path": fixture_path(&layer.dir), "role": "layer" }));
-        }
-        if let Some(home) = &case.config_home {
-            deps.push(json!({ "rel": "uses", "path": fixture_path(home), "role": "config-home" }));
-        }
+        let deps: Vec<_> = deps
+            .into_iter()
+            .map(|(path, role)| json!({ "rel": "uses", "path": path, "role": role }))
+            .collect();
         println!(
             "{}",
             json!({
                 "type": "case",
-                "id": case.name,
-                "at": { "path": manifest, "line": case.line },
+                "id": group.stem,
+                "at": { "path": group.path },
                 "deps": deps,
             })
         );
     }
     println!(
         "{}",
-        json!({ "type": "end", "cases": cases.len(), "problems": 0 })
+        json!({ "type": "end", "cases": groups.len(), "problems": 0 })
     );
     Exit::Passed
 }
@@ -125,50 +121,66 @@ impl Records {
         }
     }
 
-    /// A case is about to be composed and run.
-    pub(crate) fn start(&mut self, case: &Case) {
-        self.write(&json!({ "type": "case-start", "id": case.name }));
+    /// A group is about to be composed and run.
+    pub(crate) fn start(&mut self, group: &Group) {
+        self.write(&json!({ "type": "case-start", "id": group.stem }));
     }
 
-    /// What a case came to. One that could not be set up is `errored`,
-    /// never `failed`: it says nothing of what the case tests.
-    pub(crate) fn case(
-        &mut self,
-        case: &Case,
-        verdict: &Result<Checked, Vec<String>>,
-        millis: u128,
-    ) {
+    /// What a group came to, each of its cases and checks a part. It
+    /// failed when a part failed; it erred, with the reason `setup`, when
+    /// no part failed and one could not be set up, which says nothing of
+    /// what that part tests.
+    pub(crate) fn group(&mut self, group: &Group, parts: &[Part], millis: u128) {
         let millis = u64::try_from(millis).unwrap_or(u64::MAX);
-        let record = match verdict {
-            Ok(Checked::Passed(_)) => json!({
-                "type": "case",
-                "id": case.name,
-                "status": "passed",
-                "duration_ms": millis,
-                "checks": case.expects.len(),
-            }),
-            Ok(Checked::Failed(problems)) => json!({
-                "type": "case",
-                "id": case.name,
-                "status": "failed",
-                "duration_ms": millis,
-                "checks": case.expects.len(),
-                "detail": problems.first(),
-            }),
-            Err(problems) => json!({
-                "type": "case",
-                "id": case.name,
-                "status": "errored",
-                "reason": "setup",
-                "duration_ms": millis,
-                "detail": problems.first(),
-            }),
-        };
+        let failed = parts
+            .iter()
+            .any(|part| matches!(part.verdict, Verdict::Failed(_)));
+        let errored = parts
+            .iter()
+            .any(|part| matches!(part.verdict, Verdict::Errored(_)));
+        let checks: usize = parts
+            .iter()
+            .filter(|part| !matches!(part.verdict, Verdict::Errored(_)))
+            .map(|part| part.checks)
+            .sum();
+        let sub: Vec<_> = parts
+            .iter()
+            .map(|part| match &part.verdict {
+                Verdict::Passed(_) => json!({ "name": part.name, "status": "passed" }),
+                Verdict::Failed(_) => json!({ "name": part.name, "status": "failed" }),
+                Verdict::Errored(_) => {
+                    json!({ "name": part.name, "status": "errored", "reason": "setup" })
+                }
+            })
+            .collect();
+        let detail = parts.iter().find_map(|part| match &part.verdict {
+            Verdict::Failed(problems) | Verdict::Errored(problems) => problems
+                .first()
+                .map(|problem| format!("{}: {problem}", part.name)),
+            Verdict::Passed(_) => None,
+        });
+        let mut record = json!({
+            "type": "case",
+            "id": group.stem,
+            "status": "passed",
+            "duration_ms": millis,
+            "checks": checks,
+            "sub": sub,
+        });
+        if failed {
+            record["status"] = json!("failed");
+        } else if errored {
+            record["status"] = json!("errored");
+            record["reason"] = json!("setup");
+        }
+        if let Some(detail) = detail {
+            record["detail"] = json!(detail);
+        }
         self.terminal += 1;
         self.write(&record);
     }
 
-    /// The run handed over `dispatched` cases and ended each.
+    /// The run handed over `dispatched` groups and ended each.
     pub(crate) fn end(&mut self, dispatched: usize) {
         let terminal = self.terminal;
         self.write(&json!({ "type": "end", "dispatched": dispatched, "terminal": terminal }));

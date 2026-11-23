@@ -1,0 +1,204 @@
+defaults kind=relmap fixture="repositories"
+
+// A map declares the repositories its repository needs. `vet map`
+// reads the declarations and never looks at a sibling path: with no
+// sibling checked out the map is sound, and the manifest paths that
+// leave the repository (a go.mod replace, single-line and in a block,
+// and Cargo path dependencies, inline and as a table) are silent,
+// because a `repository` declares a checkout at each or above it.
+case env-repositories-vet-without-siblings {
+    run "vet" "map"
+    exit 0
+    errors
+    stderr-lacks "RELMAP-MAP014"
+    stdout "ok: vet map documents=1 files=14 components=4 parts=3 edges=2"
+}
+
+// The same result with the siblings checked out: what a machine holds
+// is no fact of the map.
+case env-repositories-vet-with-siblings {
+    step "git" "init" "-q" "%case%/tests/fixtures/support-go"
+    step "git" "-C" "%case%/tests/fixtures/support-go" "remote" "add" "origin" "https://github.com/example/support-go"
+    step "git" "init" "-q" "%case%/tests/fixtures/shared"
+    step "git" "-C" "%case%/tests/fixtures/shared" "remote" "add" "origin" "https://github.com/example/another"
+    run "vet" "map"
+    exit 0
+    errors
+    stderr-lacks "RELMAP-MAP014"
+    stdout "ok: vet map documents=1 files=14 components=4 parts=3 edges=2"
+}
+
+// `list repositories` says what is at each checkout path. Nothing is
+// there: `absent`, which fails the verb for a declaration that is not
+// optional; a declaration without a checkout is `unchecked`.
+case env-repositories-absent {
+    run "list" "repositories"
+    exit 1
+    errors
+    stdout "repository extras origin https://github.com/example/extras checkout ../extras state absent optional"
+    stdout "repository kdlith origin https://github.com/example/kdlith checkout - state unchecked"
+    stdout "repository shared origin https://github.com/example/shared checkout ../shared state absent"
+    stdout "repository support-go origin https://github.com/example/support-go checkout ../support-go state absent"
+}
+
+// The JSON document: the usual envelope and one object per declaration,
+// every member always there.
+case env-repositories-absent-json {
+    run "list" "repositories" "--json"
+    exit 1
+    json-fixture "expected/absent.json"
+}
+
+// Work trees whose origin names the declared repository are `present`,
+// with where the path lands; an optional declaration that is absent
+// fails nothing.
+case env-repositories-present {
+    step "git" "init" "-q" "%case%/tests/fixtures/support-go"
+    step "git" "-C" "%case%/tests/fixtures/support-go" "remote" "add" "origin" "https://github.com/example/support-go"
+    step "git" "init" "-q" "%case%/tests/fixtures/shared"
+    step "git" "-C" "%case%/tests/fixtures/shared" "remote" "add" "origin" "https://github.com/example/shared"
+    run "list" "repositories"
+    exit 0
+    stdout "repository support-go origin https://github.com/example/support-go checkout ../support-go state present at %case%/tests/fixtures/support-go"
+    stdout "repository shared origin https://github.com/example/shared checkout ../shared state present at %case%/tests/fixtures/shared"
+    stdout "repository extras origin https://github.com/example/extras checkout ../extras state absent optional"
+}
+
+// An SSH and an HTTPS remote of one repository agree: the scheme, the
+// `git@` form, a trailing `.git` and letter case are dropped, and so
+// are a user and a port.
+case env-repositories-ssh-and-https-agree {
+    step "git" "init" "-q" "%case%/tests/fixtures/support-go"
+    step "git" "-C" "%case%/tests/fixtures/support-go" "remote" "add" "origin" "git@GitHub.com:Example/Support-Go.git"
+    step "git" "init" "-q" "%case%/tests/fixtures/shared"
+    step "git" "-C" "%case%/tests/fixtures/shared" "remote" "add" "origin" "ssh://git@github.com:22/example/shared.git/"
+    run "list" "repositories" "--json"
+    exit 0
+    stdout "\"state\": \"present\""
+    stdout "\"remote\": \"git@GitHub.com:Example/Support-Go.git\""
+    stdout "\"at\": \"%case%/tests/fixtures/support-go\""
+    stdout-lacks "\"state\": \"other\""
+}
+
+// A checkout of another origin at the path is `other`, and the line
+// names what is there; so is a work tree with no origin at all.
+case env-repositories-other {
+    step "git" "init" "-q" "%case%/tests/fixtures/support-go"
+    step "git" "-C" "%case%/tests/fixtures/support-go" "remote" "add" "origin" "https://github.com/example/support-go-fork"
+    step "git" "init" "-q" "%case%/tests/fixtures/shared"
+    step "git" "init" "-q" "%case%/tests/fixtures/extras"
+    step "git" "-C" "%case%/tests/fixtures/extras" "remote" "add" "origin" "https://gitlab.com/example/extras"
+    run "list" "repositories"
+    exit 1
+    stdout "repository support-go origin https://github.com/example/support-go checkout ../support-go state other at %case%/tests/fixtures/support-go remote https://github.com/example/support-go-fork"
+    stdout "repository shared origin https://github.com/example/shared checkout ../shared state other at %case%/tests/fixtures/shared remote -"
+    stdout "repository extras origin https://github.com/example/extras checkout ../extras state other at %case%/tests/fixtures/extras remote https://gitlab.com/example/extras optional"
+}
+
+// An optional declaration that is `other` fails nothing either.
+case env-repositories-optional-other {
+    step "git" "init" "-q" "%case%/tests/fixtures/support-go"
+    step "git" "-C" "%case%/tests/fixtures/support-go" "remote" "add" "origin" "https://github.com/example/support-go"
+    step "git" "init" "-q" "%case%/tests/fixtures/shared"
+    step "git" "-C" "%case%/tests/fixtures/shared" "remote" "add" "origin" "https://github.com/example/shared"
+    step "git" "init" "-q" "%case%/tests/fixtures/extras"
+    run "list" "repositories"
+    exit 0
+    stdout "checkout ../extras state other at %case%/tests/fixtures/extras remote - optional"
+}
+
+// A directory that is no git work tree is `absent`: the path holds no
+// checkout, whatever repository lies above it.
+case env-repositories-plain-directory {
+    step "mkdir" "-p" "%case%/tests/fixtures/support-go/src"
+    step "git" "init" "-q" "%case%/tests/fixtures/shared"
+    step "git" "-C" "%case%/tests/fixtures/shared" "remote" "add" "origin" "https://github.com/example/shared"
+    step "mkdir" "-p" "%case%/tests/fixtures/shared/crates/wire"
+    run "list" "repositories"
+    exit 1
+    stdout "checkout ../support-go state absent"
+    stdout "checkout ../shared state present at %case%/tests/fixtures/shared"
+}
+
+// `--root` names the repository; the checkout paths are read from it.
+case env-repositories-root {
+    step "git" "init" "-q" "%case%/tests/fixtures/support-go"
+    step "git" "-C" "%case%/tests/fixtures/support-go" "remote" "add" "origin" "https://github.com/example/support-go"
+    cwd "svc/api"
+    run "list" "repositories" "--root" "%tree%"
+    exit 1
+    stdout "checkout ../support-go state present at %case%/tests/fixtures/support-go"
+    stdout "checkout ../shared state absent"
+}
+
+// The states are read with git; a path where nothing lies needs none.
+case env-repositories-without-git {
+    path-without "git"
+    run "list" "repositories"
+    exit 1
+    stdout "checkout ../support-go state absent"
+}
+
+// A checkout that stays inside the repository, or is absolute, fails
+// `vet map`, and so does an origin that names no repository; a path
+// whose plain form leaves the repository is sound.
+case env-repositories-checkout-inside-or-absolute {
+    step "stub" "cp" "variants/inside.kdl" "map/repo.kdl"
+    run "vet" "map"
+    exit 1
+    errors "RELMAP-MAP015" "RELMAP-MAP015" "RELMAP-MAP015" "RELMAP-MAP015"
+    stderr #"repository inside has checkout "pkg/inside", which stays inside the repository; a checkout is relative to the repository root and leaves it: it starts with .."#
+    stderr #"repository back-inside has checkout "pkg/../svc", which stays inside the repository"#
+    stderr #"repository absolute has checkout "/srv/absolute", which is absolute"#
+    stderr #"repository nowhere has origin git="toolkit", which names no host and repository"#
+    stderr-lacks "round-trip"
+}
+
+// Names are unique among a map's repositories.
+case env-repositories-duplicate-name {
+    step "stub" "cp" "variants/duplicate.kdl" "map/repo.kdl"
+    run "vet" "map"
+    exit 1
+    errors "KDLITH-REF002"
+    stderr "repositories support-go declared more than once"
+}
+
+// An origin and a reason are required.
+case env-repositories-origin-and-reason-required {
+    step "stub" "cp" "variants/incomplete.kdl" "map/repo.kdl"
+    run "vet" "map"
+    exit 1
+    errors "KDLITH-BND004" "KDLITH-BND004"
+    stderr "repository is missing required origin"
+    stderr "repository is missing required reason"
+}
+
+// A map that declares none lists none.
+case env-repositories-none-declared {
+    step "stub" "cp" "variants/undeclared.kdl" "map/repo.kdl"
+    run "list" "repositories" "--json"
+    exit 0
+    stdout "\"repositories\": []"
+}
+
+// A manifest dependency whose path leaves the
+// repository with no `repository` declaring a checkout there is a
+// warning of `vet map`, once per manifest and path: the go.mod replace
+// of the root module and of the nested one (a block), and the three
+// Cargo path dependencies. A replacement by another module, a path
+// that stays inside and a dependency by version are none. A warning
+// fails nothing, and no edge is made.
+case env-repositories-undeclared-path {
+    step "stub" "cp" "variants/undeclared.kdl" "map/repo.kdl"
+    run "vet" "map"
+    exit 0
+    errors
+    stderr "warning[RELMAP-MAP014]: go.mod takes a dependency from ../support-go, which leaves the repository, and no repository declares a checkout there"
+    stderr "warning[RELMAP-MAP014]: svc/api/go.mod takes a dependency from ../support-go, which leaves the repository"
+    stderr "warning[RELMAP-MAP014]: pkg/rs/app/Cargo.toml takes a dependency from ../shared/crates/wire, which leaves the repository"
+    stderr "warning[RELMAP-MAP014]: pkg/rs/app/Cargo.toml takes a dependency from ../shared/crates/testing, which leaves the repository"
+    stderr "warning[RELMAP-MAP014]: pkg/rs/app/Cargo.toml takes a dependency from ../shared, which leaves the repository"
+    stderr-lacks "example.test/new"
+    stderr-lacks "../core"
+    stdout "ok: vet map documents=1 files=14 components=4 parts=3 edges=2"
+}

@@ -1,0 +1,208 @@
+defaults kind=relmap fixture="tern"
+
+// One session per run: the map (its documents, the walk of its areas
+// and their classification), the changelog configuration and the
+// changelog index are each read at most once, and only when the verb
+// needs them. `--trace` closes with how often each was read. decide
+// reads all three for its coverage, derivation and pending counts.
+case session-once-decide {
+    in-history
+    remote-tags "fixtures/tags.txt"
+    run "--trace" "decide" "--branch" "main" "--json"
+    exit 1
+    errors
+    json "expected/decide-main.json"
+    stderr "trace: session map=1 config=1 index=1"
+}
+
+// relmap decide. The remote is a bare repository the harness serves
+// from fixtures/tags.txt: one annotated tag per row on its mapped
+// commit, the identity as its message. relmap reads it with ls-remote
+// and cat-file and never fetches. Decisions come in delivery order:
+// notify before api, which binds it as a service.
+case tern-decide-main {
+    in-history
+    remote-tags "fixtures/tags.txt"
+    run "decide" "--branch" "main" "--json"
+    exit 1
+    errors
+    json "expected/decide-main.json"
+}
+
+case json-bytes-decide {
+    in-history
+    remote-tags "fixtures/tags.txt"
+    run "decide" "--branch" "main" "--json"
+    exit 1
+    errors
+    stdout-bytes "expected/bytes/decide-main.json"
+}
+
+// beta's channel judged from main's history: main reaches beta.1's record
+// through the merge (0014), so that merge is its release commit there,
+// not beta's seal (0013) the tag names. Release commits are read on the
+// history decided, so decide runs on the branch that publishes.
+case tern-decide-beta {
+    in-history
+    remote-tags "fixtures/tags.txt"
+    run "decide" "--branch" "beta" "--json"
+    exit 1
+    errors
+    json "expected/decide-beta.json"
+}
+
+// The text form names each decision and the reasons a decision is none:
+// rc.2 has no seal, so it is open and nothing is released on rc. Each
+// tagged current release is published, at the commit its tag names,
+// with what it delivers and the changes waiting for a record.
+case tern-decide-main-text {
+    in-history
+    remote-tags "fixtures/tags.txt"
+    run "decide" "--branch" "main"
+    exit 1
+    stdout "decision tern rc none version 0.4.0-rc.2 tag tern-v0.4.0-rc.2 reason release is not sealed pending 2"
+    stdout "decision tern stable published 0.3.0 tag tern-v0.3.0 rebuild-at c0ffee0000000000000000000000000000000002 release-file changelog/releases/2026/10/02/tern-0.3.0/release.kdl build-commit c0ffee0000000000000000000000000000000006 pending 2"
+    stdout "tag-message tern-v0.3.0 blake3:5674e1e6b88b8fee4d7ab11a7824699b2a2d49bf9e26e133ca95f21b81f872b2"
+    stdout "target tools-tern homebrew-formula tap kind homebrew-tap repo tern-dev/homebrew-tern formula tern"
+    stdout "decision notify rc none version null reason no release on this channel"
+    stdout "decision api stable error uncovered-commits commits [c0ffee0000000000000000000000000000000029]"
+    stdout "decide branch=main head=c0ffee0000000000000000000000000000000030 channels=[rc stable] decisions=9 release=0 published=5 none=2 error=2"
+    stdout-lacks "decision tern rc release"
+}
+
+// Sealed releases to publish: rc.2 sealed in 0031, then a tab fix (0032)
+// and rc.3 cut and sealed for it (0033). Both versions above the highest
+// tagged one are released, lowest first, each at its release commit:
+// rc.2 at 0031, behind HEAD, and the fix after it never blocks it.
+case decide-sealed-releases {
+    overlay "sealed-releases"
+    in-history
+    remote-tags "fixtures/tags.txt"
+    run "decide" "--branch" "main" "--json"
+    exit 1
+    errors
+    json-fixture "scenarios/sealed-releases/expected/decide-main.json"
+}
+
+case decide-sealed-releases-text {
+    overlay "sealed-releases"
+    in-history
+    remote-tags "fixtures/tags.txt"
+    run "decide" "--branch" "main"
+    exit 1
+    stdout "decision tern rc release 0.4.0-rc.2 tag tern-v0.4.0-rc.2 rebuild-at c0ffee0000000000000000000000000000000021 release-file changelog/releases/2026/10/18/tern-0.4.0-rc.2.kdl build-commit c0ffee0000000000000000000000000000000031"
+    stdout "decision tern rc release 0.4.0-rc.3 tag tern-v0.4.0-rc.3 rebuild-at c0ffee0000000000000000000000000000000032 release-file changelog/releases/2026/10/23/tern-0.4.0-rc.3.kdl build-commit c0ffee0000000000000000000000000000000033 at-head"
+    stdout "tag-message tern-v0.4.0-rc.2 blake3:83d64235fa3a2dacfedd725bd545d62b844497dbb72423497bc1c117be96a87e"
+    stdout "file tools-tern cli-tarball x86_64-unknown-linux-gnu tern-0.4.0-rc.3-x86_64-unknown-linux-gnu.tar.gz"
+    stdout "publish pkg-es-cli cli-wrapper to [npm]"
+    stdout "target pkg-es-cli cli-wrapper npm kind npm-registry access public channel-tags [next]"
+    stdout "decide branch=main head=c0ffee0000000000000000000000000000000033 channels=[rc stable] decisions=10 release=2 published=5 none=1 error=2"
+}
+
+// Fail closed: no git, no such remote, an unreachable remote, and tags
+// whose objects were never fetched. None prints a decision.
+case decide-without-git {
+    path-without "git"
+    run "decide" "--branch" "main"
+    exit 3
+    stderr "git cannot be run"
+    stderr "decide needs git to read the tags of origin"
+    stdout-lacks "decision"
+}
+
+case decide-no-such-remote {
+    in-history
+    run "decide" "--branch" "main"
+    exit 3
+    stderr "relmap: cannot read the tags of remote origin: git ls-remote --tags origin failed"
+    stderr "decide reads tags through git and never fetches"
+    stdout-lacks "decision"
+}
+
+case decide-unreachable-remote {
+    in-history
+    remote-tags "fixtures/tags.txt"
+    run "decide" "--branch" "main" "--remote" "file:///relmap-fixtures-no-such-remote.git"
+    exit 3
+    stderr "relmap: cannot read the tags of remote file:///relmap-fixtures-no-such-remote.git"
+    stdout-lacks "decision"
+}
+
+case decide-tag-objects-not-fetched {
+    in-history
+    remote-tags "fixtures/tags.txt" unfetched=#true
+    run "decide" "--branch" "main"
+    exit 3
+    errors "RELMAP-TAG001" "RELMAP-TAG001" "RELMAP-TAG001" "RELMAP-TAG001" "RELMAP-TAG001" "RELMAP-TAG001"
+    stderr "the repository does not hold the object of tag tern-v0.3.0"
+    stderr "run git fetch --tags origin first: relmap reads tags and never fetches"
+    stdout-lacks "decision"
+}
+
+// --assume-covered: an earlier run judged coverage at the watermark, so
+// only the commits after it are walked. At HEAD nothing is walked and
+// the uncovered vite bump is not seen; at the bump itself it is behind
+// the watermark; at its parent it is still walked and blocks api.
+case decide-assume-covered-at-head {
+    in-history
+    remote-tags "fixtures/tags.txt"
+    run "--trace" "decide" "--branch" "main" "--assume-covered" "HEAD"
+    exit 0
+    stdout "decision api stable published 2.7.0 tag api-v2.7.0"
+    stdout "assumed-covered-at=c0ffee0000000000000000000000000000000030"
+    stderr-lacks "decide coverage git diff-tree"
+}
+
+case decide-assume-covered-after-the-bump {
+    in-history
+    remote-tags "fixtures/tags.txt"
+    run "decide" "--branch" "main" "--assume-covered" "HEAD~1"
+    exit 0
+    stdout "decision api stable published 2.7.0 tag api-v2.7.0"
+    stdout "assumed-covered-at=c0ffee0000000000000000000000000000000029"
+}
+
+case decide-assume-covered-before-the-bump {
+    in-history
+    remote-tags "fixtures/tags.txt"
+    run "decide" "--branch" "main" "--assume-covered" "HEAD~2" "--json"
+    exit 1
+    json-at "expected/decide-main.json" "/decisions/3"
+    json-at "expected/decide-main.json" "/decisions/4"
+}
+
+// Fail closed: an amended-away commit is no ancestor of HEAD, and a name
+// that is no commit at all. Neither decides anything.
+case decide-assume-covered-not-ancestor {
+    in-history
+    remote-tags "fixtures/tags.txt"
+    run "decide" "--branch" "main" "--assume-covered" "refs/fixture/c0ffee0000000000000000000000000000000017"
+    exit 3
+    errors "RELMAP-DEC002"
+    stderr "names commit c0ffee0000000000000000000000000000000017, which is no ancestor of HEAD"
+    stdout-lacks "decision"
+}
+
+case decide-assume-covered-unknown {
+    in-history
+    remote-tags "fixtures/tags.txt"
+    run "decide" "--branch" "main" "--assume-covered" "no-such-commit"
+    exit 3
+    errors "RELMAP-DEC001"
+    stderr "--assume-covered no-such-commit names no commit of the repository"
+    stdout-lacks "decision"
+}
+
+// 0.3.1's tag is published with its identity at its release commit; the
+// two changes only the preview includes wait for a release record of
+// tern, and rc's 0.4.0-rc.2 is still open.
+case release-state-decide {
+    overlay "release-state"
+    in-history
+    remote-tags "fixtures/tags.txt"
+    run "decide" "--branch" "main"
+    exit 1
+    stdout "decision tern rc none version 0.4.0-rc.2 tag tern-v0.4.0-rc.2 reason release is not sealed"
+    stdout "decision tern stable published 0.3.1 tag tern-v0.3.1 rebuild-at c0ffee0000000000000000000000000000000031 release-file changelog/releases/2026/10/22/tern-0.3.1.kdl build-commit c0ffee0000000000000000000000000000000032 at-head pending 2"
+    stdout "decision site-docs stable published 1.5.0 tag docs-v1.5.0 rebuild-at c0ffee0000000000000000000000000000000007 release-file changelog/releases/2026/10/07/site-docs-1.5.0.kdl build-commit c0ffee0000000000000000000000000000000015 pending 2"
+}

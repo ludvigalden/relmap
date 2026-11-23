@@ -1,0 +1,185 @@
+defaults kind=relmap fixture="run/libs/php"
+
+// ---- php library ----
+
+// ---- tests: php ----
+// php.phpunit: the package's own PHPUnit, run by the resolved PHP, its
+// JUnit log read: each test at its file and line.
+case libs-php-phpunit-pass {
+    layer "run/libs/php-tests"
+    env "STUB_TOOLS" "%tree%/rec/tests-phpunit-pass:%tree%/rec/composer-held:%tree%/rec/versions"
+    env "STUB_ROOT" "%tree%"
+    step "stub" "link" "%case%/bin" "php" "composer"
+    run "test" "--only" "php.phpunit" "--json"
+    exit 0
+    stdout "\"id\":\"php.phpunit@.\",\"action\":\"php.phpunit\",\"form\":\"run\",\"status\":\"clean\""
+    stdout "\"tests\":{\"passed\":2,\"failed\":0,\"skipped\":0}"
+}
+
+// A failure is placed at the line its trace names in the test's file.
+case libs-php-phpunit-failure {
+    layer "run/libs/php-tests"
+    env "STUB_TOOLS" "%tree%/rec/tests-phpunit-fail:%tree%/rec/composer-held:%tree%/rec/versions"
+    env "STUB_ROOT" "%tree%"
+    step "stub" "link" "%case%/bin" "php" "composer"
+    run "test" "--only" "php.phpunit" "--json"
+    exit 1
+    stdout "\"rule\":\"test-failed\",\"severity\":\"error\",\"message\":\"test failed: CalcTest.testSubtracts\""
+    stdout "\"path\":\"tests/CalcTest.php\",\"line\":14"
+}
+
+// No test executed: the task vouches for nothing.
+case libs-php-phpunit-no-tests {
+    layer "run/libs/php-tests"
+    env "STUB_TOOLS" "%tree%/rec/tests-phpunit-none:%tree%/rec/composer-held:%tree%/rec/versions"
+    env "STUB_ROOT" "%tree%"
+    step "stub" "link" "%case%/bin" "php" "composer"
+    run "test" "--only" "php.phpunit" "--json"
+    exit 3
+    stdout "\"state\":\"withheld\",\"cause\":\"vacuous\",\"exit\":3"
+}
+
+// Pest stands in for PHPUnit where the package has a tests/Pest.php and
+// Pest installed.
+case libs-php-phpunit-pest {
+    layer "run/libs/php-tests"
+    env "STUB_TOOLS" "%tree%/rec/tests-phpunit-pass:%tree%/rec/composer-held:%tree%/rec/versions"
+    env "STUB_ROOT" "%tree%"
+    env "STUB_LOG" "%case%/log"
+    step "stub" "write" "tests/Pest.php" "<?php"
+    step "stub" "write" "vendor/bin/pest" "#!/usr/bin/env" "php"
+    step "stub" "link" "%case%/bin" "php" "composer"
+    run "test" "--only" "php.phpunit" "--json"
+    exit 0
+    file-holds "%case%/log" "php -d display_errors=stderr vendor/bin/pest --colors=never --do-not-cache-result --log-junit"
+    file-lacks "%case%/log" "vendor/bin/phpunit"
+}
+
+// A package that does not have PHPUnit installed runs nothing: a skip
+// that says so.
+case libs-php-phpunit-not-installed {
+    layer "run/libs/php-tests"
+    env "STUB_TOOLS" "%tree%/rec/tests-phpunit-pass:%tree%/rec/composer-held:%tree%/rec/versions"
+    env "STUB_ROOT" "%tree%"
+    remove "vendor/bin/phpunit"
+    step "stub" "link" "%case%/bin" "php" "composer"
+    run "test" "--only" "php.phpunit" "--json"
+    exit 3
+    stdout "\"id\":\"php.phpunit@.\",\"action\":\"php.phpunit\",\"form\":\"run\",\"status\":\"skipped\",\"cause\":\"no-phpunit\""
+}
+
+// php.php-lint: php -l's parse error (exit 255).
+case libs-php-lint-findings {
+    env "STUB_TOOLS" "%tree%/rec/lint-findings:%tree%/rec/versions"
+    env "STUB_ROOT" "%tree%"
+    step "stub" "link" "%case%/bin" "php" "mago"
+    run "check" "--only" "php.php-lint" "--json"
+    exit 1
+    records "expect/lint-findings.jsonl"
+}
+
+case libs-php-lint-clean {
+    env "STUB_TOOLS" "%tree%/rec/lint-clean:%tree%/rec/versions"
+    env "STUB_ROOT" "%tree%"
+    step "stub" "link" "%case%/bin" "php" "mago"
+    run "check" "--only" "php.php-lint" "src/good.php" "--json"
+    exit 0
+    records "expect/lint-clean.jsonl"
+}
+
+// php.mago-lint: SARIF, absolute file URIs made relative.
+case libs-php-magolint-findings {
+    env "STUB_TOOLS" "%tree%/rec/mago-lint-findings:%tree%/rec/versions"
+    env "STUB_ROOT" "%tree%"
+    step "stub" "link" "%case%/bin" "php" "mago"
+    run "check" "--only" "php.mago-lint" "--json"
+    exit 1
+    records "expect/magolint-findings.jsonl"
+}
+
+case libs-php-magolint-clean {
+    env "STUB_TOOLS" "%tree%/rec/mago-lint-clean:%tree%/rec/versions"
+    env "STUB_ROOT" "%tree%"
+    step "stub" "link" "%case%/bin" "php" "mago"
+    run "check" "--only" "php.mago-lint" "src/good.php" "--json"
+    exit 0
+    records "expect/magolint-clean.jsonl"
+}
+
+// php.mago-format: the dry run's diff headers, and a parse error.
+case libs-php-magofmt-findings {
+    env "STUB_TOOLS" "%tree%/rec/mago-format-findings:%tree%/rec/versions"
+    env "STUB_ROOT" "%tree%"
+    step "stub" "link" "%case%/bin" "php" "mago"
+    run "check" "--only" "php.mago-format" "--json"
+    exit 1
+    records "expect/magofmt-findings.jsonl"
+}
+
+case libs-php-magofmt-clean {
+    env "STUB_TOOLS" "%tree%/rec/mago-format-clean:%tree%/rec/versions"
+    env "STUB_ROOT" "%tree%"
+    step "stub" "link" "%case%/bin" "php" "mago"
+    run "check" "--only" "php.mago-format" "src/good.php" "--json"
+    exit 0
+    records "expect/magofmt-clean.jsonl"
+}
+
+// php.mago-analyze: SARIF; in effect only where enabled.
+case libs-php-analyze-findings {
+    layer "run/libs/php-analyze"
+    env "STUB_TOOLS" "%tree%/rec/analyze-findings:%tree%/rec/versions"
+    env "STUB_ROOT" "%tree%"
+    step "stub" "link" "%case%/bin" "php" "mago"
+    run "check" "--only" "php.mago-analyze" "--json"
+    exit 1
+    records "expect/analyze-findings.jsonl"
+}
+
+case libs-php-analyze-clean {
+    layer "run/libs/php-analyze"
+    env "STUB_TOOLS" "%tree%/rec/analyze-clean:%tree%/rec/versions"
+    env "STUB_ROOT" "%tree%"
+    step "stub" "link" "%case%/bin" "php" "mago"
+    run "check" "--only" "php.mago-analyze" "--json"
+    exit 0
+    records "expect/analyze-clean.jsonl"
+}
+
+// php.composer-install: the dry run lists what is missing, composer
+// installs it (from source, as the package's configuration prefers), and
+// the dry run then has nothing to do.
+case libs-php-composer-install-run {
+    env "STUB_TOOLS" "%tree%/rec/composer-run:%tree%/rec/versions"
+    env "STUB_ROOT" "%tree%"
+    env "STUB_STATE" "%case%/stub-applied"
+    step "stub" "link" "%case%/bin" "php" "mago" "composer"
+    run "install" "--only" "php.composer-install" "--json"
+    exit 0
+    records "expect/composer-install-run.jsonl"
+}
+
+case libs-php-composer-installed {
+    env "STUB_TOOLS" "%tree%/rec/composer-held:%tree%/rec/versions"
+    env "STUB_ROOT" "%tree%"
+    step "stub" "link" "%case%/bin" "php" "mago" "composer"
+    run "install" "--only" "php.composer-install" "--json"
+    exit 0
+    records "expect/composer-installed.jsonl"
+}
+
+case libs-php-vet {
+    layer "run/libs/php-analyze"
+    run "vet" "map"
+    exit 0
+}
+
+case libs-php-configure {
+    layer "run/libs/php-configure"
+    env "STUB_TOOLS" "%tree%/rec/lint-clean:%tree%/rec/versions"
+    env "STUB_ROOT" "%tree%"
+    step "stub" "link" "%case%/bin" "php" "mago"
+    run "check" "--only" "php.php-lint" "--json"
+    exit 0
+    stdout "\"members\":[\"src/good.php\",\"src/t.php\"]"
+}

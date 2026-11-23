@@ -1,0 +1,41 @@
+defaults kind=relmap fixture="run/libs/node-oxfmt" {
+    step "stub" "link" "%case%/bin" "oxfmt" "node"
+}
+
+// node.oxfmt-format, from web/'s configuration: the root .prettierignore
+// is passed by path, which oxfmt reads relative to its own directory;
+// ignorePatterns leave vendored sources out; the recordings are oxfmt
+// 0.78.0's own answers to each command line.
+case libs-node-oxfmt-plan {
+    env "STUB_TOOLS" "%tree%/rec/versions"
+    env "STUB_ROOT" "%tree%"
+    run "plan" "check" "--only" "node.oxfmt-format" "--json" "--explain"
+    exit 0
+    records "expect/plan.jsonl"
+}
+
+// --list-different names each file that differs; exit 1.
+case libs-node-oxfmt-findings {
+    env "STUB_TOOLS" "%tree%/rec/findings:%tree%/rec/versions"
+    env "STUB_ROOT" "%tree%"
+    run "check" "--only" "node.oxfmt-format" "web/.oxfmtrc.json" "web/a.ts" "web/b.ts" "web/c.yaml" "--json"
+    exit 1
+    records "expect/findings.jsonl"
+}
+
+case libs-node-oxfmt-clean {
+    env "STUB_TOOLS" "%tree%/rec/clean:%tree%/rec/versions"
+    env "STUB_ROOT" "%tree%"
+    run "check" "--only" "node.oxfmt-format" "web/b.ts" "--json"
+    exit 0
+    records "expect/clean.jsonl"
+}
+
+// A file that does not parse is drawn on stderr at its position; exit 2.
+case libs-node-oxfmt-error {
+    env "STUB_TOOLS" "%tree%/rec/error:%tree%/rec/versions"
+    env "STUB_ROOT" "%tree%"
+    run "check" "--only" "node.oxfmt-format" "web/a.ts" "web/broken.ts" "--json"
+    exit 1
+    records "expect/error.jsonl"
+}

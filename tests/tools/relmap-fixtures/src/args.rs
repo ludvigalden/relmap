@@ -1,5 +1,5 @@
 //! Command-line arguments. The harness takes no third-party parser: the
-//! surface is a handful of flags and case names.
+//! surface is a handful of flags and group names.
 
 use std::ffi::OsString;
 use std::path::PathBuf;
@@ -7,18 +7,25 @@ use std::path::PathBuf;
 pub(crate) const HELP: &str = "\
 relmap-fixtures: run the relmap fixture cases
 
-Usage: relmap-fixtures [OPTIONS] [CASE...]
+Usage: relmap-fixtures [OPTIONS] [GROUP[/CASE[/CHECK]]...]
 
-Runs every case of the manifest, or the named ones, each in its own
-scratch directory, and prints one line per case and a summary. The
-committed tree is only read. Cases of kind relmap and kdlith run the
-named binary; cases of kind program run a program found on the case's
-PATH; cases of kind history materialise the fixture's commit history
-as a scratch git repository and check it.
+Runs every case of the case files, or of the named groups, each case in
+its own scratch directory, and prints a line per case, one per group
+and a summary. A group is a case file's stem; GROUP/CASE names one case
+of it (a table row's case is GROUP/TABLE/ROW) and GROUP/CASE/CHECK one
+check of a scenario. The committed tree is only read. Cases of kind
+relmap and kdlith run the named binary; cases of kind program run a
+program found on the case's PATH; cases of kind history materialise the
+fixture's commit history as a scratch git repository and check it.
 
 Options:
   --repo DIR       the relmap checkout (default: the current directory)
-  --manifest FILE  the case manifest (default: <repo>/tests/fixtures/cases.txt)
+  --cases DIR      the case files, one per group (default:
+                   <repo>/tests/fixtures/cases), read under the schema
+                   <repo>/pkg/kdl/schemas/cases/root.kdl
+  --only GLOB      run only the cases of the selected groups whose name,
+                   or CASE/CHECK for a scenario's check, GLOB matches
+                   (`*` stands for any run of characters)
   --relmap FILE    the relmap binary, required by relmap cases
   --kdlith FILE    the kdlith binary, required by kdlith cases
   --stub FILE      the stub tool binary: every relmap case finds it on
@@ -31,20 +38,21 @@ Options:
                    expectation names, instead of comparing; a case
                    that fails another of its expectations fails, and
                    its file is left as it was
-  --list           print the selected case names and exit
+  --list           print the selected groups and exit
+  --names          with --list: print every selected case, and every
+                   check of a scenario, as GROUP/CASE[/CHECK]
   --format FORMAT  with --list: `relmap-cases` prints the selection as
                    relmap's case-discovery records (protocol 1): each
-                   case with the line that defines it and the fixture,
-                   layer and config home it reads
+                   group with the file that defines it and the
+                   fixtures, layers and config homes its cases read
   --records FILE   also write the run as relmap's case records
                    (protocol 1) to FILE, one JSON object per line, as
-                   each case ends: `passed`, `failed`, or `errored`
-                   with the reason `setup` when the case could not be
-                   composed or one of its steps failed
-  -h, --help       print this help
+                   each group ends: `passed`, `failed`, or `errored`
+                   with the reason `setup` when no case of it could be
+                   composed, each case and check as a part of it
 
 Exit status: 0 every case passed; 1 a case failed; 2 the run could not
-start (usage, a missing binary or git, an unreadable manifest or
+start (usage, a missing binary or git, an unreadable case file or
 fixture, or an empty selection).
 ";
 
@@ -56,7 +64,9 @@ pub(crate) enum Parsed {
 #[derive(Debug, Default)]
 pub(crate) struct Options {
     pub(crate) repo: PathBuf,
-    pub(crate) manifest: Option<PathBuf>,
+    pub(crate) cases: Option<PathBuf>,
+    /// `--only GLOB`: the cases of the selected groups that run.
+    pub(crate) only: Option<String>,
     pub(crate) relmap: Option<PathBuf>,
     pub(crate) kdlith: Option<PathBuf>,
     pub(crate) stub: Option<PathBuf>,
@@ -65,11 +75,14 @@ pub(crate) struct Options {
     pub(crate) keep: bool,
     pub(crate) bless: bool,
     pub(crate) list: bool,
+    /// `--names`: list cases, not groups.
+    pub(crate) names: bool,
     /// `--format relmap-cases`: the listing as discovery records.
     pub(crate) structured: bool,
     /// `--records FILE`: where the run's case records are written.
     pub(crate) records: Option<PathBuf>,
-    pub(crate) cases: Vec<String>,
+    /// The groups, cases and checks named on the command line.
+    pub(crate) selected: Vec<String>,
 }
 
 impl Options {
@@ -81,10 +94,18 @@ impl Options {
         self.repo.join("pkg").join("kdl")
     }
 
-    pub(crate) fn manifest(&self) -> PathBuf {
-        self.manifest
+    pub(crate) fn cases(&self) -> PathBuf {
+        self.cases
             .clone()
-            .unwrap_or_else(|| self.fixtures().join("cases.txt"))
+            .unwrap_or_else(|| self.fixtures().join("cases"))
+    }
+
+    /// The schema the case files are read under: the checkout's own.
+    pub(crate) fn schema(&self) -> PathBuf {
+        self.library()
+            .join("schemas")
+            .join("cases")
+            .join("root.kdl")
     }
 }
 
@@ -108,7 +129,14 @@ pub(crate) fn parse(argv: Vec<OsString>) -> Result<Parsed, String> {
         match text.as_str() {
             "-h" | "--help" => return Ok(Parsed::Help),
             "--repo" => options.repo = value("--repo")?,
-            "--manifest" => options.manifest = Some(absolute(value("--manifest")?)?),
+            "--cases" => options.cases = Some(absolute(value("--cases")?)?),
+            "--only" => {
+                let glob = value("--only")?.to_string_lossy().into_owned();
+                if glob.is_empty() {
+                    return Err("--only needs a pattern".to_owned());
+                }
+                options.only = Some(glob);
+            }
             "--relmap" => options.relmap = Some(absolute(value("--relmap")?)?),
             "--kdlith" => options.kdlith = Some(absolute(value("--kdlith")?)?),
             "--stub" => options.stub = Some(absolute(value("--stub")?)?),
@@ -117,6 +145,7 @@ pub(crate) fn parse(argv: Vec<OsString>) -> Result<Parsed, String> {
             "--keep" => options.keep = true,
             "--bless" => options.bless = true,
             "--list" => options.list = true,
+            "--names" => options.names = true,
             "--format" => match argv.next().as_ref().and_then(|value| value.to_str()) {
                 Some("relmap-cases") => options.structured = true,
                 Some(other) => {
@@ -128,11 +157,14 @@ pub(crate) fn parse(argv: Vec<OsString>) -> Result<Parsed, String> {
             },
             "--records" => options.records = Some(absolute(value("--records")?)?),
             flag if flag.starts_with('-') => return Err(format!("unknown option {flag}")),
-            _ => options.cases.push(text),
+            _ => options.selected.push(text),
         }
     }
     if options.structured && !options.list {
         return Err("--format goes with --list".to_owned());
+    }
+    if options.names && (!options.list || options.structured) {
+        return Err("--names goes with --list, and not with --format".to_owned());
     }
     options.repo = absolute(options.repo)?;
     Ok(Parsed::Run(Box::new(options)))

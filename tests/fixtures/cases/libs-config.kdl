@@ -1,0 +1,94 @@
+defaults kind=relmap fixture="run/libs/config"
+
+// ---- config library ----
+
+// config.cue-vet: a conflict, at both positions cue names.
+case libs-config-cuevet-findings {
+    env "STUB_TOOLS" "%tree%/rec/vet-findings:%tree%/rec/versions"
+    env "STUB_ROOT" "%tree%"
+    step "stub" "link" "%case%/bin" "cue" "pkl"
+    run "check" "--only" "config.cue-vet" "--json"
+    exit 1
+    records "expect/cuevet-findings.jsonl"
+}
+
+case libs-config-cuevet-clean {
+    env "STUB_TOOLS" "%tree%/rec/vet-clean:%tree%/rec/versions"
+    env "STUB_ROOT" "%tree%"
+    step "stub" "link" "%case%/bin" "cue" "pkl"
+    run "check" "--only" "config.cue-vet" "--json"
+    exit 0
+    records "expect/cuevet-clean.jsonl"
+}
+
+// config.cue-fmt: the files cue fmt would rewrite.
+case libs-config-cuefmt-findings {
+    env "STUB_TOOLS" "%tree%/rec/fmt-findings:%tree%/rec/versions"
+    env "STUB_ROOT" "%tree%"
+    step "stub" "link" "%case%/bin" "cue" "pkl"
+    run "check" "--only" "config.cue-fmt" "--json"
+    exit 1
+    records "expect/cuefmt-findings.jsonl"
+}
+
+case libs-config-cuefmt-clean {
+    env "STUB_TOOLS" "%tree%/rec/fmt-clean:%tree%/rec/versions"
+    env "STUB_ROOT" "%tree%"
+    step "stub" "link" "%case%/bin" "cue" "pkl"
+    run "check" "--only" "config.cue-fmt" "cfg/good.cue" "--json"
+    exit 0
+    records "expect/cuefmt-clean.jsonl"
+}
+
+// config.pkl-eval: the error, at the module's own frame.
+case libs-config-pkleval-findings {
+    env "STUB_TOOLS" "%tree%/rec/eval-findings:%tree%/rec/versions"
+    env "STUB_ROOT" "%tree%"
+    step "stub" "link" "%case%/bin" "cue" "pkl"
+    run "check" "--only" "config.pkl-eval" "--json"
+    exit 1
+    records "expect/pkleval-findings.jsonl"
+}
+
+case libs-config-pkleval-clean {
+    env "STUB_TOOLS" "%tree%/rec/eval-clean:%tree%/rec/versions"
+    env "STUB_ROOT" "%tree%"
+    step "stub" "link" "%case%/bin" "cue" "pkl"
+    run "check" "--only" "config.pkl-eval" "pkl/good.pkl" "--json"
+    exit 0
+    records "expect/pkleval-clean.jsonl"
+}
+
+// config.pkl-test: the JUnit report, a failing fact.
+case libs-config-pkltest-findings {
+    env "STUB_TOOLS" "%tree%/rec/test-findings:%tree%/rec/versions"
+    env "STUB_ROOT" "%tree%"
+    step "stub" "link" "%case%/bin" "cue" "pkl" "sh"
+    run "test" "--only" "config.pkl-test" "--json"
+    exit 1
+    records "expect/pkltest-findings.jsonl"
+}
+
+case libs-config-pkltest-clean {
+    env "STUB_TOOLS" "%tree%/rec/test-clean:%tree%/rec/versions"
+    env "STUB_ROOT" "%tree%"
+    step "stub" "link" "%case%/bin" "cue" "pkl" "sh"
+    run "test" "--only" "config.pkl-test" "--json"
+    exit 0
+    records "expect/pkltest-clean.jsonl"
+}
+
+case libs-config-vet {
+    run "vet" "map"
+    exit 0
+}
+
+case libs-config-configure {
+    layer "run/libs/config-configure"
+    env "STUB_TOOLS" "%tree%/rec/fmt-clean:%tree%/rec/versions"
+    env "STUB_ROOT" "%tree%"
+    step "stub" "link" "%case%/bin" "cue" "pkl"
+    run "check" "--only" "config.cue-fmt" "--json"
+    exit 0
+    stdout "\"members\":[\"cfg/good.cue\",\"cfg/t.cue\"]"
+}

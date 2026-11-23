@@ -1,0 +1,1037 @@
+defaults fixture="gitfiles/base"
+
+// ==== end files: owned files ====
+
+// ==== git files: .gitignore, .gitattributes and the commit policy ====
+
+// gitfiles/base: areas, a fixture area holding target/, node_modules/ and
+// a .log, tracked paths the ignore sets would hide, the map's own ignore
+// and untracked lines, and classes with git attributes. Each case builds
+// a git repository from tracked.txt; check.sh asks git itself
+// (ls-files -ci, check-ignore) whether the written .gitignore keeps
+// every tracked file and ignores what it should, attrs.sh asks
+// check-attr.
+
+// Before anything is written, vet finds every tracked file kept by the
+// rendering and nothing in the index that would be renormalised: the
+// fixture's CRLF input is -text.
+case gitfiles-vet kind=relmap {
+    step "git" "init" "-q" "-b" "main"
+    step "git" "add" "-f" "--pathspec-from-file=tracked.txt"
+    step "git" "commit" "-q" "-m" "base"
+    run "vet" "map"
+    exit 0
+    errors
+    stderr-lacks "RELMAP-FILE011"
+    stderr-lacks "RELMAP-FILE019"
+}
+
+case gitfiles-write kind=relmap {
+    step "git" "init" "-q" "-b" "main"
+    step "git" "add" "-f" "--pathspec-from-file=tracked.txt"
+    step "git" "commit" "-q" "-m" "base"
+    run "files"
+    exit 0
+    stdout "wrote .gitignore"
+    stdout "wrote .gitattributes"
+    written ".gitignore" "scenarios/oracles/gitignore"
+    written ".gitattributes" "scenarios/oracles/gitattributes"
+}
+
+// git agrees: no tracked file is ignored, the ignore sets, the map's
+// lines and the allowlist hide what they should, the rescues keep the
+// fixture's target/, node_modules/ and .log, the dist/ area and the
+// tracked certificate, and new files in the tracked set stay visible.
+case gitfiles-git-agrees kind=program {
+    step "git" "init" "-q" "-b" "main"
+    step "git" "add" "-f" "--pathspec-from-file=tracked.txt"
+    step "git" "commit" "-q" "-m" "base"
+    step "relmap" "files"
+    run "sh" "check.sh"
+    exit 0
+    stdout "git agrees with the generated .gitignore"
+    stdout-lacks "FAIL"
+}
+
+case gitfiles-check-after-write kind=relmap {
+    step "git" "init" "-q" "-b" "main"
+    step "git" "add" "-f" "--pathspec-from-file=tracked.txt"
+    step "git" "commit" "-q" "-m" "base"
+    step "relmap" "files"
+    run "files" "--check"
+    exit 0
+    errors
+    stdout "ok: files checked=2 differing=0"
+}
+
+// The attributes git gives: the LFS tuple, a class overriding it put
+// back to the normalisation, the map's exception, binary, a fixture -text
+// and a lockfile marked generated.
+case gitfiles-attributes kind=program {
+    step "git" "init" "-q" "-b" "main"
+    step "git" "add" "-f" "--pathspec-from-file=tracked.txt"
+    step "git" "commit" "-q" "-m" "base"
+    step "relmap" "files"
+    run "sh" "attrs.sh" "assets/big.bin" "assets/plain.bin" "assets/legacy.bin" "assets/logo.png" "tests/fixtures/crlf/input.txt" "Cargo.lock" "run.sh" "docs/guide/intro.md"
+    exit 0
+    stdout "assets/big.bin: filter: lfs"
+    stdout "assets/big.bin: text: unset"
+    stdout "assets/plain.bin: text: auto"
+    stdout-lacks "assets/plain.bin: filter"
+    stdout "assets/legacy.bin: text: unset"
+    stdout-lacks "assets/legacy.bin: filter"
+    stdout "assets/logo.png: binary: set"
+    stdout "tests/fixtures/crlf/input.txt: text: unset"
+    stdout "Cargo.lock: linguist-generated: set"
+    stdout "run.sh: eol: lf"
+    stdout "docs/guide/intro.md: linguist-documentation: set"
+}
+
+// Under area "." the top-level entries git reports are the tracked set.
+case gitfiles-root-area kind=program {
+    overlay "root-area"
+    step "git" "init" "-q" "-b" "main"
+    step "git" "add" "-f" "--pathspec-from-file=tracked.txt"
+    step "git" "commit" "-q" "-m" "base"
+    step "relmap" "files"
+    run "sh" "check.sh"
+    exit 0
+    stdout "git agrees with the generated .gitignore"
+    stdout-lacks "FAIL"
+}
+
+case gitfiles-denylist kind=program {
+    overlay "denylist"
+    step "git" "init" "-q" "-b" "main"
+    step "git" "add" "-f" "--pathspec-from-file=tracked.txt"
+    step "git" "commit" "-q" "-m" "base"
+    step "relmap" "files"
+    run "sh" "check.sh"
+    exit 0
+    stdout "git agrees with the generated .gitignore"
+    stdout-lacks "FAIL"
+    file-lacks ".gitignore" "/*"
+}
+
+// A deep area re-includes every ancestor; a hand-written .gitignore below
+// the root is read by git and left alone by relmap.
+case gitfiles-nested kind=program {
+    overlay "nested"
+    rename "src/vendored/gitignore" "src/vendored/.gitignore"
+    step "git" "init" "-q" "-b" "main"
+    step "git" "add" "-f" "--pathspec-from-file=tracked.txt"
+    step "git" "commit" "-q" "-m" "base"
+    step "relmap" "files"
+    run "sh" "check.sh"
+    exit 0
+    stdout "git agrees with the generated .gitignore"
+    stdout-lacks "FAIL"
+    file-holds ".gitignore" #"/docs/*\n!/docs/guide/\n/docs/guide/*\n!/docs/guide/en/"#
+    file-holds "src/vendored/.gitignore" #"# kept by hand\nskip.txt"#
+}
+
+// A hand-written .gitignore and .gitattributes are not taken over.
+case gitfiles-take-over-refused kind=relmap {
+    overlay "hand"
+    rename "gitignore" ".gitignore"
+    rename "gitattributes" ".gitattributes"
+    step "git" "init" "-q" "-b" "main"
+    step "git" "add" "-f" "--pathspec-from-file=tracked.txt"
+    step "git" "commit" "-q" "-m" "base"
+    run "files"
+    exit 1
+    errors "RELMAP-FILE004" "RELMAP-FILE004"
+    stderr ".gitignore holds content the map does not declare"
+    file-holds ".gitignore" "# written by hand"
+    file-holds ".gitattributes" "assets/plain.bin !filter !diff !merge"
+}
+
+case gitfiles-adopt-gitignore kind=relmap {
+    overlay "hand"
+    rename "gitignore" ".gitignore"
+    step "git" "init" "-q" "-b" "main"
+    step "git" "add" "-f" "--pathspec-from-file=tracked.txt"
+    step "git" "commit" "-q" "-m" "base"
+    run "files" "adopt" ".gitignore"
+    exit 0
+    stdout "adopt core.gitignore"
+    stdout #"track "/apps""#
+    stdout #"ignore "*.bak""#
+    stdout-lacks #"ignore "target/""#
+    stdout "// rendered, not in the file: !/tests/fixtures/rs/target/"
+}
+
+case gitfiles-adopt-gitattributes kind=relmap {
+    overlay "hand"
+    rename "gitattributes" ".gitattributes"
+    step "git" "init" "-q" "-b" "main"
+    step "git" "add" "-f" "--pathspec-from-file=tracked.txt"
+    step "git" "commit" "-q" "-m" "base"
+    run "files" "adopt" ".gitattributes"
+    exit 0
+    stdout "adopt core.gitattributes"
+    stdout #"attributes "assets/*.bin" "lfs""#
+    stdout #"attributes "assets/plain.bin" "!filter" "!diff" "!merge""#
+    stdout-lacks #"attributes "*""#
+}
+
+// Adoption with --write is refused when the declarations would not
+// decide every path of the tree as the hand file does: here the file
+// ignores what the map tracks. The paths are listed, and the map is
+// left as it was.
+case gitfiles-adopt-write kind=relmap {
+    overlay "hand"
+    rename "gitignore" ".gitignore"
+    step "git" "init" "-q" "-b" "main"
+    step "git" "add" "-f" "--pathspec-from-file=tracked.txt"
+    step "git" "commit" "-q" "-m" "base"
+    run "files" "adopt" ".gitignore" "--write" "map/adopted.kdl"
+    exit 1
+    stderr ".gitignore cannot be adopted with --write: rendered from the declarations it would decide 41 path(s) otherwise than it does, so map/adopted.kdl is left as it was:"
+    stderr "map/repo.kdl: ignored by the file, kept by the rendering"
+    stderr "src/debug.log: kept by the file, ignored by the rendering"
+    no-file "map/adopted.kdl"
+    file-holds ".gitignore" "*.bak"
+    file-holds ".gitignore" "!/apps"
+}
+
+// A tracked file the rendering would hide is an error of files --check
+// and of vet.
+case gitfiles-tracked-ignored kind=relmap {
+    overlay "tracked-ignored"
+    step "git" "init" "-q" "-b" "main"
+    step "git" "add" "-f" "--pathspec-from-file=tracked.txt"
+    step "git" "commit" "-q" "-m" "base"
+    step "git" "add" "-f" "src/kept.log"
+    step "git" "commit" "-q" "-m" "kept"
+    try "relmap" "files"
+    run "files" "--check"
+    exit 1
+    errors "RELMAP-FILE011"
+    stderr "git tracks src/kept.log, which the generated .gitignore ignores"
+}
+
+case gitfiles-tracked-ignored-vet kind=relmap {
+    overlay "tracked-ignored"
+    step "git" "init" "-q" "-b" "main"
+    step "git" "add" "-f" "--pathspec-from-file=tracked.txt"
+    step "git" "commit" "-q" "-m" "base"
+    step "git" "add" "-f" "src/kept.log"
+    step "git" "commit" "-q" "-m" "kept"
+    run "vet" "map"
+    exit 1
+    errors "RELMAP-FILE011"
+}
+
+// Outside git nothing tracked can be checked, and a note says so.
+case gitfiles-no-git kind=relmap {
+    run "files" "--check"
+    exit 1
+    errors "RELMAP-FILE002"
+    stderr "note: this is no git work tree"
+}
+
+case gitfiles-vet-errors kind=relmap {
+    overlay "vet-errors"
+    step "git" "init" "-q" "-b" "main"
+    step "git" "add" "-f" "--pathspec-from-file=tracked.txt"
+    step "git" "commit" "-q" "-m" "base"
+    run "vet" "map"
+    exit 1
+    errors "RELMAP-FILE007" "RELMAP-FILE008" "RELMAP-FILE010" "RELMAP-FILE012" "RELMAP-FILE014" "RELMAP-FILE016" "RELMAP-FILE017" "RELMAP-FILE017"
+    stderr "map.local/notes.txt lies in map.local/"
+    stderr #"ignore "/src/" hides the whole area src"#
+    stderr "class scan claims files by their content"
+    stderr "class oddity sets colour"
+}
+
+// A generator's outputs are marked generated, and relmap's reader of
+// linguist-generated reads them back.
+case gitfiles-generated-round-trip kind=relmap {
+    overlay "generated"
+    step "git" "init" "-q" "-b" "main"
+    step "git" "add" "-f" "--pathspec-from-file=tracked.txt"
+    step "git" "commit" "-q" "-m" "base"
+    step "relmap" "files"
+    run "classify" "src/gen/schema.rs" "src/main.rs"
+    exit 0
+    stdout "file src/gen/schema.rs class rust-source part src/gen/schema.rs components [.] workspaces [] inputs [] units [rust-crate:.] tags [code generated rust source]"
+    stdout "file src/main.rs class rust-source part src/main.rs components [.] workspaces [] inputs [] units [rust-crate:.] tags [code rust source]"
+    file-holds ".gitattributes" "/src/gen/** linguist-generated"
+}
+
+// A tracked file with CRLF in the index under text=auto is listed.
+case gitfiles-crlf-listed kind=relmap {
+    overlay "crlf"
+    step "git" "init" "-q" "-b" "main"
+    step "git" "add" "-f" "--pathspec-from-file=tracked.txt"
+    step "git" "commit" "-q" "-m" "base"
+    step "relmap" "files"
+    run "vet" "map"
+    exit 0
+    stderr "warning[RELMAP-FILE019]: docs/guide/windows.md holds CRLF line endings in the index"
+    stderr-lacks "tests/fixtures/crlf/input.txt holds CRLF"
+}
+
+// A .gitignore that is a symbolic link is not written through, even
+// forced: relmap writes only regular files in the repository.
+case gitfiles-symlink-refused kind=relmap {
+    step "git" "init" "-q" "-b" "main"
+    step "git" "add" "-f" "--pathspec-from-file=tracked.txt"
+    step "git" "commit" "-q" "-m" "base"
+    symlink ".gitignore" "LICENSE"
+    run "files" "--force"
+    exit 1
+    errors "RELMAP-FILE020"
+    stderr ".gitignore cannot be written: it is a symbolic link"
+    file-holds "LICENSE" "MIT"
+    file-lacks "LICENSE" "/*"
+}
+
+// Nor is a named pipe, or a device: only regular files are replaced.
+case gitfiles-fifo-refused kind=relmap {
+    step "git" "init" "-q" "-b" "main"
+    step "git" "add" "-f" "--pathspec-from-file=tracked.txt"
+    step "git" "commit" "-q" "-m" "base"
+    step "mkfifo" ".gitattributes"
+    run "files" "--force"
+    exit 1
+    errors "RELMAP-FILE020"
+    stderr ".gitattributes cannot be written: it is not a regular file"
+}
+
+// An ignore set declared default=off is written once enabled; a
+// disabled one is left out.
+case gitfiles-sets-switched kind=relmap {
+    overlay "sets"
+    step "git" "init" "-q" "-b" "main"
+    step "git" "add" "-f" "--pathspec-from-file=tracked.txt"
+    step "git" "commit" "-q" "-m" "base"
+    run "files"
+    exit 0
+    file-holds ".gitignore" "# core.editor: editors' own state"
+    file-holds ".gitignore" #"\n.idea/\n.vscode/\n"#
+    file-lacks ".gitignore" "core.secrets"
+    file-lacks ".gitignore" "*.pem"
+}
+
+// The generic build output set is off until a map enables it; on, it
+// hides what builds leave inside the tracked set, and no tracked file.
+case gitfiles-build-output-off kind=relmap {
+    step "git" "init" "-q" "-b" "main"
+    step "git" "add" "-f" "--pathspec-from-file=tracked.txt"
+    step "git" "commit" "-q" "-m" "base"
+    run "files"
+    exit 0
+    file-lacks ".gitignore" "core.build-output"
+    file-lacks ".gitignore" "*.sqlite"
+}
+
+case gitfiles-build-output-on kind=program {
+    overlay "build-output"
+    step "git" "init" "-q" "-b" "main"
+    step "git" "add" "-f" "--pathspec-from-file=tracked.txt"
+    step "git" "commit" "-q" "-m" "base"
+    step "relmap" "files"
+    run "sh" "probe.sh"
+    exit 0
+    stdout "ignored src/build/main.o"
+    stdout "ignored src/app.min.js"
+    stdout "ignored src/local.sqlite"
+    stdout "ignored src/notes.bak1"
+    stdout "kept src/build.rs"
+    stdout "no tracked file ignored"
+    stdout-lacks "FAIL"
+}
+
+// ---- the commit policy ----
+case commits-good kind=relmap {
+    overlay "commits"
+    step "git" "init" "-q" "-b" "main"
+    step "git" "add" "-f" "--pathspec-from-file=tracked.txt"
+    step "git" "commit" "-q" "-m" "base"
+    run "hook" "run" "commit-msg" "msg/good"
+    exit 0
+    errors
+    stderr "hook commit-msg: the message follows the commit policy"
+}
+
+case commits-changelog kind=relmap {
+    overlay "commits"
+    step "git" "init" "-q" "-b" "main"
+    step "git" "add" "-f" "--pathspec-from-file=tracked.txt"
+    step "git" "commit" "-q" "-m" "base"
+    run "hook" "run" "commit-msg" "msg/changelog"
+    exit 0
+    errors
+    stderr "hook commit-msg: the message follows the commit policy"
+}
+
+case commits-style kind=relmap {
+    overlay "commits"
+    step "git" "init" "-q" "-b" "main"
+    step "git" "add" "-f" "--pathspec-from-file=tracked.txt"
+    step "git" "commit" "-q" "-m" "base"
+    run "hook" "run" "commit-msg" "msg/style"
+    exit 1
+    stderr "RELMAP-COMMIT001"
+    stderr "the subject does not read TYPE(SCOPE): DESCRIPTION"
+}
+
+case commits-type kind=relmap {
+    overlay "commits"
+    step "git" "init" "-q" "-b" "main"
+    step "git" "add" "-f" "--pathspec-from-file=tracked.txt"
+    step "git" "commit" "-q" "-m" "base"
+    run "hook" "run" "commit-msg" "msg/type"
+    exit 1
+    stderr "RELMAP-COMMIT001"
+    stderr "starts with feature, which is no conventional type"
+}
+
+case commits-long kind=relmap {
+    overlay "commits"
+    step "git" "init" "-q" "-b" "main"
+    step "git" "add" "-f" "--pathspec-from-file=tracked.txt"
+    step "git" "commit" "-q" "-m" "base"
+    run "hook" "run" "commit-msg" "msg/long"
+    exit 1
+    stderr "RELMAP-COMMIT002"
+    stderr "the subject is 47 characters long; the policy allows 40"
+}
+
+case commits-body kind=relmap {
+    overlay "commits"
+    step "git" "init" "-q" "-b" "main"
+    step "git" "add" "-f" "--pathspec-from-file=tracked.txt"
+    step "git" "commit" "-q" "-m" "base"
+    run "hook" "run" "commit-msg" "msg/body"
+    exit 1
+    stderr "RELMAP-COMMIT003"
+}
+
+case commits-trailers kind=relmap {
+    overlay "commits"
+    step "git" "init" "-q" "-b" "main"
+    step "git" "add" "-f" "--pathspec-from-file=tracked.txt"
+    step "git" "commit" "-q" "-m" "base"
+    run "hook" "run" "commit-msg" "msg/trailers"
+    exit 1
+    stderr "RELMAP-COMMIT004"
+    stderr "ends in trailers (Co-authored-by)"
+}
+
+// Comment lines and what follows the scissors line are no part of the
+// message; a subject git writes itself is not judged.
+case commits-verbose kind=relmap {
+    overlay "commits"
+    step "git" "init" "-q" "-b" "main"
+    step "git" "add" "-f" "--pathspec-from-file=tracked.txt"
+    step "git" "commit" "-q" "-m" "base"
+    run "hook" "run" "commit-msg" "msg/verbose"
+    exit 0
+    errors
+}
+
+case commits-merge kind=relmap {
+    overlay "commits"
+    step "git" "init" "-q" "-b" "main"
+    step "git" "add" "-f" "--pathspec-from-file=tracked.txt"
+    step "git" "commit" "-q" "-m" "base"
+    run "hook" "run" "commit-msg" "msg/merge"
+    exit 0
+    errors
+}
+
+// The check task reads each commit since the base, merges aside.
+case commits-check-task kind=relmap {
+    overlay "commits"
+    step "git" "init" "-q" "-b" "main"
+    step "git" "add" "-f" "--pathspec-from-file=tracked.txt"
+    step "git" "commit" "-q" "-m" "base"
+    step "relmap" "files"
+    step "git" "add" ".gitignore" ".gitattributes"
+    step "git" "commit" "-q" "-m" "Initial"
+    step "git" "commit" "-q" "--allow-empty" "-F" "msg/good"
+    run "check" "--base" "HEAD~2"
+    exit 1
+    stderr "2 commit(s) since HEAD~2"
+    stderr "RELMAP-COMMIT001"
+    stderr-lacks "RELMAP-COMMIT003"
+}
+
+case commits-check-no-base kind=relmap {
+    overlay "commits"
+    step "git" "init" "-q" "-b" "main"
+    step "git" "add" "-f" "--pathspec-from-file=tracked.txt"
+    step "git" "commit" "-q" "-m" "base"
+    step "relmap" "files"
+    run "check"
+    exit 0
+    stderr "no-base: no --base was given"
+}
+
+// The local author: a commit made as anyone else is refused.
+case commits-author-refused kind=relmap {
+    overlay "commits"
+    step "git" "init" "-q" "-b" "main"
+    step "git" "add" "-f" "--pathspec-from-file=tracked.txt"
+    step "git" "commit" "-q" "-m" "base"
+    env "GIT_AUTHOR_NAME" "Someone"
+    run "hook" "run" "pre-commit"
+    exit 1
+    stderr "RELMAP-COMMIT005"
+    stderr "would be authored as Someone <fixture@example.invalid>"
+}
+
+case commits-author-matches kind=relmap {
+    overlay "commits"
+    step "git" "init" "-q" "-b" "main"
+    step "git" "add" "-f" "--pathspec-from-file=tracked.txt"
+    step "git" "commit" "-q" "-m" "base"
+    run "hook" "run" "pre-commit"
+    exit 0
+    stderr-lacks "RELMAP-COMMIT005"
+}
+
+case commits-vet kind=relmap {
+    overlay "commits-vet"
+    step "git" "init" "-q" "-b" "main"
+    step "git" "add" "-f" "--pathspec-from-file=tracked.txt"
+    step "git" "commit" "-q" "-m" "base"
+    run "vet" "map"
+    exit 1
+    errors "RELMAP-COMMIT006" "RELMAP-COMMIT006" "RELMAP-COMMIT006" "RELMAP-COMMIT006" "RELMAP-COMMIT006" "RELMAP-COMMIT006" "RELMAP-COMMIT006"
+    stderr "the rules a message follows hold for every machine"
+    stderr "types and scopes are those of the conventional style"
+    stderr "types open stands alone"
+    stderr #"type "Fix" is no lowercase word"#
+    stderr "trailer Signed-off-by is both required and forbidden"
+    stderr "/(unclosed/ is no regular expression: unclosed group"
+    stderr "an author or committer with neither a name nor an email names every identity"
+}
+
+// A message that is not UTF-8, or holds a carriage return that ends no
+// line, is refused before its rules are read.
+case commits-text-encoding kind=relmap {
+    overlay "commits"
+    step "git" "init" "-q" "-b" "main"
+    step "git" "add" "-f" "--pathspec-from-file=tracked.txt"
+    step "git" "commit" "-q" "-m" "base"
+    run "hook" "run" "commit-msg" "msg/latin1"
+    exit 1
+    errors "RELMAP-COMMIT012"
+    stderr "the message is not UTF-8"
+}
+
+case commits-text-carriage kind=relmap {
+    overlay "commits"
+    step "git" "init" "-q" "-b" "main"
+    step "git" "add" "-f" "--pathspec-from-file=tracked.txt"
+    step "git" "commit" "-q" "-m" "base"
+    run "hook" "run" "commit-msg" "msg/carriage"
+    exit 1
+    errors "RELMAP-COMMIT012"
+    stderr "holds a carriage return that ends no line"
+}
+
+// The conventional style narrowed to the types and scopes the map names
+// (each of a comma-separated list), with a form of its own the subject
+// must match and one it must not; the case and the full stop are the
+// style's own rules, which no form repeats.
+case commits-forms-good kind=relmap {
+    overlay "commits-forms"
+    step "git" "init" "-q" "-b" "main"
+    step "git" "add" "-f" "--pathspec-from-file=tracked.txt"
+    step "git" "commit" "-q" "-m" "base"
+    run "hook" "run" "commit-msg" "msg/good"
+    exit 0
+    errors
+    stderr "the message follows the commit policy"
+}
+
+case commits-forms-type kind=relmap {
+    overlay "commits-forms"
+    step "git" "init" "-q" "-b" "main"
+    step "git" "add" "-f" "--pathspec-from-file=tracked.txt"
+    step "git" "commit" "-q" "-m" "base"
+    run "hook" "run" "commit-msg" "msg/type"
+    exit 1
+    errors "RELMAP-COMMIT001"
+    stderr "starts with chore, which is no declared type (feat, fix, docs)"
+}
+
+case commits-forms-scope kind=relmap {
+    overlay "commits-forms"
+    step "git" "init" "-q" "-b" "main"
+    step "git" "add" "-f" "--pathspec-from-file=tracked.txt"
+    step "git" "commit" "-q" "-m" "base"
+    run "hook" "run" "commit-msg" "msg/scope"
+    exit 1
+    errors "RELMAP-COMMIT001"
+    stderr "names the scope web, which is no declared scope (core, cli)"
+}
+
+case commits-forms-case kind=relmap {
+    overlay "commits-forms"
+    step "git" "init" "-q" "-b" "main"
+    step "git" "add" "-f" "--pathspec-from-file=tracked.txt"
+    step "git" "commit" "-q" "-m" "base"
+    run "hook" "run" "commit-msg" "msg/case"
+    exit 1
+    errors "RELMAP-COMMIT007"
+    stderr "the subject is not lowercase"
+}
+
+case commits-forms-period kind=relmap {
+    overlay "commits-forms"
+    step "git" "init" "-q" "-b" "main"
+    step "git" "add" "-f" "--pathspec-from-file=tracked.txt"
+    step "git" "commit" "-q" "-m" "base"
+    run "hook" "run" "commit-msg" "msg/period"
+    exit 1
+    errors "RELMAP-COMMIT008"
+    stderr "the subject ends in a period"
+}
+
+case commits-forms-form kind=relmap {
+    overlay "commits-forms"
+    step "git" "init" "-q" "-b" "main"
+    step "git" "add" "-f" "--pathspec-from-file=tracked.txt"
+    step "git" "commit" "-q" "-m" "base"
+    run "hook" "run" "commit-msg" "msg/oneword"
+    exit 1
+    errors "RELMAP-COMMIT001"
+    stderr #"does not match /: \S+ \S/ (the description is more than one word)"#
+}
+
+case commits-forms-refused kind=relmap {
+    overlay "commits-forms"
+    step "git" "init" "-q" "-b" "main"
+    step "git" "add" "-f" "--pathspec-from-file=tracked.txt"
+    step "git" "commit" "-q" "-m" "base"
+    run "hook" "run" "commit-msg" "msg/wip"
+    exit 1
+    errors "RELMAP-COMMIT001"
+    stderr #"matches /\bwip\b/ (no work-in-progress commit) at "wip", which the policy refuses"#
+}
+
+// A repository's own form, without the conventional style: the
+// component, a colon and a lower-case description.
+case commits-own-form-good kind=relmap {
+    overlay "commits-own-form"
+    step "git" "init" "-q" "-b" "main"
+    step "git" "add" "-f" "--pathspec-from-file=tracked.txt"
+    step "git" "commit" "-q" "-m" "base"
+    run "hook" "run" "commit-msg" "msg/good"
+    exit 0
+    errors
+}
+
+case commits-own-form-bad kind=relmap {
+    overlay "commits-own-form"
+    step "git" "init" "-q" "-b" "main"
+    step "git" "add" "-f" "--pathspec-from-file=tracked.txt"
+    step "git" "commit" "-q" "-m" "base"
+    run "hook" "run" "commit-msg" "msg/bad"
+    exit 1
+    errors "RELMAP-COMMIT001"
+    stderr "does not match /^[a-z0-9][a-z0-9/_.-]*: [a-z]/ (COMPONENT: a lower-case description)"
+}
+
+// The trailers a message ends in: one required, one forbidden, and the
+// values a trailer may hold, committed (the sign-off) and this
+// machine's (the co-author). Keys read in any case, and an indented
+// line continues the value before it.
+case commits-trailers-good kind=relmap {
+    overlay "commits-trailer-rules"
+    step "git" "init" "-q" "-b" "main"
+    step "git" "add" "-f" "--pathspec-from-file=tracked.txt"
+    step "git" "commit" "-q" "-m" "base"
+    run "hook" "run" "commit-msg" "msg/good"
+    exit 0
+    errors
+}
+
+case commits-trailers-continued kind=relmap {
+    overlay "commits-trailer-rules"
+    step "git" "init" "-q" "-b" "main"
+    step "git" "add" "-f" "--pathspec-from-file=tracked.txt"
+    step "git" "commit" "-q" "-m" "base"
+    run "hook" "run" "commit-msg" "msg/continued"
+    exit 0
+    errors
+}
+
+case commits-trailers-missing kind=relmap {
+    overlay "commits-trailer-rules"
+    step "git" "init" "-q" "-b" "main"
+    step "git" "add" "-f" "--pathspec-from-file=tracked.txt"
+    step "git" "commit" "-q" "-m" "base"
+    run "hook" "run" "commit-msg" "msg/missing"
+    exit 1
+    errors "RELMAP-COMMIT010"
+    stderr "the message lacks the trailer Co-authored-by, which the policy requires"
+}
+
+case commits-trailers-forbidden kind=relmap {
+    overlay "commits-trailer-rules"
+    step "git" "init" "-q" "-b" "main"
+    step "git" "add" "-f" "--pathspec-from-file=tracked.txt"
+    step "git" "commit" "-q" "-m" "base"
+    run "hook" "run" "commit-msg" "msg/forbidden"
+    exit 1
+    errors "RELMAP-COMMIT010"
+    stderr "the message holds the trailer Assisted-by, which the policy forbids"
+}
+
+case commits-trailers-value kind=relmap {
+    overlay "commits-trailer-rules"
+    step "git" "init" "-q" "-b" "main"
+    step "git" "add" "-f" "--pathspec-from-file=tracked.txt"
+    step "git" "commit" "-q" "-m" "base"
+    run "hook" "run" "commit-msg" "msg/value"
+    exit 1
+    errors "RELMAP-COMMIT010" "RELMAP-COMMIT010"
+    stderr "ends in the trailer Co-authored-by: Someone Else <else@example.invalid>, whose value is none the local commits block names for it (A Person <person@example.invalid>)"
+    stderr "ends in the trailer Signed-off-by: Someone Else <else@example.invalid>, whose value is none the committed commits block names for it"
+}
+
+// The history is judged by the committed map alone: a co-author this
+// machine's values do not name is no finding of the check task.
+case commits-trailers-history kind=relmap {
+    overlay "commits-trailer-rules"
+    step "git" "init" "-q" "-b" "main"
+    step "git" "add" "-f" "--pathspec-from-file=tracked.txt"
+    step "git" "commit" "-q" "-m" "base"
+    step "relmap" "files"
+    step "git" "add" ".gitignore" ".gitattributes"
+    step "git" "commit" "-q" "-F" "msg/good"
+    step "git" "commit" "-q" "--allow-empty" "-F" "msg/continued"
+    run "check" "--base" "HEAD~2"
+    exit 0
+    stderr "2 commit(s) since HEAD~2"
+    stderr-lacks "RELMAP-COMMIT010"
+}
+
+// A committed list of authors and committers: an author by address
+// alone, compared without regard to case, and a committer by name.
+case commits-identities-match kind=relmap {
+    overlay "commits-identities"
+    step "git" "init" "-q" "-b" "main"
+    step "git" "add" "-f" "--pathspec-from-file=tracked.txt"
+    step "git" "commit" "-q" "-m" "base"
+    run "hook" "run" "pre-commit"
+    exit 0
+    errors
+}
+
+case commits-identities-author kind=relmap {
+    overlay "commits-identities"
+    env "GIT_AUTHOR_EMAIL" "someone@example.invalid"
+    step "git" "init" "-q" "-b" "main"
+    step "git" "add" "-f" "--pathspec-from-file=tracked.txt"
+    step "git" "commit" "-q" "-m" "base"
+    run "hook" "run" "pre-commit"
+    exit 1
+    errors "RELMAP-COMMIT005"
+    stderr "the commit would be authored as A Fixture <someone@example.invalid>, which the committed commits block does not name (any name <FIXTURE@example.invalid|other@example.invalid>)"
+}
+
+case commits-identities-committer kind=relmap {
+    overlay "commits-identities"
+    env "GIT_COMMITTER_NAME" "Someone"
+    step "git" "init" "-q" "-b" "main"
+    step "git" "add" "-f" "--pathspec-from-file=tracked.txt"
+    step "git" "commit" "-q" "-m" "base"
+    run "hook" "run" "pre-commit"
+    exit 1
+    errors "RELMAP-COMMIT011"
+    stderr "the commit would be committed as Someone <fixture@example.invalid>, which the committed commits block does not name (A Fixture)"
+}
+
+// The check task holds each commit since the base to the committed
+// lists.
+case commits-identities-history kind=relmap {
+    overlay "commits-identities"
+    step "git" "init" "-q" "-b" "main"
+    step "git" "add" "-f" "--pathspec-from-file=tracked.txt"
+    step "git" "commit" "-q" "-m" "base"
+    step "relmap" "files"
+    step "git" "add" ".gitignore" ".gitattributes"
+    step "git" "commit" "-q" "-m" "Initial"
+    step "env" "GIT_AUTHOR_EMAIL=stranger@example.invalid" "git" "commit" "-q" "--allow-empty" "-m" "Later"
+    run "check" "--base" "HEAD~2"
+    exit 1
+    stderr "2 commit(s) since HEAD~2"
+    stderr "authored as A Fixture <stranger@example.invalid>, which the committed commits block does not name"
+}
+
+// The commit-msg hook reads the message with the scan's patterns, as the
+// history reads a commit's; a disable for some paths excuses nothing in
+// a message, which has none.
+case commits-scan-message kind=relmap {
+    overlay "commits-scan"
+    step "git" "init" "-q" "-b" "main"
+    step "git" "add" "-f" "--pathspec-from-file=tracked.txt"
+    step "git" "commit" "-q" "-m" "base"
+    run "hook" "run" "commit-msg" "msg/ticket"
+    exit 1
+    errors "RELMAP-POL004"
+    stderr #"commit message line 3: ticket matches "TKT-12""#
+}
+
+case commits-scan-message-clean kind=relmap {
+    overlay "commits-scan"
+    step "git" "init" "-q" "-b" "main"
+    step "git" "add" "-f" "--pathspec-from-file=tracked.txt"
+    step "git" "commit" "-q" "-m" "base"
+    run "hook" "run" "commit-msg" "msg/clean"
+    exit 0
+    errors
+    stderr "the message follows the commit policy"
+}
+
+case commits-scan-message-paths kind=relmap {
+    overlay "commits-scan"
+    step "git" "init" "-q" "-b" "main"
+    step "git" "add" "-f" "--pathspec-from-file=tracked.txt"
+    step "git" "commit" "-q" "-m" "base"
+    run "hook" "run" "commit-msg" "msg/codename"
+    exit 1
+    errors "RELMAP-POL004"
+    stderr #"commit message line 1: deny matches "codename""#
+}
+
+// The pre-commit checks read what is staged with the scan's patterns:
+// each staged path and each line as the index holds it, a disable for
+// some paths excusing what lies there.
+case commits-scan-staged kind=relmap {
+    overlay "commits-scan"
+    step "git" "init" "-q" "-b" "main"
+    step "git" "add" "-f" "--pathspec-from-file=tracked.txt"
+    step "git" "commit" "-q" "-m" "base"
+    step "stub" "write" "src/notes.txt" "fixes" "TKT-7"
+    step "stub" "write" "docs/guide/old.md" "the" "codename" "was" "retired"
+    step "git" "add" "-f" "src/notes.txt" "docs/guide/old.md"
+    step "stub" "write" "src/notes.txt" "clean" "now"
+    run "hook" "run" "pre-commit"
+    exit 1
+    errors "RELMAP-POL004"
+    stderr #"staged src/notes.txt:2: ticket matches "TKT-7""#
+    stderr-lacks "codename"
+}
+
+case commits-scan-staged-no-checks kind=relmap {
+    overlay "commits-scan"
+    step "git" "init" "-q" "-b" "main"
+    step "git" "add" "-f" "--pathspec-from-file=tracked.txt"
+    step "git" "commit" "-q" "-m" "base"
+    step "stub" "write" "src/notes.txt" "fixes" "TKT-7"
+    step "git" "add" "-f" "src/notes.txt"
+    run "hook" "run" "--no-checks" "pre-commit"
+    exit 0
+    errors
+}
+
+// relmap commit check: a tool that makes commits asks, before staging
+// anything, whether its message and identities hold, as JSON.
+case commit-check-good kind=relmap {
+    overlay "commit-verb"
+    step "git" "init" "-q" "-b" "main"
+    step "git" "add" "-f" "--pathspec-from-file=tracked.txt"
+    step "git" "commit" "-q" "-m" "base"
+    run "commit" "check" "--message" "msg/good" "--json"
+    exit 0
+    json-fixture "scenarios/commit-verb/expected/check-good.json"
+}
+
+case commit-check-bad kind=relmap {
+    overlay "commit-verb"
+    step "git" "init" "-q" "-b" "main"
+    step "git" "add" "-f" "--pathspec-from-file=tracked.txt"
+    step "git" "commit" "-q" "-m" "base"
+    run "commit" "check" "--message" "msg/bad" "--author" "Someone<someone@example.invalid>" "--json"
+    exit 1
+    json-fixture "scenarios/commit-verb/expected/check-bad.json"
+}
+
+case commit-check-text kind=relmap {
+    overlay "commit-verb"
+    step "git" "init" "-q" "-b" "main"
+    step "git" "add" "-f" "--pathspec-from-file=tracked.txt"
+    step "git" "commit" "-q" "-m" "base"
+    run "commit" "check" "--message" "msg/bad"
+    exit 1
+    errors "RELMAP-COMMIT001" "RELMAP-COMMIT003" "RELMAP-COMMIT007" "RELMAP-COMMIT010" "RELMAP-POL004"
+    stdout "failed: commit check problems=5"
+}
+
+case commit-check-unreadable kind=relmap {
+    overlay "commit-verb"
+    step "git" "init" "-q" "-b" "main"
+    step "git" "add" "-f" "--pathspec-from-file=tracked.txt"
+    step "git" "commit" "-q" "-m" "base"
+    run "commit" "check" "--message" "msg/absent"
+    exit 2
+    stderr "cannot read the message msg/absent"
+}
+
+// relmap commit policy: what the map declares for the commit being made,
+// both layers read.
+case commit-policy kind=relmap {
+    overlay "commit-verb"
+    step "git" "init" "-q" "-b" "main"
+    step "git" "add" "-f" "--pathspec-from-file=tracked.txt"
+    step "git" "commit" "-q" "-m" "base"
+    run "commit" "policy" "--json"
+    exit 0
+    json-fixture "scenarios/commit-verb/expected/policy.json"
+}
+
+// ==== git files: without git, anchoring, adoption ====
+
+// Without git's list of tracked files a .gitignore whose tracked set
+// reads it (area ".") is not rendered: --check notes it and finds
+// nothing of it, and relmap files leaves it alone, so a tarball never
+// gets a .gitignore other than the checkout's.
+case gitfiles-no-git-root-area-check kind=relmap {
+    overlay "root-area"
+    run "files" "--check"
+    exit 1
+    errors "RELMAP-FILE002"
+    stderr "note: this is no git work tree: .gitignore is neither checked nor written, because its rendering reads the files git tracks (a root area takes the top-level entries git tracks"
+    stderr ".gitattributes is missing"
+    stderr-lacks ".gitignore is missing"
+}
+
+case gitfiles-no-git-root-area-write kind=relmap {
+    overlay "root-area"
+    step "stub" "write" ".gitignore" "by-hand"
+    run "files"
+    exit 0
+    errors
+    stdout "wrote .gitattributes"
+    stdout-lacks ".gitignore"
+    file-holds ".gitignore" "by-hand"
+}
+
+case gitfiles-no-git-root-area-absent kind=relmap {
+    overlay "root-area"
+    run "files"
+    exit 0
+    stdout "wrote .gitattributes"
+    no-file ".gitignore"
+}
+
+// Only git's own merge messages are passed over: a subject someone wrote
+// that starts with "Merge" is judged as any other.
+case commits-merge-written kind=relmap {
+    overlay "commits"
+    step "git" "init" "-q" "-b" "main"
+    step "git" "add" "-f" "--pathspec-from-file=tracked.txt"
+    step "git" "commit" "-q" "-m" "base"
+    run "hook" "run" "commit-msg" "msg/merge-written"
+    exit 1
+    stderr "RELMAP-COMMIT001"
+    stderr "the subject does not read TYPE(SCOPE): DESCRIPTION"
+}
+
+case commits-merge-pr kind=relmap {
+    overlay "commits"
+    step "git" "init" "-q" "-b" "main"
+    step "git" "add" "-f" "--pathspec-from-file=tracked.txt"
+    step "git" "commit" "-q" "-m" "base"
+    run "hook" "run" "commit-msg" "msg/merge-pr"
+    exit 0
+    errors
+}
+
+case commits-merge-remote kind=relmap {
+    overlay "commits"
+    step "git" "init" "-q" "-b" "main"
+    step "git" "add" "-f" "--pathspec-from-file=tracked.txt"
+    step "git" "commit" "-q" "-m" "base"
+    run "hook" "run" "commit-msg" "msg/merge-remote"
+    exit 0
+    errors
+}
+
+case commits-merge-tag kind=relmap {
+    overlay "commits"
+    step "git" "init" "-q" "-b" "main"
+    step "git" "add" "-f" "--pathspec-from-file=tracked.txt"
+    step "git" "commit" "-q" "-m" "base"
+    run "hook" "run" "commit-msg" "msg/merge-tag"
+    exit 0
+    errors
+}
+
+// A bare name in a hand-written .gitignore matches at any depth, and so
+// does the track it is adopted as: written from the declarations, the
+// file keeps an example key below src/ as the hand file did, and git
+// agrees with every expectation.
+case gitfiles-adopt-write-bare-name kind=program {
+    overlay "hand-bare"
+    rename "gitignore" ".gitignore"
+    step "git" "init" "-q" "-b" "main"
+    step "git" "add" "-f" "--pathspec-from-file=tracked.txt"
+    step "git" "commit" "-q" "-m" "base"
+    step "relmap" "files" "adopt" ".gitignore" "--write" "map/adopted.kdl"
+    step "relmap" "files"
+    run "sh" "check.sh"
+    exit 0
+    stdout "git agrees with the generated .gitignore"
+    stdout-lacks "FAIL"
+    file-holds "map/adopted.kdl" #"track "*.example.pem""#
+    file-holds ".gitignore" #"\n!*.example.pem\n"#
+}
+
+// The allowlist head is /?*, which ignores what /* ignores (git never
+// tests the root) but which a matcher testing the project root as the
+// empty path does not take for the whole tree; adoption reads a hand
+// file's /* as that head, so no `ignore "/*"` is proposed for it.
+case gitfiles-allowlist-head kind=program {
+    step "git" "init" "-q" "-b" "main"
+    step "git" "add" "-f" "--pathspec-from-file=tracked.txt"
+    step "git" "commit" "-q" "-m" "base"
+    step "relmap" "files" ".gitignore"
+    step "stub" "write" ".hidden-top" "x"
+    step "stub" "write" "stray.txt" "x"
+    run "git" "status" "--porcelain" "--ignored" "--untracked-files=all"
+    exit 0
+    file-holds ".gitignore" #"# Everything at the top is ignored but what the map tracks\n/?*\n!/"#
+    file-lacks ".gitignore" #"\n/*\n"#
+    stdout "!! .hidden-top"
+    stdout "!! stray.txt"
+}
+
+case gitfiles-adopt-allowlist-head kind=relmap {
+    overlay "hand"
+    rename "gitignore" ".gitignore"
+    step "git" "init" "-q" "-b" "main"
+    step "git" "add" "-f" "--pathspec-from-file=tracked.txt"
+    step "git" "commit" "-q" "-m" "base"
+    run "files" "adopt" ".gitignore"
+    exit 0
+    stdout-lacks #"ignore "/*""#
+    stdout-lacks "rendered, not in the file: /?*"
+    stdout-lacks "gitignore { mode denylist; }"
+}
+
+// Where relmap writes the .gitignore, a tracked file its rendering hides
+// is the owned-files task's finding, and is not said a second time.
+case tracked-ignored-generated-gitignore-reported-once kind=relmap {
+    overlay "tracked-ignored"
+    step "git" "init" "-q" "-b" "main"
+    step "git" "add" "-f" "--pathspec-from-file=tracked.txt"
+    step "git" "commit" "-q" "-m" "base"
+    step "git" "add" "-f" "src/kept.log"
+    step "git" "commit" "-q" "-m" "kept"
+    try "relmap" "files"
+    run "check"
+    exit 1
+    stderr "RELMAP-FILE011"
+    stderr-lacks "RELMAP-POL003"
+    stderr-lacks "git ignores not reported"
+}

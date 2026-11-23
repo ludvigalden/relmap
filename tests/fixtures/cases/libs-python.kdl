@@ -1,0 +1,467 @@
+defaults kind=relmap fixture="run/libs/python"
+
+// The python profile classifies an executable whose first line runs
+// Python, without the extension, and ruff reads it as a source.
+case libs-python-script-classified {
+    layer "run/libs/python-script"
+    run "classify" "scripts/report"
+    exit 0
+    stdout "file scripts/report class python-script"
+}
+
+case libs-python-script-ruff {
+    layer "run/libs/python-script"
+    run "plan" "check" "--only" "python.ruff-check" "scripts/report"
+    exit 0
+    stdout "ruff check --no-fix --output-format=json --force-exclude --color=never scripts/report"
+}
+
+// ---- python library ----
+
+// python.ruff-check: the JSON array: severity by rule code, fixable where the fix is safe.
+case libs-python-ruffcheck-findings {
+    env "STUB_TOOLS" "%tree%/rec/ruffcheck-findings:%tree%/rec/versions"
+    env "STUB_ROOT" "%tree%"
+    step "stub" "link" "%case%/bin" "uv" "ruff" "sh"
+    run "check" "--only" "python.ruff-check" "src/sample/lint.py" "--json"
+    exit 1
+    records "expect/ruffcheck-findings.jsonl"
+}
+
+// python.ruff-check: an empty array.
+case libs-python-ruffcheck-clean {
+    env "STUB_TOOLS" "%tree%/rec/ruffcheck-clean:%tree%/rec/versions"
+    env "STUB_ROOT" "%tree%"
+    step "stub" "link" "%case%/bin" "uv" "ruff" "sh"
+    run "check" "--only" "python.ruff-check" "src/sample/__init__.py" "--json"
+    exit 0
+    records "expect/ruffcheck-clean.jsonl"
+}
+
+// python.ruff-check: a file that does not parse: invalid-syntax records.
+case libs-python-ruffcheck-syntax {
+    env "STUB_TOOLS" "%tree%/rec/ruffcheck-syntax:%tree%/rec/versions"
+    env "STUB_ROOT" "%tree%"
+    step "stub" "link" "%case%/bin" "uv" "ruff" "sh"
+    run "check" "--only" "python.ruff-check" "--json"
+    exit 1
+    records "expect/ruffcheck-syntax.jsonl"
+}
+
+// python.ruff-check: a configuration ruff rejects exits 2.
+case libs-python-ruffcheck-error {
+    env "STUB_TOOLS" "%tree%/rec/ruffcheck-error:%tree%/rec/versions"
+    env "STUB_ROOT" "%tree%"
+    step "stub" "link" "%case%/bin" "uv" "ruff" "sh"
+    run "check" "--only" "python.ruff-check" "src/sample/__init__.py" "--json"
+    exit 3
+    records "expect/ruffcheck-error.jsonl"
+}
+
+// python.ruff-format: an unformatted record per file.
+case libs-python-rufffmt-findings {
+    env "STUB_TOOLS" "%tree%/rec/rufffmt-findings:%tree%/rec/versions"
+    env "STUB_ROOT" "%tree%"
+    step "stub" "link" "%case%/bin" "uv" "ruff" "sh"
+    run "check" "--only" "python.ruff-format" "src/sample/lint.py" "--json"
+    exit 1
+    records "expect/rufffmt-findings.jsonl"
+}
+
+// python.ruff-format: an empty array.
+case libs-python-rufffmt-clean {
+    env "STUB_TOOLS" "%tree%/rec/rufffmt-clean:%tree%/rec/versions"
+    env "STUB_ROOT" "%tree%"
+    step "stub" "link" "%case%/bin" "uv" "ruff" "sh"
+    run "check" "--only" "python.ruff-format" "src/sample/__init__.py" "--json"
+    exit 0
+    records "expect/rufffmt-clean.jsonl"
+}
+
+// python.ruff-format: exit 2 with the invalid-syntax record.
+case libs-python-rufffmt-syntax {
+    env "STUB_TOOLS" "%tree%/rec/rufffmt-syntax:%tree%/rec/versions"
+    env "STUB_ROOT" "%tree%"
+    step "stub" "link" "%case%/bin" "uv" "ruff" "sh"
+    run "check" "--only" "python.ruff-format" "--json"
+    exit 1
+    records "expect/rufffmt-syntax.jsonl"
+}
+
+// python.ruff-format: a configuration ruff rejects exits 2 with no array.
+case libs-python-rufffmt-error {
+    env "STUB_TOOLS" "%tree%/rec/rufffmt-error:%tree%/rec/versions"
+    env "STUB_ROOT" "%tree%"
+    step "stub" "link" "%case%/bin" "uv" "ruff" "sh"
+    run "check" "--only" "python.ruff-format" "src/sample/__init__.py" "--json"
+    exit 3
+    records "expect/rufffmt-error.jsonl"
+}
+
+// python.ruff-format: ruff format rewrites the file; the check after it is clean.
+case libs-python-rufffmt-fix {
+    env "STUB_TOOLS" "%tree%/rec/rufffmt-fix:%tree%/rec/versions"
+    env "STUB_ROOT" "%tree%"
+    env "STUB_STATE" "%case%/stub-applied"
+    step "stub" "link" "%case%/bin" "uv" "ruff" "sh"
+    run "fix" "--only" "python.ruff-format" "src/sample/lint.py" "--json"
+    exit 0
+    records "expect/rufffmt-fix.jsonl"
+    file-holds "src/sample/lint.py" "return x * 2"
+}
+
+// python.mypy: mypy's JSON lines in the synced environment.
+case libs-python-mypy-findings {
+    layer "run/libs/python-mypy"
+    env "STUB_TOOLS" "%tree%/rec/mypy-findings:%tree%/rec/versions"
+    env "STUB_ROOT" "%tree%"
+    step "stub" "link" "%case%/bin" "uv" "ruff"
+    run "check" "--only" "python.mypy" "--json"
+    exit 1
+    records "expect/mypy-findings.jsonl"
+}
+
+// python.mypy: no record.
+case libs-python-mypy-clean {
+    layer "run/libs/python-mypy"
+    env "STUB_TOOLS" "%tree%/rec/mypy-clean:%tree%/rec/versions"
+    env "STUB_ROOT" "%tree%"
+    step "stub" "link" "%case%/bin" "uv" "ruff"
+    run "check" "--only" "python.mypy" "--json"
+    exit 0
+    records "expect/mypy-clean.jsonl"
+}
+
+// python.mypy: exit 2 for a blocking error, still reported.
+case libs-python-mypy-syntax {
+    layer "run/libs/python-mypy"
+    env "STUB_TOOLS" "%tree%/rec/mypy-syntax:%tree%/rec/versions"
+    env "STUB_ROOT" "%tree%"
+    step "stub" "link" "%case%/bin" "uv" "ruff"
+    run "check" "--only" "python.mypy" "--json"
+    exit 1
+    records "expect/mypy-syntax.jsonl"
+}
+
+// python.mypy: uv cannot start the program and exits 2 (recorded with a name that is not installed).
+case libs-python-mypy-error {
+    layer "run/libs/python-mypy"
+    env "STUB_TOOLS" "%tree%/rec/mypy-error:%tree%/rec/versions"
+    env "STUB_ROOT" "%tree%"
+    step "stub" "link" "%case%/bin" "uv" "ruff"
+    run "check" "--only" "python.mypy" "--json"
+    exit 3
+    records "expect/mypy-error.jsonl"
+}
+
+// python.pytest: the JUnit report read once the suite ends.
+case libs-python-pytest-findings {
+    env "STUB_TOOLS" "%tree%/rec/pytest-findings:%tree%/rec/versions"
+    env "STUB_ROOT" "%tree%"
+    step "stub" "link" "%case%/bin" "uv" "ruff" "sh"
+    run "test" "--only" "python.pytest" "--json"
+    exit 1
+    records "expect/pytest-findings.jsonl"
+}
+
+// ---- profiles: python ----
+// A uv workspace has one lockfile and one environment, at its root: only
+// a project holding a lockfile installs, syncing every member
+// (--all-packages); a project with no test file plans no pytest, and so
+// no install to learn that pytest collects nothing.
+case libs-python-nested-plan {
+    layer "run/libs/python-nested"
+    run "plan" "test"
+    exit 0
+    stdout "python.install@.             check prerequisite:probe"
+    stdout "uv sync --check --locked --all-packages --quiet"
+    stdout "python.pytest@examples/demo"
+    stdout-lacks "python.install@examples"
+    stdout-lacks "python.pytest@examples/plain"
+}
+
+// A project below a lockfile that is no member of its workspace has no
+// lockfile to run from: its tests are a skip that says so, not an error;
+// the run executed no test, so it is vacuous.
+case libs-python-nested-no-lockfile {
+    layer "run/libs/python-nested"
+    env "STUB_TOOLS" "%tree%/rec/nested-nolock:%tree%/rec/versions"
+    env "STUB_ROOT" "%tree%"
+    step "stub" "link" "%case%/bin" "uv" "ruff" "sh"
+    run "test" "--only" "python.pytest" "examples/demo" "--json"
+    exit 3
+    stdout "\"id\":\"python.pytest@examples/demo\",\"action\":\"python.pytest\",\"form\":\"run\",\"status\":\"skipped\",\"cause\":\"no-lockfile: the project keeps no uv.lock and is no member of the workspace whose lockfile lies above it\""
+}
+
+// A request for test files narrower than the project hands pytest those
+// files (with the host's sh: the stub stands for uv alone). The recorded
+// pytest collects nothing, so the run is vacuous.
+case libs-python-pytest-request-test-file {
+    layer "run/libs/python-nested"
+    env "STUB_TOOLS" "%tree%/rec/pytest-logged:%tree%/rec/versions"
+    env "STUB_ROOT" "%tree%"
+    env "STUB_LOG" "%case%/log"
+    step "stub" "link" "%case%/bin" "uv" "ruff"
+    run "test" "--only" "python.pytest" "tests/test_add.py"
+    exit 3
+    stderr "no-tests-collected"
+    file-holds "%case%/log" "uv run --locked --no-sync pytest -p no:cacheprovider -q --color=no -o junit_family=xunit1 --junitxml="
+    file-holds "%case%/log" #"/junit.xml tests/test_add.py\n"#
+}
+
+// ---- pytest stream: pytest-randomly and pytest-xdist ----
+// Neither plugin in the project's environment (the probe before pytest
+// finds neither): pytest runs as it would without them, no flag added.
+case libs-python-pytest-plugins-absent {
+    layer "run/libs/python-plugins"
+    env "STUB_TOOLS" "%tree%/rec/none:%tree%/rec/versions"
+    env "STUB_ROOT" "%tree%"
+    env "STUB_LOG" "%case%/log"
+    step "stub" "link" "%case%/bin" "uv" "ruff"
+    run "test" "--only" "python.pytest"
+    exit 3
+    file-holds "%case%/log" "uv run --no-sync --locked python -c"
+    file-holds "%case%/log" "uv run --locked --no-sync pytest -p no:cacheprovider -q --color=no -o junit_family=xunit1 --junitxml="
+    file-lacks "%case%/log" "--randomly-seed"
+    file-holds "%case%/log" #"/junit.xml\n"#
+}
+
+// pytest-randomly in the environment: its seed is pinned, 1 by default,
+// so a verdict is the same run after run.
+case libs-python-pytest-randomly-seeded {
+    layer "run/libs/python-plugins"
+    env "STUB_TOOLS" "%tree%/rec/randomly:%tree%/rec/versions"
+    env "STUB_ROOT" "%tree%"
+    env "STUB_LOG" "%case%/log"
+    step "stub" "link" "%case%/bin" "uv" "ruff"
+    run "test" "--only" "python.pytest"
+    exit 3
+    file-holds "%case%/log" #"/junit.xml -p randomly --randomly-seed=1\n"#
+}
+
+// The map sets the seed through the action's environment, which plan
+// shows.
+case libs-python-pytest-randomly-seed-configured {
+    layer "run/libs/python-seed"
+    env "STUB_TOOLS" "%tree%/rec/randomly:%tree%/rec/versions"
+    env "STUB_ROOT" "%tree%"
+    env "STUB_LOG" "%case%/log"
+    step "stub" "link" "%case%/bin" "uv" "ruff"
+    run "test" "--only" "python.pytest"
+    exit 3
+    file-holds "%case%/log" #"-p randomly --randomly-seed=7\n"#
+}
+
+case libs-python-pytest-randomly-seed-planned {
+    layer "run/libs/python-seed"
+    run "plan" "test" "--only" "python.pytest" "--json"
+    exit 0
+    stdout #"["RELMAP_PYTEST_SEED","7"]"#
+}
+
+// pytest-xdist named by the project: the task takes every slot the run
+// allows and runs that many workers; seeded as above.
+case libs-python-pytest-xdist-four {
+    layer "run/libs/python-xdist"
+    env "STUB_TOOLS" "%tree%/rec/both:%tree%/rec/versions"
+    env "STUB_ROOT" "%tree%"
+    env "STUB_LOG" "%case%/log"
+    step "stub" "link" "%case%/bin" "uv" "ruff"
+    run "test" "--only" "python.pytest" "--max-tools" "4"
+    exit 3
+    file-holds "%case%/log" #"-p randomly --randomly-seed=1 -n 4\n"#
+}
+
+case libs-python-pytest-xdist-two {
+    layer "run/libs/python-xdist"
+    env "STUB_TOOLS" "%tree%/rec/both:%tree%/rec/versions"
+    env "STUB_ROOT" "%tree%"
+    env "STUB_LOG" "%case%/log"
+    step "stub" "link" "%case%/bin" "uv" "ruff"
+    run "test" "--only" "python.pytest" "--max-tools" "2"
+    exit 3
+    file-holds "%case%/log" #"-p randomly --randomly-seed=1 -n 2\n"#
+}
+
+// One slot: one process (-n 0), whatever the project's addopts ask.
+case libs-python-pytest-xdist-one {
+    layer "run/libs/python-xdist"
+    env "STUB_TOOLS" "%tree%/rec/both:%tree%/rec/versions"
+    env "STUB_ROOT" "%tree%"
+    env "STUB_LOG" "%case%/log"
+    step "stub" "link" "%case%/bin" "uv" "ruff"
+    run "test" "--only" "python.pytest" "--max-tools" "1"
+    exit 3
+    file-holds "%case%/log" #"-p randomly --randomly-seed=1 -n 0\n"#
+}
+
+// The project turns pytest-randomly off itself (`-p no:randomly` in its
+// addopts or PYTEST_ADDOPTS), so pytest's plugin manager reports xdist
+// alone: relmap passes no randomly flag, which would turn it back on,
+// and the order stays the project's own.
+case libs-python-pytest-randomly-disabled-by-project {
+    layer "run/libs/python-xdist"
+    env "STUB_TOOLS" "%tree%/rec/randomly-off:%tree%/rec/versions"
+    env "STUB_ROOT" "%tree%"
+    env "STUB_LOG" "%case%/log"
+    step "stub" "link" "%case%/bin" "uv" "ruff"
+    run "test" "--only" "python.pytest" "--max-tools" "4"
+    exit 3
+    file-holds "%case%/log" #"/junit.xml -n 4\n"#
+    file-lacks "%case%/log" "--randomly-seed"
+}
+
+// The project turns pytest-xdist off (`-p no:xdist`): `-n` would be an
+// option pytest does not know, so none is passed; the seed still is.
+case libs-python-pytest-xdist-disabled-by-project {
+    layer "run/libs/python-xdist"
+    env "STUB_TOOLS" "%tree%/rec/xdist-off:%tree%/rec/versions"
+    env "STUB_ROOT" "%tree%"
+    env "STUB_LOG" "%case%/log"
+    step "stub" "link" "%case%/bin" "uv" "ruff"
+    run "test" "--only" "python.pytest" "--max-tools" "4"
+    exit 3
+    file-holds "%case%/log" #"/junit.xml -p randomly --randomly-seed=1\n"#
+}
+
+// The plan shows the slots the task takes, and `{slots}` in its command.
+case libs-python-pytest-xdist-planned {
+    layer "run/libs/python-xdist"
+    run "plan" "test" "--only" "python.pytest" "--max-tools" "3" "--json"
+    exit 0
+    stdout "\"--relmap-xdist\",\"{slots}\""
+    stdout "\"slots\":3,"
+}
+
+// xdist in the environment though the project does not name it: the
+// task holds one slot, so its tests run in one process.
+case libs-python-pytest-xdist-unforeseen {
+    layer "run/libs/python-plugins"
+    env "STUB_TOOLS" "%tree%/rec/both:%tree%/rec/versions"
+    env "STUB_ROOT" "%tree%"
+    env "STUB_LOG" "%case%/log"
+    step "stub" "link" "%case%/bin" "uv" "ruff"
+    run "test" "--only" "python.pytest" "--max-tools" "4"
+    exit 3
+    file-holds "%case%/log" #"-p randomly --randomly-seed=1 -n 0\n"#
+}
+
+// Without xdist named the task holds one slot.
+case libs-python-pytest-one-slot-planned {
+    run "plan" "test" "--only" "python.pytest" "--max-tools" "3" "--json"
+    exit 0
+    stdout-lacks "\"--relmap-xdist\",\"{slots}\""
+    stdout "\"slots\":1,"
+}
+
+// A request for a source file runs the whole suite: the tests that
+// exercise it lie elsewhere.
+case libs-python-pytest-request-source-file {
+    layer "run/libs/python-nested"
+    env "STUB_TOOLS" "%tree%/rec/pytest-logged:%tree%/rec/versions"
+    env "STUB_ROOT" "%tree%"
+    env "STUB_LOG" "%case%/log"
+    step "stub" "link" "%case%/bin" "uv" "ruff"
+    run "test" "--only" "python.pytest" "src/sample/lint.py"
+    exit 3
+    file-holds "%case%/log" #"/junit.xml\n"#
+    file-lacks "%case%/log" "relmap-request"
+    file-lacks "%case%/log" "src/sample"
+}
+
+// The report is xunit1, whose cases name their file: a failure is placed
+// at the last line of its own file its text names, and is kept under a
+// request for a source file, which the failing test exercises.
+case libs-python-pytest-located {
+    layer "run/libs/python-nested"
+    env "STUB_TOOLS" "%tree%/rec/pytest-xunit1:%tree%/rec/versions"
+    env "STUB_ROOT" "%tree%"
+    step "stub" "link" "%case%/bin" "uv" "ruff" "sh"
+    run "test" "--only" "python.pytest" "src/sample/lint.py" "--json"
+    exit 1
+    stdout "\"rule\":\"test-failed\",\"severity\":\"error\",\"message\":\"test failed: tests.test_add.test_fails\""
+    stdout "\"path\":\"tests/test_add.py\",\"line\":9"
+    stdout "\"state\":\"complete\",\"cause\":null,\"exit\":1"
+}
+
+// python.mypy is handed the project's directory unless its configuration
+// names its own `files`, which a target on the command line would
+// replace (with the host's sh: the stub stands for uv alone).
+case libs-python-mypy-default-target {
+    layer "run/libs/python-mypy"
+    env "STUB_TOOLS" "%tree%/rec/mypy-clean:%tree%/rec/versions"
+    env "STUB_ROOT" "%tree%"
+    env "STUB_LOG" "%case%/log"
+    step "stub" "link" "%case%/bin" "uv" "ruff"
+    run "check" "--only" "python.mypy"
+    exit 0
+    file-holds "%case%/log" #"--no-color-output --no-error-summary .\n"#
+}
+
+case libs-python-mypy-configured-files {
+    layer "run/libs/python-mypy-files"
+    env "STUB_TOOLS" "%tree%/rec/mypy-clean:%tree%/rec/versions"
+    env "STUB_ROOT" "%tree%"
+    env "STUB_LOG" "%case%/log"
+    step "stub" "link" "%case%/bin" "uv" "ruff"
+    run "check" "--only" "python.mypy"
+    exit 0
+    file-holds "%case%/log" #"--no-color-output --no-error-summary\n"#
+}
+
+// python.pytest: two passes.
+case libs-python-pytest-clean {
+    env "STUB_TOOLS" "%tree%/rec/pytest-clean:%tree%/rec/versions"
+    env "STUB_ROOT" "%tree%"
+    step "stub" "link" "%case%/bin" "uv" "ruff" "sh"
+    run "test" "--only" "python.pytest" "--json"
+    exit 0
+    records "expect/pytest-clean.jsonl"
+}
+
+// python.pytest: no test collected, exit 5: a project without tests is
+// passed by as a declared skip, not a tool error; a test run that
+// executed no test at all is vacuous, exit 3.
+case libs-python-pytest-error {
+    env "STUB_TOOLS" "%tree%/rec/pytest-error:%tree%/rec/versions"
+    env "STUB_ROOT" "%tree%"
+    step "stub" "link" "%case%/bin" "uv" "ruff" "sh"
+    run "test" "--only" "python.pytest" "--json"
+    exit 3
+    records "expect/pytest-error.jsonl"
+}
+
+// python.pytest: uv sync --check says the environment is outdated: the suite is skipped.
+case libs-python-install-needed {
+    env "STUB_TOOLS" "%tree%/rec/install-needed:%tree%/rec/versions"
+    env "STUB_ROOT" "%tree%"
+    step "stub" "link" "%case%/bin" "uv" "ruff" "sh"
+    run "test" "--only" "python.pytest" "--json"
+    exit 3
+    records "expect/install-needed.jsonl"
+}
+
+// python.install: relmap install syncs the environment.
+case libs-python-install-run {
+    env "STUB_TOOLS" "%tree%/rec/install-run:%tree%/rec/versions"
+    env "STUB_ROOT" "%tree%"
+    env "STUB_STATE" "%case%/stub-applied"
+    step "stub" "link" "%case%/bin" "uv" "ruff" "sh"
+    run "install" "--only" "python.install" "--json"
+    exit 0
+    records "expect/install-run.jsonl"
+}
+
+// python.pytest: a work copy of the project, the work test at the path
+// it mirrors, pytest given it alone.
+case work-libs-pytest {
+    layer "run/libs/python-work"
+    rename "gitignore" ".gitignore"
+    env "STUB_TOOLS" "%tree%/rec/work-pytest:%tree%/rec/versions"
+    env "STUB_ROOT" "%tree%"
+    step "stub" "link" "%case%/bin" "uv" "ruff" "sh"
+    run "test" "--work" "%tree%/.work-tests/main" "--only" "python.pytest" "--json"
+    exit 1
+    records "expect/work-pytest.jsonl"
+    no-file "tests/test_probe.py"
+}

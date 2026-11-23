@@ -1,0 +1,31 @@
+defaults kind=relmap fixture="run/libs/core-prettier" {
+    step "stub" "link" "%case%/bin" "prettier" "npm"
+}
+
+// core.prettier-format below a root .prettierignore: the claims read the
+// root's and the configuration directory's ignore files, which prettier
+// would not read from docs/ by itself, and pass them by path; the
+// recordings are prettier 3.10.1's own answers to that command line.
+case libs-core-prettier-ignore-plan {
+    env "STUB_TOOLS" "%tree%/rec/versions"
+    env "STUB_ROOT" "%tree%"
+    run "plan" "check" "--only" "core.prettier-format" "--json" "--explain"
+    exit 0
+    records "expect/plan.jsonl"
+}
+
+case libs-core-prettier-ignore-findings {
+    env "STUB_TOOLS" "%tree%/rec/findings:%tree%/rec/versions"
+    env "STUB_ROOT" "%tree%"
+    run "check" "--only" "core.prettier-format" "--json"
+    exit 1
+    records "expect/findings.jsonl"
+}
+
+case libs-core-prettier-ignore-clean {
+    env "STUB_TOOLS" "%tree%/rec/clean:%tree%/rec/versions"
+    env "STUB_ROOT" "%tree%"
+    run "check" "--only" "core.prettier-format" "docs/ok.yaml" "--json"
+    exit 0
+    records "expect/clean.jsonl"
+}

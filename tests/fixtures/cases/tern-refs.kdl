@@ -1,0 +1,195 @@
+defaults kind=relmap fixture="tern"
+
+// Every ref resolves on the corrected main history: the two ledger-v2
+// rewrite records put each ref where the squash left it, and no replace
+// pair is unused.
+case tern-refs-check {
+    in-history
+    run "refs" "check"
+    exit 0
+    errors
+    stdout "head c0ffee0000000000000000000000000000000030"
+    stdout "refs check total=27 resolved=27 unresolved=0 unused=0"
+}
+
+// Before the correction: the four refs the squash orphaned, each with
+// the record that would resolve it, compared against the committed
+// combined expectation's refs-check parts.
+case feature-ledger-v2-refs-check-before-correction {
+    overlay "feature-ledger-v2"
+    remove "changelog/rewrites/2026/10/19/ledger-v2-explicit.kdl"
+    remove "changelog/rewrites/2026/10/19/ledger-v2-squash.kdl"
+    remove "changelog/changes/2026/10/20/api-contract-pagination.kdl"
+    remove "changelog/changes/2026/10/20/syncd-batch-size.kdl"
+    remove "changelog/changes/2026/10/21/tern-gen-theme-tokens.kdl"
+    in-history "c0ffee0000000000000000000000000000000024"
+    run "refs" "check" "--json"
+    exit 1
+    json-at "expected/refs-check-before-correction.json" "/head"
+    json-at "expected/refs-check-before-correction.json" "/unresolved_refs"
+}
+
+case refs-check-without-git {
+    path-without "git"
+    run "refs" "check"
+    exit 1
+    stderr "relmap: git cannot be run"
+    stderr "resolving commit refs needs git"
+}
+
+// The misfiling table: the record of c0ffee...0028, committed 2026-10-21
+// UTC, filed earlier, later, under no day and under no date at all.
+case changelog-misfiled-earlier {
+    rename "changelog/changes/2026/10/21/tern-gen-theme-tokens.kdl" "changelog/changes/2026/10/01/tern-gen-theme-tokens.kdl"
+    in-history
+    run "refs" "check"
+    exit 1
+    errors "RELMAP-PATH005"
+    stdout "misfiled changelog/changes/2026/10/01/tern-gen-theme-tokens.kdl belongs in changelog/changes/2026/10/21 (newest commit c0ffee0000000000000000000000000000000028 committed 2026-10-21T08:00:00Z)"
+    stdout "refs check total=27 resolved=27 unresolved=0 unused=0 misfiled=1"
+    stderr "error[RELMAP-PATH005]: change record changelog/changes/2026/10/01/tern-gen-theme-tokens.kdl belongs in changelog/changes/2026/10/21: its newest commit c0ffee0000000000000000000000000000000028 was committed 2026-10-21T08:00:00Z"
+    stderr "--> changelog/changes/2026/10/01/tern-gen-theme-tokens.kdl"
+}
+
+case changelog-misfiled-later {
+    rename "changelog/changes/2026/10/21/tern-gen-theme-tokens.kdl" "changelog/changes/2027/01/01/tern-gen-theme-tokens.kdl"
+    in-history
+    run "refs" "check"
+    exit 1
+    errors "RELMAP-PATH005"
+    stdout "misfiled changelog/changes/2027/01/01/tern-gen-theme-tokens.kdl belongs in changelog/changes/2026/10/21 (newest commit c0ffee0000000000000000000000000000000028 committed"
+    stdout "unresolved=0 unused=0 misfiled=1"
+}
+
+case changelog-misfiled-no-such-day {
+    rename "changelog/changes/2026/10/21/tern-gen-theme-tokens.kdl" "changelog/changes/2026/13/45/tern-gen-theme-tokens.kdl"
+    in-history
+    run "refs" "check"
+    exit 1
+    errors "RELMAP-PATH005"
+    stdout "misfiled changelog/changes/2026/13/45/tern-gen-theme-tokens.kdl belongs in changelog/changes/2026/10/21"
+}
+
+case changelog-misfiled-not-dated {
+    rename "changelog/changes/2026/10/21/tern-gen-theme-tokens.kdl" "changelog/changes/tern-gen-theme-tokens.kdl"
+    in-history
+    run "refs" "check"
+    exit 1
+    errors "RELMAP-PATH005"
+    stdout "misfiled changelog/changes/tern-gen-theme-tokens.kdl belongs in changelog/changes/2026/10/21"
+}
+
+case changelog-misfiled-json {
+    rename "changelog/changes/2026/10/21/tern-gen-theme-tokens.kdl" "changelog/changes/2026/10/01/tern-gen-theme-tokens.kdl"
+    in-history
+    run "refs" "check" "--json"
+    exit 1
+    errors "RELMAP-PATH005"
+    stdout "\"misfiled\": ["
+    stdout "\"file\": \"changelog/changes/2026/10/01/tern-gen-theme-tokens.kdl\""
+    stdout "\"belongs\": \"changelog/changes/2026/10/21\""
+    stdout "\"newest\": \"c0ffee0000000000000000000000000000000028\""
+}
+
+// A rewrite never re-dates a record. ledger-internal-cache names
+// c0ffee...0017, committed 2026-10-13 and amended into c0ffee...0018 of
+// 2026-10-15: the record belongs under the 13th, where it is, and not
+// under the day of the commit that replaced the one it names.
+case changelog-misfiled-rewrite-does-not-redate {
+    rename "changelog/changes/2026/10/13/ledger-internal-cache.kdl" "changelog/changes/2026/10/15/ledger-internal-cache.kdl"
+    in-history
+    run "refs" "check"
+    exit 1
+    errors "RELMAP-PATH005"
+    stdout "misfiled changelog/changes/2026/10/15/ledger-internal-cache.kdl belongs in changelog/changes/2026/10/13 (newest commit c0ffee0000000000000000000000000000000017 committed 2026-10-13T22:40:00Z)"
+}
+
+// The same record once the amended commit is gone: a clone keeps no
+// object only the fixture's refs reached (the depth is past the whole
+// history, so the checkout is not shallow). The record is dated by the
+// `committed` its rewrite record stores, and stays where it is.
+case changelog-rewrite-stored-date-commit-gone {
+    in-history
+    shallow 1000
+    run "refs" "check"
+    exit 0
+    errors
+    stdout "refs check total=27 resolved=27 unresolved=0 unused=0 misfiled=0"
+    stderr-lacks "shallow"
+}
+
+case changelog-rewrite-stored-date-commit-gone-misfiled {
+    rename "changelog/changes/2026/10/13/ledger-internal-cache.kdl" "changelog/changes/2026/10/15/ledger-internal-cache.kdl"
+    in-history
+    shallow 1000
+    run "refs" "check"
+    exit 1
+    errors "RELMAP-PATH005"
+    stdout "misfiled changelog/changes/2026/10/15/ledger-internal-cache.kdl belongs in changelog/changes/2026/10/13 (newest commit c0ffee0000000000000000000000000000000017 committed 2026-10-13T22:40:00Z)"
+}
+
+// The UTC day, not the local one. c0ffee...0016 is 2026-10-14 00:30
+// +0200; the branch layer adds 23:30 +0200 (the same UTC day), 00:30
+// +0200 (the day before) and 23:30 -0500 (the day after).
+case changelog-misfiled-local-day-east {
+    rename "changelog/changes/2026/10/13/ledger-rounding.kdl" "changelog/changes/2026/10/14/ledger-rounding.kdl"
+    in-history
+    run "refs" "check"
+    exit 1
+    errors "RELMAP-PATH005"
+    stdout "misfiled changelog/changes/2026/10/14/ledger-rounding.kdl belongs in changelog/changes/2026/10/13 (newest commit c0ffee0000000000000000000000000000000016 committed 2026-10-13T22:30:00Z)"
+}
+
+case rewrites-add-then-refs-check {
+    overlay "feature-ledger-v2"
+    remove "changelog/rewrites/2026/10/19/ledger-v2-explicit.kdl"
+    remove "changelog/rewrites/2026/10/19/ledger-v2-squash.kdl"
+    remove "changelog/changes/2026/10/20/api-contract-pagination.kdl"
+    remove "changelog/changes/2026/10/20/syncd-batch-size.kdl"
+    remove "changelog/changes/2026/10/21/tern-gen-theme-tokens.kdl"
+    in-history "c0ffee0000000000000000000000000000000024"
+    step "relmap" "rewrites" "add" "ledger-v2-squash" "--fallback" "c0ffee0000000000000000000000000000000023" "--changes" "ledger-v2-*"
+    step "relmap" "rewrites" "add" "ledger-v2-explicit" "--replace" "f00d000000000000000000000000000000000004=c0ffee0000000000000000000000000000000023"
+    run "refs" "check"
+    exit 0
+    errors
+    stdout "unresolved=0 unused=0 misfiled=0"
+}
+
+// A shallow checkout: a commit behind the cut is not called missing, no
+// rewrite record is suggested for it, the run says the checkout is
+// shallow, and a run whose only failures are of that kind exits 3. The
+// same history whole passes (tern-refs-check).
+case shallow-refs-check {
+    in-history
+    shallow 2
+    run "refs" "check"
+    exit 3
+    errors
+    stdout "(not in this shallow clone)"
+    stdout-lacks "no such commit"
+    stdout-lacks "suggest"
+    stderr "relmap: this checkout is shallow (2 commits); refs and coverage cannot be judged past its boundary. Deepen it: git fetch --unshallow"
+}
+
+case shallow-refs-check-json {
+    in-history
+    shallow 2
+    run "refs" "check" "--json"
+    exit 3
+    stdout "\"reason\": \"not in this shallow clone\""
+    stdout "\"shallow\": {"
+    stdout-lacks "\"suggest\""
+}
+
+// A misfiled record is still a finding there: exit 1, with the line.
+case shallow-refs-check-misfiled {
+    rename "changelog/changes/2026/10/21/tern-gen-theme-tokens.kdl" "changelog/changes/2026/10/01/tern-gen-theme-tokens.kdl"
+    in-history
+    shallow 4
+    run "refs" "check"
+    exit 1
+    errors "RELMAP-PATH005"
+    stdout "misfiled changelog/changes/2026/10/01/tern-gen-theme-tokens.kdl belongs in changelog/changes/2026/10/21"
+    stderr "relmap: this checkout is shallow (4 commits)"
+}

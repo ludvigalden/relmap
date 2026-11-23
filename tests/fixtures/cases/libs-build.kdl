@@ -1,0 +1,95 @@
+defaults kind=relmap fixture="run/libs/build"
+
+// ---- build library ----
+
+// build.buildifier-lint: a file to reformat and a lint warning.
+case libs-build-buildifier-findings {
+    env "STUB_TOOLS" "%tree%/rec/buildifier-findings:%tree%/rec/versions"
+    env "STUB_ROOT" "%tree%"
+    step "stub" "link" "%case%/bin" "buildifier" "bazel"
+    run "check" "--only" "build.buildifier-lint" "--json"
+    exit 1
+    records "expect/buildifier-findings.jsonl"
+}
+
+case libs-build-buildifier-clean {
+    env "STUB_TOOLS" "%tree%/rec/buildifier-clean:%tree%/rec/versions"
+    env "STUB_ROOT" "%tree%"
+    step "stub" "link" "%case%/bin" "buildifier" "bazel"
+    run "check" "--only" "build.buildifier-lint" "ws/BUILD.bazel" "ws/MODULE.bazel" "--json"
+    exit 0
+    records "expect/buildifier-clean.jsonl"
+}
+
+// build.bazel-build: a genrule that fails, and one that builds.
+case libs-build-bazel-findings {
+    env "STUB_TOOLS" "%tree%/rec/bazel-findings:%tree%/rec/versions"
+    env "STUB_ROOT" "%tree%"
+    step "stub" "link" "%case%/bin" "buildifier" "bazel"
+    run "run" "build.bazel-build" "--json"
+    exit 1
+    records "expect/bazel-findings.jsonl"
+}
+
+case libs-build-bazel-clean {
+    env "STUB_TOOLS" "%tree%/rec/bazel-clean:%tree%/rec/versions"
+    env "STUB_ROOT" "%tree%"
+    step "stub" "link" "%case%/bin" "buildifier" "bazel"
+    run "run" "build.bazel-build" "--json"
+    exit 0
+    records "expect/bazel-clean.jsonl"
+}
+
+// build.bazel-test: the test logs' JUnit, a failing sh_test among them.
+case libs-build-bazeltest-findings {
+    env "STUB_TOOLS" "%tree%/rec/bazel-test-findings:%tree%/rec/versions"
+    env "STUB_ROOT" "%tree%"
+    step "stub" "link" "%case%/bin" "buildifier" "bazel" "conan" "sh"
+    run "test" "--only" "build.bazel-test" "--json"
+    exit 1
+    records "expect/bazeltest-findings.jsonl"
+}
+
+case libs-build-bazeltest-clean {
+    env "STUB_TOOLS" "%tree%/rec/bazel-test-clean:%tree%/rec/versions"
+    env "STUB_ROOT" "%tree%"
+    step "stub" "link" "%case%/bin" "buildifier" "bazel" "conan" "sh"
+    run "test" "--only" "build.bazel-test" "--json"
+    exit 0
+    records "expect/bazeltest-clean.jsonl"
+}
+
+// build.conan-install: an install with no probe runs each time; a
+// reference no remote holds is a tool error.
+case libs-build-conan-install-run {
+    env "STUB_TOOLS" "%tree%/rec/conan-install-run:%tree%/rec/versions"
+    env "STUB_ROOT" "%tree%"
+    step "stub" "link" "%case%/bin" "buildifier" "bazel" "conan"
+    run "install" "--only" "build.conan-install" "--json"
+    exit 0
+    records "expect/conan-install-run.jsonl"
+}
+
+case libs-build-conan-install-error {
+    env "STUB_TOOLS" "%tree%/rec/conan-install-error:%tree%/rec/versions"
+    env "STUB_ROOT" "%tree%"
+    step "stub" "link" "%case%/bin" "buildifier" "bazel" "conan"
+    run "install" "--only" "build.conan-install" "--json"
+    exit 3
+    records "expect/conan-install-error.jsonl"
+}
+
+case libs-build-vet {
+    run "vet" "map"
+    exit 0
+}
+
+case libs-build-configure {
+    layer "run/libs/build-configure"
+    env "STUB_TOOLS" "%tree%/rec/buildifier-clean:%tree%/rec/versions"
+    env "STUB_ROOT" "%tree%"
+    step "stub" "link" "%case%/bin" "buildifier" "bazel"
+    run "check" "--only" "build.buildifier-lint" "--json"
+    exit 0
+    stdout "\"members\":[\"ws/BUILD.bazel\",\"ws/MODULE.bazel\"]"
+}

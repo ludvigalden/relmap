@@ -1,0 +1,44 @@
+defaults kind=relmap fixture="run/libs/kdl"
+
+// kdl.kdlith-gen: each crate kdlith generated, against the schema its
+// manifest names, from the repository root; the crate is current.
+case libs-kdl-gen-clean {
+    env "STUB_TOOLS" "%tree%/rec/gen-clean:%tree%/rec/versions"
+    env "STUB_ROOT" "%tree%"
+    step "stub" "link" "%case%/bin" "kdlith"
+    run "check" "--only" "kdl.kdlith-gen" "--json"
+    exit 0
+    stdout "\"argv\":[\"kdlith\",\"gen\",\"schema\",\"--check\",\"--root\",\"%tree%\",\"--out\",\"gen/demo-kdl\",\"--crate\",\"demo-kdl\",\"--kdlith-workspace\",\"%tree%/schemas/demo/demo.kdl\"]"
+    stdout "\"status\":\"clean\""
+}
+
+// kdl.kdlith-gen: each owned file that differs is a fixable finding at
+// its place in the crate.
+case libs-kdl-gen-drift {
+    env "STUB_TOOLS" "%tree%/rec/gen-drift:%tree%/rec/versions"
+    env "STUB_ROOT" "%tree%"
+    step "stub" "link" "%case%/bin" "kdlith"
+    run "check" "--only" "kdl.kdlith-gen" "--json"
+    exit 1
+    stdout "\"rule\":\"KDLITH-GEN002\",\"severity\":\"error\",\"message\":\"changed\",\"detail\":null,\"path\":\"gen/demo-kdl/src/lib.rs\""
+    stdout "\"rule\":\"KDLITH-GEN002\",\"severity\":\"error\",\"message\":\"missing\",\"detail\":null,\"path\":\"gen/demo-kdl/Cargo.toml\""
+}
+
+// kdl.kdlith-gen: a schema the generator refuses is a finding at its
+// place in the schema, read from the repository root.
+case libs-kdl-gen-schema-error {
+    env "STUB_TOOLS" "%tree%/rec/gen-schema-error:%tree%/rec/versions"
+    env "STUB_ROOT" "%tree%"
+    step "stub" "link" "%case%/bin" "kdlith"
+    run "check" "--only" "kdl.kdlith-gen" "--json"
+    exit 1
+    stdout "\"rule\":\"KDLITH-BND001\",\"severity\":\"error\",\"message\":\"unknown node bogus under schema\",\"detail\":null,\"path\":\"schemas/demo/demo.kdl\",\"line\":2"
+}
+
+// The kdl profile classifies what kdlith generates as generated.
+case libs-kdl-classes {
+    run "classify" "gen/demo-kdl/src/lib.rs" "gen/demo-kdl/kdlith-manifest"
+    exit 0
+    stdout "file gen/demo-kdl/src/lib.rs class kdlith-generated-rust"
+    stdout "file gen/demo-kdl/kdlith-manifest class kdlith-manifest"
+}

@@ -1,0 +1,30 @@
+defaults kind=relmap fixture="run/libs/containers"
+
+// ---- containers library ----
+
+// Every action of the library in effect: the map vets clean.
+case libs-containers-vet {
+    run "vet" "map"
+    exit 0
+    stdout "ok: vet map documents=1"
+}
+
+// A repository's configure of a tool and of a run action of the library.
+case libs-containers-configure {
+    layer "run/libs/containers-configure"
+    run "list" "actions"
+    exit 0
+    stdout "action containers.dagger-run kind run state on tool containers.dagger on repo forms [run] except [] timeout 30m configured [repo]"
+}
+
+// containers.dagger-run: the arguments after -- passed through as they
+// are.
+case libs-containers-run {
+    env "STUB_TOOLS" "%tree%/rec/versions"
+    env "STUB_ROOT" "%tree%"
+    step "stub" "link" "%case%/bin" "dagger"
+    run "run" "containers.dagger-run" "--json" "--" "version"
+    exit 0
+    stdout "\"argv\":[\"dagger\",\"version\"]"
+    stdout "\"status\":\"clean\""
+}

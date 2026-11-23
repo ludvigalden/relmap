@@ -1,12 +1,12 @@
 //! The relmap fixture harness: runs the relmap and kdlith binaries as
 //! child processes over scratch copies of the committed fixtures and
-//! checks each run against the case manifest.
+//! checks each run against the case files.
 
 mod args;
+mod cases;
 mod civil;
 mod history;
 mod json;
-mod manifest;
 mod protocol;
 mod records;
 mod scratch;
@@ -19,11 +19,11 @@ use std::process::{Command, ExitCode, Output, Stdio};
 use std::time::{Duration, Instant};
 
 use args::Options;
-use manifest::{Case, Expect, Kind};
+use cases::{Case, Check, Expect, Group, Kind};
 
 /// `0` every selected case passed, `1` a case failed, `2` the run could
 /// not start: a usage error, a missing binary or git, an unreadable
-/// manifest or fixture, or a selection of no cases.
+/// case file or fixture, or a selection of no cases.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Exit {
     Passed,
@@ -55,7 +55,7 @@ pub fn run(argv: Vec<OsString>) -> Exit {
         }
     };
     match prepare(&options) {
-        Ok(cases) => execute(&options, &cases),
+        Ok(groups) => execute(&options, &groups),
         Err(message) => {
             eprintln!("relmap-fixtures: {message}");
             Exit::Setup
@@ -63,23 +63,21 @@ pub fn run(argv: Vec<OsString>) -> Exit {
     }
 }
 
-/// Read the manifest, select the cases, and prove every input the
+/// Read the case files, select the cases, and prove every input the
 /// selection needs is present before any case runs.
-fn prepare(options: &Options) -> Result<Vec<Case>, String> {
-    let manifest = options.manifest();
-    let text = std::fs::read_to_string(&manifest)
-        .map_err(|error| format!("cannot read manifest {}: {error}", manifest.display()))?;
-    let all = manifest::parse(&text).map_err(|error| format!("{}: {error}", manifest.display()))?;
-    let cases = select(all, &options.cases)?;
+fn prepare(options: &Options) -> Result<Vec<Group>, String> {
+    let all = cases::read(&options.schema(), &options.cases(), &options.repo)?;
+    let groups = select(all, &options.selected, options.only.as_deref())?;
     if options.list {
-        return Ok(cases);
+        return Ok(groups);
     }
-    for case in &cases {
+    for case in groups.iter().flat_map(|group| &group.cases) {
+        let at = || format!("case {}/{}", case.group, case.name);
         let fixture = options.fixtures().join(&case.fixture);
         if !fixture.is_dir() {
             return Err(format!(
-                "case {}: fixture {} is not a directory",
-                case.name,
+                "{}: fixture {} is not a directory",
+                at(),
                 fixture.display()
             ));
         }
@@ -87,8 +85,8 @@ fn prepare(options: &Options) -> Result<Vec<Case>, String> {
             let dir = fixture.join("scenarios").join(overlay);
             if !dir.is_dir() {
                 return Err(format!(
-                    "case {}: overlay {} is not a directory",
-                    case.name,
+                    "{}: overlay {} is not a directory",
+                    at(),
                     dir.display()
                 ));
             }
@@ -97,8 +95,8 @@ fn prepare(options: &Options) -> Result<Vec<Case>, String> {
             let dir = options.fixtures().join(&layer.dir);
             if !dir.is_dir() {
                 return Err(format!(
-                    "case {}: layer {} is not a directory",
-                    case.name,
+                    "{}: layer {} is not a directory",
+                    at(),
                     dir.display()
                 ));
             }
@@ -112,30 +110,132 @@ fn prepare(options: &Options) -> Result<Vec<Case>, String> {
         ));
     }
     for kind in [Kind::Relmap, Kind::Kdlith, Kind::History, Kind::Program] {
-        let needed = cases
+        let needed = groups
             .iter()
+            .flat_map(|group| &group.cases)
             .any(|case| case.kind == kind || (kind == Kind::History && case.in_history.is_some()));
         if needed {
             require_tool(options, kind)?;
         }
     }
-    Ok(cases)
+    Ok(groups)
 }
 
-fn select(all: Vec<Case>, names: &[String]) -> Result<Vec<Case>, String> {
-    for name in names {
-        if !all.iter().any(|case| &case.name == name) {
-            return Err(format!("no case named {name} in the manifest"));
+/// `pattern`, where `*` stands for any run of characters, matches all of
+/// `text`.
+fn glob(pattern: &str, text: &str) -> bool {
+    match pattern.split_once('*') {
+        None => pattern == text,
+        Some((head, rest)) => {
+            let Some(after) = text.strip_prefix(head) else {
+                return false;
+            };
+            (0..=after.len())
+                .filter(|at| after.is_char_boundary(*at))
+                .any(|at| glob(rest, &after[at..]))
         }
     }
-    let cases: Vec<Case> = all
-        .into_iter()
-        .filter(|case| names.is_empty() || names.contains(&case.name))
+}
+
+/// `case` cut down to the checks `keep` names; `None` when it keeps none.
+fn keeping(case: &Case, keep: impl Fn(&Check) -> bool) -> Option<Case> {
+    let checks: Vec<Check> = case
+        .checks
+        .iter()
+        .filter(|check| keep(check))
+        .cloned()
         .collect();
-    if cases.is_empty() {
+    (!checks.is_empty()).then(|| Case {
+        checks,
+        ..case.clone()
+    })
+}
+
+/// The groups `names` select (all when none is named), then the cases
+/// `only` matches, by `CASE` or `CASE/CHECK`. A name is `GROUP`,
+/// `GROUP/CASE` (a row is `TABLE/ROW`) or `GROUP/CASE/CHECK`.
+fn select(all: Vec<Group>, names: &[String], only: Option<&str>) -> Result<Vec<Group>, String> {
+    let mut chosen: BTreeMap<String, Vec<Case>> = BTreeMap::new();
+    if names.is_empty() {
+        for group in &all {
+            chosen.insert(group.stem.clone(), group.cases.clone());
+        }
+    }
+    for name in names {
+        let (stem, rest) = name.split_once('/').unwrap_or((name, ""));
+        let group = all
+            .iter()
+            .find(|group| group.stem == stem)
+            .ok_or_else(|| format!("no case file named {stem}"))?;
+        let picked: Vec<Case> = if rest.is_empty() {
+            group.cases.clone()
+        } else if let Some(case) = group.cases.iter().find(|case| case.name == rest) {
+            vec![case.clone()]
+        } else {
+            let found = rest.rsplit_once('/').and_then(|(case, check)| {
+                let case = group.cases.iter().find(|found| found.name == case)?;
+                keeping(case, |part| part.name.as_deref() == Some(check))
+            });
+            vec![found.ok_or_else(|| format!("no case named {rest} in {}", group.path))?]
+        };
+        let into = chosen.entry(stem.to_owned()).or_default();
+        for case in picked {
+            match into.iter_mut().find(|held| held.name == case.name) {
+                Some(held) if held.checks.len() < case.checks.len() => *held = case,
+                Some(held) => {
+                    for check in case.checks {
+                        if !held.checks.iter().any(|kept| kept.name == check.name) {
+                            held.checks.push(check);
+                        }
+                    }
+                }
+                None => into.push(case),
+            }
+        }
+    }
+    let mut groups = Vec::new();
+    for group in all {
+        let Some(mut picked) = chosen.remove(&group.stem) else {
+            continue;
+        };
+        // Document order, whatever order the names came in.
+        let order = |case: &Case| group.cases.iter().position(|held| held.name == case.name);
+        picked.sort_by_key(order);
+        for case in &mut picked {
+            if let Some(written) = group.cases.iter().find(|held| held.name == case.name) {
+                case.checks.sort_by_key(|check| {
+                    written
+                        .checks
+                        .iter()
+                        .position(|held| held.name == check.name)
+                });
+            }
+        }
+        if let Some(only) = only {
+            picked = picked
+                .iter()
+                .filter_map(|case| {
+                    if glob(only, &case.name) {
+                        Some(case.clone())
+                    } else {
+                        keeping(case, |check| {
+                            check.name.is_some() && glob(only, &case.part(check))
+                        })
+                    }
+                })
+                .collect();
+        }
+        if !picked.is_empty() {
+            groups.push(Group {
+                cases: picked,
+                ..group
+            });
+        }
+    }
+    if groups.is_empty() {
         return Err("the selection holds no case; an empty run proves nothing".to_owned());
     }
-    Ok(cases)
+    Ok(groups)
 }
 
 fn require_tool(options: &Options, kind: Kind) -> Result<(), String> {
@@ -172,13 +272,43 @@ fn require_binary(flag: &str, path: Option<&Path>) -> Result<(), String> {
     }
 }
 
-fn execute(options: &Options, cases: &[Case]) -> Exit {
+/// What one named part of a group came to: a case, or a scenario's
+/// check, by the name it is reported under.
+pub(crate) struct Part {
+    pub(crate) name: String,
+    pub(crate) verdict: Verdict,
+    /// The expectations it checked.
+    pub(crate) checks: usize,
+    pub(crate) millis: u128,
+}
+
+pub(crate) enum Verdict {
+    Passed(Vec<String>),
+    Failed(Vec<String>),
+    /// It could not be put to the test: its tree could not be composed,
+    /// or a step before its command failed.
+    Errored(Vec<String>),
+}
+
+fn execute(options: &Options, groups: &[Group]) -> Exit {
     if options.list && options.structured {
-        return protocol::list(options, cases);
+        return protocol::list(groups);
     }
     if options.list {
-        for case in cases {
-            println!("{}", case.name);
+        for group in groups {
+            if !options.names {
+                println!("{}", group.stem);
+                continue;
+            }
+            for case in &group.cases {
+                if case.scenario() {
+                    for check in &case.checks {
+                        println!("{}/{}", group.stem, case.part(check));
+                    }
+                } else {
+                    println!("{}/{}", group.stem, case.name);
+                }
+            }
         }
         return Exit::Passed;
     }
@@ -198,49 +328,71 @@ fn execute(options: &Options, cases: &[Case]) -> Exit {
         }
     };
     let mut failed = 0usize;
-    for (index, case) in cases.iter().enumerate() {
+    let (mut parts_run, mut parts_failed) = (0usize, 0usize);
+    let mut index = 0usize;
+    for group in groups {
         if let Some(records) = &mut records {
-            records.start(case);
+            records.start(group);
         }
         let started = Instant::now();
-        let verdict = run_case(options, &root, index, case);
-        let millis = started.elapsed().as_millis();
-        if let Some(records) = &mut records {
-            records.case(case, &verdict, millis);
+        let mut parts = Vec::new();
+        for case in &group.cases {
+            parts.extend(run_case(options, &root, index, case));
+            index += 1;
         }
-        match verdict {
-            Ok(Checked::Passed(detail)) => {
-                for line in detail {
-                    println!("  {line}");
+        let millis = started.elapsed().as_millis();
+        let bad = parts
+            .iter()
+            .filter(|part| !matches!(part.verdict, Verdict::Passed(_)))
+            .count();
+        parts_run += parts.len();
+        parts_failed += bad;
+        if let Some(records) = &mut records {
+            records.group(group, &parts, millis);
+        }
+        for part in &parts {
+            let shown = format!("{}/{}", group.stem, part.name);
+            match &part.verdict {
+                Verdict::Passed(detail) => {
+                    println!("  ok {shown} ({}ms)", part.millis);
+                    for line in detail {
+                        println!("    {line}");
+                    }
                 }
-                println!("ok {} ({millis}ms)", case.name);
-            }
-            Ok(Checked::Failed(problems)) => {
-                failed += 1;
-                println!("FAILED {} ({millis}ms)", case.name);
-                for problem in problems {
-                    eprintln!("{}: {problem}", case.name);
+                // To a reader of the lines a case that could not be set
+                // up is a failed one; the records keep the two apart.
+                Verdict::Failed(problems) | Verdict::Errored(problems) => {
+                    let setup = if matches!(part.verdict, Verdict::Errored(_)) {
+                        "setup: "
+                    } else {
+                        ""
+                    };
+                    println!("  FAILED {shown} ({}ms)", part.millis);
+                    for problem in problems {
+                        eprintln!("{shown}: {setup}{problem}");
+                    }
                 }
             }
-            // To a reader of the lines a case that could not be set up
-            // is a failed one; the records keep the two apart.
-            Err(problems) => {
-                failed += 1;
-                println!("FAILED {} ({millis}ms)", case.name);
-                for problem in problems {
-                    eprintln!("{}: setup: {problem}", case.name);
-                }
-            }
+        }
+        if bad == 0 {
+            println!("ok {} ({millis}ms)", group.stem);
+        } else {
+            failed += 1;
+            println!("FAILED {} ({millis}ms)", group.stem);
         }
     }
     if let Some(records) = &mut records {
-        records.end(cases.len());
+        records.end(groups.len());
     }
     let kept = root.finish(options.keep);
     println!(
+        "named: cases={parts_run} passed={} failed={parts_failed}",
+        parts_run - parts_failed
+    );
+    println!(
         "summary: cases={} passed={} failed={failed}",
-        cases.len(),
-        cases.len() - failed
+        groups.len(),
+        groups.len() - failed
     );
     let written = records.map_or(Ok(()), protocol::Records::finish);
     match (kept, written) {
@@ -253,22 +405,90 @@ fn execute(options: &Options, cases: &[Case]) -> Exit {
     }
 }
 
-/// What a case that ran came to: detail lines worth printing, or every
-/// expectation it missed.
-enum Checked {
-    Passed(Vec<String>),
-    Failed(Vec<String>),
+/// Compose one case and run its checks, each part's verdict in order. A
+/// case that could not be put to the test at all (its tree could not be
+/// composed, or a step before its commands failed) errs in every part.
+fn run_case(options: &Options, root: &scratch::Root, index: usize, case: &Case) -> Vec<Part> {
+    let started = Instant::now();
+    match run_checks(options, root, index, case) {
+        Ok(parts) => parts,
+        Err(problems) => {
+            let millis = started.elapsed().as_millis();
+            case.checks
+                .iter()
+                .map(|check| Part {
+                    name: case.part(check),
+                    verdict: Verdict::Errored(problems.clone()),
+                    checks: 0,
+                    millis,
+                })
+                .collect()
+        }
+    }
 }
 
-/// Compose one case and run it. `Err` is a case that could not be put
-/// to the test at all: its tree could not be composed, or a step before
-/// its own command failed. That is no verdict on what the case tests.
-fn run_case(
+/// Every file of the composed tree, by its path from the tree, with its
+/// bytes or its link's target: what a scenario's checks must leave as
+/// they found it. git's index is left out, since reading a repository
+/// may refresh it.
+fn snapshot(dir: &Path) -> Result<BTreeMap<PathBuf, Vec<u8>>, String> {
+    fn walk(top: &Path, dir: &Path, into: &mut BTreeMap<PathBuf, Vec<u8>>) -> Result<(), String> {
+        let entries = std::fs::read_dir(dir)
+            .map_err(|error| format!("cannot read {}: {error}", dir.display()))?;
+        for entry in entries {
+            let path = entry
+                .map_err(|error| format!("cannot read {}: {error}", dir.display()))?
+                .path();
+            let inside = path.strip_prefix(top).unwrap_or(&path).to_path_buf();
+            if inside == Path::new(".git/index") {
+                continue;
+            }
+            let meta = std::fs::symlink_metadata(&path)
+                .map_err(|error| format!("cannot inspect {}: {error}", path.display()))?;
+            if meta.is_dir() {
+                into.insert(inside, Vec::new());
+                walk(top, &path, into)?;
+            } else if meta.file_type().is_symlink() {
+                let target = std::fs::read_link(&path)
+                    .map_err(|error| format!("cannot read {}: {error}", path.display()))?;
+                into.insert(inside, target.into_os_string().into_encoded_bytes());
+            } else {
+                let bytes = std::fs::read(&path)
+                    .map_err(|error| format!("cannot read {}: {error}", path.display()))?;
+                into.insert(inside, bytes);
+            }
+        }
+        Ok(())
+    }
+    let mut into = BTreeMap::new();
+    walk(dir, dir, &mut into)?;
+    Ok(into)
+}
+
+/// What differs between two snapshots, by path.
+fn changed(before: &BTreeMap<PathBuf, Vec<u8>>, after: &BTreeMap<PathBuf, Vec<u8>>) -> Vec<String> {
+    let mut paths: Vec<String> = before
+        .iter()
+        .filter(|(path, bytes)| after.get(*path) != Some(bytes))
+        .map(|(path, _)| path.display().to_string())
+        .chain(
+            after
+                .keys()
+                .filter(|path| !before.contains_key(*path))
+                .map(|path| path.display().to_string()),
+        )
+        .collect();
+    paths.sort();
+    paths
+}
+
+fn run_checks(
     options: &Options,
     root: &scratch::Root,
     index: usize,
     case: &Case,
-) -> Result<Checked, Vec<String>> {
+) -> Result<Vec<Part>, Vec<String>> {
+    let started = Instant::now();
     let dir = root
         .compose(index, case, &options.fixtures(), &options.library())
         .map_err(|message| vec![message])?;
@@ -331,245 +551,273 @@ fn run_case(
         }
         None => None,
     };
-    match case.kind {
-        Kind::History => {
-            let report = history::check(&options.git, &dir, &root.case_dir(index))
-                .map_err(|message| vec![message])?;
-            let problems: Vec<String> = case
-                .expects
-                .iter()
-                .filter(|expect| !matches!(expect, Expect::Exit(0)))
-                .map(|expect| format!("expectation {expect:?} does not apply to a history case"))
-                .chain(report.problems)
-                .collect();
-            if problems.is_empty() {
-                Ok(Checked::Passed(report.detail))
-            } else {
-                Ok(Checked::Failed(problems))
-            }
+    if case.kind == Kind::History {
+        let check = &case.checks[0];
+        let report = history::check(&options.git, &dir, &root.case_dir(index))
+            .map_err(|message| vec![message])?;
+        let problems: Vec<String> = check
+            .expects
+            .iter()
+            .filter(|expect| !matches!(expect, Expect::Exit(0)))
+            .map(|expect| format!("expectation {expect:?} does not apply to a history case"))
+            .chain(report.problems)
+            .collect();
+        let verdict = if problems.is_empty() {
+            Verdict::Passed(report.detail)
+        } else {
+            Verdict::Failed(problems)
+        };
+        return Ok(vec![Part {
+            name: case.part(check),
+            verdict,
+            checks: check.expects.len(),
+            millis: started.elapsed().as_millis(),
+        }]);
+    }
+    let case_dir = root.case_dir(index);
+    // What `%tree%` and `%case%` stand for in a case's words. In a
+    // materialised history a fixture hash stands for its real commit, as
+    // it does in the changelog's documents.
+    let spelled = |word: &str| -> String {
+        let word = word
+            .replace("%tree%", &dir.to_string_lossy())
+            .replace("%case%", &case_dir.to_string_lossy());
+        match &history {
+            Some(map) => translate::into_word(&word, map),
+            None => word,
         }
-        Kind::Relmap | Kind::Kdlith | Kind::Program => {
-            let case_dir = root.case_dir(index);
-            // What `%tree%` and `%case%` stand for in a case's words.
-            // In a materialised history a fixture hash stands for its
-            // real commit, as it does in the changelog's documents.
-            let spelled = |word: &str| -> String {
-                let word = word
-                    .replace("%tree%", &dir.to_string_lossy())
-                    .replace("%case%", &case_dir.to_string_lossy());
-                match &history {
-                    Some(map) => translate::into_word(&word, map),
-                    None => word,
-                }
-            };
-            let command_line: Vec<String> = case.command.iter().map(|word| spelled(word)).collect();
-            let (program, args) = match case.kind {
-                Kind::Relmap => (options.relmap.clone(), command_line.as_slice()),
-                Kind::Kdlith => (options.kdlith.clone(), command_line.as_slice()),
-                _ => match command_line.split_first() {
-                    Some((first, rest)) => (Some(PathBuf::from(first)), rest),
-                    None => (None, command_line.as_slice()),
-                },
-            };
-            let Some(program) = program else {
-                return Err(vec!["binary not given".to_owned()]);
-            };
-            let home = case_dir.join("home");
-            let tmp = case_dir.join("tmp");
-            // A directory of relmap shims on the harness's PATH would make
-            // a case's tool its shim, running the machine's relmap against
-            // the case's map: no case sees one, as relmap's store never does.
-            let mut path: Option<OsString> = Some(path_without_shims(
-                std::env::var_os("PATH").unwrap_or_default(),
-            ));
-            if !case.path_without.is_empty() {
-                path = Some(path_without(&case.path_without).map_err(|message| vec![message])?);
-            }
-            if matches!(case.kind, Kind::Relmap | Kind::Program) {
-                // relmap reads git's ignore rules, whose global excludes
-                // file the developer's own configuration names: a case's
-                // home and config home are its own, so no case reads the
-                // developer's. Its tool store and its scratch directories
-                // lie there too.
-                for made in [&home, &tmp] {
-                    std::fs::create_dir_all(made).map_err(|error| {
-                        vec![format!("cannot create {}: {error}", made.display())]
+    };
+    let home = case_dir.join("home");
+    let tmp = case_dir.join("tmp");
+    // A directory of relmap shims on the harness's PATH would make
+    // a case's tool its shim, running the machine's relmap against
+    // the case's map: no case sees one, as relmap's store never does.
+    let mut path: Option<OsString> = Some(path_without_shims(
+        std::env::var_os("PATH").unwrap_or_default(),
+    ));
+    if !case.path_without.is_empty() {
+        path = Some(path_without(&case.path_without).map_err(|message| vec![message])?);
+    }
+    if matches!(case.kind, Kind::Relmap | Kind::Program) {
+        // relmap reads git's ignore rules, whose global excludes file the
+        // developer's own configuration names: a case's home and config
+        // home are its own, so no case reads the developer's. Its tool
+        // store and its scratch directories lie there too.
+        for made in [&home, &tmp] {
+            std::fs::create_dir_all(made)
+                .map_err(|error| vec![format!("cannot create {}: {error}", made.display())])?;
+        }
+        if let Some(config) = &case.config_home {
+            scratch::copy_tree(
+                &options.fixtures().join(config),
+                &home.join(".config"),
+                None,
+            )
+            .map_err(|message| vec![message])?;
+        }
+        // The stub tool and relmap itself, by name, ahead of whatever the
+        // case's PATH holds.
+        if let Some(stub) = &options.stub {
+            let bin = case_dir.join("bin");
+            std::fs::create_dir_all(&bin)
+                .map_err(|error| vec![format!("cannot create {}: {error}", bin.display())])?;
+            for (name, target) in [("stub", Some(stub)), ("relmap", options.relmap.as_ref())] {
+                if let Some(target) = target {
+                    std::os::unix::fs::symlink(target, bin.join(name)).map_err(|error| {
+                        vec![format!("cannot link {name} into the case PATH: {error}")]
                     })?;
                 }
-                if let Some(config) = &case.config_home {
-                    scratch::copy_tree(
-                        &options.fixtures().join(config),
-                        &home.join(".config"),
-                        None,
-                    )
-                    .map_err(|message| vec![message])?;
-                }
-                // The stub tool and relmap itself, by name, ahead of
-                // whatever the case's PATH holds.
-                if let Some(stub) = &options.stub {
-                    let bin = case_dir.join("bin");
-                    std::fs::create_dir_all(&bin).map_err(|error| {
-                        vec![format!("cannot create {}: {error}", bin.display())]
-                    })?;
-                    for (name, target) in
-                        [("stub", Some(stub)), ("relmap", options.relmap.as_ref())]
-                    {
-                        if let Some(target) = target {
-                            std::os::unix::fs::symlink(target, bin.join(name)).map_err(
-                                |error| {
-                                    vec![format!("cannot link {name} into the case PATH: {error}")]
-                                },
-                            )?;
-                        }
-                    }
-                    let rest = path
-                        .take()
-                        .or_else(|| std::env::var_os("PATH"))
-                        .unwrap_or_default();
-                    let mut dirs = vec![bin];
-                    dirs.extend(std::env::split_paths(&rest));
-                    path =
-                        Some(std::env::join_paths(dirs).map_err(|error| {
-                            vec![format!("cannot build the case PATH: {error}")]
-                        })?);
-                }
             }
-            // One environment for the case's steps and its command.
-            let dress = |command: &mut Command| {
-                // git never looks above the case for a repository, so a
-                // case without one runs outside git wherever the scratch
-                // root lies.
-                command.env("GIT_CEILING_DIRECTORIES", &case_dir);
-                if matches!(case.kind, Kind::Relmap | Kind::Program) {
-                    command.env("HOME", &home);
-                    command.env("XDG_CONFIG_HOME", home.join(".config"));
-                    command.env("TMPDIR", &tmp);
-                    command.env("GIT_CONFIG_NOSYSTEM", "1");
-                    command.env_remove("GIT_CONFIG_GLOBAL");
-                    command.env_remove("XDG_CACHE_HOME");
-                    command.env_remove("RELMAP_STORE");
-                    command.env_remove("RELMAP_STORE_FAULT");
-                    command.env_remove("RELMAP_MEMINFO");
-                    command.env_remove("RELMAP_PLATFORM");
-                    command.env_remove("STUB_VERSION");
-                    for (name, value) in [
-                        ("GIT_AUTHOR_NAME", "A Fixture"),
-                        ("GIT_AUTHOR_EMAIL", "fixture@example.invalid"),
-                        ("GIT_AUTHOR_DATE", "2026-01-02T03:04:05Z"),
-                        ("GIT_COMMITTER_NAME", "A Fixture"),
-                        ("GIT_COMMITTER_EMAIL", "fixture@example.invalid"),
-                        ("GIT_COMMITTER_DATE", "2026-01-02T03:04:05Z"),
-                    ] {
-                        command.env(name, value);
-                    }
-                }
-                if history.is_some() {
-                    command.envs(history::fenced_env(&case_dir));
-                }
-                if let Some(path) = &path {
-                    command.env("PATH", path);
-                }
-                for name in &case.unset {
-                    command.env_remove(name);
-                }
-                for (name, value) in &case.env {
-                    command.env(name, spelled(value));
-                }
-            };
-            for step in &case.steps {
-                let words: Vec<String> = step.command.iter().map(|word| spelled(word)).collect();
-                let Some((first, rest)) = words.split_first() else {
-                    continue;
-                };
-                let step_program = match first.as_str() {
-                    "relmap" => options.relmap.clone(),
-                    "stub" => options.stub.clone(),
-                    other => Some(PathBuf::from(other)),
-                };
-                let Some(step_program) = step_program else {
-                    return Err(vec![format!("step {first}: the binary was not given")]);
-                };
-                let mut command = Command::new(&step_program);
-                command.args(rest).current_dir(&dir);
-                dress(&mut command);
-                let output = command
-                    .output()
-                    .map_err(|error| vec![format!("cannot run step {first}: {error}")])?;
-                if step.must_pass && !output.status.success() {
-                    return Err(vec![
-                        format!("step `{}` exited {}", words.join(" "), output.status),
-                        format!(
-                            "its stdout was: {}",
-                            String::from_utf8_lossy(&output.stdout).trim_end()
-                        ),
-                        format!(
-                            "its stderr was: {}",
-                            String::from_utf8_lossy(&output.stderr).trim_end()
-                        ),
-                    ]);
-                }
-            }
-            let mut command = Command::new(&program);
-            command.args(args);
-            command.current_dir(match &case.cwd {
-                Some(cwd) => dir.join(cwd),
-                None => dir.clone(),
-            });
-            dress(&mut command);
-            let ran = match &case.signal {
-                None => command.output(),
-                Some((signal, file)) => signalled(&mut command, signal, &dir.join(file)),
-            };
-            if let Some(seconds) = case.settle {
-                std::thread::sleep(Duration::from_secs_f64(seconds));
-            }
-            let (code, stdout, stderr) = match ran {
-                Ok(output) => (
-                    output.status.code(),
-                    String::from_utf8_lossy(&output.stdout).into_owned(),
-                    String::from_utf8_lossy(&output.stderr).into_owned(),
-                ),
-                // A program the case PATH cannot resolve reads as the
-                // shell's 127, so a case can expect it.
-                Err(error)
-                    if case.kind == Kind::Program
-                        && error.kind() == std::io::ErrorKind::NotFound =>
-                {
-                    (
-                        Some(127),
-                        String::new(),
-                        format!("{}: not found on the case PATH", program.display()),
-                    )
-                }
-                Err(error) => {
-                    return Err(vec![format!("cannot run {}: {error}", program.display())]);
-                }
-            };
-            let (stdout, stderr) = match &history {
-                Some(map) => (
-                    translate::out_of(&stdout, map),
-                    translate::out_of(&stderr, map),
-                ),
-                None => (stdout, stderr),
-            };
-            let fixture = options.fixtures().join(&case.fixture);
-            let places = records::Places {
-                tree: &dir,
-                case: &case_dir,
-                bless: options.bless,
-                history: history.as_ref(),
-            };
-            let problems = check_run(case, code, (&stdout, &stderr), &dir, &fixture, &places);
-            if problems.is_empty() {
-                Ok(Checked::Passed(vec![format!(
-                    "exit={}",
-                    code.unwrap_or(-1)
-                )]))
-            } else {
-                Ok(Checked::Failed(problems))
-            }
+            let rest = path
+                .take()
+                .or_else(|| std::env::var_os("PATH"))
+                .unwrap_or_default();
+            let mut dirs = vec![bin];
+            dirs.extend(std::env::split_paths(&rest));
+            path = Some(
+                std::env::join_paths(dirs)
+                    .map_err(|error| vec![format!("cannot build the case PATH: {error}")])?,
+            );
         }
     }
+    // One environment for the case's steps and its commands.
+    let dress = |command: &mut Command| {
+        // git never looks above the case for a repository, so a case
+        // without one runs outside git wherever the scratch root lies.
+        command.env("GIT_CEILING_DIRECTORIES", &case_dir);
+        if matches!(case.kind, Kind::Relmap | Kind::Program) {
+            command.env("HOME", &home);
+            command.env("XDG_CONFIG_HOME", home.join(".config"));
+            command.env("TMPDIR", &tmp);
+            command.env("GIT_CONFIG_NOSYSTEM", "1");
+            command.env_remove("GIT_CONFIG_GLOBAL");
+            command.env_remove("XDG_CACHE_HOME");
+            command.env_remove("RELMAP_STORE");
+            command.env_remove("RELMAP_STORE_FAULT");
+            command.env_remove("RELMAP_MEMINFO");
+            command.env_remove("RELMAP_PLATFORM");
+            command.env_remove("STUB_VERSION");
+            for (name, value) in [
+                ("GIT_AUTHOR_NAME", "A Fixture"),
+                ("GIT_AUTHOR_EMAIL", "fixture@example.invalid"),
+                ("GIT_AUTHOR_DATE", "2026-01-02T03:04:05Z"),
+                ("GIT_COMMITTER_NAME", "A Fixture"),
+                ("GIT_COMMITTER_EMAIL", "fixture@example.invalid"),
+                ("GIT_COMMITTER_DATE", "2026-01-02T03:04:05Z"),
+            ] {
+                command.env(name, value);
+            }
+        }
+        if history.is_some() {
+            command.envs(history::fenced_env(&case_dir));
+        }
+        if let Some(path) = &path {
+            command.env("PATH", path);
+        }
+        for name in &case.unset {
+            command.env_remove(name);
+        }
+        for (name, value) in &case.env {
+            command.env(name, spelled(value));
+        }
+    };
+    for step in &case.steps {
+        let words: Vec<String> = step.command.iter().map(|word| spelled(word)).collect();
+        let Some((first, rest)) = words.split_first() else {
+            continue;
+        };
+        let step_program = match first.as_str() {
+            "relmap" => options.relmap.clone(),
+            "stub" => options.stub.clone(),
+            other => Some(PathBuf::from(other)),
+        };
+        let Some(step_program) = step_program else {
+            return Err(vec![format!("step {first}: the binary was not given")]);
+        };
+        let mut command = Command::new(&step_program);
+        command.args(rest).current_dir(&dir);
+        dress(&mut command);
+        let output = command
+            .output()
+            .map_err(|error| vec![format!("cannot run step {first}: {error}")])?;
+        if step.must_pass && !output.status.success() {
+            return Err(vec![
+                format!("step `{}` exited {}", words.join(" "), output.status),
+                format!(
+                    "its stdout was: {}",
+                    String::from_utf8_lossy(&output.stdout).trim_end()
+                ),
+                format!(
+                    "its stderr was: {}",
+                    String::from_utf8_lossy(&output.stderr).trim_end()
+                ),
+            ]);
+        }
+    }
+    let fixture = options.fixtures().join(&case.fixture);
+    let places = records::Places {
+        tree: &dir,
+        case: &case_dir,
+        bless: options.bless,
+        history: history.as_ref(),
+    };
+    let scenario = case.scenario();
+    let mut parts = Vec::new();
+    let mut since = started;
+    for check in &case.checks {
+        // A scenario's checks share one tree, so each must leave it as it
+        // found it: one that writes is a case of its own.
+        let before = if scenario {
+            Some(snapshot(&dir).map_err(|message| vec![message])?)
+        } else {
+            None
+        };
+        let command_line: Vec<String> = check.command.iter().map(|word| spelled(word)).collect();
+        let (program, args) = match case.kind {
+            Kind::Relmap => (options.relmap.clone(), command_line.as_slice()),
+            Kind::Kdlith => (options.kdlith.clone(), command_line.as_slice()),
+            _ => match command_line.split_first() {
+                Some((first, rest)) => (Some(PathBuf::from(first)), rest),
+                None => (None, command_line.as_slice()),
+            },
+        };
+        let Some(program) = program else {
+            return Err(vec!["binary not given".to_owned()]);
+        };
+        let mut command = Command::new(&program);
+        command.args(args);
+        command.current_dir(match &case.cwd {
+            Some(cwd) => dir.join(cwd),
+            None => dir.clone(),
+        });
+        dress(&mut command);
+        let ran = match &case.signal {
+            None => command.output(),
+            Some((signal, file)) => signalled(&mut command, signal, &dir.join(file)),
+        };
+        if let Some(seconds) = case.settle {
+            std::thread::sleep(Duration::from_secs_f64(seconds));
+        }
+        let (code, stdout, stderr) = match ran {
+            Ok(output) => (
+                output.status.code(),
+                String::from_utf8_lossy(&output.stdout).into_owned(),
+                String::from_utf8_lossy(&output.stderr).into_owned(),
+            ),
+            // A program the case PATH cannot resolve reads as the shell's
+            // 127, so a case can expect it.
+            Err(error)
+                if case.kind == Kind::Program && error.kind() == std::io::ErrorKind::NotFound =>
+            {
+                (
+                    Some(127),
+                    String::new(),
+                    format!("{}: not found on the case PATH", program.display()),
+                )
+            }
+            Err(error) => {
+                return Err(vec![format!("cannot run {}: {error}", program.display())]);
+            }
+        };
+        let (stdout, stderr) = match &history {
+            Some(map) => (
+                translate::out_of(&stdout, map),
+                translate::out_of(&stderr, map),
+            ),
+            None => (stdout, stderr),
+        };
+        let problems = check_run(check, code, (&stdout, &stderr), &dir, &fixture, &places);
+        let verdict = match before {
+            Some(before) => {
+                let after = snapshot(&dir).map_err(|message| vec![message])?;
+                let moved = changed(&before, &after);
+                if moved.is_empty() {
+                    None
+                } else {
+                    Some(Verdict::Errored(vec![format!(
+                        "check {} changed the tree its scenario shares: {}",
+                        check.name.as_deref().unwrap_or_default(),
+                        moved.join(", ")
+                    )]))
+                }
+            }
+            None => None,
+        };
+        let verdict = verdict.unwrap_or(if problems.is_empty() {
+            Verdict::Passed(vec![format!("exit={}", code.unwrap_or(-1))])
+        } else {
+            Verdict::Failed(problems)
+        });
+        let now = Instant::now();
+        parts.push(Part {
+            name: case.part(check),
+            verdict,
+            checks: check.expects.len(),
+            millis: now.duration_since(since).as_millis(),
+        });
+        since = now;
+    }
+    Ok(parts)
 }
 
 /// Run `command`, and send it `signal` once `file` exists: how a case
@@ -622,7 +870,7 @@ fn path_without(programs: &[String]) -> Result<OsString, String> {
 }
 
 fn check_run(
-    case: &Case,
+    check: &Check,
     code: Option<i32>,
     (stdout, stderr): (&str, &str),
     dir: &Path,
@@ -643,7 +891,7 @@ fn check_run(
         }
     };
     let mut blessed: Vec<&String> = Vec::new();
-    for expect in &case.expects {
+    for expect in &check.expects {
         match expect {
             Expect::Exit(want) => {
                 if code != Some(*want) {

@@ -1,0 +1,71 @@
+defaults kind=relmap fixture="valid/no-releases-dir"
+
+// ==== end core classes ====
+
+// A changelog that holds only its configuration has released nothing:
+// its absent releases directory reads as no releases, so every verb
+// that walks the releases answers by content, not by a read error.
+case no-releases-dir-coverage {
+    in-history
+    run "coverage"
+    exit 1
+    stdout "coverage verdict=fail"
+    stdout "uncovered c0ffee0000000000000000000000000000000202"
+    stderr-lacks "No such file or directory"
+}
+
+case no-releases-dir-version {
+    in-history
+    run "version" "."
+    exit 0
+    stdout "0.1.0+unknown"
+    stderr-lacks "No such file or directory"
+}
+
+case no-releases-dir-latest {
+    run "latest"
+    exit 0
+    stdout "latest rows=0"
+    stderr-lacks "No such file or directory"
+}
+
+case no-releases-dir-decide {
+    in-history
+    remote-tags "fixtures/tags.txt"
+    run "decide" "--branch" "main"
+    exit 0
+    stdout "channels=[stable] decisions=0 release=0 published=0 none=0 error=0"
+    stderr-lacks "No such file or directory"
+}
+
+case no-releases-dir-export {
+    run "export" "--out" "out"
+    exit 0
+    stderr-lacks "No such file or directory"
+}
+
+// Only the directory's absence reads as empty: a releases path that is
+// a file still fails the walk, with the path named.
+case releases-not-a-directory {
+    layer "invalid/releases-not-a-directory"
+    rename "changelog/releases.txt" "changelog/releases"
+    run "latest"
+    exit 1
+    stderr "changelog/releases: no directory"
+}
+
+// `coverage` over the repository of the composed tree and one beside
+// it that has no changelog: the first root's document and verdict, the
+// second root's load failure, exit 1.
+case roots-coverage {
+    layer "roots"
+    in-history
+    run "coverage" "--root" "." "--root" "repos/alpha" "--json"
+    exit 1
+    errors "RELMAP-COV008" "RELMAP-COV008" "RELMAP-LOAD001"
+    stderr "root %tree%/repos/alpha"
+    stdout #"{"boundaries":[],"#
+    stdout "\"verdict\":\"fail\",\"root\":\"%tree%\"}"
+    stdout #"{"type":"roots","exit":1,"roots":[{"root":"%tree%","exit":1},{"root":"%tree%/repos/alpha","exit":1}]}"#
+    stderr "roots total=2 clean=0 findings=2 withheld=0 unopened=0"
+}

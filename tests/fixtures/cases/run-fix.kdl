@@ -1,0 +1,219 @@
+defaults kind=relmap fixture="run/base"
+
+// ---- end run: gates and prerequisites ----
+
+// ---- run: fix and generate ----
+
+// Fix forms run one at a time over a shared file, lint fixes before
+// formatters, whatever `--max-tools` allows; each records the files it
+// changed by content; the check forms run again afterwards and that
+// re-check is the verdict.
+case run-fix-order {
+    layer "run/fix-order"
+    run "fix" "--max-tools" "4" "--json"
+    exit 0
+    errors
+    env "FIXLOG" "%case%/fix.log"
+    written "%case%/fix.log" "scenarios/oracles/fix-order.log"
+    file-holds "src/a.txt" "GOOD a"
+    file-holds "src/b.txt" "GOOD b"
+    stderr "demo.lintfix@.  fix   clean"
+    stderr "demo.fmt@.      fix   changed        2     0"
+    stderr "changed 2 file(s)"
+    stderr "demo.fmt@.      check clean"
+    stderr "4 task(s): 0 error(s), 0 warning(s), 0 info, 0 hint(s); complete; exit 0"
+    records "scenarios/records/fix-order.jsonl"
+}
+
+// `fix-order` declares the order a namespace's fixers write in.
+case run-fix-order-declared {
+    layer "run/fix-order"
+    step "stub" "cp" "variants/order.kdl" "map/order.kdl"
+    run "fix" "--max-tools" "4"
+    exit 0
+    env "FIXLOG" "%case%/fix.log"
+    written "%case%/fix.log" "scenarios/oracles/fix-order-declared.log"
+}
+
+// `check` runs only read forms: the files stay as they were.
+case run-check-writes-nothing {
+    layer "run/fix-order"
+    run "check"
+    exit 1
+    file-holds "src/a.txt" "BAD a"
+    env "FIXLOG" "%case%/fix.log"
+    no-file "%case%/fix.log"
+    stderr "File is not formatted [fixable]"
+}
+
+// A fixer wider than the request runs, and every file outside the
+// request that it changed is put back and reported. The re-check cannot
+// vouch for the request: the unit still fails, outside it.
+case run-fix-restore {
+    layer "run/fix-restore"
+    run "fix" "u/in.txt" "--json"
+    exit 3
+    errors "RELMAP-EXE010"
+    file-holds "u/in.txt" "GOOD in"
+    file-holds "u/out.txt" "BAD out"
+    stderr "restored 1 file(s) outside the request: u/out.txt"
+    stdout "\"form\":\"fix\",\"status\":\"changed\",\"cause\":null,\"detail\":\"restored 1 file(s) outside the request: u/out.txt\",\"exit\":0,\"members\":[\"u\"],\"widened\":true,\"blocked\":[],\"findings\":0,\"tests\":{\"passed\":0,\"failed\":0,\"skipped\":0},\"changed\":[\"u/in.txt\"]"
+    stdout "\"state\":\"withheld\",\"cause\":\"outside-request\",\"exit\":3"
+}
+
+// `--widen` keeps what the fixer wrote outside the request.
+case run-fix-widen {
+    layer "run/fix-restore"
+    run "fix" "--widen" "u/in.txt" "--json"
+    exit 0
+    file-holds "u/in.txt" "GOOD in"
+    file-holds "u/out.txt" "GOOD out"
+    stdout "\"changed\":[\"u/in.txt\",\"u/out.txt\"]"
+}
+
+// A write outside what the fixer was given is an error: the file
+// that was not its member is put back, the file it created beside its
+// members is removed, and the run is withheld.
+case run-fix-escape {
+    layer "run/fix-escape"
+    run "fix"
+    exit 3
+    errors "RELMAP-EXE011"
+    stderr "demo.fmt@.  fix   error"
+    stderr "fix-escape"
+    stderr "src/a.txt.orig"
+    stderr "src/notes.md"
+    file-holds "src/notes.md" "notes"
+    no-file "src/a.txt.orig"
+    stderr "withheld (fix-escape); exit 3"
+}
+
+// A file written into a directory the fixer made is seen however
+// deep: it is put back, the directory removed, and the run withheld.
+case run-fix-escape-new-dir {
+    layer "run/fix-escape"
+    remove "map/fix.kdl"
+    step "stub" "cp" "variants/deep.kdl" "map/fix.kdl"
+    run "fix"
+    exit 3
+    errors "RELMAP-EXE011"
+    stderr "fix-escape"
+    stderr "src/deep/er/new.txt"
+    no-file "src/deep"
+    stderr "withheld (fix-escape); exit 3"
+}
+
+// A write beside the repository, outside it, is reported; it cannot
+// be put back.
+case run-fix-escape-outside-repo {
+    layer "run/fix-escape"
+    remove "map/fix.kdl"
+    step "stub" "cp" "variants/outside.kdl" "map/fix.kdl"
+    run "fix"
+    exit 3
+    errors "RELMAP-EXE011"
+    stderr "wrote outside the repository: ../escaped.txt"
+    stderr "withheld (fix-escape); exit 3"
+}
+
+// A generated output is never a fixer's to write: files under a
+// generator's outputs carry the tag generated, the formatter does not
+// select them, and a fix form that writes one anyway is an error and the
+// file is put back.
+case run-fix-generated-output {
+    layer "run/fix-generated"
+    run "fix" "--only" "demo.fmt"
+    exit 3
+    errors "RELMAP-EXE011"
+    stderr "wrote generated output(s): gen/out.txt"
+    file-holds "gen/out.txt" "generated"
+}
+
+// Members that do not compile are not handed to a fixer. After a
+// fixer, its gate runs again over what it changed: a member that had
+// passed and now fails is put back, and the fix is an error.
+case run-fix-guard-reverts {
+    layer "run/fix-guard"
+    run "fix" "--json"
+    exit 3
+    errors "RELMAP-EXE014"
+    stderr "fix-reverted"
+    stderr "typecheck of src/a.txt fails after the fix: src/a.txt"
+    file-holds "src/a.txt" "BAD a"
+    file-holds "src/c.txt" "BROKEN c BAD"
+    stdout "\"form\":\"fix\",\"status\":\"error\",\"cause\":\"fix-reverted\""
+    stdout "\"members\":[\"src/a.txt\",\"src/b.txt\"],\"widened\":false,\"blocked\":[{\"member\":\"src/c.txt\",\"by\":\"typecheck of src/c.txt\"}]"
+}
+
+// A fix that keeps its gate green stands.
+case run-fix-guard-sound {
+    layer "run/fix-guard-sound"
+    run "fix"
+    exit 0
+    file-holds "src/a.txt" "GOOD a"
+    stderr "4 task(s): 0 error(s), 0 warning(s), 0 info, 0 hint(s); complete; exit 0"
+}
+
+// ---- end run: tools and the store ----
+
+// ==== run: fix scope, the summary's map.local, the hook duty ====
+
+// A fixer of files grouped by crate writes every file of the crate it
+// runs in, as a formatter following module declarations does. A write
+// inside the group but outside the request is put back and reported on
+// the task: the run is complete, not a fix-escape.
+case run-fix-group-restores {
+    layer "run/fix-group"
+    run "fix" "u/a.txt" "--json"
+    exit 0
+    errors
+    file-holds "u/a.txt" "GOOD a"
+    file-holds "u/b.txt" "BAD b"
+    stderr "restored 1 file(s) outside the request: u/b.txt"
+    stdout "\"form\":\"fix\",\"status\":\"changed\",\"cause\":null,\"detail\":\"restored 1 file(s) outside the request: u/b.txt\""
+    stdout "\"state\":\"complete\",\"cause\":null,\"exit\":0,\"skipped\":[],\"map_local\":[]"
+}
+
+// `--widen` keeps a write inside the group outside the request.
+case run-fix-group-widen {
+    layer "run/fix-group"
+    run "fix" "--widen" "u/a.txt" "--json"
+    exit 0
+    file-holds "u/a.txt" "GOOD a"
+    file-holds "u/b.txt" "GOOD b"
+    stdout "\"changed\":[\"u/a.txt\",\"u/b.txt\"]"
+}
+
+// A map.local/ document reconfigures the fixer; the summary names it in
+// `map_local`, as every JSON document of the decision verbs does, and
+// stderr says it applies.
+case run-map-local-summary {
+    layer "run/fix-group-local"
+    run "fix" "u/a.txt" "--json"
+    exit 0
+    file-holds "u/b.txt" "BAD b"
+    stderr "relmap: note: map.local/ applies: map.local/local.kdl"
+    stderr-lacks "restored"
+    stdout "\"map_local\":[\"map.local/local.kdl\"]"
+}
+
+case run-map-local-plan {
+    layer "run/fix-group-local"
+    run "plan" "fix" "u/a.txt" "--json"
+    exit 0
+    stdout "\"argv\":[\"sh\",\"-c\",\"stub fmt-fix \\\"$@\\\"\",\"sh\",\"a.txt\"]"
+    stdout "\"map_local\":[\"map.local/local.kdl\"]"
+}
+
+// An interrupted fixer's writes are half a fix: what it wrote before the
+// interrupt is put back, as a fix guard would, and said.
+case run-interrupt-fixer {
+    layer "run/fix-interrupt"
+    signal "INT" "started.marker"
+    settle 1
+    run "fix"
+    exit 3
+    errors "RELMAP-EXE018"
+    stderr "put back 1 file(s) it had written: src/a.txt"
+    file-holds "src/a.txt" "BAD a"
+}

@@ -1,0 +1,73 @@
+defaults kind=relmap fixture="run/libs/zig"
+
+// ---- zig library ----
+
+// zig.zig-fmt: unformatted files named on stdout, a parse error on stderr.
+case libs-zig-fmt-findings {
+    env "STUB_TOOLS" "%tree%/rec/fmt-findings:%tree%/rec/versions"
+    env "STUB_ROOT" "%tree%"
+    step "stub" "link" "%case%/bin" "zig"
+    run "check" "--only" "zig.zig-fmt" "--json"
+    exit 1
+    records "expect/fmt-findings.jsonl"
+}
+
+// zig.zig-fmt: nothing to say.
+case libs-zig-fmt-clean {
+    env "STUB_TOOLS" "%tree%/rec/fmt-clean:%tree%/rec/versions"
+    env "STUB_ROOT" "%tree%"
+    step "stub" "link" "%case%/bin" "zig"
+    run "check" "--only" "zig.zig-fmt" "src/main.zig" "--json"
+    exit 0
+    records "expect/fmt-clean.jsonl"
+}
+
+// zig.zig-test: a failing test of the build's test step.
+case libs-zig-test-findings {
+    env "STUB_TOOLS" "%tree%/rec/test-findings:%tree%/rec/versions"
+    env "STUB_ROOT" "%tree%"
+    step "stub" "link" "%case%/bin" "zig"
+    run "test" "--only" "zig.zig-test" "--json"
+    exit 1
+    records "expect/test-findings.jsonl"
+}
+
+// zig.zig-test: the step passes, printing nothing.
+case libs-zig-test-clean {
+    env "STUB_TOOLS" "%tree%/rec/test-clean:%tree%/rec/versions"
+    env "STUB_ROOT" "%tree%"
+    step "stub" "link" "%case%/bin" "zig"
+    run "test" "--only" "zig.zig-test" "--json"
+    exit 0
+    records "expect/test-clean.jsonl"
+}
+
+// ---- profiles: zig ----
+// zig.zig-test: a package whose build script declares no test step has
+// no tests to run: a skip of its own, not an unexpected exit. Recorded
+// from zig 0.17.1.
+case libs-zig-test-no-step {
+    env "STUB_TOOLS" "%tree%/rec/test-none:%tree%/rec/versions"
+    env "STUB_ROOT" "%tree%"
+    step "stub" "link" "%case%/bin" "zig"
+    run "test" "--only" "zig.zig-test" "--json"
+    exit 3
+    stdout "\"status\":\"skipped\",\"cause\":\"no-test-step\""
+}
+
+// The zig library vets clean; it declares no opt-in action.
+case libs-zig-vet {
+    run "vet" "map"
+    exit 0
+}
+
+// configure from the map: zig.zig-fmt leaves an excepted file alone.
+case libs-zig-configure {
+    layer "run/libs/zig-configure"
+    env "STUB_TOOLS" "%tree%/rec/fmt-findings:%tree%/rec/versions"
+    env "STUB_ROOT" "%tree%"
+    step "stub" "link" "%case%/bin" "zig"
+    run "plan" "check" "--only" "zig.zig-fmt" "--json"
+    exit 0
+    stdout "\"members\":[\"build.zig\",\"src/main.zig\",\"src/ugly.zig\"]"
+}

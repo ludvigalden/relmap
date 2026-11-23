@@ -1,7 +1,8 @@
 // What this repository refuses to publish: references into a
 // work-tracking store, and tracking ids such as a letter and two to four
 // digits or a lettered ledger number, in its files, its paths and the
-// commits of the last hundred. The fixture corpus plants every shape on
+// commits of the last hundred. The fixture corpus and the case files
+// whose cases plant a work store or a scan subject carry every shape on
 // purpose, and recorded linter output carries rule codes of that shape,
 // so the patterns are off there, each with its reason.
 repo relmap {
@@ -11,15 +12,21 @@ repo relmap {
         use core.work-ref
         pattern tracking-id #"\b[ESIT](?:\d{2,3}|[1-9]\d{3})\b"#
         pattern ledger-id #"(?:^|[^A-Za-z0-9-])[DAFG]-(?:[A-Z]\d{2,3}-)?\d{1,4}\b"#
-        disable work-ref.work-scheme "tests/fixtures/scan/**" "tests/fixtures/cases.txt" \
+        disable work-ref.work-scheme "tests/fixtures/scan/**" "tests/fixtures/cases/run-work.kdl" \
                 reason="the scan's fixtures plant each shape it refuses"
-        disable work-ref.work-id "tests/fixtures/scan/**" "tests/fixtures/cases.txt" \
+        disable work-ref.work-id "tests/fixtures/scan/**" \
+                "tests/fixtures/cases/run-work.kdl" \
+                "tests/fixtures/cases/scan.kdl" \
                 reason="the scan's fixtures plant each shape it refuses"
-        disable work-ref.store-id "tests/fixtures/scan/**" "tests/fixtures/cases.txt" \
+        disable work-ref.store-id "tests/fixtures/scan/**" \
+                "tests/fixtures/cases/run-work.kdl" \
+                "tests/fixtures/cases/scan.kdl" \
                 reason="the scan's fixtures plant each shape it refuses"
-        disable work-ref.work-entry "tests/fixtures/scan/**" "tests/fixtures/cases.txt" \
+        disable work-ref.work-entry "tests/fixtures/scan/**" \
+                "tests/fixtures/cases/run-work.kdl" \
+                "tests/fixtures/cases/scan.kdl" \
                 reason="the scan's fixtures plant each shape it refuses"
-        disable work-ref.work-state "tests/fixtures/scan/**" "tests/fixtures/cases.txt" \
+        disable work-ref.work-state "tests/fixtures/scan/**" "tests/fixtures/cases/scan.kdl" \
                 reason="the scan's fixtures plant each shape it refuses"
         disable work-ref.work-scheme "tests/fixtures/run/libs/ctxmod-work/rec/**" \
                 reason="the recordings replay ctxmod's answers, which name work items"
@@ -29,6 +36,14 @@ repo relmap {
                 reason="the recordings replay ctxmod's answers, which name work items"
         disable work-ref.work-entry "tests/fixtures/run/libs/ctxmod-work/rec/**" \
                 reason="the recordings replay ctxmod's answers, which name work items"
+        accept work-ref.work-id commit="252c00bb3d050cf01530bb5c33a70359a26b02a3" \
+                reason="the commit planted the shape in a fixture case of the old case manifest, which the case files replaced"
+        accept work-ref.work-id commit="4ceccb65bae5be30e28012c453e79bcf521a260a" \
+                reason="the commit planted the shape in a fixture case of the old case manifest, which the case files replaced"
+        accept work-ref.work-entry commit="4ceccb65bae5be30e28012c453e79bcf521a260a" \
+                reason="the commit planted the shape in a fixture case of the old case manifest, which the case files replaced"
+        accept work-ref.store-id commit="4ceccb65bae5be30e28012c453e79bcf521a260a" \
+                reason="the commit planted the shape in a fixture case of the old case manifest, which the case files replaced"
         disable tracking-id "tests/fixtures/run/base/scenarios/records/parse-ruff.jsonl" \
                 "tests/fixtures/run/base/scenarios/records/parse-sarif.jsonl" \
                 "tests/fixtures/run/parsers/replay/ruff-check/stdout" \

@@ -1,0 +1,57 @@
+defaults kind=relmap fixture="run/libs/git"
+
+// ---- git library ----
+
+// git.commit-lint: each commit of the range, its message to commitlint.
+case libs-git-commitlint-findings {
+    env "STUB_TOOLS" "%tree%/rec/lint-findings:%tree%/rec/versions"
+    env "STUB_ROOT" "%tree%"
+    step "stub" "link" "%case%/bin" "commitlint"
+    step "git" "init" "-q" "-b" "main"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "base"
+    step "git" "tag" "base"
+    step "stub" "append" "src/a.md" "b"
+    step "git" "commit" "-qam" "wip:x"
+    run "check" "--only" "git.commit-lint" "--base" "base" "--json"
+    exit 1
+    stdout "\"rule\":\"parser\",\"severity\":\"error\",\"message\":\"scope must be followed by ': '\""
+}
+
+case libs-git-commitlint-clean {
+    env "STUB_TOOLS" "%tree%/rec/lint-clean:%tree%/rec/versions"
+    env "STUB_ROOT" "%tree%"
+    step "stub" "link" "%case%/bin" "commitlint"
+    step "git" "init" "-q" "-b" "main"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "base"
+    step "git" "tag" "base"
+    step "stub" "append" "src/a.md" "b"
+    step "git" "commit" "-qam" "feat:fine"
+    run "check" "--only" "git.commit-lint" "--base" "base" "--json"
+    exit 0
+    stdout "\"action\":\"git.commit-lint\",\"form\":\"check\",\"status\":\"clean\""
+}
+
+// The commit-msg hook runs git.commit-lint on the message being committed.
+case libs-git-commitlint-hook {
+    env "STUB_TOOLS" "%tree%/rec/lint-findings:%tree%/rec/versions"
+    env "STUB_ROOT" "%tree%"
+    step "stub" "link" "%case%/bin" "commitlint"
+    step "git" "init" "-q" "-b" "main"
+    run "hook" "run" "commit-msg" "rec/msg-wip.txt"
+    exit 1
+    stdout "hook commit-msg: refused"
+}
+
+case libs-git-vet {
+    run "vet" "map"
+    exit 0
+}
+
+case libs-git-configure {
+    layer "run/libs/git-configure"
+    run "list" "tools"
+    exit 0
+    stdout "tool git.commitlint provide [host recipe] prune [] configured [repo]"
+}

@@ -1,0 +1,324 @@
+defaults kind=relmap fixture="tern"
+
+// The map model. A part may belong to several components and has no
+// owner: pkg/go/internal/wire is a part of the root Go module and of
+// tools/syncd, which is a component of its own and a part of that module.
+case tern-list-parts {
+    run "list" "parts"
+    exit 0
+    stdout "part pkg/go/internal/wire components [. tools/syncd]"
+    stdout "part tools/syncd components [. tools/syncd]"
+    errors
+}
+
+// The components classification finds: the manifest markers of each
+// enabled profile, the content site the map applies, and tools/syncd,
+// which the map declares a component. The fifteen are the units of the
+// affected expectations, affected and unaffected together.
+case tern-list-components {
+    run "list" "components"
+    exit 0
+    stdout "component . kinds [go-module]"
+    stdout "component apps/console kinds [node-package]"
+    stdout "component content/docs kinds [content-site]"
+    stdout "component pkg/es/carrier-darwin-arm64 kinds [node-package]"
+    stdout "component pkg/es/carrier-linux-x64 kinds [node-package]"
+    stdout "component pkg/es/cli kinds [node-package]"
+    stdout "component pkg/es/client kinds [node-package]"
+    stdout "component pkg/es/runtime kinds [node-package]"
+    stdout "component pkg/rs/ledger kinds [rust-crate]"
+    stdout "component pkg/rs/report kinds [rust-crate]"
+    stdout "component services/api kinds [cf-worker node-package]"
+    stdout "component services/notify kinds [cf-worker node-package]"
+    stdout "component tools/syncd kinds [go-binary]"
+    stdout "component tools/tern kinds [rust-crate]"
+    stdout "component tools/tern-gen kinds [rust-crate]"
+    errors
+}
+
+// Unit selectors expand over the components found: globs within one
+// path segment, under at or below a path.
+case tern-list-selectors {
+    run "list" "selectors"
+    exit 0
+    stdout "selector glob pkg/rs/* components [pkg/rs/ledger pkg/rs/report]"
+    stdout "selector glob pkg/es/carrier-* components [pkg/es/carrier-darwin-arm64 pkg/es/carrier-linux-x64]"
+    stdout "selector glob apps/* components [apps/console]"
+    stdout "selector under pkg/es components [pkg/es/carrier-darwin-arm64 pkg/es/carrier-linux-x64 pkg/es/cli pkg/es/client pkg/es/runtime]"
+    stdout "selector under services components [services/api services/notify]"
+    stdout "selector under tools components [tools/syncd tools/tern tools/tern-gen]"
+    errors
+}
+
+// Profiles. The map imports every profile it uses; terraform's marker is
+// absent from the tree, so only the import enables it, and content-site
+// is also applied by the map.
+case tern-list-profiles {
+    run "list" "profiles"
+    exit 0
+    stdout "profile core on [base import]"
+    stdout "profile rust on [import marker Cargo.toml]"
+    stdout "profile go on [import marker go.mod]"
+    stdout "profile content-site on [import apply marker content/docs/release.toml]"
+    stdout "profile terraform on [import]"
+    errors
+}
+
+// The dependency graph. Edges come from the manifests each component kind
+// reads, from map/edges.kdl, from each input's consumers (the input kind
+// fixes the edge kind), from an input's producer, from the literal
+// bindings of the terraform stack, and from artifacts made from another
+// component's artifact. One consumer, dependency, and kind is one edge,
+// with every source that states it; a suppression removes an inferred
+// edge.
+case tern-list-edges {
+    run "list" "edges"
+    exit 0
+    stdout "edge tools/tern pkg/rs/ledger kind build from [manifest:rust-crate]"
+    stdout "edge pkg/es/cli pkg/es/carrier-darwin-arm64 kind build from [manifest:node-package]"
+    stdout "edge apps/console pkg/es/client kind build from [manifest:node-package]"
+    stdout "edge services/api apps/console kind ships from [declared manifest:cf-worker]"
+    stdout "edge content/docs tools/tern-gen kind generates from [declared]"
+    stdout "edge pkg/es/runtime tools/tern kind runtime from [declared]"
+    stdout "edge services/api input:api-contract kind contract from [input:api-contract]"
+    stdout "edge services/api input:api-migrations kind data from [input:api-migrations]"
+    stdout "edge apps/console input:pnpm-patches kind build from [input:pnpm-patches]"
+    stdout "edge content/docs input:tokens kind data from [input:tokens]"
+    stdout "edge input:site-docs-output tools/tern-gen kind generates from [produced-by]"
+    stdout "edge services/api services/notify kind runtime from [binding:service input:stack] ordering callee-first"
+    stdout "edge pkg/es/carrier-linux-x64 tools/tern kind build from [artifact:cli-tarball]"
+    errors
+}
+
+// The changelog index, every family, with a fixed worker count: each
+// family's document count, and one document of each family with its
+// date directory and identity.
+case tern-list-changelog {
+    run "--jobs" "4" "list" "changelog"
+    exit 0
+    stdout "family changes documents=17"
+    stdout "family releases documents=14"
+    stdout "family rewrites documents=3"
+    stdout "family config documents=1"
+    stdout "family other documents=0"
+    stdout "document changes 2026/10/13 ledger-rounding changelog/changes/2026/10/13/ledger-rounding.kdl"
+    stdout "document releases 2026/10/18 tern@0.4.0-rc.2 changelog/releases/2026/10/18/tern-0.4.0-rc.2.kdl"
+    stdout "document releases 2026/10/02 tern@0.3.0:tools/tern changelog/releases/2026/10/02/tern-0.3.0/tools/tern.kdl"
+    stdout "document rewrites 2026/10/19 ledger-v2-squash changelog/rewrites/2026/10/19/ledger-v2-squash.kdl"
+    stdout "document config - - changelog/config.kdl"
+    errors
+}
+
+// The release index: each line's records newest first, by date
+// directory and then by version within a day, with each record's date,
+// channel and seal. tern's rc.2 and its preview share a day; the rc
+// sorts first because it is the greater version.
+case tern-list-releases {
+    run "list" "releases"
+    exit 0
+    stdout "line tern releases [0.4.0-rc.2 0.4.0-pre.ledger-v2.1 0.4.0-rc.1 0.3.0]"
+    stdout "line es-runtime releases [1.2.0 1.2.0-beta.1]"
+    stdout "release tern 0.4.0-rc.2 date 2026/10/18 channel rc sealed - changelog/releases/2026/10/18/tern-0.4.0-rc.2.kdl"
+    stdout "release tern 0.3.0 date 2026/10/02 channel stable sealed c0ffee0000000000000000000000000000000003 changelog/releases/2026/10/02/tern-0.3.0/release.kdl"
+    errors
+}
+
+// Rewrite records and commit refs. Each ref a change or release record
+// writes is followed through the replace pairs first, then checked in
+// the materialised history; a change ref still unresolved takes the
+// fallback covering its change. A release ref never takes a fallback.
+case tern-refs {
+    in-history
+    run "list" "refs"
+    exit 0
+    errors
+    stdout "head c0ffee0000000000000000000000000000000030"
+    stdout "ref changelog/changes/2026/10/13/ledger-internal-cache.kdl commit c0ffee0000000000000000000000000000000017 -> c0ffee0000000000000000000000000000000018 via replace:rc1-amend"
+    stdout "ref changelog/changes/2026/10/17/ledger-v2-schema.kdl commit f00d000000000000000000000000000000000002 -> c0ffee0000000000000000000000000000000023 via replace:ledger-v2-explicit"
+    stdout "ref changelog/releases/2026/10/18/tern-0.4.0-pre.ledger-v2.1.kdl sealed-at f00d000000000000000000000000000000000004 -> c0ffee0000000000000000000000000000000023 via replace:ledger-v2-explicit"
+    stdout "ref changelog/changes/2026/10/17/ledger-v2-schema.kdl commit f00d000000000000000000000000000000000001 -> c0ffee0000000000000000000000000000000023 via fallback:ledger-v2-squash"
+    stdout "ref changelog/changes/2026/10/18/ledger-v2-migrate-command.kdl commit f00d000000000000000000000000000000000003 -> c0ffee0000000000000000000000000000000023 via fallback:ledger-v2-squash"
+    stdout "ref changelog/changes/2026/10/13/ledger-rounding.kdl commit c0ffee0000000000000000000000000000000016 -> c0ffee0000000000000000000000000000000016 via direct"
+    stdout "squash c0ffee0000000000000000000000000000000018 records [rc1-amend]"
+    stdout "squash c0ffee0000000000000000000000000000000023 records [ledger-v2-explicit ledger-v2-squash]"
+    stdout "refs total=27 resolved=27 unresolved=0"
+}
+
+// Every commit a rewrite record replaces carries the committer date the
+// record stores, and the materialised history holds the same date.
+case tern-refs-replaced-dates {
+    in-history
+    run "list" "refs"
+    exit 0
+    stdout "replaced c0ffee0000000000000000000000000000000017 stored 2026-10-13T22:40:00Z repository 2026-10-13T22:40:00Z match"
+    stdout "replaced f00d000000000000000000000000000000000001 stored 2026-10-17T09:00:00Z repository 2026-10-17T09:00:00Z match"
+    stdout "replaced f00d000000000000000000000000000000000002 stored 2026-10-17T15:00:00Z repository 2026-10-17T15:00:00Z match"
+    stdout "replaced f00d000000000000000000000000000000000003 stored 2026-10-18T09:00:00Z repository 2026-10-18T09:00:00Z match"
+    stdout "replaced f00d000000000000000000000000000000000004 stored 2026-10-18T12:00:00Z repository 2026-10-18T12:00:00Z match"
+}
+
+// One resolution asks git twice, however many refs there are: one
+// cat-file --batch and one rev-list --stdin.
+case tern-refs-batched {
+    in-history
+    run "--trace" "--jobs" "2" "list" "refs"
+    exit 0
+    stderr "trace: refs git cat-file --batch names=28"
+    stderr "trace: refs git rev-list --stdin ^HEAD names=27"
+    stderr "trace: refs done rounds=1 git-processes=2"
+}
+
+// main at 0024, after the squash and before the correction commit: the
+// ledger-v2 rewrite records and the later changes are not there yet, so
+// the three change refs and the preview's seal do not resolve.
+case feature-ledger-v2-refs-before-correction {
+    overlay "feature-ledger-v2"
+    remove "changelog/rewrites/2026/10/19/ledger-v2-explicit.kdl"
+    remove "changelog/rewrites/2026/10/19/ledger-v2-squash.kdl"
+    remove "changelog/changes/2026/10/20/api-contract-pagination.kdl"
+    remove "changelog/changes/2026/10/20/syncd-batch-size.kdl"
+    remove "changelog/changes/2026/10/21/tern-gen-theme-tokens.kdl"
+    in-history "c0ffee0000000000000000000000000000000024"
+    run "list" "refs"
+    exit 1
+    errors
+    stdout "head c0ffee0000000000000000000000000000000024"
+    stdout "ref changelog/changes/2026/10/17/ledger-v2-schema.kdl commit f00d000000000000000000000000000000000001 unresolved not an ancestor of HEAD"
+    stdout "ref changelog/changes/2026/10/17/ledger-v2-schema.kdl commit f00d000000000000000000000000000000000002 unresolved not an ancestor of HEAD"
+    stdout "ref changelog/changes/2026/10/18/ledger-v2-migrate-command.kdl commit f00d000000000000000000000000000000000003 unresolved not an ancestor of HEAD"
+    stdout "ref changelog/releases/2026/10/18/tern-0.4.0-pre.ledger-v2.1.kdl sealed-at f00d000000000000000000000000000000000004 unresolved not an ancestor of HEAD"
+    stdout "refs total=24 resolved=20 unresolved=4"
+}
+
+// With the fallback alone, every ledger-v2 change ref resolves through
+// it, but the preview's seal does not: a fallback scoped to changes never
+// covers a release ref, so the seal needs the explicit pair.
+case refs-fallback-skips-release-ref {
+    remove "changelog/rewrites/2026/10/19/ledger-v2-explicit.kdl"
+    in-history
+    run "list" "refs"
+    exit 1
+    stdout "ref changelog/changes/2026/10/17/ledger-v2-schema.kdl commit f00d000000000000000000000000000000000002 -> c0ffee0000000000000000000000000000000023 via fallback:ledger-v2-squash"
+    stdout "ref changelog/releases/2026/10/18/tern-0.4.0-pre.ledger-v2.1.kdl sealed-at f00d000000000000000000000000000000000004 unresolved not an ancestor of HEAD"
+    stdout "refs total=27 resolved=26 unresolved=1"
+}
+
+// Resolving refs needs git: without it the run fails and says so.
+case list-refs-without-git {
+    path-without "git"
+    run "list" "refs"
+    exit 1
+    stderr "relmap: git cannot be run"
+    stderr "resolving commit refs needs git"
+}
+
+// Without git, every verb that reads only declarations answers as it
+// does with git: the listings, classification, identity, reach, the
+// config, the version view and the library check. The verbs that need
+// the commit graph or origin's tags fail closed, name git and print
+// nothing to stdout.
+case list-parts-without-git {
+    path-without "git"
+    run "list" "parts"
+    exit 0
+    stdout "part pkg/go/internal/wire components [. tools/syncd]"
+    stdout "part tools/syncd components [. tools/syncd]"
+    errors
+}
+
+case list-components-without-git {
+    path-without "git"
+    run "list" "components"
+    exit 0
+    stdout "component . kinds [go-module]"
+    stdout "component pkg/rs/ledger kinds [rust-crate]"
+    errors
+}
+
+case list-profiles-without-git {
+    path-without "git"
+    run "list" "profiles"
+    exit 0
+    stdout "profile core on [base import]"
+    stdout "profile rust on [import marker Cargo.toml]"
+    errors
+}
+
+case list-selectors-without-git {
+    path-without "git"
+    run "list" "selectors"
+    exit 0
+    stdout "selector glob pkg/rs/* components [pkg/rs/ledger pkg/rs/report]"
+    stdout "selector under tools components [tools/syncd tools/tern tools/tern-gen]"
+    errors
+}
+
+case list-edges-without-git {
+    path-without "git"
+    run "list" "edges"
+    exit 0
+    stdout "edge tools/tern pkg/rs/ledger kind build from [manifest:rust-crate]"
+    stdout "edge content/docs tools/tern-gen kind generates from [declared]"
+    errors
+}
+
+case list-changelog-without-git {
+    path-without "git"
+    run "list" "changelog"
+    exit 0
+    stdout "family changes documents=17"
+    stdout "family releases documents=14"
+    stdout "family rewrites documents=3"
+    errors
+}
+
+case list-releases-without-git {
+    path-without "git"
+    run "list" "releases"
+    exit 0
+    stdout "line tern releases [0.4.0-rc.2 0.4.0-pre.ledger-v2.1 0.4.0-rc.1 0.3.0]"
+    stdout "line es-runtime releases [1.2.0 1.2.0-beta.1]"
+    errors
+}
+
+// The tern map imports the three built-in run libraries: each of their
+// format actions is in effect, and `enable` of one changes nothing.
+case tern-list-actions {
+    run "list" "actions"
+    exit 0
+    stdout "action go.gofmt kind format state on tool go.go on files forms [check fix] except [**/testdata/**] timeout - configured []"
+    stdout "action node.biome-format kind format state on tool node.biome on files forms [check fix] except [] timeout - configured []"
+    stdout "action rust.rustfmt kind format state on tool rust.cargo on files forms [check fix] except [] timeout - configured []"
+}
+
+// The map's inputs are part of what a path selects: a file an input
+// names brings the input, whose consumers the index holds as edges.
+case tern-path-to-targets-input {
+    run "list" "targets" "data/rates/eur.csv"
+    exit 0
+    stdout "target data/rates/eur.csv files 1 dirs [data/rates] units [.] workspaces [node-workspace:. rust-workspace:.] inputs [rates]"
+}
+
+case tern-input-edges-in-the-index {
+    run "list" "edges"
+    exit 0
+    stdout "edge pkg/rs/ledger input:rates kind data from [input:rates]"
+}
+
+case changelog-rewrite-stored-date-commit-gone-refs {
+    in-history
+    shallow 1000
+    run "list" "refs"
+    exit 0
+    stdout "replaced c0ffee0000000000000000000000000000000017 stored 2026-10-13T22:40:00Z repository - absent"
+}
+
+case shallow-list-refs {
+    in-history
+    shallow 2
+    run "list" "refs"
+    exit 3
+    stdout "unresolved not in this shallow clone"
+    stdout-lacks "no such commit"
+    stderr "relmap: this checkout is shallow (2 commits)"
+}

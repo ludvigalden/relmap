@@ -1,0 +1,103 @@
+defaults kind=relmap fixture="run/libs/ctxmod"
+
+// ---- ctxmod library ----
+
+// Two context modules side by side, each a component whose id is its
+// manifest's path; context.internal requires context, which is an edge.
+case libs-ctxmod-vet {
+    run "vet" "map"
+    exit 0
+    stdout "ok: vet map documents=1 files=10 components=2 parts=0 edges=1"
+    errors
+}
+
+case libs-ctxmod-units {
+    run "list" "units"
+    exit 0
+    stdout "unit context kinds [ctxmod-module] id github.com/example/sample/context workspaces [] tags [ctxmod]"
+    stdout "unit context.internal kinds [ctxmod-module] id github.com/example/sample/context.internal workspaces [] tags [ctxmod]"
+}
+
+case libs-ctxmod-edges {
+    run "list" "edges"
+    exit 0
+    stdout "edge context.internal context kind runtime from [manifest:ctxmod-module]"
+}
+
+// The declarations take ctxmod's classes; the prose stays markdown, which
+// the formatters and prose linters select.
+case libs-ctxmod-classes {
+    run "classify"
+    exit 0
+    stdout "file context/module.yaml class ctxmod-manifest"
+    stdout "file context/profiles/core/profile.yaml class ctxmod-profile"
+    stdout "file context/profiles/core/packages/basics/package.yaml class ctxmod-package"
+    stdout "file context/profiles/core/packages/basics/PACKAGE.md class markdown"
+    stdout "file context/tools/build.yaml class ctxmod-tool"
+    stdout "file context.internal/hooks/bash_block.yaml class ctxmod-hook"
+    stdout "file context.internal/rules/maintaining.md class markdown part - components [context.internal]"
+}
+
+// ctxmod.vet: one task for the repository, its diagnostics by file. The
+// CTX-VET005 note a clean pass carries is left out; a manifest without a
+// path is placed by source_path, a finding about a module by its path
+// alone has no file.
+case libs-ctxmod-vet-findings {
+    env "STUB_TOOLS" "%tree%/rec/vet-findings:%tree%/rec/versions"
+    env "STUB_ROOT" "%tree%"
+    step "stub" "link" "%case%/bin" "ctxmod"
+    run "check" "--only" "ctxmod.vet" "--json"
+    exit 1
+    records "expect/vet-findings.jsonl"
+}
+
+case libs-ctxmod-vet-clean {
+    env "STUB_TOOLS" "%tree%/rec/vet-clean:%tree%/rec/versions"
+    env "STUB_ROOT" "%tree%"
+    step "stub" "link" "%case%/bin" "ctxmod"
+    run "check" "--only" "ctxmod.vet" "--json"
+    exit 0
+    records "expect/vet-clean.jsonl"
+}
+
+// Configured to read every diagnostic, the vet reports the note as info:
+// below the threshold `--fail-on warn` sets, so the run passes.
+case libs-ctxmod-configure {
+    layer "run/libs/ctxmod-configure"
+    env "STUB_TOOLS" "%tree%/rec/vet-clean:%tree%/rec/versions"
+    env "STUB_ROOT" "%tree%"
+    step "stub" "link" "%case%/bin" "ctxmod"
+    run "check" "--only" "ctxmod.vet" "--fail-on" "warn" "--json"
+    exit 0
+    stdout "\"rule\":\"CTX-VET005\",\"severity\":\"info\""
+    stdout "\"path\":\"context/tools/build.yaml\""
+}
+
+// A request on one rule runs the whole vet: the members are every file
+// of the repository's context roots.
+case libs-ctxmod-vet-narrowed {
+    env "STUB_TOOLS" "%tree%/rec/vet-clean:%tree%/rec/versions"
+    env "STUB_ROOT" "%tree%"
+    step "stub" "link" "%case%/bin" "ctxmod"
+    run "check" "--only" "ctxmod.vet" "context/rules/plain_words.md" "--json"
+    exit 0
+    stdout "\"status\":\"clean\""
+    stdout "\"context.internal/module.yaml\""
+}
+
+// The device-local overlay is never committed.
+case libs-ctxmod-gitignore {
+    run "files"
+    exit 0
+    file-holds ".gitignore" #"# ctxmod.local: the device-local context overlay\ncontext.local/\n"#
+}
+
+// A manifest that is not YAML yields neither the module's identity nor
+// its requires.
+case invalid-ctxmod-manifest-unreadable {
+    layer "invalid/ctxmod-manifest-unreadable"
+    run "vet" "map"
+    exit 1
+    errors "RELMAP-MAP011" "RELMAP-MAP012"
+    stderr "context.internal/module.yaml cannot be read for its identity"
+}

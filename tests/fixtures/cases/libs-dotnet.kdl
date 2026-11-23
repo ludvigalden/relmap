@@ -1,0 +1,73 @@
+defaults kind=relmap fixture="run/libs/dotnet"
+
+// ---- dotnet library ----
+
+// dotnet.dotnet-format: MSBuild diagnostics, absolute paths made relative.
+case libs-dotnet-format-findings {
+    env "STUB_TOOLS" "%tree%/rec/format-findings:%tree%/rec/versions"
+    env "STUB_ROOT" "%tree%"
+    step "stub" "link" "%case%/bin" "dotnet"
+    run "check" "--only" "dotnet.dotnet-format" "--json"
+    exit 1
+    records "expect/format-findings.jsonl"
+}
+
+case libs-dotnet-format-clean {
+    env "STUB_TOOLS" "%tree%/rec/format-clean:%tree%/rec/versions"
+    env "STUB_ROOT" "%tree%"
+    step "stub" "link" "%case%/bin" "dotnet"
+    run "check" "--only" "dotnet.dotnet-format" "--json"
+    exit 0
+    records "expect/format-clean.jsonl"
+}
+
+// dotnet.dotnet-test: the exit is the verdict, the output's tail its detail.
+case libs-dotnet-test-findings {
+    env "STUB_TOOLS" "%tree%/rec/test-findings:%tree%/rec/versions"
+    env "STUB_ROOT" "%tree%"
+    step "stub" "link" "%case%/bin" "dotnet"
+    run "test" "--only" "dotnet.dotnet-test" "--json"
+    exit 1
+    records "expect/test-findings.jsonl"
+}
+
+case libs-dotnet-test-clean {
+    env "STUB_TOOLS" "%tree%/rec/test-clean:%tree%/rec/versions"
+    env "STUB_ROOT" "%tree%"
+    step "stub" "link" "%case%/bin" "dotnet"
+    run "test" "--only" "dotnet.dotnet-test" "--json"
+    exit 0
+    records "expect/test-clean.jsonl"
+}
+
+// dotnet.dotnet-restore: a restore in locked mode, and one the lock file
+// no longer matches.
+case libs-dotnet-restore-run {
+    env "STUB_TOOLS" "%tree%/rec/restore-run:%tree%/rec/versions"
+    env "STUB_ROOT" "%tree%"
+    step "stub" "link" "%case%/bin" "dotnet"
+    run "install" "--only" "dotnet.dotnet-restore" "--json"
+    exit 0
+    records "expect/restore-run.jsonl"
+}
+
+case libs-dotnet-restore-error {
+    env "STUB_TOOLS" "%tree%/rec/restore-error:%tree%/rec/versions"
+    env "STUB_ROOT" "%tree%"
+    step "stub" "link" "%case%/bin" "dotnet"
+    run "install" "--only" "dotnet.dotnet-restore" "--json"
+    exit 3
+    records "expect/restore-error.jsonl"
+}
+
+case libs-dotnet-vet {
+    run "vet" "map"
+    exit 0
+}
+
+case libs-dotnet-configure {
+    layer "run/libs/dotnet-configure"
+    run "list" "tools"
+    exit 0
+    stdout "tool dotnet.dotnet provide [host recipe] prune [bin obj] configured [repo]"
+}

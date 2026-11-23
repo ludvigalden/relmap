@@ -1,0 +1,184 @@
+defaults kind=relmap fixture="tern"
+
+// version reads the declared changes and the coverage walk from the
+// one index the session holds.
+case session-once-version {
+    in-history
+    run "--trace" "version" "tools/tern" "--json"
+    exit 0
+    json "expected/version-tern.json"
+    stderr "trace: session map=1 config=1 index=1"
+}
+
+// Presented versions. `relmap version` reads git for the undeclared-commit
+// check, so every case runs in the materialised history, whose fenced
+// HOME and user cache keep any forced-build state inside the case's
+// scratch. A build is unknown while a change needing its release is in
+// no release of its line (the suffix is a hash of those changes) or a
+// commit on its line since its last release is referenced by no change
+// (a bare suffix); forcing presents dirty, which wins over unknown.
+
+// Main: the docs site is unknown through its unreleased changes alone.
+case version-docs-unreleased {
+    in-history
+    run "version" "content/docs"
+    exit 0
+    stdout "1.5.0+unknown.3b8dd7a17211"
+    errors
+}
+
+case version-docs-unreleased-json {
+    in-history
+    run "version" "content/docs" "--json"
+    exit 0
+    json "expected/version-docs.json"
+}
+
+// tern's stable channel released 0.3.0 alone: the changes tools/tern's
+// release needs that only rc or the preview carry are unreleased on it,
+// so the build is unknown with their hash.
+case version-tern-clean-json {
+    in-history
+    run "version" "tools/tern" "--json"
+    exit 0
+    json "expected/version-tern.json"
+}
+
+// The base is the line's latest release on the targeted channel, sealed
+// or not.
+case version-tern-stable {
+    in-history
+    run "version" "tools/tern" "--channel" "stable"
+    exit 0
+    stdout "0.3.0+unknown.21f0308bf895"
+}
+
+case version-tern-rc {
+    in-history
+    run "version" "tools/tern" "--channel" "rc"
+    exit 0
+    stdout "0.4.0-rc.2+unknown.968d3c59c2c6"
+}
+
+// Before any release, the base is the line's declared initial version.
+case version-api-initial {
+    overlay "no-release"
+    remove "changelog/releases/2026/10/05/api-2.7.0/release.kdl"
+    remove "changelog/releases/2026/10/05/api-2.7.0/services/api.kdl"
+    remove "changelog/releases/2026/10/05/notify-1.0.0.kdl"
+    remove "changelog/releases/2026/10/07/go-sdk-0.9.0.kdl"
+    remove "changelog/releases/2026/10/07/site-docs-1.5.0.kdl"
+    remove "changelog/releases/2026/10/08/es-runtime-1.2.0-beta.1.kdl"
+    remove "changelog/releases/2026/10/10/es-runtime-1.2.0.kdl"
+    remove "changelog/releases/2026/10/16/tern-0.4.0-rc.1/pkg/es/cli.kdl"
+    remove "changelog/releases/2026/10/16/tern-0.4.0-rc.1/release.kdl"
+    remove "changelog/releases/2026/10/16/tern-0.4.0-rc.1/tools/tern.kdl"
+    remove "changelog/releases/2026/10/18/tern-0.4.0-pre.ledger-v2.1.kdl"
+    remove "changelog/releases/2026/10/18/tern-0.4.0-rc.2.kdl"
+    in-history "c0ffee0000000000000000000000000000000003"
+    run "version" "services/api" "--json"
+    exit 0
+    stdout "\"base\": \"2.7.0\""
+    stdout "\"base_from\": \"initial\""
+    stdout "\"presented\": \"2.7.0+unknown.b92310b70adb\""
+}
+
+// A forced build presents dirty, never with a hash.
+case version-docs-forced {
+    in-history
+    run "version" "content/docs" "--force"
+    exit 0
+    stdout "1.5.0+dirty"
+    stdout-lacks "dirty."
+    errors
+}
+
+case version-docs-forced-json {
+    in-history
+    run "version" "content/docs" "--force" "--json"
+    exit 0
+    json "expected/version-docs-forced.json"
+}
+
+// A notify fix no change names: the notify build is unknown through that
+// commit alone, so the suffix is bare.
+case version-notify-undeclared {
+    overlay "unknown-undeclared"
+    in-history
+    run "version" "services/notify"
+    exit 0
+    stdout "1.0.0+unknown"
+    stdout-lacks "unknown."
+    errors
+}
+
+case version-notify-undeclared-json {
+    overlay "unknown-undeclared"
+    in-history
+    run "version" "services/notify" "--json"
+    exit 0
+    json-fixture "scenarios/unknown-undeclared/expected/version-notify.json"
+}
+
+// Without git the undeclared-commit check cannot run, so the build is
+// presented as unknown, and stderr says why.
+case version-notify-without-git {
+    overlay "unknown-undeclared"
+    in-history
+    path-without "git"
+    run "version" "services/notify"
+    exit 0
+    stdout "1.0.0+unknown"
+    stdout-lacks "unknown."
+    stderr "git is not on PATH"
+}
+
+// Outside any git repository, as a build from a source archive is, the
+// same holds: notify, clean in its history, is unknown here, and the
+// document says the undeclared commits were not looked for.
+case version-notify-outside-git-json {
+    run "version" "services/notify" "--json"
+    exit 0
+    stdout "\"presented\": \"1.0.0+unknown\""
+    stdout "\"undeclared_evaluated\": false"
+    stdout "\"undeclared\": []"
+    stderr "the root is in no git repository"
+}
+
+// An unreleased change still supplies its hash outside git.
+case version-docs-outside-git {
+    run "version" "content/docs"
+    exit 0
+    stdout "1.5.0+unknown.3b8dd7a17211"
+}
+
+// Both causes of unknown hold for the API build; forced, it is dirty.
+case version-api-forced-over-unknown {
+    overlay "unknown-undeclared"
+    in-history
+    run "version" "services/api" "--force"
+    exit 0
+    stdout "2.7.0+dirty"
+    stdout-lacks "unknown"
+    errors
+}
+
+// The rc-only and preview-only changes tools/tern's release needs are
+// not released on stable, so the build is unknown with their hash.
+case release-state-version {
+    overlay "release-state"
+    in-history
+    run "version" "tools/tern" "--json"
+    exit 0
+    json-fixture "scenarios/release-state/expected/version-tern.json"
+}
+
+// rc releases what rc.1 and rc.2 carry: the stable-only changes,
+// 0.3.1's fix among them, and the preview-only ones are unreleased there.
+case release-state-version-rc {
+    overlay "release-state"
+    in-history
+    run "version" "tools/tern" "--channel" "rc"
+    exit 0
+    stdout "0.4.0-rc.2+unknown.8468edd7d399"
+}

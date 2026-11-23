@@ -1,0 +1,271 @@
+defaults kind=relmap fixture="tern"
+
+// The computed state, the component filter and the records share the
+// session's one map and one index.
+case session-once-export-component {
+    path-without "git"
+    run "--trace" "export" "--target" "ndjson" "--component" "services/api" "--out" "out"
+    exit 0
+    written "out/changelog.ndjson" "expected/export-api.ndjson"
+    stderr "trace: session map=1 config=1 index=1"
+}
+
+// Exports. relmap export writes files into --out and nothing to stdout;
+// each case writes under out/ in its scratch tree and compares what it
+// wrote with an oracle. No export runs git, so every case runs without
+// it.
+
+// With no --target an export writes every changelog target, each equal
+// to the oracle of its single-target case, and neither document.
+case export-bare {
+    path-without "git"
+    run "--trace" "export" "--out" "out"
+    exit 0
+    stderr "trace: export plan targets=ndjson,index,metadata,markdown changes=bodies"
+    written "out/changelog.ndjson" "expected/export-default.ndjson"
+    written "out/changelog.index.json" "expected/export-default.index.json"
+    written "out/changelog.metadata.json" "expected/export-metadata.json"
+    written "out/CHANGELOG.md" "expected/export-default.md"
+    no-file "out/graph.json"
+    no-file "out/delivery.json"
+}
+
+case export-html {
+    path-without "git"
+    run "export" "--target" "html" "--out" "out"
+    exit 2
+    stderr "html is a future target and cannot be exported yet"
+}
+
+case export-unknown-target {
+    path-without "git"
+    run "export" "--target" "pdf" "--out" "out"
+    exit 2
+    stderr "pdf is not an export target"
+}
+
+// The default record set: every stable release and tern's current
+// 0.4.0-rc.2, which carries everything since 0.3.0; never rc.1, the
+// ephemeral preview, or the es-runtime beta. The NDJSON alone is
+// written: no index comes with it.
+case export-ndjson {
+    path-without "git"
+    run "--trace" "export" "--target" "ndjson" "--out" "out"
+    exit 0
+    written "out/changelog.ndjson" "expected/export-default.ndjson"
+    stderr "trace: export plan targets=ndjson changes=bodies"
+    stderr "trace: export wrote changelog.ndjson"
+    stderr-lacks "changelog.index.json"
+}
+
+// The index target brings the NDJSON it indexes; the index binds its
+// bytes by size, line count and BLAKE3 hash.
+case export-index {
+    path-without "git"
+    run "export" "--target" "index" "--out" "out"
+    exit 0
+    written "out/changelog.ndjson" "expected/export-default.ndjson"
+    written "out/changelog.index.json" "expected/export-default.index.json"
+}
+
+// Only the records that reach services/api; the state is computed for
+// the API build, without git.
+case export-component-api {
+    path-without "git"
+    run "export" "--target" "ndjson" "--component" "services/api" "--out" "out"
+    exit 0
+    written "out/changelog.ndjson" "expected/export-api.ndjson"
+}
+
+// Every line's current release and its window of the last five stable
+// releases (the core default). Without git the undeclared commits are
+// not looked for, and the state says so.
+case export-metadata {
+    path-without "git"
+    run "export" "--target" "metadata" "--out" "out"
+    exit 0
+    written "out/changelog.metadata.json" "expected/export-metadata.json"
+}
+
+// The graph and delivery documents are export targets a bare export
+// does not write; each is written pretty-printed through the canonical
+// encoding. Their oracles are derived from the map files, the release
+// records and the committed version files. No git is read: outside a
+// repository there is no tree block.
+case export-graph {
+    path-without "git"
+    run "export" "--target" "graph" "--out" "out"
+    exit 0
+    errors
+    written "out/graph.json" "expected/graph.json"
+    no-file "out/delivery.json"
+    no-file "out/changelog.ndjson"
+}
+
+case export-delivery {
+    path-without "git"
+    run "export" "--target" "delivery" "--out" "out"
+    exit 0
+    errors
+    written "out/delivery.json" "expected/delivery.json"
+    no-file "out/graph.json"
+    no-file "out/changelog.ndjson"
+}
+
+// The same tree exported into two directories at different depths
+// writes the same bytes: no path enters a document.
+case export-documents-twice {
+    path-without "git"
+    step "relmap" "export" "--target" "graph,delivery" "--out" "a/b/out"
+    run "export" "--target" "graph" "--target" "delivery" "--out" "out"
+    exit 0
+    errors
+    written "out/graph.json" "expected/graph.json"
+    written "out/delivery.json" "expected/delivery.json"
+    written "a/b/out/graph.json" "expected/graph.json"
+    written "a/b/out/delivery.json" "expected/delivery.json"
+}
+
+case invalid-export-delivery-missing {
+    remove "changelog/versions/pkg-es-cli/0.4.0-rc.2.json"
+    path-without "git"
+    run "export" "--target" "delivery,ndjson" "--out" "out"
+    exit 1
+    errors "RELMAP-GEN002"
+    stderr "version file changelog/versions/pkg-es-cli/0.4.0-rc.2.json is derived but not written"
+    no-file "out/delivery.json"
+    no-file "out/changelog.ndjson"
+}
+
+// With window 2, tern's window is [0.5.0, 0.4.0]: 0.3.0 falls out,
+// prereleases take no slot, and the maintenance release 0.3.1 takes none
+// although it is the newest record and so the line's current release.
+// 0.5.0's one commit is the squash commit both ledger-v2 changes are
+// re-pointed to by the rewrites; 0.4.0 counts …0018, the amended …0017.
+// A metadata-only export reads change records for their commit refs
+// alone, decodes no change body and writes no NDJSON.
+case metadata-window-export {
+    overlay "metadata-window"
+    path-without "git"
+    run "--trace" "export" "--target" "metadata" "--out" "out"
+    exit 0
+    written "out/changelog.metadata.json" "scenarios/metadata-window/expected/export-metadata.json"
+    stderr "trace: export current tern 0.3.1"
+    stderr "trace: export changes refs-only documents=18"
+    stderr "trace: export commit ledger-internal-cache c0ffee0000000000000000000000000000000017 -> c0ffee0000000000000000000000000000000018 (replace rc1-amend)"
+    stderr "trace: export ndjson skipped"
+    stderr-lacks "family=changes"
+    stderr-lacks "changelog.ndjson"
+}
+
+// 0.3.1 is tern's current release, so 0.4.0-rc.2, neither stable nor
+// current, leaves the default selection.
+case release-state-export {
+    overlay "release-state"
+    path-without "git"
+    run "--trace" "export" "--target" "ndjson" "--out" "out"
+    exit 0
+    stderr "trace: export current tern 0.3.1"
+    written "out/changelog.ndjson" "scenarios/release-state/expected/export.ndjson"
+}
+
+// CHANGELOG.md for readers: every stable release and tern's current
+// 0.4.0-rc.2, marked as a prerelease and listing what it carries since
+// 0.3.0; never rc.1, the ephemeral preview, or the es-runtime beta. The
+// internal ledger cache change is carried but has no entry.
+case export-markdown {
+    path-without "git"
+    run "--trace" "export" "--target" "markdown" "--out" "out"
+    exit 0
+    stderr "trace: export plan targets=markdown changes=bodies"
+    stderr "trace: export markdown tern 0.4.0-rc.2 tier=full"
+    stderr-lacks "trace: export markdown tern 0.4.0-rc.1"
+    written "out/CHANGELOG.md" "expected/export-default.md"
+    stderr-lacks "changelog.ndjson"
+}
+
+// --tree adds one file per kept release, each in full under its line's
+// heading, and leaves CHANGELOG.md as it is without the option.
+case export-markdown-tree {
+    path-without "git"
+    run "export" "--target" "markdown" "--tree" "--out" "out"
+    exit 0
+    written "out/CHANGELOG.md" "expected/export-default.md"
+    written "out/changelog/api/2.7.0.md" "expected/export-tree/api/2.7.0.md"
+    written "out/changelog/es-runtime/1.2.0.md" "expected/export-tree/es-runtime/1.2.0.md"
+    written "out/changelog/go-sdk/0.9.0.md" "expected/export-tree/go-sdk/0.9.0.md"
+    written "out/changelog/notify/1.0.0.md" "expected/export-tree/notify/1.0.0.md"
+    written "out/changelog/site-docs/1.5.0.md" "expected/export-tree/site-docs/1.5.0.md"
+    written "out/changelog/tern/0.3.0.md" "expected/export-tree/tern/0.3.0.md"
+    written "out/changelog/tern/0.4.0-rc.2.md" "expected/export-tree/tern/0.4.0-rc.2.md"
+}
+
+// The feature branch at its tip: the overlay plus the removal of every
+// record main added after the fork, so rc.1 is the line's last
+// candidate. Given its own branch, the preview is tern's current release
+// and carries rc.1's changes with its own.
+case export-markdown-own-branch {
+    overlay "feature-ledger-v2"
+    remove "changelog/changes/2026/10/17/report-csv-escape.kdl"
+    remove "changelog/releases/2026/10/18/tern-0.4.0-rc.2.kdl"
+    remove "changelog/rewrites/2026/10/19/ledger-v2-explicit.kdl"
+    remove "changelog/rewrites/2026/10/19/ledger-v2-squash.kdl"
+    remove "changelog/changes/2026/10/20/api-contract-pagination.kdl"
+    remove "changelog/changes/2026/10/20/syncd-batch-size.kdl"
+    remove "changelog/changes/2026/10/21/tern-gen-theme-tokens.kdl"
+    remove "changelog/versions/tools-tern/0.4.0-rc.2.json"
+    remove "changelog/versions/pkg-es-cli/0.4.0-rc.2.json"
+    remove "changelog/versions/pkg-es-carrier-darwin-arm64/0.4.0-rc.2.json"
+    remove "changelog/versions/pkg-es-carrier-linux-x64/0.4.0-rc.2.json"
+    path-without "git"
+    run "--trace" "export" "--branch" "feature/ledger-v2" "--target" "markdown" "--out" "out"
+    exit 0
+    stderr "trace: export branch feature/ledger-v2 owns=tern@0.4.0-pre.ledger-v2.1"
+    stderr "trace: export current tern 0.4.0-pre.ledger-v2.1"
+    written "out/CHANGELOG.md" "scenarios/feature-ledger-v2/expected/export.md"
+}
+
+// The same tree without --branch: the preview is never current off its
+// own branch, so rc.1 is tern's current release and the preview is left
+// out.
+case export-markdown-off-branch {
+    overlay "feature-ledger-v2"
+    remove "changelog/changes/2026/10/17/report-csv-escape.kdl"
+    remove "changelog/releases/2026/10/18/tern-0.4.0-rc.2.kdl"
+    remove "changelog/rewrites/2026/10/19/ledger-v2-explicit.kdl"
+    remove "changelog/rewrites/2026/10/19/ledger-v2-squash.kdl"
+    remove "changelog/changes/2026/10/20/api-contract-pagination.kdl"
+    remove "changelog/changes/2026/10/20/syncd-batch-size.kdl"
+    remove "changelog/changes/2026/10/21/tern-gen-theme-tokens.kdl"
+    remove "changelog/versions/tools-tern/0.4.0-rc.2.json"
+    remove "changelog/versions/pkg-es-cli/0.4.0-rc.2.json"
+    remove "changelog/versions/pkg-es-carrier-darwin-arm64/0.4.0-rc.2.json"
+    remove "changelog/versions/pkg-es-carrier-linux-x64/0.4.0-rc.2.json"
+    path-without "git"
+    run "--trace" "export" "--target" "markdown" "--out" "out"
+    exit 0
+    stderr "trace: export current tern 0.4.0-rc.1"
+    stderr-lacks "trace: export branch"
+    written "out/CHANGELOG.md" "scenarios/feature-ledger-v2/expected/export-without-branch.md"
+}
+
+// notify's current release is the candidate 1.13.0-rc.1, in full; it
+// takes no stable position. The two newest stable releases, 1.12.0 and
+// 1.11.0, are in full; stable positions 3 to 10 are condensed, the
+// maintenance release 1.4.1 among them in date order; from position 11
+// on, each release is one line under "Older releases". 1.3.0-rc.1 is a
+// superseded candidate and is left out.
+case markdown-tiers-export {
+    overlay "markdown-tiers"
+    path-without "git"
+    run "--trace" "export" "--target" "markdown" "--out" "out"
+    exit 0
+    stderr "trace: export current notify 1.13.0-rc.1"
+    stderr "trace: export markdown notify 1.11.0 tier=full"
+    stderr "trace: export markdown notify 1.10.0 tier=condensed"
+    stderr "trace: export markdown notify 1.4.1 tier=condensed"
+    stderr "trace: export markdown notify 1.4.0 tier=condensed"
+    stderr "trace: export markdown notify 1.3.0 tier=line"
+    stderr-lacks "trace: export markdown notify 1.3.0-rc.1"
+    written "out/CHANGELOG.md" "scenarios/markdown-tiers/expected/export.md"
+}

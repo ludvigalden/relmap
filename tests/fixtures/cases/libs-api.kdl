@@ -1,0 +1,225 @@
+defaults kind=relmap fixture="run/libs/api"
+
+// ---- api library ----
+
+// api.buf-lint: buf's JSON annotations, one a line, under the module.
+case libs-api-buflint-findings {
+    env "STUB_TOOLS" "%tree%/rec/buf-lint-findings:%tree%/rec/versions"
+    env "STUB_ROOT" "%tree%"
+    step "stub" "link" "%case%/bin" "buf" "protoc" "hurl" "hurlfmt" "k6" "openapi-changes"
+    run "check" "--only" "api.buf-lint" "--json"
+    exit 1
+    records "expect/buflint-findings.jsonl"
+}
+
+case libs-api-buflint-clean {
+    env "STUB_TOOLS" "%tree%/rec/buf-lint-clean:%tree%/rec/versions"
+    env "STUB_ROOT" "%tree%"
+    step "stub" "link" "%case%/bin" "buf" "protoc" "hurl" "hurlfmt" "k6" "openapi-changes"
+    run "check" "--only" "api.buf-lint" "--json"
+    exit 0
+    records "expect/buflint-clean.jsonl"
+}
+
+// api.buf-format: the diff's +++ header names each file.
+case libs-api-buffmt-findings {
+    env "STUB_TOOLS" "%tree%/rec/buf-format-findings:%tree%/rec/versions"
+    env "STUB_ROOT" "%tree%"
+    step "stub" "link" "%case%/bin" "buf" "protoc" "hurl" "hurlfmt" "k6" "openapi-changes"
+    run "check" "--only" "api.buf-format" "--json"
+    exit 1
+    records "expect/buffmt-findings.jsonl"
+}
+
+case libs-api-buffmt-clean {
+    env "STUB_TOOLS" "%tree%/rec/buf-format-clean:%tree%/rec/versions"
+    env "STUB_ROOT" "%tree%"
+    step "stub" "link" "%case%/bin" "buf" "protoc" "hurl" "hurlfmt" "k6" "openapi-changes"
+    run "check" "--only" "api.buf-format" "--json"
+    exit 0
+    records "expect/buffmt-clean.jsonl"
+}
+
+// api.protoc-compile: protoc's positions.
+case libs-api-protoc-findings {
+    env "STUB_TOOLS" "%tree%/rec/protoc-findings:%tree%/rec/versions"
+    env "STUB_ROOT" "%tree%"
+    step "stub" "link" "%case%/bin" "buf" "protoc" "hurl" "hurlfmt" "k6" "openapi-changes"
+    run "check" "--only" "api.protoc-compile" "--json"
+    exit 1
+    records "expect/protoc-findings.jsonl"
+}
+
+case libs-api-protoc-clean {
+    env "STUB_TOOLS" "%tree%/rec/protoc-clean:%tree%/rec/versions"
+    env "STUB_ROOT" "%tree%"
+    step "stub" "link" "%case%/bin" "buf" "protoc" "hurl" "hurlfmt" "k6" "openapi-changes"
+    run "check" "--only" "api.protoc-compile" "protos/a.proto" "--json"
+    exit 0
+    records "expect/protoc-clean.jsonl"
+}
+
+// api.hurlfmt: the files hurlfmt would reformat (exit 3).
+case libs-api-hurlfmt-findings {
+    env "STUB_TOOLS" "%tree%/rec/hurlfmt-findings:%tree%/rec/versions"
+    env "STUB_ROOT" "%tree%"
+    step "stub" "link" "%case%/bin" "buf" "protoc" "hurl" "hurlfmt" "k6" "openapi-changes"
+    run "check" "--only" "api.hurlfmt" "--json"
+    exit 1
+    records "expect/hurlfmt-findings.jsonl"
+}
+
+case libs-api-hurlfmt-clean {
+    env "STUB_TOOLS" "%tree%/rec/hurlfmt-clean:%tree%/rec/versions"
+    env "STUB_ROOT" "%tree%"
+    step "stub" "link" "%case%/bin" "buf" "protoc" "hurl" "hurlfmt" "k6" "openapi-changes"
+    run "check" "--only" "api.hurlfmt" "hurl/t.hurl" "--json"
+    exit 0
+    records "expect/hurlfmt-clean.jsonl"
+}
+
+// api.hurl-test: Hurl's JUnit report (exit 3: a request failed).
+case libs-api-hurl-findings {
+    env "STUB_TOOLS" "%tree%/rec/hurl-findings:%tree%/rec/versions"
+    env "STUB_ROOT" "%tree%"
+    step "stub" "link" "%case%/bin" "buf" "protoc" "hurl" "hurlfmt" "k6" "openapi-changes" "sh"
+    run "test" "--only" "api.hurl-test" "--json"
+    exit 1
+    records "expect/hurl-findings.jsonl"
+}
+
+case libs-api-hurl-clean {
+    env "STUB_TOOLS" "%tree%/rec/hurl-clean:%tree%/rec/versions"
+    env "STUB_ROOT" "%tree%"
+    step "stub" "link" "%case%/bin" "buf" "protoc" "hurl" "hurlfmt" "k6" "openapi-changes" "sh"
+    run "test" "--only" "api.hurl-test" "--json"
+    exit 0
+    records "expect/hurl-clean.jsonl"
+}
+
+// api.k6-load: a load run, asked for by name; a crossed threshold exits
+// 99.
+case libs-api-k6-findings {
+    env "STUB_TOOLS" "%tree%/rec/k6-findings:%tree%/rec/versions"
+    env "STUB_ROOT" "%tree%"
+    step "stub" "link" "%case%/bin" "buf" "protoc" "hurl" "hurlfmt" "k6" "openapi-changes"
+    run "run" "api.k6-load" "--json"
+    exit 1
+    records "expect/k6-findings.jsonl"
+}
+
+case libs-api-k6-clean {
+    env "STUB_TOOLS" "%tree%/rec/k6-clean:%tree%/rec/versions"
+    env "STUB_ROOT" "%tree%"
+    step "stub" "link" "%case%/bin" "buf" "protoc" "hurl" "hurlfmt" "k6" "openapi-changes"
+    run "run" "api.k6-load" "--json"
+    exit 0
+    records "expect/k6-clean.jsonl"
+}
+
+// api.openapi-breaking: breaking changes over the history exit 1.
+case libs-api-openapi-findings {
+    env "STUB_TOOLS" "%tree%/rec/openapi-findings:%tree%/rec/versions"
+    env "STUB_ROOT" "%tree%"
+    step "stub" "link" "%case%/bin" "buf" "protoc" "hurl" "hurlfmt" "k6" "openapi-changes"
+    run "check" "--only" "api.openapi-breaking" "--json"
+    exit 1
+    records "expect/openapi-findings.jsonl"
+}
+
+case libs-api-openapi-clean {
+    env "STUB_TOOLS" "%tree%/rec/openapi-clean:%tree%/rec/versions"
+    env "STUB_ROOT" "%tree%"
+    step "stub" "link" "%case%/bin" "buf" "protoc" "hurl" "hurlfmt" "k6" "openapi-changes"
+    run "check" "--only" "api.openapi-breaking" "--json"
+    exit 0
+    records "expect/openapi-clean.jsonl"
+}
+
+// api.buf-breaking: the annotations against the main branch.
+case libs-api-bufbreaking-findings {
+    env "STUB_TOOLS" "%tree%/rec/buf-breaking-findings:%tree%/rec/versions"
+    env "STUB_ROOT" "%tree%"
+    step "stub" "link" "%case%/bin" "buf" "protoc" "hurl" "hurlfmt" "k6" "openapi-changes"
+    run "check" "--only" "api.buf-breaking" "--json"
+    exit 1
+    records "expect/bufbreaking-findings.jsonl"
+}
+
+case libs-api-bufbreaking-clean {
+    env "STUB_TOOLS" "%tree%/rec/buf-breaking-clean:%tree%/rec/versions"
+    env "STUB_ROOT" "%tree%"
+    step "stub" "link" "%case%/bin" "buf" "protoc" "hurl" "hurlfmt" "k6" "openapi-changes"
+    run "check" "--only" "api.buf-breaking" "--json"
+    exit 0
+    records "expect/bufbreaking-clean.jsonl"
+}
+
+// api.buf-generate: what buf generate writes (the recording's files)
+// compared with the committed outputs buf.gen.yaml names under the
+// module; a stale one is drift.
+case libs-api-bufgen-findings {
+    env "STUB_TOOLS" "%tree%/rec/bufgen-findings:%tree%/rec/versions"
+    env "STUB_ROOT" "%tree%"
+    env "STUB_STATE" "%case%/stub-applied"
+    step "stub" "link" "%case%/bin" "buf" "protoc" "hurl" "hurlfmt" "k6" "openapi-changes"
+    step "stub" "write" "protos/gen/a_pb2.py" "stale"
+    run "check" "--only" "api.buf-generate" "--json"
+    exit 1
+    records "expect/bufgen-findings.jsonl"
+}
+
+case libs-api-bufgen-clean {
+    env "STUB_TOOLS" "%tree%/rec/bufgen-clean:%tree%/rec/versions"
+    env "STUB_ROOT" "%tree%"
+    env "STUB_STATE" "%case%/stub-applied"
+    step "stub" "link" "%case%/bin" "buf" "protoc" "hurl" "hurlfmt" "k6" "openapi-changes"
+    run "check" "--only" "api.buf-generate" "--json"
+    exit 0
+    records "expect/bufgen-clean.jsonl"
+}
+
+case libs-api-vet {
+    run "vet" "map"
+    exit 0
+}
+
+case libs-api-configure {
+    layer "run/libs/api-configure"
+    env "STUB_TOOLS" "%tree%/rec/hurlfmt-clean:%tree%/rec/versions"
+    env "STUB_ROOT" "%tree%"
+    step "stub" "link" "%case%/bin" "buf" "protoc" "hurl" "hurlfmt" "k6" "openapi-changes"
+    run "check" "--only" "api.hurlfmt" "--json"
+    exit 0
+    stdout "\"members\":[\"hurl/t.hurl\"]"
+}
+
+// api.spectral-lint: the standalone Spectral under the ruleset beside
+// the document, read as SARIF: the ruleset's error and the bundled
+// rules' warnings.
+case libs-api-spectral-findings {
+    layer "run/libs/api-tools"
+    env "STUB_TOOLS" "%tree%/rec/spectral-findings:%tree%/rec/versions"
+    env "STUB_ROOT" "%tree%"
+    step "stub" "link" "%case%/bin" "spectral"
+    run "check" "--only" "api.spectral-lint" "--json"
+    exit 1
+    records "expect/spectral-findings.jsonl"
+}
+
+// flatc and protoc-gen-go are pinned by the runtimes go.mod requires; a
+// FlatBuffers schema has a class.
+case libs-api-tools-pinned-by-go-mod {
+    layer "run/libs/api-tools"
+    run "tools" "list"
+    exit 0
+    stdout "tool api.flatc pin 25.12.19 from go.mod version"
+    stdout "tool api.protoc-gen-go pin 1.36.11 from go.mod version"
+}
+
+case libs-api-flatbuffers-schema-class {
+    layer "run/libs/api-tools"
+    run "classify" "schema/events.fbs"
+    exit 0
+    stdout "file schema/events.fbs class flatbuffers-schema"
+}

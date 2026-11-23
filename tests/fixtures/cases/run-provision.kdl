@@ -1,0 +1,466 @@
+defaults kind=relmap fixture="run/base" {
+    layer "run/provision"
+}
+
+// ---- end run: concurrency, environment, scratch ----
+
+// ---- run: tools and the store ----
+
+// Tools. A tool with a recipe is provisioned between planning and
+// running: the recipe's steps fill a store entry, the version probe runs
+// against it, and the task's provenance names the entry and the probed
+// version. What was resolved is recorded in map.local/tools.lock.kdl,
+// beside a .gitignore that keeps the directory out of the repository.
+case run-provision-recipe {
+    run "check" "--json"
+    exit 0
+    errors
+    stderr "demo.lint@.  check clean"
+    file-holds "map.local/tools.lock.kdl" #"tool "demo.rt" platform="#
+    file-holds "map.local/tools.lock.kdl" #"version="3.1.4" pin="3.1" provenance="store:"#
+    file-holds "map.local/.gitignore" "*"
+    records "scenarios/records/provision.jsonl"
+}
+
+// Tools. A task's PATH is led by the store entry of its tool, and
+// `{tool.NAME}` is the path of the tool's executable.
+case run-provision-path {
+    run "run" "demo.path"
+    exit 0
+    file-holds "%case%/path.log" "%case%/home/.cache/relmap/store/v1/entries/demo.rt/3.1/"
+    file-holds "%case%/path.log" "/bin/rt"
+}
+
+// `--no-install` runs no recipe: a tool not yet installed is missing.
+case run-provision-no-install {
+    run "check" "--no-install"
+    exit 3
+    errors "RELMAP-TOOL001"
+    stderr "demo.lint@.  check skipped"
+    stderr "tool-missing"
+    no-file "map.local/tools.lock.kdl"
+}
+
+// `--no-install` uses what is installed.
+case run-provision-no-install-warm {
+    step "relmap" "tools" "install"
+    run "check" "--no-install"
+    exit 0
+    stderr "demo.lint@.  check clean"
+}
+
+// `--offline` fetches nothing and runs no installer that may: a recipe
+// with a run step is refused while its entry is not in the store.
+case run-provision-offline-refused {
+    run "check" "--offline"
+    exit 3
+    errors "RELMAP-TOOL004"
+    stderr "tool-offline-refused"
+}
+
+// `--offline` uses the entry the store already holds.
+case run-provision-offline-warm {
+    step "relmap" "tools" "install"
+    run "check" "--offline"
+    exit 0
+    stderr "demo.lint@.  check clean"
+}
+
+// `--frozen` with a lock that records what is resolved.
+case run-provision-frozen-matches {
+    step "relmap" "tools" "install"
+    run "check" "--frozen"
+    exit 0
+    stderr "demo.lint@.  check clean"
+}
+
+// `--frozen` never rewrites the lock: resolving a tool to something
+// other than what the lock records is a failure, found before anything
+// is installed.
+case run-provision-frozen-mismatch {
+    step "relmap" "tools" "install"
+    step "stub" "subst" "map/tools.kdl" "3.1.4" "3.1.5"
+    run "check" "--frozen"
+    exit 3
+    errors "RELMAP-TOOL005"
+    stderr "tool-lock-mismatch: recipe: the frozen lock records 3.1.4 store:"
+    stderr "from another recipe or pin; nothing was installed"
+    file-holds "map.local/tools.lock.kdl" "3.1.4"
+}
+
+// `--frozen` on a fresh checkout, which has no lock: tools resolve and
+// install as usual, and the lock is not written.
+case run-provision-frozen-fresh {
+    run "check" "--frozen"
+    exit 0
+    stderr "demo.lint@.  check clean"
+    no-file "map.local/tools.lock.kdl"
+}
+
+// The store flags hold for every verb: under test, fix and run, with
+// nothing installed, `--no-install` finds the tool missing, `--offline`
+// refuses the installer, and `--frozen` with no lock installs without
+// writing one; with the tool installed and locked, all three run.
+case run-provision-test-no-install {
+    step "stub" "cp" "variants/verbs.kdl" "map/verbs.kdl"
+    run "test" "--no-install"
+    exit 3
+    errors "RELMAP-TOOL001"
+    stderr "tool-missing"
+    no-file "map.local/tools.lock.kdl"
+}
+
+case run-provision-test-offline {
+    step "stub" "cp" "variants/verbs.kdl" "map/verbs.kdl"
+    run "test" "--offline"
+    exit 3
+    errors "RELMAP-TOOL004"
+    stderr "tool-offline-refused"
+    no-file "map.local/tools.lock.kdl"
+}
+
+case run-provision-test-frozen {
+    step "stub" "cp" "variants/verbs.kdl" "map/verbs.kdl"
+    run "test" "--frozen"
+    exit 0
+    stderr "demo.suite@.  run   clean"
+    no-file "map.local/tools.lock.kdl"
+}
+
+case run-provision-test-warm {
+    step "stub" "cp" "variants/verbs.kdl" "map/verbs.kdl"
+    step "relmap" "tools" "install"
+    run "test" "--offline" "--no-install" "--frozen"
+    exit 0
+    stderr "demo.suite@.  run   clean"
+}
+
+case run-provision-fix-no-install {
+    step "stub" "cp" "variants/verbs.kdl" "map/verbs.kdl"
+    run "fix" "--no-install"
+    exit 3
+    errors "RELMAP-TOOL001" "RELMAP-TOOL001"
+    stderr "tool-missing"
+    no-file "map.local/tools.lock.kdl"
+}
+
+case run-provision-fix-offline {
+    step "stub" "cp" "variants/verbs.kdl" "map/verbs.kdl"
+    run "fix" "--offline"
+    exit 3
+    errors "RELMAP-TOOL004" "RELMAP-TOOL004"
+    stderr "tool-offline-refused"
+    no-file "map.local/tools.lock.kdl"
+}
+
+case run-provision-fix-frozen {
+    step "stub" "cp" "variants/verbs.kdl" "map/verbs.kdl"
+    run "fix" "--frozen"
+    exit 0
+    stderr "demo.fmt@."
+    no-file "map.local/tools.lock.kdl"
+}
+
+case run-provision-fix-warm {
+    step "stub" "cp" "variants/verbs.kdl" "map/verbs.kdl"
+    step "relmap" "tools" "install"
+    run "fix" "--offline" "--no-install" "--frozen"
+    exit 0
+    stderr "demo.fmt@."
+}
+
+case run-provision-run-no-install {
+    step "stub" "cp" "variants/verbs.kdl" "map/verbs.kdl"
+    run "run" "demo.hello" "--no-install"
+    exit 3
+    errors "RELMAP-TOOL001"
+    stderr "tool-missing"
+    no-file "map.local/tools.lock.kdl"
+}
+
+case run-provision-run-offline {
+    step "stub" "cp" "variants/verbs.kdl" "map/verbs.kdl"
+    run "run" "demo.hello" "--offline"
+    exit 3
+    errors "RELMAP-TOOL004"
+    stderr "tool-offline-refused"
+    no-file "map.local/tools.lock.kdl"
+}
+
+case run-provision-run-frozen {
+    step "stub" "cp" "variants/verbs.kdl" "map/verbs.kdl"
+    run "run" "demo.hello" "--frozen"
+    exit 0
+    stderr "demo.hello@."
+    no-file "map.local/tools.lock.kdl"
+}
+
+case run-provision-run-warm {
+    step "stub" "cp" "variants/verbs.kdl" "map/verbs.kdl"
+    step "relmap" "tools" "install"
+    run "run" "demo.hello" "--offline" "--no-install" "--frozen"
+    exit 0
+    stderr "demo.hello@."
+}
+
+// Store. An entry whose executable is no longer what was installed is
+// rebuilt, once, and the run goes on.
+case run-provision-corrupt-entry-rebuilt {
+    step "relmap" "tools" "install"
+    step "sh" "damage.sh" "%case%" "demo.rt"
+    run "check"
+    exit 0
+    stderr "demo.lint@.  check clean"
+}
+
+// Store. An entry that fails its integrity check again right after the
+// rebuild is fatal for the tool.
+case run-provision-corrupt-twice {
+    env "RELMAP_STORE_FAULT" "corrupt-after-install:demo.rt"
+    run "check"
+    exit 3
+    errors "RELMAP-TOOL007"
+    stderr "tool-store-corrupt"
+}
+
+// `relmap store verify` hashes every installed executable again.
+case run-store-verify-damaged {
+    step "relmap" "tools" "install"
+    step "sh" "damage.sh" "%case%" "demo.rt"
+    run "store" "verify"
+    exit 1
+    errors "RELMAP-TOOL007"
+    stdout "damaged"
+    stdout "store: entries=1 damaged=1"
+}
+
+// An intact store verifies.
+case run-store-verify-intact {
+    step "relmap" "tools" "install"
+    run "store" "verify"
+    exit 0
+    stdout "entry demo.rt version 3.1.4 platform"
+    stdout "intact"
+    stdout "store: entries=1 damaged=0"
+}
+
+// `relmap store path` prints where the store lives.
+case run-store-path {
+    run "store" "path"
+    exit 0
+    stdout "%case%/home/.cache/relmap/store/v1"
+}
+
+// RELMAP_STORE places the store.
+case run-store-path-overridden {
+    env "RELMAP_STORE" "%case%/elsewhere"
+    run "store" "path"
+    exit 0
+    stdout "%case%/elsewhere/v1"
+}
+
+// `relmap store ls` lists the installed entries.
+case run-store-ls {
+    step "relmap" "tools" "install"
+    run "store" "ls"
+    exit 0
+    stdout "entry demo.rt version 3.1.4 platform"
+    stdout "store: entries=1"
+}
+
+// `relmap store gc` leaves an entry used within the period alone.
+case run-store-gc-keeps-recent {
+    step "relmap" "tools" "install"
+    run "store" "gc"
+    exit 0
+    stdout "store: removed=0 busy=0"
+}
+
+// `relmap store gc --older-than DAYS` removes what was not used for that long.
+case run-store-gc-removes-old {
+    step "relmap" "tools" "install"
+    run "store" "gc" "--older-than" "0"
+    exit 0
+    stdout "removed entry demo.rt version 3.1.4"
+    stdout "store: removed=1 busy=0"
+}
+
+// `--dry-run` says what would be removed and removes nothing.
+case run-store-gc-dry-run {
+    step "relmap" "tools" "install"
+    step "relmap" "store" "gc" "--older-than" "0" "--dry-run"
+    run "store" "ls"
+    exit 0
+    stdout "store: entries=1"
+}
+
+// A store that can be placed nowhere is said so.
+case run-store-unavailable {
+    unset "HOME"
+    run "store" "path"
+    exit 3
+    errors "RELMAP-TOOL010"
+    stderr "no store location: none of RELMAP_STORE, XDG_CACHE_HOME and HOME is set"
+}
+
+// `relmap tools list` shows each declared tool with its pin and what the
+// local lock records; before anything is resolved it records nothing.
+case run-tools-list {
+    run "tools" "list"
+    exit 0
+    stdout "tool demo.rt pin 3.1 from declared version - provenance - used yes"
+    stdout "tool demo.stub pin - from - version - provenance - used no"
+}
+
+// After an install the lock's resolution is listed.
+case run-tools-list-resolved {
+    step "relmap" "tools" "install"
+    run "tools" "list" "--json"
+    exit 0
+    stdout #"{"type":"header","schema":"relmap-tools/1","query":"tools list","root":"%tree%","platform":"#
+    stdout #"{"type":"tool","name":"demo.rt","used":true,"pin":"3.1","pin_source":"declared","state":"recorded","version":"3.1.4","provenance":"store:"#
+    stdout #"{"type":"tool","name":"demo.stub","used":false,"pin":null,"pin_source":null,"state":"recorded","version":null,"provenance":null,"key":null,"bins":[],"installed":false,"size":null,"seconds":null,"cause":null,"detail":null,"notes":[],"hints":[],"outside_runs":false}"#
+}
+
+// `relmap tools install` resolves every tool an action in effect uses,
+// installing what a recipe provides, and writes the lock.
+case run-tools-install {
+    run "tools" "install"
+    exit 0
+    stdout "tool demo.rt ok version 3.1.4 provenance store:"
+    stdout "installed"
+    file-holds "map.local/tools.lock.kdl" #"tool "demo.rt""#
+}
+
+// Without names it installs only what a whole-repository check, fix,
+// test or install would run: a tool only a runnable action names, or
+// only an action that selects nothing here, is left alone until it is
+// named or used.
+case run-tools-install-only-what-runs {
+    step "stub" "cp" "variants/idle.kdl" "map/idle.kdl"
+    run "tools" "install"
+    exit 0
+    stdout "tool demo.rt ok version 3.1.4 provenance store:"
+    stdout-lacks "demo.runner"
+    stdout-lacks "demo.lister"
+    file-lacks "map.local/tools.lock.kdl" #"tool "demo.runner""#
+}
+
+case run-tools-install-named-run-only {
+    step "stub" "cp" "variants/idle.kdl" "map/idle.kdl"
+    run "tools" "install" "demo.runner"
+    exit 0
+    stdout "tool demo.runner ok version 2.0.0 provenance store:"
+    file-holds "map.local/tools.lock.kdl" #"tool "demo.runner""#
+}
+
+// A tool named to `tools install` must be declared.
+case run-tools-install-named-unknown {
+    run "tools" "install" "demo.nope"
+    exit 2
+    stderr "relmap: no tool is named demo.nope"
+}
+
+// `relmap tools doctor` says whether each tool in use can be had as
+// things stand, installing nothing: one a recipe would install is
+// installable, which withholds nothing; one no provider has is missing.
+case run-tools-doctor-missing {
+    run "tools" "doctor"
+    exit 0
+    errors
+    stdout "platform"
+    stdout "tool demo.rt installable"
+}
+
+// Once installed, the doctor finds it.
+case run-tools-doctor-ok {
+    step "relmap" "tools" "install"
+    run "tools" "doctor"
+    exit 0
+    stdout "tool demo.rt ok version 3.1.4 provenance store:"
+}
+
+// Named, `tools doctor` asks about those tools alone, used or not; a
+// name no tool has is a usage error, as for `tools install`.
+case run-tools-doctor-named {
+    run "tools" "doctor" "demo.stub"
+    exit 0
+    stdout "tool demo.stub ok version 1.2.3 provenance host:"
+    stdout-lacks "demo.rt"
+}
+
+case run-tools-doctor-named-unknown {
+    run "tools" "doctor" "demo.nope"
+    exit 2
+    stderr "relmap: no tool is named demo.nope"
+}
+
+// The local tool lock lies under map.local/ and is no map document: the
+// map reads as before once it is written.
+case run-tool-lock-not-a-map-document {
+    step "relmap" "tools" "install"
+    run "list" "tools"
+    exit 0
+    errors
+    stdout "tool demo.rt provide [recipe] prune [] configured []"
+}
+
+// A local tool lock that does not read by its schema refuses the run.
+case run-tool-lock-unreadable {
+    step "stub" "write" "map.local/tools.lock.kdl" "lock-is-not-this"
+    run "check"
+    exit 3
+    errors "RELMAP-TOOL011"
+    stderr "the local tool lock does not read"
+}
+
+// A lock that cannot be written is a warning: the run itself is not
+// affected.
+case run-tool-lock-unwritable {
+    step "stub" "write" "map.local" "not-a-directory"
+    run "check"
+    exit 0
+    stderr "warning[RELMAP-TOOL012]: the local tool lock was not written"
+    stderr "demo.lint@.  check clean"
+}
+
+// ---- verdict stream: plan says what the run would do ----
+// A tool a recipe installs is not had yet: `plan` keeps its tasks and
+// says the run installs it first, as `check` then does.
+case run-plan-recipe-installs-first {
+    run "plan" "check"
+    exit 0
+    stdout "demo.lint@."
+    stdout "demo.rt is not had yet: the run installs it first (tool-missing: recipe: not in the store (no-install))"
+    stdout-lacks "tool-missing: demo.rt"
+}
+
+// Under --no-install the run would install nothing: plan shows the skip
+// `check --no-install` makes.
+case run-plan-recipe-no-install-skips {
+    run "plan" "check" "--no-install"
+    exit 0
+    stdout "demo.lint@."
+    stdout "tool-missing: demo.rt: recipe: not in the store (no-install)"
+}
+
+// `tools doctor` says a tool a recipe would install can be had, and
+// withholds nothing for it.
+case run-doctor-recipe-installable {
+    run "tools" "doctor"
+    exit 0
+    errors
+    stdout "tool demo.rt installable: recipe: not in the store (no-install)"
+}
+
+// A map with one recipe tool and one host-only tool: a shim for the
+// first, none for the second.
+case env-tools-shims-host-only {
+    run "tools" "shims" "--out" "%tree%/shims"
+    exit 0
+    stdout "shim rt"
+    stdout-lacks "shim stub"
+    stdout "names=1 written=1 unchanged=0 removed=0 foreign=0 host-only=1"
+    file-holds "shims/rt" "tools exec --shim 'rt'"
+    no-file "shims/stub"
+}

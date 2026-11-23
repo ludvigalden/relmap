@@ -1,0 +1,16 @@
+defaults kind=relmap fixture="run/libs/swift"
+
+// ---- swift library ----
+// The Flutter and Swift SDKs are over a gigabyte each: their actions
+// are covered by vet and configure only, with no recorded run.
+case libs-swift-vet {
+    run "vet" "map"
+    exit 0
+}
+
+case libs-swift-configure {
+    layer "run/libs/swift-configure"
+    run "plan" "check" "--only" "swift.swift-format" "--json"
+    exit 0
+    stdout "swift.swift-format"
+}

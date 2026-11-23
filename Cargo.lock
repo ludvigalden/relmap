@@ -799,6 +799,7 @@ dependencies = [
 name = "relmap-fixtures"
 version = "0.1.0"
 dependencies = [
+ "cases-kdl",
  "serde_json",
 ]
 

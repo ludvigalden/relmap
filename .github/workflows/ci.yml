@@ -11,7 +11,8 @@
 # actions against that relmap and a fake cloud
 # (.github/actions/deploy-lib/e2e.sh). The fixture suite runs in two
 # shards side by side, each taking every other case of the suite's own
-# list (tests/fixtures/cases.txt), so together they run every case.
+# list (relmap list cases: one per case file under tests/fixtures/cases),
+# so together they run every case.
 # `actions` runs the pipeline's own action tests.
 #
 # A tree is tested once. A run that passes records its tree as gated
@@ -187,17 +188,24 @@ jobs:
           build-inputs: ${{ env.BUILD_INPUTS }}
       - name: Run the fixture suite's shard
         run: |
-          mapfile -t cases < <(awk -v n="$SHARDS" -v i="$SHARD" \
-            '/^case / { if (c++ % n == i - 1) print "--case=relmap.fixtures::" $2 }' \
-            tests/fixtures/cases.txt)
+          mapfile -t ids < <(relmap list cases relmap.fixtures |
+            sed -n 's/^case relmap\.fixtures::\([^ ]*\) .*/\1/p' | LC_ALL=C sort)
+          cases=()
+          i=0
+          for id in "${ids[@]}"; do
+            if [ $((i % SHARDS)) -eq $((SHARD - 1)) ]; then
+              cases+=("--case=relmap.fixtures::$id")
+            fi
+            i=$((i + 1))
+          done
           echo "shard $SHARD of $SHARDS: ${#cases[@]} case(s)"
-          # The shards split the case lines; relmap must find no case they
-          # do not, or a case would run in no shard.
-          listed="$(grep -c '^case ' tests/fixtures/cases.txt)"
+          # The shards split the cases relmap lists; the run must find no
+          # case they do not, or a case would run in no shard.
+          listed="${#ids[@]}"
           found="$(relmap plan test --only relmap.fixtures 2>&1 |
             sed -n 's/^suite relmap\.fixtures  discovered \([0-9]*\) .*/\1/p')"
-          if [ "$listed" != "$found" ]; then
-            echo "::error::the shards split $listed case line(s); relmap discovers ${found:-none}"
+          if [ "$listed" = 0 ] || [ "$listed" != "$found" ]; then
+            echo "::error::the shards split $listed case(s); relmap discovers ${found:-none}"
             exit 1
           fi
           relmap test --only relmap.fixtures "${cases[@]}"

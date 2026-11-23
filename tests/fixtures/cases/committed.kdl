@@ -1,0 +1,766 @@
+defaults fixture="committed/base"
+
+// ==== what may be committed as a test ====
+
+// committed/base: a repository of four languages that committed a Go
+// test file, a Python one and a Rust source holding a test before the
+// rule. Each case makes a git repository of it, commits it, and then
+// makes its change from variants/. The check here is the
+// `committed-tests` task alone: the libraries are imported for their
+// classes and their test-names, and the actions that would need the
+// real tools are off or select nothing.
+
+// By default the change being checked may add no test code: a new file
+// of a test class, a new source that holds a test, a test added to a
+// source that held none, a test added to a test file, a new script that
+// calls the runner. Each is named with what was added, and only that.
+case committed-test-new-code-refused kind=relmap {
+    step "git" "init" "-q" "-b" "main"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "base"
+    step "stub" "cp" "variants/add_test.go" "pkg/add_test.go"
+    step "stub" "cp" "variants/lib_with_test.rs" "src/lib.rs"
+    step "stub" "cp" "variants/lib_with_test.rs" "src/fresh.rs"
+    step "stub" "cp" "variants/test_calc_second.py" "src/test_calc.py"
+    step "stub" "cp" "variants/one.spec.js" "src/one.spec.js"
+    run "check"
+    exit 1
+    stderr "committed-tests      check findings       0     5"
+    stderr "pkg/add_test.go is a new file holding test TestAdd"
+    stderr "src/lib.rs gains test code it did not hold before (two_is_two)"
+    stderr "src/fresh.rs is a new file holding test two_is_two"
+    stderr "src/test_calc.py gains test code it did not hold before (test_two)"
+    stderr "src/one.spec.js is a new file holding test one is one"
+    stderr-lacks "test_one"
+    stderr-lacks "TestOld"
+    stderr-lacks "three_is_three"
+    stderr "5 error(s)"
+}
+
+// The same as records: one finding of the task per file, each carrying
+// the rule's code.
+case committed-test-new-code-refused-json kind=relmap {
+    step "git" "init" "-q" "-b" "main"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "base"
+    step "stub" "cp" "variants/add_test.go" "pkg/add_test.go"
+    run "check" "--json"
+    exit 1
+    stdout "\"type\":\"task\",\"id\":\"committed-tests\",\"action\":\"committed-tests\",\"form\":\"check\",\"status\":\"findings\""
+    stdout "\"action\":\"committed-tests\",\"rule\":\"RELMAP-POL001\",\"severity\":\"error\""
+    stdout "\"path\":\"pkg/add_test.go\""
+}
+
+// A tree with nothing new passes, and the task says what it looked at.
+case committed-test-nothing-new-passes kind=relmap {
+    step "git" "init" "-q" "-b" "main"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "base"
+    step "stub" "write" "src/calc.py" "changed"
+    run "check"
+    exit 0
+    stderr "committed-tests      check clean"
+    stderr "1 changed file(s), 0 with test code"
+    stderr-lacks "RELMAP-POL"
+}
+
+// A file of a test class that declares no test follows its file: new, it
+// is refused; edited where it stood, it is left alone.
+case committed-test-new-helper-of-a-test-class-refused kind=relmap {
+    step "git" "init" "-q" "-b" "main"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "base"
+    step "stub" "cp" "variants/helper_test.go" "pkg/helper_test.go"
+    run "check"
+    exit 1
+    stderr "pkg/helper_test.go is a new file holding a file of the test class go-test"
+}
+
+case committed-test-edited-helper-of-a-test-class-passes kind=relmap {
+    step "stub" "cp" "variants/helper_test.go" "pkg/helper_test.go"
+    step "git" "init" "-q" "-b" "main"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "base"
+    step "stub" "append" "pkg/helper_test.go" "//edited"
+    run "check"
+    exit 0
+    stderr-lacks "RELMAP-POL"
+}
+
+// What is no test code by construction: the same files under a suite's
+// root and in what its cases use, in an area of fixture data, and under
+// an exclusion.
+case committed-test-suite-fixture-and-excluded-paths-pass kind=relmap {
+    overlay "exempt"
+    step "git" "init" "-q" "-b" "main"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "base"
+    step "stub" "cp" "variants/add_test.go" "scenarios/add_test.go"
+    step "stub" "cp" "variants/test_calc_second.py" "worlds/test_world.py"
+    step "stub" "cp" "variants/lib_with_test.rs" "data/sample.rs"
+    step "stub" "cp" "variants/one.spec.js" "vendor/one.spec.js"
+    run "check"
+    exit 0
+    stderr "committed-tests      check clean"
+    stderr-lacks "RELMAP-POL"
+}
+
+// The control: the same four files anywhere else in that map are
+// refused.
+case committed-test-beside-the-exempt-paths-refused kind=relmap {
+    overlay "exempt"
+    step "git" "init" "-q" "-b" "main"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "base"
+    step "stub" "cp" "variants/add_test.go" "pkg/add_test.go"
+    step "stub" "cp" "variants/test_calc_second.py" "src/test_world.py"
+    step "stub" "cp" "variants/lib_with_test.rs" "src/sample.rs"
+    step "stub" "cp" "variants/one.spec.js" "src/one.spec.js"
+    run "check"
+    exit 1
+    stderr "4 error(s)"
+}
+
+// An exception by path: the Go test it covers is left alone and the
+// exception is listed with its reason; the Rust test beside it is still
+// refused.
+case committed-test-allowed-path-excused-and-listed kind=relmap {
+    overlay "allow-path"
+    step "git" "init" "-q" "-b" "main"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "base"
+    step "stub" "cp" "variants/add_test.go" "pkg/add_test.go"
+    step "stub" "cp" "variants/lib_with_test.rs" "src/fresh.rs"
+    run "check"
+    exit 1
+    stderr #"committed-tests: allowed path "pkg/**": vectors of the wire format; cheaper than a scenario for each"#
+    stderr "src/fresh.rs is a new file holding test two_is_two"
+    stderr-lacks "add_test.go"
+    stderr "1 error(s)"
+}
+
+// Exceptions by language and by unit: a new Go test and a new test in
+// the unit are excused and listed with form, target and reason; a new
+// Python test outside the unit is refused.
+case committed-test-allowed-kind-and-unit kind=relmap {
+    overlay "allow-kind-unit"
+    step "git" "init" "-q" "-b" "main"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "base"
+    step "stub" "cp" "variants/add_test.go" "pkg/add_test.go"
+    step "stub" "cp" "variants/test_api.py" "svc/test_api.py"
+    step "stub" "cp" "variants/test_api.py" "src/test_api.py"
+    run "check"
+    exit 1
+    stderr "committed-tests: allowed kind go (the rule is off for it): the Go packages are vendored with their tests"
+    stderr "committed-tests: allowed unit svc: the service is tested by its framework's runner"
+    stderr "src/test_api.py is a new file holding test test_serve"
+    stderr-lacks "add_test.go is a new"
+    stderr-lacks "svc/test_api.py is a new"
+    stderr "1 error(s)"
+}
+
+// The exceptions a map may not make. One without a reason is no map.
+case tests-allow-without-reason-refused kind=relmap {
+    overlay "allow-no-reason"
+    run "vet" "map"
+    exit 1
+    stderr "reason"
+}
+
+// One under map.local/ is refused, and excuses nothing.
+case tests-allow-in-local-document-refused kind=relmap {
+    overlay "allow-local"
+    run "vet" "map"
+    exit 1
+    errors "RELMAP-TST013"
+    stderr "tests allow in map.local/ would excuse committed test code on this machine alone"
+}
+
+case tests-allow-in-local-document-excuses-nothing kind=relmap {
+    overlay "allow-local"
+    step "git" "init" "-q" "-b" "main"
+    step "git" "add" "-A"
+    step "git" "rm" "-q" "--cached" "-r" "map.local"
+    step "git" "commit" "-q" "-m" "base"
+    step "stub" "cp" "variants/add_test.go" "pkg/add_test.go"
+    run "check"
+    exit 1
+    stderr "pkg/add_test.go is a new file holding test TestAdd"
+    stderr-lacks "committed-tests: allowed"
+}
+
+// One that matches nothing is stale: a path no file lies under, a unit
+// that is none, a unit kind the repository holds none of.
+case tests-allow-matching-nothing-refused kind=relmap {
+    overlay "allow-unmatched"
+    run "vet" "map"
+    exit 1
+    errors "RELMAP-TST022" "RELMAP-TST022" "RELMAP-TST022"
+    stderr #"tests allow "nowhere/**" matches no file of the map"#
+    stderr #"tests allow unit="pkg" names no unit of the repository"#
+    stderr "tests allow kind=rust-crate matches no file and no unit of the repository"
+}
+
+// One line, one form; and a kind is a language library or a unit kind.
+case tests-allow-misshapen-refused kind=relmap {
+    overlay "allow-misshapen"
+    run "vet" "map"
+    exit 1
+    errors "RELMAP-TST021" "RELMAP-TST021" "RELMAP-TST021"
+    stderr "tests allow names more than one of path patterns, kind= and unit="
+    stderr "tests allow names nothing"
+    stderr "tests allow kind=cobol names no language library and no unit kind"
+}
+
+// The exceptions that are well made vet clean.
+case tests-allow-well-made-vets-clean kind=relmap {
+    overlay "allow-kind-unit"
+    run "vet" "map"
+    exit 0
+    errors
+}
+
+// `committed-tests allow`: nothing is refused, and the summary says the
+// rule is off.
+case committed-tests-allow-turns-the-rule-off kind=relmap {
+    overlay "off"
+    step "git" "init" "-q" "-b" "main"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "base"
+    step "stub" "cp" "variants/add_test.go" "pkg/add_test.go"
+    run "check"
+    exit 0
+    stderr "committed-tests: off: policy committed-tests allow (map/policy.kdl)"
+    stderr-lacks "RELMAP-POL001"
+}
+
+// The default, written, is the default.
+case committed-tests-changed-written-is-the-default kind=relmap {
+    overlay "changed-written"
+    step "git" "init" "-q" "-b" "main"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "base"
+    step "stub" "cp" "variants/add_test.go" "pkg/add_test.go"
+    run "check"
+    exit 1
+    stderr "pkg/add_test.go is a new file holding test TestAdd"
+}
+
+// Forty test files that were there before, a change that touches none of
+// them, and one of them renamed without an edit: nothing is refused, and
+// the summary counts them so the pass is not read as a clean bill. The
+// Rust source that holds a test is not among the forty: no untouched
+// file is opened to count.
+case committed-test-earlier-files-counted-not-reported kind=relmap {
+    step "sh" "tools/many.sh" "38"
+    step "git" "init" "-q" "-b" "main"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "base"
+    step "git" "mv" "pkg/many/case7_test.go" "pkg/many/seventh_test.go"
+    step "stub" "write" "src/calc.py" "changed"
+    run "check"
+    exit 0
+    stderr "committed-tests: 40 earlier test file(s) not reported; policy committed-tests strict, or check --strict-tests, reports them"
+    stderr-lacks "RELMAP-POL"
+}
+
+// The same tree under `strict`: every file of test code is an error,
+// the Rust source among them.
+case committed-test-strict-refuses-every-file kind=relmap {
+    overlay "strict"
+    step "sh" "tools/many.sh" "38"
+    step "git" "init" "-q" "-b" "main"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "base"
+    run "check"
+    exit 1
+    stderr "strict, every tracked file: 41 file(s) of test code"
+    stderr "src/legacy.rs holds committed test code (test three_is_three)"
+    stderr "pkg/old_test.go holds committed test code (test TestOld and 1 more)"
+    stderr "41 error(s)"
+    stderr-lacks "earlier test file(s) not reported"
+}
+
+// And under the default with --strict-tests: the same forty-one as
+// warnings, and the exit unchanged.
+case committed-test-strict-tests-flag-warns kind=relmap {
+    step "sh" "tools/many.sh" "38"
+    step "git" "init" "-q" "-b" "main"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "base"
+    run "check" "--strict-tests"
+    exit 0
+    errors
+    stderr "warning[RELMAP-POL001]: src/legacy.rs holds committed test code (test three_is_three)"
+    stderr "committed-tests: --strict-tests: 41 more file(s) of committed test code, reported as warnings"
+    stderr "0 error(s)"
+}
+
+// --strict-tests leaves what the change adds an error.
+case committed-test-strict-tests-flag-keeps-errors kind=relmap {
+    step "git" "init" "-q" "-b" "main"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "base"
+    step "stub" "cp" "variants/add_test.go" "pkg/add_test.go"
+    run "check" "--strict-tests"
+    exit 1
+    stderr "pkg/add_test.go is a new file holding test TestAdd"
+    stderr "warning[RELMAP-POL001]: pkg/old_test.go holds committed test code"
+    stderr "1 error(s)"
+}
+
+// A local document may tighten the rule for its machine, and may not
+// loosen it.
+case committed-tests-local-strict-stands kind=relmap {
+    overlay "local-strict"
+    step "git" "init" "-q" "-b" "main"
+    step "git" "add" "-A"
+    step "git" "rm" "-q" "--cached" "-r" "map.local"
+    step "git" "commit" "-q" "-m" "base"
+    run "check"
+    exit 1
+    stderr "3 error(s)"
+}
+
+case committed-tests-local-loosening-refused kind=relmap {
+    overlay "local-loosens"
+    run "vet" "map"
+    exit 1
+    errors "RELMAP-TST013"
+    stderr "policy committed-tests allow in map.local/ would loosen the rule (changed) on this machine alone"
+}
+
+case committed-tests-local-loosening-has-no-effect kind=relmap {
+    overlay "local-loosens"
+    step "git" "init" "-q" "-b" "main"
+    step "git" "add" "-A"
+    step "git" "rm" "-q" "--cached" "-r" "map.local"
+    step "git" "commit" "-q" "-m" "base"
+    step "stub" "cp" "variants/add_test.go" "pkg/add_test.go"
+    run "check"
+    exit 1
+    stderr "pkg/add_test.go is a new file holding test TestAdd"
+}
+
+case committed-tests-written-twice-refused kind=relmap {
+    overlay "twice"
+    run "vet" "map"
+    exit 1
+    errors "RELMAP-TST020"
+    stderr "policy committed-tests is written as strict here and as changed in another document of the same layer"
+}
+
+// With no base to be had the change is what is not committed, and the
+// summary says so: a clean tree is not a checked history.
+case committed-test-no-base-clean-tree-says-so kind=relmap {
+    step "git" "init" "-q" "-b" "main"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "base"
+    run "check"
+    exit 0
+    stderr "committed-tests: uncommitted changes only, no base"
+    stderr "uncommitted changes, no base: 0 changed file(s)"
+}
+
+case committed-test-no-base-uncommitted-edit-refused kind=relmap {
+    step "git" "init" "-q" "-b" "main"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "base"
+    step "stub" "cp" "variants/test_calc_second.py" "src/test_calc.py"
+    run "check"
+    exit 1
+    stderr "committed-tests: uncommitted changes only, no base"
+    stderr "src/test_calc.py gains test code it did not hold before (test_two)"
+}
+
+// With a base the change is what the branch added since it, committed
+// or not: a test committed on the branch is refused in a clean tree, and
+// the summary no longer speaks of a missing base.
+case committed-test-base-range-covers-committed-work kind=relmap {
+    step "git" "init" "-q" "-b" "main"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "base"
+    step "git" "checkout" "-q" "-b" "topic"
+    step "stub" "cp" "variants/add_test.go" "pkg/add_test.go"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "topic"
+    run "check" "--base" "main"
+    exit 1
+    stderr "pkg/add_test.go is a new file holding test TestAdd"
+    stderr-lacks "no base"
+}
+
+// The control: against its own tip the branch added nothing.
+case committed-test-base-at-head-finds-nothing kind=relmap {
+    step "git" "init" "-q" "-b" "main"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "base"
+    step "git" "checkout" "-q" "-b" "topic"
+    step "stub" "cp" "variants/add_test.go" "pkg/add_test.go"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "topic"
+    run "check" "--base" "HEAD"
+    exit 0
+    stderr-lacks "RELMAP-POL"
+    stderr-lacks "no base"
+}
+
+// Tests that were there may be worked on. A body edited, a test
+// deleted, the file renamed and edited: no finding, the file counted
+// among the earlier ones.
+case committed-test-body-edit-passes kind=relmap {
+    step "git" "init" "-q" "-b" "main"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "base"
+    step "stub" "cp" "variants/old_body_edited_test.go" "pkg/old_test.go"
+    run "check"
+    exit 0
+    stderr "1 changed file(s), 1 with test code, 1 earlier content(s) read, 2 earlier test file(s) not reported"
+    stderr-lacks "RELMAP-POL"
+}
+
+case committed-test-deleted-test-passes kind=relmap {
+    step "git" "init" "-q" "-b" "main"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "base"
+    step "stub" "cp" "variants/old_one_deleted_test.go" "pkg/old_test.go"
+    run "check"
+    exit 0
+    stderr "1 with test code, 1 earlier content(s) read, 2 earlier test file(s) not reported"
+    stderr-lacks "RELMAP-POL"
+}
+
+case committed-test-renamed-and-edited-file-passes kind=relmap {
+    step "git" "init" "-q" "-b" "main"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "base"
+    step "git" "mv" "pkg/old_test.go" "pkg/sum_test.go"
+    step "stub" "append" "pkg/sum_test.go" "//moved"
+    step "git" "add" "-A"
+    run "check"
+    exit 0
+    stderr "1 with test code, 1 earlier content(s) read, 2 earlier test file(s) not reported"
+    stderr-lacks "RELMAP-POL"
+}
+
+// A renamed test function is one name gone and one come: a warning,
+// since a rename cannot be told from a swap, and the exit unchanged.
+case committed-test-renamed-function-warns kind=relmap {
+    step "git" "init" "-q" "-b" "main"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "base"
+    step "stub" "cp" "variants/old_one_renamed_test.go" "pkg/old_test.go"
+    run "check"
+    exit 0
+    errors
+    stderr "warning[RELMAP-POL002]: pkg/old_test.go: 1 test name(s) went and as many came (TestOldest); taken for renamed tests, not for new ones"
+    stderr "0 error(s)"
+}
+
+// A base that cannot be read is loud: every tracked file holding test
+// code counts as new, and each finding says why.
+case committed-test-unknown-base-counts-as-new kind=relmap {
+    step "git" "init" "-q" "-b" "main"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "base"
+    run "check" "--base" "no-such-branch"
+    exit 1
+    stderr "pkg/old_test.go holds test TestOld and 1 more, all of it counted as new: its earlier content could not be read (the base no-such-branch names no commit here: fetch it, or name another --base)"
+    stderr "committed-tests: the base no-such-branch cannot be read, so every tracked file holding test code counts as new"
+    stderr "3 error(s)"
+}
+
+// The same in a shallow clone: the commit before the tip is not there.
+case committed-test-shallow-clone-base-counts-as-new kind=relmap {
+    step "git" "init" "-q" "-b" "main"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "base"
+    step "stub" "cp" "variants/old_body_edited_test.go" "pkg/old_test.go"
+    step "git" "commit" "-q" "-am" "edit"
+    step "git" "clone" "-q" "--depth" "1" "file://%tree%" "shallow"
+    cwd "shallow"
+    run "check" "--base" "HEAD~1"
+    exit 1
+    stderr "pkg/old_test.go holds test TestOld and 1 more, all of it counted as new: its earlier content could not be read (the base HEAD~1 names no commit here"
+}
+
+// The control: in the full repository the same base reads, and the body
+// edit passes.
+case committed-test-full-clone-base-reads kind=relmap {
+    step "git" "init" "-q" "-b" "main"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "base"
+    step "stub" "cp" "variants/old_body_edited_test.go" "pkg/old_test.go"
+    step "git" "commit" "-q" "-am" "edit"
+    run "check" "--base" "HEAD~1"
+    exit 0
+    stderr "1 with test code, 1 earlier content(s) read"
+    stderr-lacks "RELMAP-POL"
+}
+
+// The cost follows the change, not the tree: of three hundred test
+// files, three are edited; git's own trace shows one cat-file batch, and
+// the task read three earlier contents through it.
+case committed-test-earlier-content-read-in-one-batch kind=program {
+    step "sh" "tools/many.sh" "300"
+    step "git" "init" "-q" "-b" "main"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "base"
+    step "sh" "tools/touch-three.sh"
+    run "sh" "tools/one-batch.sh"
+    exit 0
+    stdout "check exit 0"
+    stdout "cat-file batches: 1"
+    stdout "3 changed file(s), 3 with test code, 3 earlier content(s) read"
+}
+
+// A request's paths bound the rule as they bound the other tasks.
+case committed-test-request-paths-bound-the-rule kind=relmap {
+    step "git" "init" "-q" "-b" "main"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "base"
+    step "stub" "cp" "variants/add_test.go" "pkg/add_test.go"
+    step "stub" "cp" "variants/lib_with_test.rs" "src/fresh.rs"
+    run "check" "src"
+    exit 1
+    stderr "src/fresh.rs is a new file holding test two_is_two"
+    stderr-lacks "add_test.go"
+    stderr "1 error(s)"
+}
+
+// Outside a git work tree nothing is tracked: a map that says nothing of
+// the rule hears nothing of it, and one that asks for it is told it did
+// not run.
+case committed-tests-without-git-default-is-silent kind=relmap {
+    step "stub" "cp" "variants/add_test.go" "pkg/add_test.go"
+    run "check"
+    stderr-lacks "committed-tests"
+}
+
+case committed-tests-without-git-strict-is-told kind=relmap {
+    overlay "strict"
+    run "check"
+    stderr "committed-tests: not checked: this is no git work tree"
+}
+
+// A language in use whose library declares neither a test class nor
+// test-names is named: the rule does not pass for it in silence.
+case committed-tests-unchecked-language-named kind=relmap {
+    overlay "swift"
+    step "git" "init" "-q" "-b" "main"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "base"
+    run "check"
+    exit 0
+    stderr "committed-tests: unchecked for swift: no library of theirs declares a test class or test-names"
+}
+
+case committed-tests-checked-languages-not-named kind=relmap {
+    step "git" "init" "-q" "-b" "main"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "base"
+    run "check"
+    exit 0
+    stderr-lacks "unchecked for"
+}
+
+// A crate's tests directory and the cfg-gated forms: strict refuses
+// them all -- a file under tests/ by construction (the class), the
+// attribute-macro and compound-cfg fns by their names, whatever the
+// #[test] form.
+case committed-test-crate-tests-dir-and-cfg-forms-refused kind=relmap {
+    overlay "tests-dir"
+    step "git" "init" "-q" "-b" "main"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "base"
+    run "check"
+    exit 1
+    stderr "strict, every tracked file: 9 file(s) of test code"
+    stderr "tests/helper.rs holds committed test code (a file of the test class rust-test)"
+    stderr "tests/it.rs holds committed test code (test two_is_two)"
+    stderr "src/harness.rs holds committed test code (test polls and 1 more)"
+    stderr "tests/forms.rs holds committed test code (test polls and 2 more)"
+    stderr "src/gated.rs holds committed test code (test util)"
+    stderr "src/cfgmod.rs holds committed test code (test probe)"
+}
+
+// The same directory under the default rule: a NEW file under tests/ is
+// refused as test code by construction, whatever it holds; the earlier
+// ones stay unreported.
+case committed-test-new-crate-tests-file-refused kind=relmap {
+    overlay "tests-dir"
+    remove "map/policy.kdl"
+    step "git" "init" "-q" "-b" "main"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "base"
+    step "stub" "write" "tests/new.rs" "pub"
+    step "git" "add" "-A"
+    run "check"
+    exit 1
+    stderr "tests/new.rs is a new file holding a file of the test class rust-test"
+    stderr-lacks "src/gated.rs holds committed test code"
+}
+
+// In the pre-commit hook the change is what is staged: a staged test
+// file refuses the commit from the check duty, and no test runs.
+case committed-test-staged-refused-by-hook kind=relmap {
+    step "git" "init" "-q" "-b" "main"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "base"
+    step "stub" "cp" "variants/add_test.go" "pkg/add_test.go"
+    step "git" "add" "pkg/add_test.go"
+    run "hook" "run" "pre-commit"
+    exit 1
+    errors "RELMAP-POL001"
+    stderr "error[RELMAP-POL001]: pkg/add_test.go is a new file holding test TestAdd"
+    stderr-lacks "go.test"
+    stdout "hook pre-commit: refused"
+}
+
+// What is staged is judged, not the work tree: a test added and not
+// staged does not refuse the commit of another file.
+case committed-test-unstaged-test-passes-the-hook kind=relmap {
+    step "git" "init" "-q" "-b" "main"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "base"
+    step "stub" "cp" "variants/add_test.go" "pkg/add_test.go"
+    step "stub" "write" "src/calc.py" "changed"
+    step "git" "add" "src/calc.py"
+    run "hook" "run" "pre-commit"
+    exit 0
+    errors
+    stdout "hook pre-commit: ok"
+}
+
+// A staged edit of an earlier test passes the hook; its earlier content
+// is HEAD's.
+case committed-test-staged-body-edit-passes-the-hook kind=relmap {
+    step "git" "init" "-q" "-b" "main"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "base"
+    step "stub" "cp" "variants/old_body_edited_test.go" "pkg/old_test.go"
+    step "git" "add" "pkg/old_test.go"
+    run "hook" "run" "pre-commit"
+    exit 0
+    errors
+    stdout "hook pre-commit: ok"
+}
+
+// The rule is part of the checks duty: --no-checks leaves it out.
+case committed-test-hook-without-checks-leaves-the-rule-out kind=relmap {
+    step "git" "init" "-q" "-b" "main"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "base"
+    step "stub" "cp" "variants/add_test.go" "pkg/add_test.go"
+    step "git" "add" "pkg/add_test.go"
+    run "hook" "run" "pre-commit" "--no-checks"
+    exit 0
+    errors
+    stdout "hook pre-commit: ok"
+}
+
+// A file forced into the index from a directory git ignores (a work
+// case, a companion) is a finding wherever it lies.
+case tracked-ignored-forced-file-refused kind=relmap {
+    overlay "ignored"
+    rename "gitignore" ".gitignore"
+    step "git" "init" "-q" "-b" "main"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "base"
+    step "stub" "cp" "variants/case.txt" "scratch/case.txt"
+    step "git" "add" "-f" "scratch/case.txt"
+    run "check"
+    exit 1
+    stderr "git tracks scratch/case.txt, which the repository's own ignore rules ignore"
+    stderr "RELMAP-POL003"
+    stderr "1 error(s)"
+}
+
+case tracked-ignored-forced-file-refused-by-hook kind=relmap {
+    overlay "ignored"
+    rename "gitignore" ".gitignore"
+    step "git" "init" "-q" "-b" "main"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "base"
+    step "stub" "cp" "variants/case.txt" "scratch/case.txt"
+    step "git" "add" "-f" "scratch/case.txt"
+    run "hook" "run" "pre-commit"
+    exit 1
+    errors "RELMAP-POL003"
+    stdout "hook pre-commit: refused"
+}
+
+// One that was tracked before the change is counted, not refused, until
+// the map says strict.
+case tracked-ignored-earlier-file-counted kind=relmap {
+    overlay "ignored"
+    rename "gitignore" ".gitignore"
+    step "stub" "cp" "variants/case.txt" "scratch/case.txt"
+    step "git" "init" "-q" "-b" "main"
+    step "git" "add" "-A"
+    step "git" "add" "-f" "scratch/case.txt"
+    step "git" "commit" "-q" "-m" "base"
+    run "check"
+    exit 0
+    stderr "committed-tests: 1 earlier tracked file(s) git ignores not reported; strict reports them"
+    stderr-lacks "RELMAP-POL003"
+}
+
+case tracked-ignored-earlier-file-refused-under-strict kind=relmap {
+    overlay "ignored-strict"
+    rename "gitignore" ".gitignore"
+    step "stub" "cp" "variants/case.txt" "scratch/case.txt"
+    step "git" "init" "-q" "-b" "main"
+    step "git" "add" "-A"
+    step "git" "add" "-f" "scratch/case.txt"
+    step "git" "commit" "-q" "-m" "base"
+    run "check"
+    exit 1
+    stderr "git tracks scratch/case.txt, which the repository's own ignore rules ignore"
+    stderr-lacks "git ignores not reported"
+}
+
+case tracked-ignored-earlier-file-warned-by-strict-tests kind=relmap {
+    overlay "ignored"
+    rename "gitignore" ".gitignore"
+    step "stub" "cp" "variants/case.txt" "scratch/case.txt"
+    step "git" "init" "-q" "-b" "main"
+    step "git" "add" "-A"
+    step "git" "add" "-f" "scratch/case.txt"
+    step "git" "commit" "-q" "-m" "base"
+    run "check" "--strict-tests"
+    exit 0
+    errors
+    stderr "warning[RELMAP-POL003]: git tracks scratch/case.txt, which the repository's own ignore rules ignore"
+}
+
+// An ignored file nobody tracks is nothing to report.
+case tracked-ignored-untracked-file-passes kind=relmap {
+    overlay "ignored"
+    rename "gitignore" ".gitignore"
+    step "git" "init" "-q" "-b" "main"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "base"
+    step "stub" "cp" "variants/case.txt" "scratch/case.txt"
+    run "check"
+    exit 0
+    stderr-lacks "RELMAP-POL003"
+    stderr-lacks "git ignores"
+}
+
+// The hook reads what is staged, not what the work tree holds: a test
+// staged and then taken out of the work tree's copy still refuses the
+// commit.
+case committed-test-staged-content-is-what-is-judged kind=relmap {
+    step "git" "init" "-q" "-b" "main"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "base"
+    step "stub" "cp" "variants/lib_with_test.rs" "src/lib.rs"
+    step "git" "add" "src/lib.rs"
+    step "stub" "cp" "variants/lib_plain.rs" "src/lib.rs"
+    run "hook" "run" "pre-commit"
+    exit 1
+    errors "RELMAP-POL001"
+    stderr "src/lib.rs gains test code it did not hold before (two_is_two)"
+}

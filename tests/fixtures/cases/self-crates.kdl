@@ -1,0 +1,33 @@
+defaults kind=relmap fixture="self-crates"
+
+// relmap's own rule, over five crates whose manifests depend on one
+// another as relmap's do: the deciding crates hold, and a deciding crate
+// that builds on run-exec breaks it twice, once for run-exec and once
+// for the tool store behind it.
+case self-rule-clean {
+    run "vet" "map"
+    exit 0
+    stdout "ok: vet map documents=2 files=14 components=5 parts=5 edges=3"
+    errors
+}
+
+case invalid-self-rule-run-exec {
+    layer "invalid/self-rule-run-exec"
+    run "vet" "map"
+    exit 1
+    errors "RELMAP-RULE001" "RELMAP-RULE001"
+    stderr "rule deciding-not-executing: pkg/rs/release-model reaches pkg/rs/run-exec along pkg/rs/release-model -build-> pkg/rs/run-exec, which the rule forbids (the deciding crates never depend on the executing crates)"
+    stderr "pkg/rs/release-model reaches pkg/rs/tool-store along pkg/rs/release-model -build-> pkg/rs/run-exec -build-> pkg/rs/tool-store"
+    stderr "--> map/rules.kdl:4:5"
+}
+
+// With no kind in effect that infers imports, the check reads nothing,
+// and vet map warns that it is not evaluated instead of passing it.
+case valid-import-check-elided {
+    layer "valid/import-check-elided"
+    run "vet" "map"
+    exit 0
+    stderr "warning[RELMAP-RULE003]: check undeclared-import is not evaluated: no file of the map belongs to a kind that infers imports"
+    stderr "--> map/rules.kdl:3:5"
+    errors
+}

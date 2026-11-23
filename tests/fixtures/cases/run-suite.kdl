@@ -1,0 +1,178 @@
+defaults kind=relmap fixture="run/base" {
+    layer "run/suite-decl"
+}
+
+// The test layer. A suite binds one repository-level test action and
+// says where its cases are and how they are found; a provider is an
+// environment a suite or a case requires. Declaring them changes no
+// other verb's output.
+
+// A suite, an environment and a capability provider, and a path that
+// needs no test: the map vets clean and each is listed on one line.
+case suite-declared-vets {
+    run "vet" "map"
+    exit 0
+    errors
+    stdout "ok: vet map documents=2"
+}
+
+case suite-list-suites {
+    run "list" "suites"
+    exit 0
+    stdout "suite demo.scenarios action demo.scenarios discover static:files select case protocol - roots [cases] requires [demo.stack] tags [sign-in] labels [] excludes 0 whole allow"
+}
+
+case suite-list-providers {
+    run "list" "providers"
+    exit 0
+    stdout "provider demo.browser kind capability needs [demo.stack] platforms [linux] checks [probe] claims [] states [] inputs []"
+    stdout "provider demo.stack kind environment needs [] platforms [] checks [] claims [memory:512MiB lock:stack-ports:host] states [values:same store:any] inputs [stack/**]"
+}
+
+// A suite names its action; an action nothing declares is refused.
+case suite-action-missing {
+    step "stub" "cp" "variants/action-missing.kdl" "map/extra.kdl"
+    run "vet" "map"
+    exit 1
+    errors "RELMAP-TST001"
+    stderr "suite demo.orphan binds demo.nowhere, which no document declares"
+}
+
+// A suite binds a test action on repo: a lint action is no engine, and
+// an action on files has its findings filtered to the request, which
+// would hide a failed case.
+case suite-action-not-test-or-not-repo {
+    step "stub" "cp" "variants/action-kind.kdl" "map/extra.kdl"
+    run "vet" "map"
+    exit 1
+    errors "RELMAP-TST002" "RELMAP-TST003"
+    stderr "suite demo.lints binds demo.lint, an action of kind lint"
+    stderr "suite demo.files binds demo.each, which runs on files"
+}
+
+// One action, one suite.
+case suite-action-shared {
+    step "stub" "cp" "variants/action-shared.kdl" "map/extra.kdl"
+    run "vet" "map"
+    exit 1
+    errors "RELMAP-TST004"
+    stderr "suites demo.again and demo.scenarios both bind demo.scenarios"
+}
+
+// A suite that selects cases needs a command line that takes them; one
+// that hands its engine nothing must not name them.
+case suite-select-without-placeholder {
+    step "stub" "cp" "variants/select-placeholder.kdl" "map/extra.kdl"
+    run "vet" "map"
+    exit 1
+    errors "RELMAP-TST005" "RELMAP-TST006"
+    stderr "suite demo.plain selects by case, and the run form of demo.plain names neither {cases} nor {cases.file}"
+    stderr "suite demo.handed selects by suite, which hands its engine nothing"
+}
+
+// Providers that need one another in a circle are named with the chain;
+// a provider or a tag nothing declares is named with who asked for it.
+case suite-provider-cycle-and-undeclared-names {
+    step "stub" "cp" "variants/providers.kdl" "map/extra.kdl"
+    run "vet" "map"
+    exit 1
+    errors "RELMAP-TST008" "RELMAP-TST008" "RELMAP-TST009" "RELMAP-TST012" "RELMAP-TST012"
+    stderr "providers need one another in a circle: demo.north -> demo.south -> demo.west -> demo.north"
+    stderr "provider demo.lonely names provider demo.missing, which no document declares"
+    stderr "suite demo.other names provider demo.absent, which no document declares"
+    stderr "suite demo.other names tag sign-up, which no facet declares"
+    stderr "suite demo.other names tag unheard, which no facet declares"
+}
+
+// An engine that runs only the whole suite cannot leave a labelled or
+// excluded case out, run one alone, or keep cases of different providers
+// or state tokens apart: each such declaration is refused.
+case suite-partition-impossible-declared {
+    step "stub" "cp" "variants/partition.kdl" "map/extra.kdl"
+    run "vet" "map"
+    exit 1
+    errors "RELMAP-TST007" "RELMAP-TST007" "RELMAP-TST007" "RELMAP-TST007" "RELMAP-TST007"
+    stderr "suite demo.whole selects by suite, and label slow needs its cases left out of other runs"
+    stderr "label alone needs its cases run alone and left out of other runs"
+    stderr #"exclude "needs a licence this host lacks" needs its cases left out of every run"#
+    stderr #"relate "one.txt" needs cases with their own providers kept apart"#
+    stderr "state values share=same of provider demo.stack needs cases with different tokens kept apart"
+}
+
+// What the schema admits and the layer cannot use: each is said where
+// it is declared.
+case suite-and-provider-shapes {
+    step "stub" "cp" "variants/shapes.kdl" "map/extra.kdl"
+    run "vet" "map"
+    exit 1
+    stderr "demo.shaped declares two static enumerators"
+    stderr "discover static of demo.shaped: lines needs a case expression capturing the group `id`"
+    stderr #"demo.shaped claims memory "lots", which is no size"#
+    stderr #"demo.shaped claims lock "ports" without scope=run|checkout|host"#
+    stderr "discover engine of demo.listed declares no run"
+    stderr "discover engine of demo.listed names no inputs"
+    stderr "demo.listed says checks required without protocol 1"
+    stderr "demo.opaque selects by case and discovers nothing"
+    stderr "demo.tidy is a capability and declares a state"
+    stderr "demo.tidy is a capability and declares clean"
+    stderr "the probe of demo.tidy uses a placeholder"
+    errors "RELMAP-TST006" "RELMAP-TST006" "RELMAP-TST006" "RELMAP-TST006" "RELMAP-TST006" "RELMAP-TST006" "RELMAP-TST006" "RELMAP-TST010" "RELMAP-TST010" "RELMAP-TST010" "RELMAP-TST011"
+}
+
+// The test layer is the same on every machine: a local document may not
+// declare a suite or a provider, switch or configure the action a suite
+// binds, or excuse changed paths.
+case suite-local-document-refused {
+    step "stub" "cp" "variants/local.kdl" "map.local/mine.kdl"
+    run "vet" "map"
+    exit 1
+    errors "RELMAP-TST013" "RELMAP-TST013" "RELMAP-TST013" "RELMAP-TST014" "RELMAP-TST014"
+    stderr "suite demo.mine is declared in map.local/"
+    stderr "provider demo.mine is declared in map.local/"
+    stderr "configure demo.scenarios in map.local/ changes demo.scenarios, which suite demo.scenarios binds"
+    stderr "a switch of demo.scenarios in map.local/ changes whether suite demo.scenarios runs"
+    stderr "untested in map.local/ would excuse changed paths on this machine alone"
+}
+
+// A run verb does not start over a test layer it cannot read as
+// declared: the request is refused as the map's.
+case suite-broken-layer-refuses-runs {
+    step "stub" "cp" "variants/action-missing.kdl" "map/extra.kdl"
+    run "test" "--json"
+    exit 2
+    errors "RELMAP-TST001"
+    stdout "\"state\":\"vacuous\",\"cause\":\"map-invalid\",\"exit\":2"
+}
+
+// A census verb reads the same map with a broken test layer as without:
+// the layer is not part of what it answers.
+case suite-broken-layer-leaves-census {
+    step "stub" "cp" "variants/action-missing.kdl" "map/extra.kdl"
+    run "list" "components"
+    exit 0
+    errors
+}
+
+// A work block without test names: accepted on a suite-bound action,
+// whose suite's discovery says what a work case is; refused on any
+// other.
+case suite-work-block-needs-no-test-names {
+    step "stub" "cp" "variants/work-names.kdl" "map/extra.kdl"
+    run "vet" "map"
+    exit 1
+    errors "RELMAP-WORK007"
+    stderr "the work block of demo.loose: it declares no test-names"
+    stderr-lacks "the work block of demo.bound"
+}
+
+// A relation written without a wildcard names something that exists: a
+// mistyped path would select nothing, and say nothing.
+case suite-relation-dangling {
+    step "stub" "cp" "variants/dangling.kdl" "map/extra.kdl"
+    run "vet" "map"
+    exit 1
+    errors "RELMAP-TST015" "RELMAP-TST015" "RELMAP-TST015"
+    stderr #"suite demo.far declares exercises "scr", which names no file, directory or input of the repository"#
+    stderr #"suite demo.far declares exercises "input:rates""#
+    stderr #"suite demo.far declares uses "worlds/absent.txt""#
+}

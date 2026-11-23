@@ -1,0 +1,652 @@
+defaults fixture="run/base" {
+    layer "run/suite-env"
+}
+
+// ---- what a suite asks of the host: providers, claims, batches ----------
+//
+// The layer run/suite-env holds two suites run by one small engine: the
+// cases of `scenarios` ask something of the host, the one case of
+// `plain` asks nothing. A case replaces map/env.kdl with a variant to
+// say what `scenarios` asks. Nothing waits: a provider that is not
+// ready, memory that is not there and a lock that is held each keep a
+// batch from starting, with the reason, and its cases are not run.
+
+// A capability is probed before the first batch that depends on it, and
+// the batch's record carries what the probe was, how it ended and what
+// it said.
+case suite-env-probe-passes-and-is-recorded kind=relmap {
+    run "test" "--json" "--no-evidence"
+    exit 0
+    errors
+    stdout "\"providers\":[{\"name\":\"demo.net\",\"kind\":\"capability\",\"ready\":true,\"probe_exit\":0,\"probe\":{\"argv\":[\"sh\",\"tools/probe.sh\",\"net\"],\"exit\":0,\"held\":true,\"output\":\"net is up\"}}]"
+    stdout #"{"type":"case","suite":"demo.scenarios","case":"one.txt","batch":"demo.scenarios@.","selected":true,"status":"passed""#
+    stdout "\"state\":\"complete\",\"cause\":null,\"exit\":0"
+    file-holds "probes.log" "net"
+}
+
+// A broken provider. The probe fails: the batches that depend on it are
+// not started, their cases are not run, the run cannot vouch, and the
+// suite that needs nothing still runs.
+case suite-env-probe-fails-dependants-unavailable kind=relmap {
+    step "stub" "write" "down" "net"
+    run "test" "--json" "--no-evidence"
+    exit 3
+    errors "RELMAP-EXE054"
+    stderr "demo.scenarios@.: demo.net: its probe `sh tools/probe.sh net` exited 1: net is not reachable"
+    stdout "\"id\":\"demo.scenarios@.\",\"action\":\"demo.scenarios\",\"form\":\"run\",\"status\":\"skipped\",\"cause\":\"provider-unavailable\""
+    stdout "\"providers\":[{\"name\":\"demo.net\",\"kind\":\"capability\",\"ready\":false,\"why\":\"demo.net: its probe `sh tools/probe.sh net` exited 1: net is not reachable\",\"probe_exit\":1"
+    stdout #"{"type":"case","suite":"demo.scenarios","case":"two.txt","batch":"demo.scenarios@.","selected":true,"status":"not-run","reason":"provider-unavailable""#
+    stdout #"{"type":"case","suite":"demo.plain","case":"alpha.txt","batch":"demo.plain@.","selected":true,"status":"passed""#
+    stdout "\"state\":\"withheld\",\"cause\":\"provider-unavailable\",\"exit\":3"
+    file-holds "batches.log" "plain: alpha.txt"
+    file-lacks "batches.log" "scenarios:"
+}
+
+// One probe answers for every batch of the run.
+case suite-env-probe-runs-once-for-every-batch kind=relmap {
+    step "stub" "cp" "variants/one-each.kdl" "map/env.kdl"
+    run "test" "--no-evidence" "--only" "demo.scenarios"
+    exit 0
+    errors
+    stderr "demo.scenarios@.#3  run   clean"
+    file-holds "probes.log" #"net\n"#
+    file-lacks "probes.log" #"net\nnet"#
+}
+
+// What a probe wrote is kept whole in the evidence tree, and the record
+// of every batch that depends on it names the file.
+case suite-env-probe-output-kept-in-evidence kind=program {
+    step "stub" "write" "down" "net"
+    run "sh" "tools/kept.sh" "%case%/ev"
+    exit 0
+    stdout "exit 3"
+    stdout "kept providers/demo.net/probe.json"
+    stdout "kept providers/demo.net/probe.stderr"
+    stdout "kept providers/demo.net/probe.stdout"
+    stdout "the probe wrote: net is not reachable"
+    stdout "records that name the log: 1"
+}
+
+// A provider that needs another: the needed one is asked first.
+case suite-env-needed-provider-asked-first kind=relmap {
+    step "stub" "cp" "variants/chain.kdl" "map/env.kdl"
+    run "test" "--json" "--no-evidence" "--only" "demo.scenarios"
+    exit 0
+    errors
+    stdout "\"providers\":[{\"name\":\"demo.dns\",\"kind\":\"capability\",\"ready\":true,\"probe_exit\":0"
+    file-holds "probes.log" #"dns\nnet\n"#
+}
+
+// The needed provider is not there: the one that needs it is not asked,
+// and the batch names the provider that failed.
+case suite-env-needed-provider-down kind=relmap {
+    step "stub" "cp" "variants/chain.kdl" "map/env.kdl"
+    step "stub" "write" "down" "dns"
+    run "test" "--json" "--no-evidence" "--only" "demo.scenarios"
+    exit 3
+    errors "RELMAP-EXE054"
+    stderr "demo.dns: its probe `sh tools/probe.sh dns` exited 1: dns is not reachable"
+    stdout #"{"name":"demo.net","kind":"capability","ready":false,"why":"not asked: an earlier provider was not ready","probe_exit":null}"#
+    file-lacks "probes.log" "net"
+    no-file "batches.log"
+}
+
+// A provider that exists on another platform is "this host cannot run
+// it", told apart from "it is broken"; its probe is not run.
+case suite-env-platform-mismatch kind=relmap {
+    step "stub" "cp" "variants/platform.kdl" "map/env.kdl"
+    env "RELMAP_PLATFORM" "macos"
+    run "test" "--json" "--no-evidence" "--only" "demo.scenarios"
+    exit 3
+    errors "RELMAP-EXE055"
+    stderr "demo.scenarios@.: demo.net exists on linux only, and this host is macos"
+    stdout "\"status\":\"not-run\",\"reason\":\"precondition-unsupported\""
+    stdout "\"cause\":\"precondition-unsupported\",\"exit\":3"
+    no-file "probes.log"
+    no-file "batches.log"
+}
+
+case suite-env-platform-match kind=relmap {
+    step "stub" "cp" "variants/platform.kdl" "map/env.kdl"
+    env "RELMAP_PLATFORM" "linux"
+    run "test" "--no-evidence" "--only" "demo.scenarios"
+    exit 0
+    errors
+    file-holds "probes.log" "net"
+}
+
+// A label's provider counts only when the label's cases are selected:
+// without them it is not probed.
+case suite-env-label-provider-not-asked-without-its-cases kind=relmap {
+    step "stub" "cp" "variants/labelled.kdl" "map/env.kdl"
+    run "test" "--json" "--no-evidence" "--only" "demo.scenarios"
+    exit 0
+    errors
+    stdout "\"argv\":[\"sh\",\"tools/engine.sh\",\"scenarios\",\"one.txt\"],\"suite\":\"demo.scenarios\",\"cases\":{\"dispatched\":1"
+    stdout-lacks "\"providers\""
+    no-file "probes.log"
+}
+
+// With them it is, and a label that says `solo` gives each of its cases
+// a batch of its own, apart from the cases that need nothing.
+case suite-env-label-provider-asked-with-its-cases-each-alone kind=relmap {
+    step "stub" "cp" "variants/labelled.kdl" "map/env.kdl"
+    run "test" "--json" "--no-evidence" "--only" "demo.scenarios" "--with" "slow"
+    exit 0
+    errors
+    stdout "\"id\":\"demo.scenarios@.\",\"action\":\"demo.scenarios\""
+    stdout "\"id\":\"demo.scenarios@net,solo#1\",\"action\":\"demo.scenarios\""
+    stdout "\"id\":\"demo.scenarios@net,solo#2\",\"action\":\"demo.scenarios\""
+    stdout "\"argv\":[\"sh\",\"tools/engine.sh\",\"scenarios\",\"three.txt\"],\"suite\":\"demo.scenarios\",\"cases\":{\"dispatched\":1,\"widened\":0,\"passed\":1"
+    stdout "\"argv\":[\"sh\",\"tools/engine.sh\",\"scenarios\",\"two.txt\"],\"suite\":\"demo.scenarios\",\"cases\":{\"dispatched\":1,\"widened\":0,\"passed\":1"
+    stdout #"{"type":"case","suite":"demo.scenarios","case":"three.txt","batch":"demo.scenarios@net,solo#1""#
+    file-holds "probes.log" "net"
+}
+
+// Cases that require different providers never share a batch: the batch
+// of the case with a provider of its own is named after it and asks
+// both.
+case suite-env-different-providers-never-share-a-batch kind=relmap {
+    step "stub" "cp" "variants/apart.kdl" "map/env.kdl"
+    run "test" "--json" "--no-evidence" "--only" "demo.scenarios"
+    exit 0
+    errors
+    stdout "\"argv\":[\"sh\",\"tools/engine.sh\",\"scenarios\",\"one.txt\",\"three.txt\"],\"suite\":\"demo.scenarios\""
+    stdout "\"id\":\"demo.scenarios@db\",\"action\":\"demo.scenarios\""
+    stdout "\"argv\":[\"sh\",\"tools/engine.sh\",\"scenarios\",\"two.txt\"],\"suite\":\"demo.scenarios\",\"cases\":{\"dispatched\":1,\"widened\":0,\"passed\":1,\"failed\":0,\"errored\":0,\"skipped\":0,\"not_run\":0},\"providers\":[{\"name\":\"demo.db\",\"kind\":\"capability\",\"ready\":true"
+    file-holds "batches.log" "scenarios: one.txt three.txt"
+    file-holds "batches.log" "scenarios: two.txt"
+}
+
+// So a provider only one batch needs keeps only that batch back.
+case suite-env-provider-of-one-batch-down-others-run kind=relmap {
+    step "stub" "cp" "variants/apart.kdl" "map/env.kdl"
+    step "stub" "write" "down" "db"
+    run "test" "--no-evidence" "--only" "demo.scenarios"
+    exit 3
+    errors "RELMAP-EXE054"
+    stderr "demo.scenarios@.   run   clean          0     0       2/2"
+    stderr "demo.scenarios@db  run   skipped"
+    stderr "not-run demo.scenarios::two.txt (provider-unavailable)"
+    file-holds "batches.log" "scenarios: one.txt three.txt"
+    file-lacks "batches.log" "scenarios: two.txt"
+}
+
+// A plan asks nothing of the host: it lists each batch's providers with
+// their probes pending, and runs none.
+case suite-env-plan-lists-probe-pending-and-runs-none kind=relmap {
+    step "stub" "cp" "variants/apart.kdl" "map/env.kdl"
+    run "plan" "test" "--only" "demo.scenarios"
+    exit 0
+    stdout "demo.scenarios@db  run   requested"
+    stdout "requires demo.db (capability): probe pending"
+    stdout "requires demo.net (capability): probe pending"
+    no-file "probes.log"
+}
+
+case suite-env-plan-record-names-providers-and-claims kind=relmap {
+    step "stub" "cp" "variants/memory-summed.kdl" "map/env.kdl"
+    run "plan" "test" "--json" "--only" "demo.scenarios"
+    exit 0
+    stdout "\"providers\":[{\"name\":\"demo.stack\",\"kind\":\"environment\",\"platforms\":[],\"probe\":null,\"precondition\":false,\"clean\":false}],\"claims\":[{\"kind\":\"memory\",\"value\":314572800,\"advisory\":false,\"by\":\"suite demo.scenarios\"},{\"kind\":\"memory\",\"value\":314572800,\"advisory\":false,\"by\":\"provider demo.stack\"}]"
+}
+
+// Memory. A claim is held against what the host has available when the
+// batch is about to start, and the batch's record says what the host
+// said of itself.
+case suite-env-memory-claim-fits-and-host-facts-recorded kind=relmap {
+    step "stub" "cp" "variants/memory.kdl" "map/env.kdl"
+    env "RELMAP_MEMINFO" "%tree%/meminfo/plenty"
+    run "test" "--json" "--no-evidence" "--only" "demo.scenarios"
+    exit 0
+    errors
+    stdout "\"claims\":[{\"kind\":\"memory\",\"value\":2147483648,\"by\":\"suite demo.scenarios\",\"checked\":true,\"available\":8589934592}],\"host\":{\"mem_available\":8589934592,\"swap_free\":1073741824,\"load1\":"
+    stdout "\"state\":\"complete\",\"cause\":null,\"exit\":0"
+}
+
+// More than is available: the batch is not started, and nothing waits.
+case suite-env-memory-claim-above-available kind=relmap {
+    step "stub" "cp" "variants/memory.kdl" "map/env.kdl"
+    env "RELMAP_MEMINFO" "%tree%/meminfo/low"
+    run "test" "--json" "--no-evidence" "--only" "demo.scenarios"
+    exit 3
+    errors "RELMAP-EXE056"
+    stderr "demo.scenarios@.: claims 2GiB of memory (suite demo.scenarios 2GiB) and the host has 512MiB available; nothing waits for memory"
+    stdout "\"claims\":[{\"kind\":\"memory\",\"value\":2147483648,\"by\":\"suite demo.scenarios\",\"checked\":true,\"available\":536870912}]"
+    stdout "\"status\":\"not-run\",\"reason\":\"resource-unavailable\""
+    stdout "\"cause\":\"resource-unavailable\",\"exit\":3"
+    no-file "batches.log"
+}
+
+// What a suite and the provider its cases require claim, one invocation
+// needs together.
+case suite-env-memory-claims-of-suite-and-provider-add-up kind=relmap {
+    step "stub" "cp" "variants/memory-summed.kdl" "map/env.kdl"
+    env "RELMAP_MEMINFO" "%tree%/meminfo/low"
+    run "test" "--no-evidence" "--only" "demo.scenarios"
+    exit 3
+    errors "RELMAP-EXE056"
+    stderr "claims 600MiB of memory (suite demo.scenarios 300MiB, provider demo.stack 300MiB) and the host has 512MiB available"
+    no-file "batches.log"
+}
+
+// A host that does not say what it has available cannot hold a claim:
+// the batch is not started, unless the claim is written `advisory`, and
+// then it is recorded as unchecked.
+case suite-env-memory-source-unreadable kind=relmap {
+    step "stub" "cp" "variants/memory.kdl" "map/env.kdl"
+    env "RELMAP_MEMINFO" "%tree%/meminfo/absent"
+    run "test" "--json" "--no-evidence" "--only" "demo.scenarios"
+    exit 3
+    errors "RELMAP-EXE055"
+    stderr "this host does not say what is available"
+    stdout "\"status\":\"not-run\",\"reason\":\"precondition-unsupported\""
+    no-file "batches.log"
+}
+
+case suite-env-memory-advisory-recorded-unchecked kind=relmap {
+    step "stub" "cp" "variants/memory-advisory.kdl" "map/env.kdl"
+    env "RELMAP_MEMINFO" "%tree%/meminfo/absent"
+    run "test" "--json" "--no-evidence" "--only" "demo.scenarios"
+    exit 0
+    errors
+    stdout "\"claims\":[{\"kind\":\"memory\",\"value\":2147483648,\"by\":\"suite demo.scenarios\",\"checked\":false,\"available\":null}],\"host\":{\"mem_available\":null,\"swap_free\":null"
+    file-holds "batches.log" "scenarios: one.txt three.txt two.txt"
+}
+
+// Where the host does say, an advisory claim is held like any other.
+case suite-env-memory-advisory-held-where-the-host-says kind=relmap {
+    step "stub" "cp" "variants/memory-advisory.kdl" "map/env.kdl"
+    env "RELMAP_MEMINFO" "%tree%/meminfo/low"
+    run "test" "--no-evidence" "--only" "demo.scenarios"
+    exit 3
+    errors "RELMAP-EXE056"
+    no-file "batches.log"
+}
+
+// No blind parallel stacks: two batches that claim memory never run at
+// once, where two that claim nothing do.
+case suite-env-memory-claiming-batches-never-overlap kind=relmap {
+    step "stub" "cp" "variants/held-memory.kdl" "map/env.kdl"
+    env "RELMAP_MEMINFO" "%tree%/meminfo/plenty"
+    run "test" "--no-evidence" "--only" "demo.first" "--only" "demo.second" "--max-tools" "2"
+    exit 0
+    errors
+    overlap "overlap.log" 1
+}
+
+case suite-env-batches-that-claim-nothing-overlap kind=relmap {
+    step "stub" "cp" "variants/held-plain.kdl" "map/env.kdl"
+    run "test" "--no-evidence" "--only" "demo.first" "--only" "demo.second" "--max-tools" "2"
+    exit 0
+    errors
+    overlap "overlap.log" 2
+}
+
+// An action bound to no suite claims memory with `memory "SIZE"`: its
+// task and a batch that claims memory never run at once either.
+case suite-env-memory-claiming-action-and-batch-never-overlap kind=relmap {
+    step "stub" "cp" "variants/held-action.kdl" "map/env.kdl"
+    env "RELMAP_MEMINFO" "%tree%/meminfo/plenty"
+    run "test" "--json" "--no-evidence" "--only" "demo.unit-tests" "--only" "demo.second" "--max-tools" "2"
+    exit 0
+    errors
+    stdout "\"id\":\"demo.unit-tests@.\",\"action\":\"demo.unit-tests\",\"form\":\"run\",\"status\":\"clean\""
+    stdout "\"claims\":[{\"kind\":\"memory\",\"value\":67108864,\"by\":\"action demo.unit-tests\",\"checked\":true,\"available\":8589934592}]"
+    overlap "overlap.log" 1
+}
+
+case suite-env-action-and-batch-that-claim-nothing-overlap kind=relmap {
+    step "stub" "cp" "variants/held-action-plain.kdl" "map/env.kdl"
+    run "test" "--no-evidence" "--only" "demo.unit-tests" "--only" "demo.second" "--max-tools" "2"
+    exit 0
+    errors
+    overlap "overlap.log" 2
+}
+
+case suite-env-action-memory-above-available kind=relmap {
+    step "stub" "cp" "variants/held-action.kdl" "map/env.kdl"
+    step "stub" "subst" "map/env.kdl" "64MiB" "4GiB"
+    env "RELMAP_MEMINFO" "%tree%/meminfo/low"
+    run "test" "--no-evidence" "--only" "demo.unit-tests"
+    exit 3
+    errors "RELMAP-EXE056"
+    stderr "demo.unit-tests@.: claims 4GiB of memory (action demo.unit-tests 4GiB) and the host has 512MiB available"
+    no-file "overlap.log"
+}
+
+// A memory claim that is no size is refused where the map is vetted, and
+// no run starts over it.
+case suite-env-action-memory-shape-refused kind=relmap {
+    step "stub" "cp" "variants/memory-shape.kdl" "map/env.kdl"
+    run "vet" "map"
+    exit 1
+    errors "RELMAP-TST040"
+    stderr #"action demo.unit-tests declares memory "lots" is no size; write it as 512MiB or 2GiB"#
+}
+
+case suite-env-action-memory-shape-refuses-runs kind=relmap {
+    step "stub" "cp" "variants/memory-shape.kdl" "map/env.kdl"
+    run "test" "--json" "--no-evidence"
+    exit 2
+    errors "RELMAP-TST040"
+    stdout "\"state\":\"vacuous\",\"cause\":\"map-invalid\",\"exit\":2"
+    no-file "overlap.log"
+}
+
+// A task that claimed memory and was killed from outside the run: the
+// run reports it and starts nothing further that claims memory.
+case suite-env-killed-memory-task-stops-further-claims kind=relmap {
+    step "stub" "cp" "variants/killed.kdl" "map/env.kdl"
+    env "RELMAP_MEMINFO" "%tree%/meminfo/plenty"
+    run "test" "--no-evidence" "--only" "demo.first" "--only" "demo.second"
+    exit 3
+    errors "RELMAP-EXE008" "RELMAP-EXE056"
+    stderr "demo.second@.: an earlier task that claimed memory was killed; nothing further that claims memory is started"
+    no-file "batches.log"
+}
+
+// Locks. Inside one run a lock is a key one batch holds at a time.
+case suite-env-run-lock-serialises-batches kind=relmap {
+    step "stub" "cp" "variants/held-run-lock.kdl" "map/env.kdl"
+    run "test" "--json" "--no-evidence" "--only" "demo.first" "--only" "demo.second" "--max-tools" "2"
+    exit 0
+    errors
+    stdout "\"claims\":[{\"kind\":\"lock\",\"value\":\"db\",\"scope\":\"run\",\"by\":\"suite demo.first\",\"checked\":true}]"
+    overlap "overlap.log" 1
+}
+
+// A lock on the checkout held by another run: the batch is not started,
+// the holder is named, and nothing waits. The record says what a lock
+// does not keep out.
+case suite-env-checkout-lock-held-by-another-run kind=program {
+    step "stub" "cp" "variants/locked.kdl" "map/env.kdl"
+    run "sh" "tools/held-lock.sh"
+    exit 0
+    stdout "second exit 3"
+    stdout "second did not wait"
+    stdout "second names the holder"
+    stdout "second states what a lock does not keep out"
+    stdout "error[RELMAP-EXE057]"
+    stdout "\"status\":\"not-run\",\"reason\":\"resource-busy\""
+    stdout "first exit 0"
+}
+
+// A lock on the checkout keeps out runs in this checkout only; a lock on
+// the host reaches a run in another.
+case suite-env-checkout-lock-leaves-another-checkout-alone kind=program {
+    step "stub" "cp" "variants/locked.kdl" "map/env.kdl"
+    run "sh" "tools/held-lock.sh" "%case%/other"
+    exit 0
+    stdout "second exit 0"
+    stdout "first exit 0"
+    stdout-lacks "RELMAP-EXE057"
+    stdout-lacks "second names the holder"
+}
+
+case suite-env-host-lock-reaches-another-checkout kind=program {
+    step "stub" "cp" "variants/host-locked.kdl" "map/env.kdl"
+    run "sh" "tools/held-lock.sh" "%case%/other"
+    exit 0
+    stdout "second exit 3"
+    stdout "second names the holder"
+    stdout "error[RELMAP-EXE057]"
+    stdout "first exit 0"
+}
+
+// A lock that is free is taken, held for the batch and recorded.
+case suite-env-lock-taken-and-recorded kind=relmap {
+    step "stub" "cp" "variants/locked.kdl" "map/env.kdl"
+    step "stub" "write" "release"
+    run "test" "--json" "--no-evidence" "--only" "demo.scenarios"
+    exit 0
+    errors
+    stdout "\"claims\":[{\"kind\":\"lock\",\"value\":\"stack\",\"scope\":\"checkout\",\"by\":\"suite demo.scenarios\",\"checked\":true}]"
+}
+
+// Preconditions. A precondition is checked before and after every batch
+// that depends on it: two batches, four checks, each in the record.
+case suite-env-precondition-checked-around-every-batch kind=relmap {
+    step "stub" "cp" "variants/precondition.kdl" "map/env.kdl"
+    run "test" "--json" "--no-evidence" "--only" "demo.scenarios" "--max-tools" "1"
+    exit 0
+    errors
+    stdout "\"id\":\"demo.scenarios@.#2\""
+    stdout "\"precondition\":[{\"when\":\"before\",\"argv\":[\"sh\",\"tools/quiet.sh\"],\"exit\":0,\"held\":true,\"output\":\"\"},{\"when\":\"after\",\"argv\":[\"sh\",\"tools/quiet.sh\"],\"exit\":0,\"held\":true,\"output\":\"\"}]"
+    stdout "\"host\":{\"mem_available\":"
+    file-holds "checks.log" #"check 1\ncheck 2\ncheck 3\ncheck 4\n"#
+    file-lacks "checks.log" "check 5"
+}
+
+// It held before the batch and not after it: the cases keep what the
+// engine said of them, and the run cannot vouch. The batch after it is
+// not started.
+case suite-env-precondition-lost-after-the-batch kind=relmap {
+    step "stub" "cp" "variants/precondition.kdl" "map/env.kdl"
+    step "stub" "write" "make-noise"
+    run "test" "--json" "--no-evidence" "--only" "demo.scenarios" "--max-tools" "1"
+    exit 3
+    errors "RELMAP-EXE070" "RELMAP-EXE054"
+    stderr "demo.scenarios@.#1: the precondition of demo.quiet held before the batch and not after it: `sh tools/quiet.sh` exited 1: the host is noisy"
+    stdout "\"id\":\"demo.scenarios@.#1\",\"action\":\"demo.scenarios\",\"form\":\"run\",\"status\":\"error\",\"cause\":\"precondition-lost\""
+    stdout #"{"type":"case","suite":"demo.scenarios","case":"one.txt","batch":"demo.scenarios@.#1","selected":true,"status":"passed""#
+    stdout #"{"type":"case","suite":"demo.scenarios","case":"two.txt","batch":"demo.scenarios@.#2","selected":true,"status":"not-run","reason":"provider-unavailable""#
+    stdout "\"state\":\"withheld\",\"cause\":\"precondition-lost\",\"exit\":3"
+}
+
+// It does not hold before the batch: the batch is not started.
+case suite-env-precondition-fails-before-the-batch kind=relmap {
+    step "stub" "cp" "variants/precondition.kdl" "map/env.kdl"
+    step "stub" "write" "noisy"
+    run "test" "--no-evidence" "--only" "demo.scenarios" "--max-tools" "1"
+    exit 3
+    errors "RELMAP-EXE054" "RELMAP-EXE054"
+    stderr "demo.quiet: its precondition does not hold: `sh tools/quiet.sh` exited 1: the host is noisy"
+    no-file "batches.log"
+}
+
+// Residue. An environment's clean check runs after every batch that
+// depends on it.
+case suite-env-clean-check-holds kind=relmap {
+    step "stub" "cp" "variants/environment.kdl" "map/env.kdl"
+    run "test" "--json" "--no-evidence" "--only" "demo.scenarios"
+    exit 0
+    errors
+    stdout "\"providers\":[{\"name\":\"demo.stack\",\"kind\":\"environment\",\"ready\":true,\"probe_exit\":null,\"clean\":{\"argv\":[\"sh\",\"tools/clean.sh\"],\"exit\":0,\"held\":true,\"output\":\"\"}}]"
+    file-holds "cleans.log" "clean"
+}
+
+// Something is left behind after a batch whose cases all passed: the
+// run cannot vouch.
+case suite-env-residue-after-a-passing-batch kind=relmap {
+    step "stub" "cp" "variants/environment.kdl" "map/env.kdl"
+    step "stub" "write" "leave-residue"
+    run "test" "--json" "--no-evidence" "--only" "demo.scenarios"
+    exit 3
+    errors "RELMAP-EXE069"
+    stderr "demo.scenarios@.: demo.stack left something behind: its clean check `sh tools/clean.sh` exited 1: residue is still there"
+    stdout "\"status\":\"error\",\"cause\":\"teardown-failed\""
+    stdout "\"cases\":{\"dispatched\":3,\"widened\":0,\"passed\":3,\"failed\":0,\"errored\":0,\"skipped\":0,\"not_run\":0}"
+    stdout "\"state\":\"withheld\",\"cause\":\"teardown-failed\",\"exit\":3"
+}
+
+// The check is made whatever ended the batch: after one that was killed
+// at its time limit the residue is found as well.
+case suite-env-residue-after-a-timed-out-batch kind=relmap {
+    step "stub" "cp" "variants/hangs.kdl" "map/env.kdl"
+    step "stub" "write" "leave-residue"
+    run "test" "--no-evidence" "--only" "demo.scenarios"
+    exit 3
+    errors "RELMAP-EXE007" "RELMAP-EXE069"
+    stderr "demo.scenarios@.: demo.stack left something behind: its clean check `sh tools/clean.sh` exited 1: residue is still there"
+    stderr "partial (timeout); exit 3"
+}
+
+// Cancellation. A batch killed at its time limit: what the engine
+// reported before stands, the cases it had not reported did not run, and
+// the run is partial.
+case suite-env-timeout-mid-batch kind=relmap {
+    step "stub" "cp" "variants/hangs.kdl" "map/env.kdl"
+    run "test" "--json" "--no-evidence" "--only" "demo.scenarios"
+    exit 3
+    errors "RELMAP-EXE007"
+    stdout #"{"type":"case","suite":"demo.scenarios","case":"one.txt","batch":"demo.scenarios@.","selected":true,"status":"passed""#
+    stdout #"{"type":"case","suite":"demo.scenarios","case":"three.txt","batch":"demo.scenarios@.","selected":true,"status":"not-run","reason":"not-started""#
+    stdout #"{"type":"case","suite":"demo.scenarios","case":"two.txt","batch":"demo.scenarios@.","selected":true,"status":"not-run","reason":"not-started""#
+    stdout "\"state\":\"partial\",\"cause\":\"timeout\",\"exit\":3"
+    file-holds "cleans.log" "clean"
+}
+
+// An action's `grace` is how long its processes get between the request
+// to end and the kill: an engine that ignores the request is killed
+// after one second where its action says so, well inside the run's own
+// five, and goes on for eight where it says that.
+case suite-env-declared-grace-kills-a-stubborn-engine-sooner kind=program {
+    step "stub" "cp" "variants/grace-short.kdl" "map/env.kdl"
+    run "sh" "tools/grace.sh"
+    exit 0
+    stdout "exit 3"
+    stdout "ended within 3 seconds"
+    stdout "partial (interrupted); exit 3"
+}
+
+case suite-env-declared-grace-lets-a-stubborn-engine-go-on kind=program {
+    step "stub" "cp" "variants/grace-long.kdl" "map/env.kdl"
+    run "sh" "tools/grace.sh"
+    exit 0
+    stdout "exit 3"
+    stdout "ended after 7 seconds or more"
+    stdout "partial (interrupted); exit 3"
+}
+
+// Order. An engine that takes one is told `sorted` or `reverse` and
+// handed its cases that way; a suite whose cases do not depend on their
+// order comes to the same verdicts under both.
+case suite-env-order-sorted kind=relmap {
+    step "stub" "cp" "variants/ordered.kdl" "map/env.kdl"
+    run "test" "--json" "--no-evidence" "--only" "demo.scenarios" "--order" "sorted"
+    exit 0
+    errors
+    stdout "\"cases\":{\"dispatched\":3,\"widened\":0,\"passed\":3,\"failed\":0,\"errored\":0,\"skipped\":0,\"not_run\":0}"
+    stdout "\"order\":{\"asked\":\"sorted\",\"ignored_by\":[]}"
+    file-holds "batches.log" "sorted: one.txt three.txt two.txt"
+}
+
+case suite-env-order-reverse-same-verdicts kind=relmap {
+    step "stub" "cp" "variants/ordered.kdl" "map/env.kdl"
+    run "test" "--json" "--no-evidence" "--only" "demo.scenarios" "--order" "reverse"
+    exit 0
+    errors
+    stdout "\"cases\":{\"dispatched\":3,\"widened\":0,\"passed\":3,\"failed\":0,\"errored\":0,\"skipped\":0,\"not_run\":0}"
+    stdout "\"order\":{\"asked\":\"reverse\",\"ignored_by\":[]}"
+    file-holds "batches.log" "reverse: two.txt three.txt one.txt"
+}
+
+// A planted order dependence shows as a different verdict of one case
+// between the two runs; each run reports what it saw.
+case suite-env-order-dependence-passes-sorted kind=relmap {
+    step "stub" "cp" "variants/ordered.kdl" "map/env.kdl"
+    step "stub" "write" "order-dependent"
+    run "test" "--json" "--no-evidence" "--only" "demo.scenarios" "--order" "sorted"
+    exit 0
+    errors
+    stdout #"{"type":"case","suite":"demo.scenarios","case":"two.txt","batch":"demo.scenarios@.","selected":true,"status":"passed""#
+}
+
+case suite-env-order-dependence-fails-reverse kind=relmap {
+    step "stub" "cp" "variants/ordered.kdl" "map/env.kdl"
+    step "stub" "write" "order-dependent"
+    run "test" "--json" "--no-evidence" "--only" "demo.scenarios" "--order" "reverse"
+    exit 1
+    errors
+    stdout #"{"type":"case","suite":"demo.scenarios","case":"two.txt","batch":"demo.scenarios@.","selected":true,"status":"failed""#
+    stdout #"{"type":"case","suite":"demo.scenarios","case":"one.txt","batch":"demo.scenarios@.","selected":true,"status":"passed""#
+}
+
+// An engine that takes no order is not told one, and the run says so
+// rather than pass for a reversed one.
+case suite-env-order-not-taken-is-said kind=relmap {
+    run "test" "--json" "--no-evidence" "--only" "demo.scenarios" "--order" "reverse"
+    exit 0
+    errors
+    stdout "\"order\":{\"asked\":\"reverse\",\"ignored_by\":[\"demo.scenarios\"]}"
+    stderr "note: --order reverse: the engine of demo.scenarios takes no order; its cases are handed over as always"
+    file-holds "batches.log" "scenarios: one.txt three.txt two.txt"
+}
+
+// --solo runs every selected case in a batch of its own; the cases come
+// to the verdicts they have in one batch.
+case suite-env-solo-runs-each-case-alone kind=relmap {
+    run "test" "--json" "--no-evidence" "--only" "demo.scenarios" "--solo"
+    exit 0
+    errors
+    stdout "\"argv\":[\"sh\",\"tools/engine.sh\",\"scenarios\",\"one.txt\"],\"suite\":\"demo.scenarios\",\"cases\":{\"dispatched\":1,\"widened\":0,\"passed\":1"
+    stdout #"{"type":"case","suite":"demo.scenarios","case":"one.txt","batch":"demo.scenarios@.#1","selected":true,"status":"passed""#
+    stdout #"{"type":"case","suite":"demo.scenarios","case":"three.txt","batch":"demo.scenarios@.#2","selected":true,"status":"passed""#
+    stdout #"{"type":"case","suite":"demo.scenarios","case":"two.txt","batch":"demo.scenarios@.#3","selected":true,"status":"passed""#
+    stdout "\"execution\":{\"cases\":{\"dispatched\":3,\"widened\":0,\"passed\":3,\"failed\":0,\"errored\":0,\"skipped\":0,\"not_run\":0}}"
+    file-holds "probes.log" #"net\n"#
+    file-lacks "probes.log" #"net\nnet"#
+}
+
+// An engine that cannot be handed one case cannot run one alone: the
+// request is refused, and nothing runs.
+case suite-env-solo-refused-for-a-whole-suite-engine kind=relmap {
+    step "stub" "cp" "variants/whole.kdl" "map/env.kdl"
+    run "test" "--json" "--no-evidence" "--only" "demo.scenarios" "--solo"
+    exit 2
+    errors "RELMAP-REQ016"
+    stderr "--solo runs every case in a batch of its own, and the engine of demo.scenarios is handed a whole suite at a time, never one case"
+    stdout "\"state\":\"vacuous\",\"cause\":\"usage\",\"exit\":2"
+    no-file "batches.log"
+}
+
+case suite-env-solo-and-order-are-for-test-only kind=relmap {
+    run "plan" "check" "--solo"
+    exit 2
+    stderr "cases, suites and changes are selected for test only"
+}
+
+// A plan is a function of the selection: planned twice, and over the
+// same cases made again in another order, it has one id, the same
+// batches and the same cases in each.
+case suite-env-plan-is-one-for-one-selection kind=program {
+    step "stub" "cp" "variants/labelled.kdl" "map/env.kdl"
+    run "sh" "tools/plan-twice.sh"
+    exit 0
+    stdout "a plan id is named"
+    stdout "batches: 4"
+    stdout "planned twice: one plan id"
+    stdout "made in another order: one plan id"
+    stdout "the same batches and cases each time"
+}
+
+// A run that answers an earlier one. With nothing named it runs the
+// cases that did not pass there, and its summary and run.json name the
+// run; a case that passed there, a run that is not kept and a run that
+// never finished are each refused as the request's.
+case suite-env-confirms-an-earlier-run kind=program {
+    run "sh" "tools/confirms.sh" "%case%/ev"
+    exit 0
+    stdout "first exit 1"
+    stdout "unnamed exit 0"
+    stdout "unnamed ran scenarios: two.txt"
+    stdout #"unnamed summary "confirms":"RUN""#
+    stdout "unnamed run.json names the run"
+    stdout "named exit 0"
+    stdout "passed exit 2"
+    stdout "error[RELMAP-REQ015]: demo.scenarios::one.txt has no record in the run"
+    stdout "absent exit 2"
+    stdout "error[RELMAP-REQ015]: no run 20200101T000000Z-1-00000000 is kept"
+    stdout "unfinished exit 2"
+    stdout "error[RELMAP-REQ015]: the run unfinished never finished"
+    stdout-lacks "unnamed ran scenarios: one.txt"
+}
+
+// A run that keeps no evidence cannot be answered, and cannot answer.
+case suite-env-confirms-refused-without-evidence kind=relmap {
+    run "test" "--confirms" "20200101T000000Z-1-00000000" "--no-evidence"
+    exit 2
+    stderr "--confirms"
+    no-file "batches.log"
+}
