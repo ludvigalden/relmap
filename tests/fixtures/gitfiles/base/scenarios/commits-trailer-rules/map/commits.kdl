@@ -1,0 +1,11 @@
+// The trailers a message ends in: one it must hold, one it must not,
+// and the value a sign-off may carry.
+repo demo {
+    commits {
+        require-trailer "Co-authored-by"
+        forbid-trailer "Assisted-by"
+        trailer "Signed-off-by" {
+            value "A Fixture <fixture@example.invalid>"
+        }
+    }
+}

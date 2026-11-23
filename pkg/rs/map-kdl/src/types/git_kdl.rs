@@ -2,9 +2,9 @@
 
 //! Logical types contributed by `git.kdl`.
 
-use kdlith_engine::{enum_type, object_type};
+use kdlith_engine::{enum_type, object_type, string_type};
 
-use super::{Name, Switch, Text};
+use super::{Name, Regex, Switch, Text};
 
 enum_type! {
     exhaustive;
@@ -78,21 +78,49 @@ object_type! {
     }
 }
 
+string_type! {
+    pub struct TrailerKey;
+}
+
 object_type! {
     exhaustive;
     pub struct Commits {
         "style" => style: ::core::option::Option<CommitStyle>,
+        "types" => types: ::std::vec::Vec<String>,
+        "scopes" => scopes: ::std::vec::Vec<String>,
+        "subjects" => subjects: ::std::vec::Vec<CommitSubject>,
+        "refusals" => refusals: ::std::vec::Vec<CommitSubject>,
         "max-subject" => max_subject: ::core::option::Option<i64>,
         "body" => body: ::core::option::Option<bool>,
         "trailers" => trailers: ::core::option::Option<bool>,
+        "required-trailers" => required_trailers: ::std::vec::Vec<TrailerKey>,
+        "forbidden-trailers" => forbidden_trailers: ::std::vec::Vec<TrailerKey>,
+        "trailer-values" => trailer_values: ::std::vec::Vec<CommitTrailer>,
         "authors" => authors: ::std::vec::Vec<CommitAuthor>,
+        "committers" => committers: ::std::vec::Vec<CommitAuthor>,
+    }
+}
+
+object_type! {
+    exhaustive;
+    pub struct CommitSubject {
+        "regex" => regex: Regex,
+        "about" => about: ::core::option::Option<Text>,
+    }
+}
+
+object_type! {
+    exhaustive;
+    pub struct CommitTrailer {
+        "key" => key: TrailerKey,
+        "values" => values: ::std::vec::Vec<Text>,
     }
 }
 
 object_type! {
     exhaustive;
     pub struct CommitAuthor {
-        "name" => name: Text,
+        "name" => name: ::core::option::Option<Text>,
         "emails" => emails: ::std::vec::Vec<String>,
     }
 }
@@ -107,6 +135,9 @@ pub(crate) const TYPES: &[::kdlith_engine::TypeShape] = &[
     <IgnoreSet as ::kdlith_engine::Shaped>::SHAPE,
     <GitAttributes as ::kdlith_engine::Shaped>::SHAPE,
     <Lfs as ::kdlith_engine::Shaped>::SHAPE,
+    <TrailerKey as ::kdlith_engine::Shaped>::SHAPE,
     <Commits as ::kdlith_engine::Shaped>::SHAPE,
+    <CommitSubject as ::kdlith_engine::Shaped>::SHAPE,
+    <CommitTrailer as ::kdlith_engine::Shaped>::SHAPE,
     <CommitAuthor as ::kdlith_engine::Shaped>::SHAPE,
 ];

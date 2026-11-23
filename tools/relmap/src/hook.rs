@@ -407,50 +407,28 @@ fn local_paths(run: &mut Run) -> Step {
     Step::Next
 }
 
-/// The commit is authored as an identity `map.local/` names, where it
-/// names any: `git var GIT_AUTHOR_IDENT` against each `author` of its
-/// `commits` block.
+/// The commit is authored and committed as identities the map names,
+/// where it names any: `git var GIT_AUTHOR_IDENT` and
+/// `GIT_COMMITTER_IDENT` against every list in effect, the committed
+/// map's and this machine's (`map.local/`).
 fn author(run: &mut Run) -> Step {
     let Some(declared) = vet::declarations(&run.root) else {
         return Step::Next;
     };
-    let authors = run_model::commits::authors(&declared);
-    if authors.is_empty() {
-        return Step::Next;
-    }
-    let output = crate::git::command(&run.root)
-        .args(["var", "GIT_AUTHOR_IDENT"])
-        .stdin(std::process::Stdio::null())
-        .stderr(std::process::Stdio::null())
-        .output();
-    let ident = match output {
-        Ok(output) if output.status.success() => {
-            String::from_utf8_lossy(&output.stdout).trim().to_owned()
+    for role in [
+        run_model::commits::Role::Author,
+        run_model::commits::Role::Committer,
+    ] {
+        let listed =
+            run_model::commits::identities(&declared, role, run_model::commits::Reach::Commit);
+        if listed.is_empty() {
+            continue;
         }
-        _ => String::new(),
-    };
-    let (matches, name, email) = run_model::commits::author_matches(&authors, &ident);
-    if !matches {
-        let expected: Vec<String> = authors
-            .iter()
-            .map(|author| match author.emails.as_slice() {
-                [] => author.name.clone(),
-                emails => format!("{} <{}>", author.name, emails.join("|")),
-            })
-            .collect();
-        let identity = if ident.is_empty() {
-            "no identity git can tell".to_owned()
-        } else {
-            format!("{name} <{email}>")
-        };
-        run.refuse(
-            &diagnostics::COMMIT_AUTHOR,
-            &format!(
-                "the commit would be authored as {identity}, which the map's local commits block does not name ({})",
-                expected.join(", ")
-            ),
-            "map.local",
-        );
+        let ident = crate::run::pending_ident(&run.root, role);
+        for (local, problem) in crate::run::identity_problems(&declared, role, &ident) {
+            let at = if local { "map.local" } else { "map" };
+            run.refuse(problem.code, &problem.message, at);
+        }
     }
     Step::Next
 }

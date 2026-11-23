@@ -180,6 +180,23 @@ A window that cannot be read as declared withholds the verdict (exit
 `HEAD` does not reach, a shallow checkout whose cut lies inside the
 window, a directory that is no git work tree.
 
+## Before a commit
+
+The same patterns guard what is about to be published, so a match is
+refused before it is in the history the window reads:
+
+- the `pre-commit` hook's checks duty reads each staged path and each
+  line of each staged text file as the index holds it, with the
+  scopes, markers, disables and acceptances of the tree (an acceptance
+  pinned to the SHA-256 of the staged bytes); a match refuses the commit
+  (`RELMAP-POL004`, said as `staged PATH:LINE`). `--no-checks` leaves
+  it out with the other checks;
+- the `commit-msg` hook, and `relmap commit check --message`, read each
+  line of the message being committed (`commit message line N`), whole
+  under every scope, as a commit's message is. Only a `disable` without
+  paths excuses a match there: the message has no path, and no commit
+  to accept yet.
+
 ## Layers: what `map.local/` may say
 
 A pattern belongs to the layer it is declared or used in: a committed

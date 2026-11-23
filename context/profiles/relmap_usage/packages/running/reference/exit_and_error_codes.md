@@ -324,12 +324,15 @@ where the row names none) for the tasks that need it, and fails
 | RELMAP-FILE021   | error   | a `unit` block of a `configure` names no unit or workspace of the kinds the file is written for, or configures a file written once (no `each`)                       |
 | RELMAP-FILE022   | error   | an `lfs` rule's `over` is no size: bytes, or a whole number with `k`, `M` or `G`                                                                                     |
 | RELMAP-FILE023   | error   | git has a file an `lfs` rule sends through git-lfs as a plain blob (`relmap files`, then `git add --renormalize PATH`)                                               |
-| RELMAP-COMMIT001 | error   | a commit subject does not follow the declared style, is empty, or ends in whitespace                                                                                 |
+| RELMAP-COMMIT001 | error   | a commit subject does not follow the declared style, its types or scopes, or a `subject` form; matches a `refuse-subject` form; or is empty or ends in whitespace    |
 | RELMAP-COMMIT002 | error   | a commit subject is longer than `max-subject`                                                                                                                        |
 | RELMAP-COMMIT003 | error   | a commit message has a body and the policy says `body #false`                                                                                                        |
 | RELMAP-COMMIT004 | error   | a commit message ends in trailers and the policy says `trailers #false`                                                                                              |
-| RELMAP-COMMIT005 | error   | the pre-commit hook: the commit would be authored as an identity the local `commits` block does not name                                                             |
-| RELMAP-COMMIT006 | error   | a `commits` block in the wrong layer: an `author` in `map/`, the rules in `map.local/`, or two committed blocks                                                      |
+| RELMAP-COMMIT005 | error   | the commit is (the pre-commit hook, `commit check`) or was (the `commits` task) authored as an identity a list of authors in effect does not name                    |
+| RELMAP-COMMIT006 | error   | a `commits` block in the wrong layer (the rules in `map.local/`), two committed blocks, or rules that do not read or cannot hold together                            |
+| RELMAP-COMMIT007 | error   | a commit message lacks a `require-trailer` key, holds a `forbid-trailer` key, or a trailer whose value no `trailer` block names                                      |
+| RELMAP-COMMIT008 | error   | the commit is or was committed as an identity a list of committers in effect does not name                                                                           |
+| RELMAP-COMMIT009 | error   | a commit message is not UTF-8, or holds a carriage return that ends no line                                                                                          |
 
 | Code          | Level | Condition (`vet map`; a run verb refuses to start, exit 2)                                                                                  |
 | ------------- | ----- | ------------------------------------------------------------------------------------------------------------------------------------------- |

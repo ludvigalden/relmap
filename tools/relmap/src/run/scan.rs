@@ -570,6 +570,194 @@ pub(crate) fn task(world: &World) -> Option<(TaskRecord, Vec<Finding>)> {
     Some((record, scanner.findings))
 }
 
+/// What the patterns in effect find in a commit message not yet
+/// committed: each line, as the history reads a commit's. A disable
+/// everywhere excuses a match; one for some paths, or an acceptance,
+/// cannot, as the message has no path and no commit yet.
+pub(crate) fn message(policy: &Policy, message: &str) -> Vec<run_model::commits::Problem> {
+    let mut scanner = Scanner {
+        policy,
+        findings: Vec::new(),
+        used: BTreeSet::new(),
+        marked: BTreeMap::new(),
+        matches: 0,
+        excused: 0,
+    };
+    for (at, line) in message.split('\n').enumerate() {
+        let number = at + 1;
+        scanner.line(
+            line,
+            Place::default(),
+            &|| format!("commit message line {number}"),
+            None,
+            None,
+        );
+    }
+    scanner
+        .findings
+        .into_iter()
+        .map(|finding| run_model::commits::Problem {
+            code: &diagnostics::SCAN_MATCH,
+            message: finding.message,
+        })
+        .collect()
+}
+
+/// What the patterns in effect find in what is staged: each staged
+/// path, and each line of each staged text file as the index holds it,
+/// excused as the tree's are (an acceptance by the SHA-256 of the
+/// staged bytes). Each match is said on standard error; how many there
+/// were. `None` when the map declares no scan.
+pub(crate) fn staged(world: &World, paths: &[String]) -> Option<usize> {
+    let policy = run_model::scan::policy(&world.mapped.declared)?;
+    let root = &world.root;
+    let mut scanner = Scanner {
+        policy: &policy,
+        findings: Vec::new(),
+        used: BTreeSet::new(),
+        marked: BTreeMap::new(),
+        matches: 0,
+        excused: 0,
+    };
+    let lexes = policy.lexes();
+    let blobs = staged_blobs(root, paths);
+    for (path, bytes) in &blobs {
+        let digest = hex(&Sha256::digest(bytes));
+        let place = Place {
+            path: Some(path),
+            sha256: Some(&digest),
+            commit: None,
+            held: true,
+        };
+        scanner.line(path, place, &|| format!("staged path {path}"), None, None);
+        if bytes[..bytes.len().min(SNIFF)].contains(&0) || bytes.len() > MOST {
+            continue;
+        }
+        let content = String::from_utf8_lossy(bytes);
+        let reading = lexes.then(|| Reading::new(path, &content, &policy));
+        let mut offset = 0;
+        for (at, line) in content.split('\n').enumerate() {
+            let number = u32::try_from(at + 1).unwrap_or(u32::MAX);
+            let within = reading.as_ref().map(|reading| (reading, offset, at + 1));
+            scanner.line(
+                line,
+                place,
+                &|| format!("staged {path}:{number}"),
+                Some(number),
+                within,
+            );
+            offset += line.len() + 1;
+        }
+    }
+    for finding in &scanner.findings {
+        let at = match (&finding.path, finding.line) {
+            (Some(path), Some(line)) => format!("{path}:{line}"),
+            (Some(path), None) => path.clone(),
+            _ => "the index".to_owned(),
+        };
+        eprintln!(
+            "{}",
+            diagnostics::render(
+                Level::Error,
+                &diagnostics::SCAN_MATCH,
+                &finding.message,
+                &at,
+                None
+            )
+        );
+    }
+    if scanner.findings.is_empty() {
+        eprintln!(
+            "hook checks: scan: {} staged file(s), no match{}",
+            blobs.len(),
+            if scanner.excused > 0 {
+                format!(" but {} excused", scanner.excused)
+            } else {
+                String::new()
+            }
+        );
+    }
+    Some(scanner.findings.len())
+}
+
+/// The staged bytes of each of `paths` the index holds as a file, read
+/// with one `git cat-file --batch`; a path staged for deletion, or that
+/// the index holds as a link or a submodule, has none.
+fn staged_blobs(root: &Path, paths: &[String]) -> Vec<(String, Vec<u8>)> {
+    use std::io::{BufRead as _, Write as _};
+    let Some(listed) = git(root, &["ls-files", "-z", "--stage", "--"]) else {
+        return Vec::new();
+    };
+    // Each staged file at stage 0 (a conflicted one has none), regular
+    // or executable, with its object.
+    let mut objects: BTreeMap<String, String> = BTreeMap::new();
+    for entry in String::from_utf8_lossy(&listed).split('\0') {
+        let Some((meta, path)) = entry.split_once('\t') else {
+            continue;
+        };
+        let fields: Vec<&str> = meta.split(' ').collect();
+        if let [mode, object, "0"] = fields.as_slice()
+            && (*mode == "100644" || *mode == "100755")
+        {
+            objects.insert(path.to_owned(), (*object).to_owned());
+        }
+    }
+    let wanted: Vec<(String, String)> = paths
+        .iter()
+        .filter_map(|path| {
+            objects
+                .get(path)
+                .map(|object| (path.clone(), object.clone()))
+        })
+        .collect();
+    if wanted.is_empty() {
+        return Vec::new();
+    }
+    let Ok(mut child) = crate::git::command(root)
+        .args(["cat-file", "--batch"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+    else {
+        return Vec::new();
+    };
+    let input: String = wanted
+        .iter()
+        .map(|(_, object)| format!("{object}\n"))
+        .collect();
+    let writer = child.stdin.take().map(|mut stdin| {
+        std::thread::spawn(move || {
+            let _ = stdin.write_all(input.as_bytes());
+        })
+    });
+    let mut found = Vec::new();
+    if let Some(stdout) = child.stdout.take() {
+        let mut reader = std::io::BufReader::new(stdout);
+        for (path, _) in &wanted {
+            let mut header = String::new();
+            if reader.read_line(&mut header).unwrap_or(0) == 0 {
+                break;
+            }
+            let fields: Vec<&str> = header.trim_end().split(' ').collect();
+            let Some(size) = fields.get(2).and_then(|size| size.parse::<usize>().ok()) else {
+                continue;
+            };
+            let mut bytes = vec![0; size + 1];
+            if reader.read_exact(&mut bytes).is_err() {
+                break;
+            }
+            bytes.truncate(size);
+            found.push((path.clone(), bytes));
+        }
+    }
+    if let Some(writer) = writer {
+        let _ = writer.join();
+    }
+    let _ = child.wait();
+    found
+}
+
 /// Every disable, acceptance and marker in force, with its reason: one
 /// line, at the first one's place, for the excuses of one target and
 /// reason, so a set turned off for one corpus is said once; a marker

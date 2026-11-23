@@ -1,0 +1,11 @@
+// The conventional style narrowed to the repository's own types and
+// scopes, a description in lower case and no full stop at the end.
+repo demo {
+    commits {
+        style conventional
+        types "feat" "fix" "docs"
+        scopes "core" "cli"
+        subject #"^[a-z]+(\([^)]*\))?!?: [a-z]"# about="the description starts in lower case"
+        refuse-subject #"\.$"# about="a subject ends without a full stop"
+    }
+}

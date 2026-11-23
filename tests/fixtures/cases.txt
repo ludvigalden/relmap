@@ -18664,9 +18664,317 @@ case commits-vet
     step git commit -q -m base
     run vet map
     exit 1
-    errors RELMAP-COMMIT006 RELMAP-COMMIT006
-    stderr an author is the identity of one machine's commits
+    errors RELMAP-COMMIT006 RELMAP-COMMIT006 RELMAP-COMMIT006 RELMAP-COMMIT006 RELMAP-COMMIT006 RELMAP-COMMIT006
     stderr the rules a message follows hold for every machine
+    stderr types and scopes are those of the conventional style
+    stderr type "Fix" is no lowercase word
+    stderr trailer Signed-off-by is both required and forbidden
+    stderr /(unclosed/ is no regular expression: unclosed group
+    stderr an author or committer with neither a name nor an email names every identity
+
+# A message that is not UTF-8, or holds a carriage return that ends no
+# line, is refused before its rules are read.
+case commits-text-encoding
+    kind relmap
+    fixture gitfiles/base
+    overlay commits
+    step git init -q -b main
+    step git add -f --pathspec-from-file=tracked.txt
+    step git commit -q -m base
+    run hook run commit-msg msg/latin1
+    exit 1
+    errors RELMAP-COMMIT009
+    stderr the message is not UTF-8
+case commits-text-carriage
+    kind relmap
+    fixture gitfiles/base
+    overlay commits
+    step git init -q -b main
+    step git add -f --pathspec-from-file=tracked.txt
+    step git commit -q -m base
+    run hook run commit-msg msg/carriage
+    exit 1
+    errors RELMAP-COMMIT009
+    stderr holds a carriage return that ends no line
+# The conventional style narrowed to the types and scopes the map names
+# (each of a comma-separated list), with a form of its own the subject
+# must match and one it must not.
+case commits-forms-good
+    kind relmap
+    fixture gitfiles/base
+    overlay commits-forms
+    step git init -q -b main
+    step git add -f --pathspec-from-file=tracked.txt
+    step git commit -q -m base
+    run hook run commit-msg msg/good
+    exit 0
+    errors
+    stderr the message follows the commit policy
+case commits-forms-type
+    kind relmap
+    fixture gitfiles/base
+    overlay commits-forms
+    step git init -q -b main
+    step git add -f --pathspec-from-file=tracked.txt
+    step git commit -q -m base
+    run hook run commit-msg msg/type
+    exit 1
+    errors RELMAP-COMMIT001
+    stderr starts with chore, which is no declared type (feat, fix, docs)
+case commits-forms-scope
+    kind relmap
+    fixture gitfiles/base
+    overlay commits-forms
+    step git init -q -b main
+    step git add -f --pathspec-from-file=tracked.txt
+    step git commit -q -m base
+    run hook run commit-msg msg/scope
+    exit 1
+    errors RELMAP-COMMIT001
+    stderr names the scope web, which is no declared scope (core, cli)
+case commits-forms-case
+    kind relmap
+    fixture gitfiles/base
+    overlay commits-forms
+    step git init -q -b main
+    step git add -f --pathspec-from-file=tracked.txt
+    step git commit -q -m base
+    run hook run commit-msg msg/case
+    exit 1
+    errors RELMAP-COMMIT001
+    stderr does not match /^[a-z]+(\([^)]*\))?!?: [a-z]/ (the description starts in lower case)
+case commits-forms-period
+    kind relmap
+    fixture gitfiles/base
+    overlay commits-forms
+    step git init -q -b main
+    step git add -f --pathspec-from-file=tracked.txt
+    step git commit -q -m base
+    run hook run commit-msg msg/period
+    exit 1
+    errors RELMAP-COMMIT001
+    stderr matches /\.$/ (a subject ends without a full stop) at ".", which the policy refuses
+# A repository's own form, without the conventional style: the
+# component, a colon and a lower-case description.
+case commits-own-form-good
+    kind relmap
+    fixture gitfiles/base
+    overlay commits-own-form
+    step git init -q -b main
+    step git add -f --pathspec-from-file=tracked.txt
+    step git commit -q -m base
+    run hook run commit-msg msg/good
+    exit 0
+    errors
+case commits-own-form-bad
+    kind relmap
+    fixture gitfiles/base
+    overlay commits-own-form
+    step git init -q -b main
+    step git add -f --pathspec-from-file=tracked.txt
+    step git commit -q -m base
+    run hook run commit-msg msg/bad
+    exit 1
+    errors RELMAP-COMMIT001
+    stderr does not match /^[a-z0-9][a-z0-9/_.-]*: [a-z]/ (COMPONENT: a lower-case description)
+# The trailers a message ends in: one required, one forbidden, and the
+# values a trailer may hold, committed (the sign-off) and this
+# machine's (the co-author). Keys read in any case, and an indented
+# line continues the value before it.
+case commits-trailers-good
+    kind relmap
+    fixture gitfiles/base
+    overlay commits-trailer-rules
+    step git init -q -b main
+    step git add -f --pathspec-from-file=tracked.txt
+    step git commit -q -m base
+    run hook run commit-msg msg/good
+    exit 0
+    errors
+case commits-trailers-continued
+    kind relmap
+    fixture gitfiles/base
+    overlay commits-trailer-rules
+    step git init -q -b main
+    step git add -f --pathspec-from-file=tracked.txt
+    step git commit -q -m base
+    run hook run commit-msg msg/continued
+    exit 0
+    errors
+case commits-trailers-missing
+    kind relmap
+    fixture gitfiles/base
+    overlay commits-trailer-rules
+    step git init -q -b main
+    step git add -f --pathspec-from-file=tracked.txt
+    step git commit -q -m base
+    run hook run commit-msg msg/missing
+    exit 1
+    errors RELMAP-COMMIT007
+    stderr the message lacks the trailer Co-authored-by, which the policy requires
+case commits-trailers-forbidden
+    kind relmap
+    fixture gitfiles/base
+    overlay commits-trailer-rules
+    step git init -q -b main
+    step git add -f --pathspec-from-file=tracked.txt
+    step git commit -q -m base
+    run hook run commit-msg msg/forbidden
+    exit 1
+    errors RELMAP-COMMIT007
+    stderr the message holds the trailer Assisted-by, which the policy forbids
+case commits-trailers-value
+    kind relmap
+    fixture gitfiles/base
+    overlay commits-trailer-rules
+    step git init -q -b main
+    step git add -f --pathspec-from-file=tracked.txt
+    step git commit -q -m base
+    run hook run commit-msg msg/value
+    exit 1
+    errors RELMAP-COMMIT007 RELMAP-COMMIT007
+    stderr ends in the trailer Co-authored-by: Someone Else <else@example.invalid>, whose value is none the local commits block names for it (A Person <person@example.invalid>)
+    stderr ends in the trailer Signed-off-by: Someone Else <else@example.invalid>, whose value is none the committed commits block names for it
+# The history is judged by the committed map alone: a co-author this
+# machine's values do not name is no finding of the check task.
+case commits-trailers-history
+    kind relmap
+    fixture gitfiles/base
+    overlay commits-trailer-rules
+    step git init -q -b main
+    step git add -f --pathspec-from-file=tracked.txt
+    step git commit -q -m base
+    step relmap files
+    step git add .gitignore .gitattributes
+    step git commit -q -F msg/good
+    step git commit -q --allow-empty -F msg/continued
+    run check --base HEAD~2
+    exit 0
+    stderr 2 commit(s) since HEAD~2
+    stderr-lacks RELMAP-COMMIT007
+
+# A committed list of authors and committers: an author by address
+# alone, compared without regard to case, and a committer by name.
+case commits-identities-match
+    kind relmap
+    fixture gitfiles/base
+    overlay commits-identities
+    step git init -q -b main
+    step git add -f --pathspec-from-file=tracked.txt
+    step git commit -q -m base
+    run hook run pre-commit
+    exit 0
+    errors
+case commits-identities-author
+    kind relmap
+    fixture gitfiles/base
+    overlay commits-identities
+    env GIT_AUTHOR_EMAIL someone@example.invalid
+    step git init -q -b main
+    step git add -f --pathspec-from-file=tracked.txt
+    step git commit -q -m base
+    run hook run pre-commit
+    exit 1
+    errors RELMAP-COMMIT005
+    stderr the commit would be authored as A Fixture <someone@example.invalid>, which the committed commits block does not name (any name <FIXTURE@example.invalid|other@example.invalid>)
+case commits-identities-committer
+    kind relmap
+    fixture gitfiles/base
+    overlay commits-identities
+    env GIT_COMMITTER_NAME Someone
+    step git init -q -b main
+    step git add -f --pathspec-from-file=tracked.txt
+    step git commit -q -m base
+    run hook run pre-commit
+    exit 1
+    errors RELMAP-COMMIT008
+    stderr the commit would be committed as Someone <fixture@example.invalid>, which the committed commits block does not name (A Fixture)
+# The check task holds each commit since the base to the committed
+# lists.
+case commits-identities-history
+    kind relmap
+    fixture gitfiles/base
+    overlay commits-identities
+    step git init -q -b main
+    step git add -f --pathspec-from-file=tracked.txt
+    step git commit -q -m base
+    step relmap files
+    step git add .gitignore .gitattributes
+    step git commit -q -m Initial
+    step env GIT_AUTHOR_EMAIL=stranger@example.invalid git commit -q --allow-empty -m Later
+    run check --base HEAD~2
+    exit 1
+    stderr 2 commit(s) since HEAD~2
+    stderr authored as A Fixture <stranger@example.invalid>, which the committed commits block does not name
+
+# The commit-msg hook reads the message with the scan's patterns, as the
+# history reads a commit's; a disable for some paths excuses nothing in
+# a message, which has none.
+case commits-scan-message
+    kind relmap
+    fixture gitfiles/base
+    overlay commits-scan
+    step git init -q -b main
+    step git add -f --pathspec-from-file=tracked.txt
+    step git commit -q -m base
+    run hook run commit-msg msg/ticket
+    exit 1
+    errors RELMAP-POL004
+    stderr commit message line 3: ticket matches "TKT-12"
+case commits-scan-message-clean
+    kind relmap
+    fixture gitfiles/base
+    overlay commits-scan
+    step git init -q -b main
+    step git add -f --pathspec-from-file=tracked.txt
+    step git commit -q -m base
+    run hook run commit-msg msg/clean
+    exit 0
+    errors
+    stderr the message follows the commit policy
+case commits-scan-message-paths
+    kind relmap
+    fixture gitfiles/base
+    overlay commits-scan
+    step git init -q -b main
+    step git add -f --pathspec-from-file=tracked.txt
+    step git commit -q -m base
+    run hook run commit-msg msg/codename
+    exit 1
+    errors RELMAP-POL004
+    stderr commit message line 1: deny matches "codename"
+# The pre-commit checks read what is staged with the scan's patterns:
+# each staged path and each line as the index holds it, a disable for
+# some paths excusing what lies there.
+case commits-scan-staged
+    kind relmap
+    fixture gitfiles/base
+    overlay commits-scan
+    step git init -q -b main
+    step git add -f --pathspec-from-file=tracked.txt
+    step git commit -q -m base
+    step stub write src/notes.txt fixes TKT-7
+    step stub write docs/guide/old.md the codename was retired
+    step git add -f src/notes.txt docs/guide/old.md
+    step stub write src/notes.txt clean now
+    run hook run pre-commit
+    exit 1
+    errors RELMAP-POL004
+    stderr staged src/notes.txt:2: ticket matches "TKT-7"
+    stderr-lacks codename
+
+case commits-scan-staged-no-checks
+    kind relmap
+    fixture gitfiles/base
+    overlay commits-scan
+    step git init -q -b main
+    step git add -f --pathspec-from-file=tracked.txt
+    step git commit -q -m base
+    step stub write src/notes.txt fixes TKT-7
+    step git add -f src/notes.txt
+    run hook run --no-checks pre-commit
+    exit 0
+    errors
 
 # ==== end git files ====
 

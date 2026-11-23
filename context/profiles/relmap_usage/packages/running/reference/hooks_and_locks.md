@@ -66,13 +66,27 @@ commit is now checked and not tested, and tests run when someone runs
 | Hook           | Does                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `pre-commit`   | validates both families, checks the staged records (a staged change record naming a commit that is not an ancestor of HEAD, a staged change record filed under another directory than the UTC day of its newest commit (`RELMAP-PATH005`), a change record staged together with a path it touches, a release record staged while its line has uncovered commits), refreshes standing locks and version files, and stages them |
-| `commit-msg`   | checks the message file git names against the map's `commits` policy, then runs the check actions declared `on commits` against it, with nothing installed; a finding refuses the commit (`{commit.sha}` is empty, `{commit.message-file}` is that file)                                                                                                                                                                      |
+| `commit-msg`   | checks the message file git names against the map's `commits` policy and its scan patterns, then runs the check actions declared `on commits` against it, with nothing installed; a finding refuses the commit (`{commit.sha}` is empty, `{commit.message-file}` is that file)                                                                                                                                                |
 | `post-rewrite` | records rewritten commits                                                                                                                                                                                                                                                                                                                                                                                                     |
 | `post-merge`   | refreshes standing locks and version files                                                                                                                                                                                                                                                                                                                                                                                    |
 
-Where `map.local/` declares `commits { author … }`, pre-commit compares
-`git var GIT_AUTHOR_IDENT` with each author and refuses a commit made as
-anyone else (`RELMAP-COMMIT005`).
+Where the map declares `commits { author … }` or `committer`, committed
+or under `map.local/`, pre-commit compares `git var GIT_AUTHOR_IDENT` and
+`GIT_COMMITTER_IDENT` with each list in effect and refuses a commit made
+as anyone a list does not name (`RELMAP-COMMIT005`, `RELMAP-COMMIT008`);
+this runs whether or not the checks do. The commit-msg hook reads the
+message with the commit policy (the committed rules, and the trailer
+values of both layers) and with the map's scan patterns
+(`RELMAP-POL004`; only a `disable` without paths excuses a match there,
+as the message has no path and no commit yet). See the authoring
+reference on the git files and on pattern scans.
+
+The checks duty also reads what is staged with the map's scan patterns:
+each staged path, and each line of each staged text file as the index
+holds it (not as the work tree does), excused as the `scan` task of
+`relmap check` excuses the tree's (an acceptance pinned to the SHA-256
+of the staged bytes). A match refuses the commit (`RELMAP-POL004`); the
+history is not read.
 
 When a staged path is a map document, an owned file, or a file a `var`
 of an owned file reads, the pre-commit checks also check the owned

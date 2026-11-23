@@ -980,8 +980,8 @@ codes! {
         "configure <file> unit \"<root>\": <reason>";
 
     // ---- the commit policy (RELMAP-COMMIT0xx) ------------------------------
-    /// A commit subject does not follow the declared style, or is empty
-    /// or ends in whitespace.
+    /// A commit subject breaks the declared style, types, scopes or
+    /// forms, or is empty or ends in whitespace.
     COMMIT_STYLE = "RELMAP-COMMIT001", "commit-style", Error,
         "<commit>: the subject <reason>";
     /// A commit subject is longer than `max-subject`.
@@ -993,15 +993,27 @@ codes! {
     /// A commit message ends in trailers the policy forbids.
     COMMIT_TRAILERS = "RELMAP-COMMIT004", "commit-trailers", Error,
         "<commit>: the message ends in trailers (<trailers>); the policy allows none";
-    /// The commit is about to be authored as an identity `map.local/`
-    /// does not name.
+    /// The commit is, or would be, authored as an identity a list of
+    /// authors in effect does not name.
     COMMIT_AUTHOR = "RELMAP-COMMIT005", "commit-author", Error,
-        "the commit would be authored as <identity>, which the map's local commits block does not name (<expected>)";
-    /// A `commits` block declares what belongs to another layer: an
-    /// author in a committed map document, or the policy under
-    /// `map.local/`; or several committed blocks.
+        "<commit> authored as <identity>, which the <layer> commits block does not name (<expected>)";
+    /// A `commits` block declares what belongs to another layer (the
+    /// rules under `map.local/`), several committed blocks, or rules
+    /// that cannot hold together or do not read.
     COMMIT_DECLARATION = "RELMAP-COMMIT006", "commit-declaration", Error,
         "<what>: <reason>";
+    /// A commit message lacks a trailer the policy requires, or holds
+    /// one it forbids, or one whose value is none the map names.
+    COMMIT_TRAILER = "RELMAP-COMMIT007", "commit-trailer", Error,
+        "<commit>: the message <reason>";
+    /// The commit is, or would be, committed as an identity a list of
+    /// committers in effect does not name.
+    COMMIT_COMMITTER = "RELMAP-COMMIT008", "commit-committer", Error,
+        "<commit> committed as <identity>, which the <layer> commits block does not name (<expected>)";
+    /// A commit message is not UTF-8, or holds a carriage return that
+    /// ends no line.
+    COMMIT_TEXT = "RELMAP-COMMIT009", "commit-text", Error,
+        "<commit>: the message <reason>";
 
     // ---- discovery of a suite's cases (RELMAP-EXE040…050) ------------------
     /// A discovery could not be carried out: its command did not exit
