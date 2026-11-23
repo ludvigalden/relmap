@@ -8,6 +8,7 @@ repo relmap {
     import "$relmap/profiles/core/tools.kdl"
     import "$relmap/profiles/rust/tools.kdl" repeated=coalesce
     import "$relmap/profiles/github/tools.kdl"
+    import "$relmap/profiles/security/tools.kdl"
 
     // TOML formats as taplo.toml says; the markdown of the context
     // profiles as prettier leaves it. The pipeline's workflows are
@@ -16,8 +17,9 @@ repo relmap {
     // .editorconfig sets hold below the formatters, for every file
     // they and the language tools do not already take. The shell
     // scripts of the pipeline and the tests answer shellcheck, the
-    // YAML files beside the workflows yamllint.
-    enable core.taplo-format core.prettier-format core.workflow-lint core.editorconfig-check core.shell-lint core.yaml-lint github.act-list
+    // YAML files beside the workflows yamllint, and betterleaks
+    // walks every file for secrets.
+    enable core.taplo-format core.prettier-format core.workflow-lint core.editorconfig-check core.shell-lint core.yaml-lint security.betterleaks-check github.act-list
 
     // ---- tools ------------------------------------------------------------
 
