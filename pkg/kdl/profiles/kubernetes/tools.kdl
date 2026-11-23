@@ -340,7 +340,8 @@ profile kubernetes layer=ecosystem {
     // A release per deployment, named after it, installed from the
     // chart the `chart` setting names with $RELMAP_DEPLOY_VARS as values
     // ({{ .Values.relmap.image }} is the digest), in the namespace the
-    // `namespace` setting names; --rollback-on-failure (helm 4's name
+    // `namespace` setting names, created when it does not exist yet;
+    // --rollback-on-failure (helm 4's name
     // for --atomic) rolls a failed upgrade back. The kubeconfig of EKS,
     // GKE and AKS authenticates through an exec plugin that reads the
     // cloud login's variables, so they are declared, with KUBECONFIG,
@@ -378,7 +379,7 @@ profile kubernetes layer=ecosystem {
             parse kubernetes.helm-live
             outcome absent exit=1 match="release: not found" stream=stderr
         }
-        apply "helm" "upgrade" "{deploy.deployment}" "{deploy.setting.chart}" "--install" "--rollback-on-failure" "--wait" "--namespace" "{deploy.setting.namespace}" "--values" "{deploy.vars}"
+        apply "helm" "upgrade" "{deploy.deployment}" "{deploy.setting.chart}" "--install" "--create-namespace" "--rollback-on-failure" "--wait" "--namespace" "{deploy.setting.namespace}" "--values" "{deploy.vars}"
     }
     // GitOps: the deployment's stamp, a relmap.deploy-live/1.0 document
     // with the image, committed to the file the `path` setting names in
