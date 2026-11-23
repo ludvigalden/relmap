@@ -20,7 +20,7 @@ permissions: {}
 
 jobs:
   relmap:
-    uses: ludvigalden/relmap/.github/workflows/relmap.yml@main
+    uses: ludvigalden/relmap/.github/workflows/relmap.yml@v0
     # The most any of its jobs asks for: a called workflow gets no more
     # than this.
     permissions:

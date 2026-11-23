@@ -18,9 +18,9 @@ here="$(cd "$(dirname "$0")" && pwd)"
 root="$(cd "$here/../../.." && pwd)"
 caller="$here/relmap.yml"
 workflow="$root/.github/workflows/relmap.yml"
-# The ref onboarding's callers name: relmap's main branch, until a
-# moving release tag exists (README.md beside the workflow says why).
-uses="ludvigalden/relmap/.github/workflows/relmap.yml@main"
+# The ref onboarding's callers name: the moving tag of the newest
+# release (README.md beside the workflow says why).
+uses="ludvigalden/relmap/.github/workflows/relmap.yml@v0"
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 failures=0
@@ -145,7 +145,7 @@ broken() {
     fi
   fi
 }
-broken "another ref" "not $uses" 's|relmap.yml@main|relmap.yml@v9|'
+broken "another ref" "not $uses" 's|relmap.yml@v0|relmap.yml@v9|'
 broken "an input the workflow does not take" "passes retries" 's|^      app-id: .*|&\n      retries: "3"|'
 broken "an override shown with another default" "shows releases: true, not its default" 's|^      # releases: auto|      # releases: true|'
 broken "an override shown that the workflow does not take" "shows colour" 's|^      # tests: true|&\n      # colour: "on"|'

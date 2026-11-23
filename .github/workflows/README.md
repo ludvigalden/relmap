@@ -32,7 +32,7 @@ permissions: {}
 
 jobs:
   relmap:
-    uses: ludvigalden/relmap/.github/workflows/relmap.yml@main
+    uses: ludvigalden/relmap/.github/workflows/relmap.yml@v0
     permissions:
       contents: write
       actions: read
@@ -200,11 +200,13 @@ release-plan fails on a decide document of another schema, so keep them
 to a relmap of the same contract, and prefer changing the ref in
 `uses:`.
 
-The caller names `@main`. relmap's releases mint one tag per version
-(`v0.3.0`); no moving `v0` tag exists for `uses:` to follow, and no
-release yet holds this workflow. `@main` builds relmap from source once
-per relmap commit (cached afterwards); a release tag, once one holds
-this workflow, installs the archive instead.
+The caller names `@v0`. relmap's releases mint one tag per version
+(`v0.4.0`), and relmap's gate moves `v0` to the newest release once it
+is published, so `@v0` runs the newest release's workflow and
+setup-relmap installs that release's archive: no relmap is built. Name
+a version tag (`@v0.4.0`) to stay on one release, or `@main` to run
+relmap's newest commit, which is built from source once per commit and
+cached.
 
 ## Releases
 
