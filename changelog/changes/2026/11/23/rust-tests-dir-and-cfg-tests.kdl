@@ -1,0 +1,8 @@
+change rust-tests-dir-and-cfg-tests {
+    summary "Rust files under tests/ and cfg-gated test functions count as tests"
+    category added
+    impact public
+    touches "context" "input:library"
+    commit "c3f4ebe1882eb448b8e9edcea6a0cbcfe887fd2e"
+    detail "A new rust-test class takes every Rust file under a tests directory as test code, overriding rust-source. The Rust test action's test-names also find a function its cfg names test for without a #[test] of its own (cfg(test) and its compounds, an inner #![cfg(test)]) and #[path::test] attributes such as #[tokio::test], so the committed-tests check sees them."
+}

@@ -7,12 +7,21 @@
 # relmap's store under the build group `gate`; `check` and the fixture
 # shards restore that build and reuse it, building only what it lacks.
 #
-# `check` runs the checks the map declares. The fixture suite runs in
-# four shards side by side, each taking every fourth case of the suite's
-# own list (tests/fixtures/cases.txt), so together they run every case.
-# `deploy-e2e` drives the deploy actions against that relmap and a fake
-# cloud (.github/actions/deploy-lib/e2e.sh); a release waits for it as
-# for the other jobs of the gate.
+# `check` runs the checks the map declares, then drives the deploy
+# actions against that relmap and a fake cloud
+# (.github/actions/deploy-lib/e2e.sh). The fixture suite runs in two
+# shards side by side, each taking every other case of the suite's own
+# list (tests/fixtures/cases.txt), so together they run every case. On
+# a pull request the shards run only when relmap selects the suite for
+# what the pull request changes (`relmap plan test --changed`): a change
+# to the changelog, the documentation or the workflows reaches no case.
+# A push to main always runs the whole suite, since a release waits for
+# it. `actions` runs the pipeline's own action tests, on a pull request
+# only when it changes .github/.
+#
+# Each job is billed by the minute, rounded up, and pays its checkout
+# and cache restore again: the jobs are as few as keep the gate's wall
+# time near its longest shard.
 #
 # Pushes to main keep the build they save, for the next run to start
 # from. A pull request's run saves its build only for its own jobs to
@@ -65,6 +74,9 @@ jobs:
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 60
+    outputs:
+      fixtures: ${{ steps.select.outputs.fixtures }}
+      actions: ${{ steps.select.outputs.actions }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -82,6 +94,40 @@ jobs:
           relmap run relmap.bins
           relmap run rust.check
           relmap run rust.clippy
+      # What a pull request needs run beyond `check`: the fixture suite
+      # when relmap selects any of its cases for the changed paths, the
+      # action tests when .github/ changed. A push runs both.
+      - id: select
+        name: Select what the change reaches
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          if [ "$EVENT" != pull_request ]; then
+            echo "fixtures=true" >>"$GITHUB_OUTPUT"
+            echo "actions=true" >>"$GITHUB_OUTPUT"
+            exit 0
+          fi
+          plan="$(relmap plan test --only relmap.fixtures --changed --base "$BASE" 2>&1)" || {
+            echo "$plan"
+            echo "::warning::relmap plan test failed: running the whole suite"
+            echo "fixtures=true" >>"$GITHUB_OUTPUT"
+            plan=""
+          }
+          selected="$(sed -n 's/^suite relmap\.fixtures .* selected \([0-9]*\) .*/\1/p' <<<"$plan")"
+          if [ -n "$plan" ]; then
+            echo "fixture cases the change reaches: ${selected:-unknown}"
+            if [ "${selected:-1}" = 0 ]; then
+              echo "fixtures=false" >>"$GITHUB_OUTPUT"
+            else
+              echo "fixtures=true" >>"$GITHUB_OUTPUT"
+            fi
+          fi
+          if git diff --quiet "$BASE" HEAD -- .github; then
+            echo "actions=false" >>"$GITHUB_OUTPUT"
+          else
+            echo "actions=true" >>"$GITHUB_OUTPUT"
+          fi
 
   check:
     needs: build
@@ -101,12 +147,20 @@ jobs:
           build-inputs: ${{ env.BUILD_INPUTS }}
       - name: Run the gate
         run: relmap check
+      # The deploy actions end to end against the relmap of this tree: a
+      # scratch repository with a fake cloud of two environments,
+      # deployed, promoted after its soak, re-run, and rolled back by a
+      # yank.
+      - name: Run the deploy actions end to end
+        run: RELMAP_BIN="$(command -v relmap)" .github/actions/deploy-lib/e2e.sh
 
   # The pipeline's own actions, the App creator and the App's
   # onboarding, each against the fakes its test puts on PATH: no relmap,
   # no network, no GitHub. deploy-lib's holds its copy of the deployment
   # contract to relmap's.
   actions:
+    needs: build
+    if: needs.build.outputs.actions == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -125,14 +179,15 @@ jobs:
 
   fixtures:
     needs: build
+    if: needs.build.outputs.fixtures == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4]
+        shard: [1, 2]
     env:
-      SHARDS: 4
+      SHARDS: 2
       SHARD: ${{ matrix.shard }}
     steps:
       - uses: actions/checkout@v4
@@ -161,30 +216,10 @@ jobs:
           fi
           relmap test --only relmap.fixtures "${cases[@]}"
 
-  # The deploy actions end to end against the relmap of this tree: a
-  # scratch repository with a fake cloud of two environments, deployed,
-  # promoted after its soak, re-run, and rolled back by a yank.
-  deploy-e2e:
-    needs: build
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-      - uses: ./.github/actions/setup-relmap
-        with:
-          build-group: gate
-          save-cache: false
-          cache-key-files: ${{ env.TOOL_INPUTS }}
-          build-inputs: ${{ env.BUILD_INPUTS }}
-      - name: Run the deploy actions end to end
-        run: RELMAP_BIN="$(command -v relmap)" .github/actions/deploy-lib/e2e.sh
-
   # What this push releases: the release decisions whose build commit
   # this run or an earlier green run of this workflow has gated.
   plan:
-    needs: [check, fixtures, actions, deploy-e2e]
+    needs: [check, fixtures, actions]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -392,7 +427,7 @@ jobs:
   # once they are done, so pull requests do not crowd main's builds out
   # of the repository's cache quota.
   cleanup:
-    needs: [build, check, fixtures, actions, deploy-e2e]
+    needs: [build, check, fixtures, actions]
     if: always() && github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 5

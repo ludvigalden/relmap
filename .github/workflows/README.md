@@ -1,7 +1,8 @@
 # relmap's workflows
 
 - `ci.yml` is relmap's own gate: it builds this tree's relmap once,
-  checks, runs the fixture suite in shards and releases relmap itself.
+  checks, runs the fixture suite in shards (on a pull request only when
+  the change reaches it) and releases relmap itself.
 - `relmap.yml` is the reusable workflow any repository with a `map/`
   calls: it runs the checks and tests that repository's map declares,
   and on its default branch publishes what `relmap decide` releases.

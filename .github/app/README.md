@@ -104,8 +104,8 @@ workflow's own token, and the error names the one GitHub refused (see
 
 ## Onboarding
 
-Installing the App on a repository is enough to start: within the
-hour, relmap's [onboard workflow](../workflows/onboard.yml) opens a
+Installing the App on a repository is enough to start: within six
+hours (or at once, run by hand), relmap's [onboard workflow](../workflows/onboard.yml) opens a
 pull request there that adds `.github/workflows/relmap.yml`, a caller
 of relmap's reusable workflow with the App's ID written in, set to
 run on pushes to the repository's default branch
