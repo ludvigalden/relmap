@@ -11,13 +11,18 @@
 # actions against that relmap and a fake cloud
 # (.github/actions/deploy-lib/e2e.sh). The fixture suite runs in two
 # shards side by side, each taking every other case of the suite's own
-# list (tests/fixtures/cases.txt), so together they run every case. On
-# a pull request the shards run only when relmap selects the suite for
-# what the pull request changes (`relmap plan test --changed`): a change
-# to the changelog, the documentation or the workflows reaches no case.
-# A push to main always runs the whole suite, since a release waits for
-# it. `actions` runs the pipeline's own action tests, on a pull request
-# only when it changes .github/.
+# list (tests/fixtures/cases.txt), so together they run every case.
+# `actions` runs the pipeline's own action tests.
+#
+# A tree is tested once. A run that passes records its tree as gated
+# (the artifact gated-tree-<tree>), and `build` asks
+# .github/gate/select.sh what else this run needs: nothing more for a
+# push whose tree is gated (a pull request merged onto the base it was
+# gated on); else, against a gated previous head or pull request base,
+# the fixtures only when relmap selects any of their cases for the
+# changed paths (`relmap plan test --changed`) and the action tests only
+# when .github/ changed; else everything. A draft pull request runs no
+# fixtures: marking it ready for review runs them.
 #
 # Each job is billed by the minute, rounded up, and pays its checkout
 # and cache restore again: the jobs are as few as keep the gate's wall
@@ -33,7 +38,8 @@
 # from its own commit for six platforms, and `publish` stages the
 # archives on a draft GitHub release, mints the annotated tag that
 # commits to their digests (release-mint) and publishes the draft (the
-# release-github action), one release after another in decide's order.
+# release-github action), one release after another in decide's order,
+# then moves the major tag (v0) to the newest release.
 # `verify` probes each line's current release (decide's `published`
 # decisions) and fails the run when one is incomplete. With nothing
 # planned, the jobs after `plan` are skipped. A publish is never
@@ -44,6 +50,7 @@ on:
   push:
     branches: [main]
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -74,9 +81,14 @@ jobs:
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 60
+    permissions:
+      contents: read
+      # The gated-tree artifacts of earlier runs.
+      actions: read
     outputs:
       fixtures: ${{ steps.select.outputs.fixtures }}
       actions: ${{ steps.select.outputs.actions }}
+      record: ${{ steps.select.outputs.record }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -94,40 +106,15 @@ jobs:
           relmap run relmap.bins
           relmap run rust.check
           relmap run rust.clippy
-      # What a pull request needs run beyond `check`: the fixture suite
-      # when relmap selects any of its cases for the changed paths, the
-      # action tests when .github/ changed. A push runs both.
       - id: select
         name: Select what the change reaches
         env:
           EVENT: ${{ github.event_name }}
           BASE: ${{ github.event.pull_request.base.sha }}
-        run: |
-          if [ "$EVENT" != pull_request ]; then
-            echo "fixtures=true" >>"$GITHUB_OUTPUT"
-            echo "actions=true" >>"$GITHUB_OUTPUT"
-            exit 0
-          fi
-          plan="$(relmap plan test --only relmap.fixtures --changed --base "$BASE" 2>&1)" || {
-            echo "$plan"
-            echo "::warning::relmap plan test failed: running the whole suite"
-            echo "fixtures=true" >>"$GITHUB_OUTPUT"
-            plan=""
-          }
-          selected="$(sed -n 's/^suite relmap\.fixtures .* selected \([0-9]*\) .*/\1/p' <<<"$plan")"
-          if [ -n "$plan" ]; then
-            echo "fixture cases the change reaches: ${selected:-unknown}"
-            if [ "${selected:-1}" = 0 ]; then
-              echo "fixtures=false" >>"$GITHUB_OUTPUT"
-            else
-              echo "fixtures=true" >>"$GITHUB_OUTPUT"
-            fi
-          fi
-          if git diff --quiet "$BASE" HEAD -- .github; then
-            echo "actions=false" >>"$GITHUB_OUTPUT"
-          else
-            echo "actions=true" >>"$GITHUB_OUTPUT"
-          fi
+          BEFORE: ${{ github.event.before }}
+          DRAFT: ${{ github.event.pull_request.draft }}
+          GH_TOKEN: ${{ github.token }}
+        run: .github/gate/select.sh
 
   check:
     needs: build
@@ -170,7 +157,7 @@ jobs:
       - name: Run every action's test
         run: |
           status=0
-          for test in .github/actions/*/test.sh .github/app/test.sh .github/app/onboarding/*test.sh; do
+          for test in .github/actions/*/test.sh .github/gate/test.sh .github/app/test.sh .github/app/onboarding/*test.sh; do
             echo "::group::$test"
             "$test" || { status=1; echo "::error title=actions::$test failed"; }
             echo "::endgroup::"
@@ -219,8 +206,14 @@ jobs:
   # What this push releases: the release decisions whose build commit
   # this run or an earlier green run of this workflow has gated.
   plan:
-    needs: [check, fixtures, actions]
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [build, check, fixtures, actions]
+    # The fixtures and the action tests are skipped where the tree, or
+    # what the push changed, needs them not (build's select step).
+    if: >-
+      github.event_name == 'push' && github.ref == 'refs/heads/main' &&
+      !cancelled() && needs.check.result == 'success' &&
+      contains(fromJSON('["success", "skipped"]'), needs.fixtures.result) &&
+      contains(fromJSON('["success", "skipped"]'), needs.actions.result)
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -236,6 +229,13 @@ jobs:
         with:
           # decide reads the commit graph and the release tags.
           fetch-depth: 0
+      - name: Record the tree as gated
+        run: echo "$GITHUB_SHA" >"$RUNNER_TEMP/gated"; echo "TREE=$(git rev-parse HEAD^{tree})" >>"$GITHUB_ENV"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: gated-tree-${{ env.TREE }}
+          path: ${{ runner.temp }}/gated
+          retention-days: 30
       - uses: ./.github/actions/setup-relmap
         with:
           build-group: gate
@@ -395,6 +395,13 @@ jobs:
           step: publish
           release: ${{ toJSON(matrix.release) }}
           token: ${{ steps.app-token.outputs.token || secrets.RELMAP_RELEASE_TOKEN || github.token }}
+      # Callers of the reusable workflow name @v0: it follows the
+      # newest release, whose archive setup-relmap installs.
+      - name: Move the major tag to the newest release
+        env:
+          VERSION: ${{ matrix.release.version }}
+          GH_TOKEN: ${{ steps.app-token.outputs.token || secrets.RELMAP_RELEASE_TOKEN || github.token }}
+        run: .github/gate/move-major.sh
 
   # Each line's current release is complete: published on GitHub with
   # the assets its tag lists. One whose publish broke off after the tag
@@ -433,11 +440,32 @@ jobs:
     timeout-minutes: 5
     permissions:
       actions: write
+      contents: read
     env:
       GH_TOKEN: ${{ github.token }}
       SUFFIX: -${{ github.run_id }}-${{ github.run_attempt }}
       REF: refs/pull/${{ github.event.number }}/merge
     steps:
+      # A pull request whose run passed records its tree, so the push
+      # that merges it onto the same base runs nothing it ran.
+      - name: Name the tree to record
+        id: tree
+        if: >-
+          needs.build.outputs.record == 'true' && needs.check.result == 'success' &&
+          contains(fromJSON('["success", "skipped"]'), needs.fixtures.result) &&
+          contains(fromJSON('["success", "skipped"]'), needs.actions.result)
+        env:
+          SHA: ${{ github.sha }}
+        run: |
+          tree="$(gh api "repos/$GITHUB_REPOSITORY/git/commits/$SHA" --jq .tree.sha)"
+          echo "$SHA" >"$RUNNER_TEMP/gated"
+          echo "tree=$tree" >>"$GITHUB_OUTPUT"
+      - if: steps.tree.outputs.tree != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: gated-tree-${{ steps.tree.outputs.tree }}
+          path: ${{ runner.temp }}/gated
+          retention-days: 30
       - name: Delete this run's build cache
         run: |
           gh api -X GET "repos/$GITHUB_REPOSITORY/actions/caches" \

@@ -32,7 +32,7 @@ permissions: {}
 
 jobs:
   relmap:
-    uses: ludvigalden/relmap/.github/workflows/relmap.yml@main
+    uses: ludvigalden/relmap/.github/workflows/relmap.yml@v0
     permissions:
       contents: write
       actions: read
@@ -58,8 +58,10 @@ A repository whose default branch is not `main` names its own under
 | push to the default branch      | `check`, then `plan`; with releases planned: `build`, `publish`, then `npm`, `oci`, `store`, `homebrew` |
 |                                 | `verify` beside them, whenever a line has a current release                                             |
 
-- **check** sets up relmap (setup-relmap, with its caches) and runs
-  `relmap check` and `relmap test`, each with `check-args` and
+- **check** sets up relmap (setup-relmap, with its caches), runs
+  `relmap install` (the map's install actions, such as `pnpm install`,
+  where their probes say they are needed), then `relmap check` and
+  `relmap test`, each with `check-args` and
   `test-args`. A map that declares no test makes `relmap test` withhold
   its verdict; the job says so in a notice and passes instead.
 - **plan** runs [release-plan](../actions/release-plan/README.md) once
@@ -92,6 +94,7 @@ A repository whose default branch is not `main` names its own under
 | `app-id`                         | `vars.RELMAP_APP_ID`         | the relmap App's ID; onboarding writes it into the caller file                                                 |
 | `checks`                         | `true`                       | run `relmap check`                                                                                             |
 | `tests`                          | `true`                       | run `relmap test`                                                                                              |
+| `install`                        | `true`                       | run `relmap install` first: the install actions the map declares, where needed                                 |
 | `releases`                       | `auto`                       | `auto`, `true` or `false`; see [Releases](#releases)                                                           |
 | `version`                        |                              | install this relmap release, `X.Y.Z`, instead of the relmap of the commit `uses:` names                        |
 | `relmap-ref`                     |                              | build relmap from this branch, tag or commit instead                                                           |
@@ -200,11 +203,13 @@ release-plan fails on a decide document of another schema, so keep them
 to a relmap of the same contract, and prefer changing the ref in
 `uses:`.
 
-The caller names `@main`. relmap's releases mint one tag per version
-(`v0.3.0`); no moving `v0` tag exists for `uses:` to follow, and no
-release yet holds this workflow. `@main` builds relmap from source once
-per relmap commit (cached afterwards); a release tag, once one holds
-this workflow, installs the archive instead.
+The caller names `@v0`. relmap's releases mint one tag per version
+(`v0.4.0`), and relmap's gate moves `v0` to the newest release once it
+is published, so `@v0` runs the newest release's workflow and
+setup-relmap installs that release's archive: no relmap is built. Name
+a version tag (`@v0.4.0`) to stay on one release, or `@main` to run
+relmap's newest commit, which is built from source once per commit and
+cached.
 
 ## Releases
 
