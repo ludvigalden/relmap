@@ -10,13 +10,17 @@ description: >-
 
 inputs:
   step:
-    description: "stage: check the files and upload them to a draft release; publish: publish the draft once the tag is minted. No default."
+    description: >-
+      stage: check the files and upload them to a draft release; publish: publish the draft once the
+      tag is minted. No default.
     required: true
   release:
     description: One release or published decision of `relmap decide --json` (schema 3), as JSON.
     required: true
   files:
-    description: For stage, the directory holding exactly the files the decision's artifacts deliver to the target; publish reads none.
+    description: >-
+      For stage, the directory holding exactly the files the decision's artifacts deliver to the
+      target; publish reads none.
     default: ""
   target:
     description: The github-release target; by default the only one the decision's artifacts go to.

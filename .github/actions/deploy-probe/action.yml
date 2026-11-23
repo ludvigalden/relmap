@@ -28,10 +28,14 @@ inputs:
     description: "'true' to run each deployment's drift form too."
     default: "false"
   mode:
-    description: "probe (the default), or verify: save no plan and output whether every deployment is live at its target build."
+    description: >-
+      probe (the default), or verify: save no plan and output whether every deployment is live at
+      its target build.
     default: probe
   out:
-    description: The directory to write live-<environment>.json and prepared/ to; by default under the runner's temporary directory.
+    description: >-
+      The directory to write live-<environment>.json and prepared/ to; by default under the runner's
+      temporary directory.
     default: ""
   branch:
     description: The branch whose channels may deploy; by default the one the run is for.

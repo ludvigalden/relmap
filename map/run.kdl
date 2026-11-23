@@ -15,8 +15,9 @@ repo relmap {
     // container runtime to check them. The editor and formatter rules
     // .editorconfig sets hold below the formatters, for every file
     // they and the language tools do not already take. The shell
-    // scripts of the pipeline and the tests answer shellcheck.
-    enable core.taplo-format core.prettier-format core.workflow-lint core.editorconfig-check core.shell-lint github.act-list
+    // scripts of the pipeline and the tests answer shellcheck, the
+    // YAML files beside the workflows yamllint.
+    enable core.taplo-format core.prettier-format core.workflow-lint core.editorconfig-check core.shell-lint core.yaml-lint github.act-list
 
     // ---- tools ------------------------------------------------------------
 

@@ -2,5 +2,5 @@
 --format
 parsable
 -d
-{extends: default, rules: {line-length: {max: 120}}}
+{extends: default, rules: {document-start: disable, truthy: {check-keys: false}, line-length: {max: 120, allow-non-breakable-words: true, allow-non-breakable-inline-mappings: true}}}
 conf/good.yaml

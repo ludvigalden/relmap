@@ -8,7 +8,9 @@ description: >-
 
 inputs:
   releases:
-    description: One decision of `relmap decide --json` (schema 3), or a JSON array of them, such as release-plan's published output.
+    description: >-
+      One decision of `relmap decide --json` (schema 3), or a JSON array of them, such as release-
+      plan's published output.
     required: true
   repository:
     description: The repository holding the releases' tags, as owner/name.
@@ -39,7 +41,9 @@ outputs:
       with a missing field listing its incomplete targets' names.
     value: ${{ steps.verify.outputs.incomplete }}
   conflicts:
-    description: A JSON array of the names of the targets that hold something other than their release; the step fails when it is not empty.
+    description: >-
+      A JSON array of the names of the targets that hold something other than their release; the
+      step fails when it is not empty.
     value: ${{ steps.verify.outputs.conflicts }}
   unverified:
     description: A JSON array of the names of targets of kinds no release action knows, which were not probed.
