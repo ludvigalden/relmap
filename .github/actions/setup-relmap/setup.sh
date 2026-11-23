@@ -101,6 +101,23 @@ key_files_digest() {
   git -C "$dir" ls-files --stage -- "${specs[@]}" | sha256_stdin | cut -c1-16
 }
 
+# In a container job the checkout belongs to the runner's user, not the
+# container's, and git refuses it as of dubious ownership. Trust that
+# repository then, and only then, so a runner's global config is left
+# alone. actions/checkout trusts it for its own process only.
+trust_if_dubious() {
+  local dir err top
+  dir="$(cd "$1" 2>/dev/null && pwd)" || return 0
+  err="$(git -C "$dir" rev-parse --git-dir 2>&1 >/dev/null)" && return 0
+  case "$err" in
+    *"dubious ownership"*) ;;
+    *) return 0 ;;
+  esac
+  top="$(sed -n "s/.*dubious ownership in repository at '\(.*\)'.*/\1/p" <<<"$err")"
+  git config --global --add safe.directory "${top:-$dir}"
+  echo "trusting ${top:-$dir}: the checkout belongs to another user (a container job), so it is added to git's safe.directory"
+}
+
 # The header git sends the token in, as actions/checkout sends it.
 auth_header() {
   printf 'AUTHORIZATION: basic %s' "$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 | tr -d '\n')"
@@ -157,6 +174,9 @@ plan() {
   [ "$given" -le 1 ] || fail "give at most one of version, source and ref"
   target="$(target_of_host)"
   base="${RUNNER_TEMP:?}/relmap-ci"
+  trust_if_dubious "${GITHUB_ACTION_PATH:?}/../../.."
+  [ -z "${INPUT_SOURCE:-}" ] || trust_if_dubious "$INPUT_SOURCE"
+  trust_if_dubious "${INPUT_WORKING_DIRECTORY:-.}"
 
   if [ -n "${INPUT_VERSION:-}" ]; then
     mode=release

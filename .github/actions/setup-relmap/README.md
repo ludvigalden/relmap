@@ -70,6 +70,12 @@ Outputs: `version` (presented), `base-version`, `released`, `commit`
 (of `repository`), `path` (the executable), `store`, `target` (such as
 `x86_64-unknown-linux-gnu`) and `tools-cache-hit`.
 
+In a container job (Alpine, say), the checkout belongs to the runner's
+user and git refuses it as of dubious ownership. The action then adds
+that checkout to git's global `safe.directory`, and only then: on a
+runner where git accepts the checkout, the global config is left as it
+is.
+
 ## Caches
 
 relmap keeps everything it installs and builds in its store, so the
@@ -158,7 +164,12 @@ reinstalls that tool every time until the key moves.
   and pass it as `token`.
 - `uses: ludvigalden/relmap/...` needs the relmap repository's Actions
   settings to allow access from the caller's repositories (_Settings →
-  Actions → General → Access_).
+  Actions → General → Access_). That setting exists only for
+  repositories an organization owns. A personal account's private
+  repository cannot share its actions, and `uses:` fails with
+  "repository not found". From a personal account, check relmap out
+  with a token that reads it and use the local action form, as
+  [relmap.yml](../../workflows/relmap.yml) does.
 
 ## Choosing the ref
 
