@@ -30,8 +30,8 @@
 //
 // A work reference given to `relmap test --work` (or `plan test
 // --work`) is a ctxmod work item: an id, a prefix of at least four
-// letters, `work:ID`, a canonical reference or a path that carries the
-// id. The resolver below hands every reference of the run to `ctxmod
+// letters, either after ctxmod's work scheme, a canonical reference or
+// a path that carries the id. The resolver below hands every reference of the run to `ctxmod
 // work tests --resolve`, run in the repository's root, which answers
 // with the work-test directory of each item named and of each active
 // item beneath it whose directory exists: the item's

@@ -301,7 +301,7 @@ beneath it hold.
 
 | Reference                                          | What relmap makes of it                                              |
 | -------------------------------------------------- | -------------------------------------------------------------------- |
-| an item, by id, prefix, `work:ID` or path          | its directory and those of the active items beneath it that have one |
+| an item, by id, prefix, reference or path          | its directory and those of the active items beneath it that have one |
 | an item with no directory, nor any item beneath it | no directory: a run of it alone is `vacuous`                         |
 | an unknown or ambiguous spelling                   | `RELMAP-REQ031`, with ctxmod's `CTX-WRK004` or `CTX-WRK005`          |
 | a record that is not an item, an archived item     | `RELMAP-REQ031`, with `CTX-WRK065` or `CTX-WRK066`                   |
