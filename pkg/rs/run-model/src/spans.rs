@@ -40,7 +40,7 @@ const C: Language = Language::CFamily {
 };
 
 /// The extensions each language is read for.
-const EXTENSIONS: [(&str, Language); 41] = [
+const EXTENSIONS: [(&str, Language); 46] = [
     (
         "go",
         Language::CFamily {
@@ -62,6 +62,9 @@ const EXTENSIONS: [(&str, Language); 41] = [
     ("c", C),
     ("h", C),
     ("cc", C),
+    ("cxx", C),
+    ("hh", C),
+    ("hxx", C),
     ("cpp", C),
     ("hpp", C),
     ("java", C),
@@ -94,11 +97,13 @@ const EXTENSIONS: [(&str, Language); 41] = [
     ("sh", Language::Shell),
     ("bash", Language::Shell),
     ("zsh", Language::Shell),
+    ("ksh", Language::Shell),
     ("yaml", Language::Yaml),
     ("yml", Language::Yaml),
     ("toml", Language::Toml),
     ("kdl", Language::Kdl),
     ("html", Language::Markup),
+    ("htm", Language::Markup),
     ("xml", Language::Markup),
     ("svg", Language::Markup),
     ("md", Language::Markdown),

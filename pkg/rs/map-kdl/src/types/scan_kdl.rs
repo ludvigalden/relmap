@@ -54,6 +54,7 @@ object_type! {
         "name" => name: Name,
         "regex" => regex: Regex,
         "scope" => scope: ::core::option::Option<ScanScope>,
+        "unless" => unless: ::core::option::Option<Regex>,
     }
 }
 

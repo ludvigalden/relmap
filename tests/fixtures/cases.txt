@@ -31299,6 +31299,36 @@ case scan-scope-history
     stderr marker ticket "keep:ticket": the line names a ticket on purpose; 1 match(es) on its lines
     stderr 1 error(s)
 
+# A match inside a match of the pattern's unless= expression is none:
+# the number as a step of the path is spared, the same number alone, or
+# beside the path, is not.
+case scan-unless
+    kind relmap
+    fixture scan/base
+    overlay ticket
+    step stub cp variants/gitignore .gitignore
+    step stub cp variants/unless.kdl map/scan.kdl
+    step stub cp variants/unless.txt src/u.txt
+    step git init -q -b main
+    step git add -A
+    step git commit -q -m base
+    run check --only scan
+    exit 1
+    stderr src/u.txt:2: ticket matches "TKT-9"
+    stderr src/u.txt:3: ticket matches "TKT-10"
+    stderr-lacks src/u.txt:1
+    stderr 4 error(s)
+
+case scan-vet-unless
+    kind relmap
+    fixture scan/base
+    overlay ticket
+    step stub cp variants/unless-error.kdl map/unless.kdl
+    run vet map
+    exit 1
+    errors RELMAP-RUN001
+    stderr scan pattern spared unless= is no regular expression
+
 # What vet map refuses of a marker: one naming no pattern, one naming a
 # pattern its layer does not have, a blank text; and a scope the schema
 # does not know.

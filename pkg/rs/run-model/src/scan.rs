@@ -50,24 +50,40 @@ pub struct Rule {
     pub local: bool,
     pub scope: Scope,
     regex: Regex,
+    /// A match inside a match of this expression on its line is none.
+    unless: Option<Regex>,
 }
 
 impl Rule {
+    /// The first match in `text` that `reads` keeps, by its start, and
+    /// that no match of `unless` holds.
+    fn first<'t>(&self, text: &'t str, reads: impl Fn(usize) -> bool) -> Option<&'t str> {
+        let spared: Vec<(usize, usize)> = self
+            .unless
+            .iter()
+            .flat_map(|unless| unless.find_iter(text))
+            .map(|found| (found.start(), found.end()))
+            .collect();
+        self.regex
+            .find_iter(text)
+            .find(|found| {
+                reads(found.start())
+                    && !spared
+                        .iter()
+                        .any(|(start, end)| *start <= found.start() && found.end() <= *end)
+            })
+            .map(|found| found.as_str())
+    }
+
     /// The first match of the rule in `text`, as written.
     pub fn find<'t>(&self, text: &'t str) -> Option<&'t str> {
-        self.regex.find(text).map(|found| found.as_str())
+        self.first(text, |_| true)
     }
 
     /// The first match in `text`, a line of a tracked file starting at
     /// its byte `offset`, that the rule's scope reads.
     pub fn find_in<'t>(&self, text: &'t str, reading: &Reading, offset: usize) -> Option<&'t str> {
-        if self.scope == Scope::All {
-            return self.find(text);
-        }
-        self.regex
-            .find_iter(text)
-            .find(|found| reading.reads(self.scope, offset + found.start()))
-            .map(|found| found.as_str())
+        self.first(text, |start| reading.reads(self.scope, offset + start))
     }
 }
 
@@ -372,6 +388,7 @@ struct Written<'a> {
     local: bool,
     scope: Scope,
     regex: &'a str,
+    unless: Option<&'a str>,
     site: &'a Site,
 }
 
@@ -389,6 +406,7 @@ fn written(declared: &Declarations) -> (Vec<Written<'_>>, Vec<(bool, String)>) {
                 local,
                 scope: Scope::of(pattern.scope.as_ref()),
                 regex: pattern.regex.as_str(),
+                unless: pattern.unless.as_ref().map(|unless| unless.as_str()),
                 site: &scan.site,
             });
         }
@@ -403,6 +421,7 @@ fn written(declared: &Declarations) -> (Vec<Written<'_>>, Vec<(bool, String)>) {
                         local,
                         scope: Scope::of(used.scope.as_ref().or(pattern.scope.as_ref())),
                         regex: pattern.regex.as_str(),
+                        unless: pattern.unless.as_ref().map(|unless| unless.as_str()),
                         site: &set.site,
                     });
                 }
@@ -534,6 +553,10 @@ pub fn policy(declared: &Declarations) -> Option<Policy> {
                 local: pattern.local,
                 scope: pattern.scope,
                 regex: Regex::new(pattern.regex).ok()?,
+                unless: match pattern.unless {
+                    Some(unless) => Some(Regex::new(unless).ok()?),
+                    None => None,
+                },
             })
         })
         .collect();
@@ -543,6 +566,7 @@ pub fn policy(declared: &Declarations) -> Option<Policy> {
             local,
             scope: Scope::All,
             regex: deny_regex(&token),
+            unless: None,
         });
     }
     let mut excuses = Vec::new();
@@ -581,16 +605,20 @@ pub fn vet(declared: &Declarations) -> Vec<Finding> {
     let (patterns, tokens) = written(declared);
     let mut labels: BTreeMap<(bool, String), &Site> = BTreeMap::new();
     for pattern in &patterns {
-        if let Err(error) = Regex::new(pattern.regex) {
-            findings.push(Finding::new(
-                &diagnostics::INVALID_REGEX,
-                format!(
-                    "scan pattern {} is no regular expression: {}",
-                    pattern.label,
-                    error.to_string().lines().last().unwrap_or_default()
-                ),
-                pattern.site.clone(),
-            ));
+        let expressions = std::iter::once(("", pattern.regex))
+            .chain(pattern.unless.map(|unless| (" unless=", unless)));
+        for (part, regex) in expressions {
+            if let Err(error) = Regex::new(regex) {
+                findings.push(Finding::new(
+                    &diagnostics::INVALID_REGEX,
+                    format!(
+                        "scan pattern {}{part} is no regular expression: {}",
+                        pattern.label,
+                        error.to_string().lines().last().unwrap_or_default()
+                    ),
+                    pattern.site.clone(),
+                ));
+            }
         }
         if pattern.label == DENY {
             findings.push(declaration(

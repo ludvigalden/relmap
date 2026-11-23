@@ -51,12 +51,14 @@ schema map version="0" {
             field sets "list<QualifiedSpelling>"
             field scope "optional<ScanScope>"
         }
-        // `pattern NAME "REGEX" in=SCOPE`: everywhere when no scope is
-        // written.
+        // `pattern NAME "REGEX" in=SCOPE unless="REGEX"`: everywhere
+        // when no scope is written; a match inside a match of `unless`
+        // on its line is none.
         object ScanPattern {
             field name Name
             field regex Regex
             field scope "optional<ScanScope>"
+            field unless "optional<Regex>"
         }
         // A named set of patterns a map takes with `use NS.NAME`.
         object PatternSet {
@@ -153,6 +155,7 @@ schema map version="0" {
         field name arg=0
         field regex arg=1
         field scope property=in
+        field unless property=unless
     }
 
     node disable type=ScanDisable parent=scan {
