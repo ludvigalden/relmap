@@ -104,25 +104,24 @@ different rates:
 A fresh checkout gives every file the time of the checkout, so cargo
 would rebuild every crate of the workspace even when the build cache
 holds them built from the very same sources. With `build-inputs`, the
-build cache carries a record: a fingerprint of the files those
-pathspecs name (their blob ids), the toolchain, the relmap in use and
-the action's own script, and the time since which every unit built is
-current for it.
+build cache carries a record of the files those pathspecs name: each
+one's blob id and the time it took that content, under a header naming
+the record's format, the toolchain and the relmap in use.
 
-When a restored cache carries this run's fingerprint, the action first
-drops cargo's fingerprint of every unit of the workspace's packages
-that no run has built since that time, so cargo builds those again
-instead of trusting them. It then gives the build inputs a time older
-than any build, and cargo reuses the rest. With any difference nothing
-is touched, cargo rebuilds what the change reaches, and the record
-starts over at this job's start. A job saves its caches only when it
-passes.
+The action gives every input whose blob is the record's its recorded
+time back. An input that is new or changed gets this job's start, and
+so does each directory above an input that is gone; a directory
+otherwise takes the newest time of the inputs under it. cargo then
+judges each unit as it would on a machine that kept its checkout: a
+unit built after every input it reads is reused, and the others are
+built again. A change to one crate rebuilds that crate and what depends
+on it, not the workspace. A record with another header is not read:
+every input takes this job's start, and cargo rebuilds what reads them.
+A job saves its caches, the record with them, only when it passes.
 
 List every tracked file a build reads (sources, manifests, lockfile,
 toolchain pin, and the map that makes relmap's commands); a file the
-list leaves out is not compared. A change to the listed files rebuilds
-what it reaches, so the gain is largest for runs whose build inputs did
-not change: documentation, changelog, test data, re-runs.
+list leaves out is not compared, and keeps the checkout's time.
 
 ### Building once for several jobs
 
@@ -133,7 +132,7 @@ others compile, followed by jobs that `need` it with the same group and
 `save-cache: false`, has those jobs restore that build and compile
 nothing more. relmap's own `gate` workflow does this: `build` runs
 `relmap run relmap.bins`, `rust.check` and `rust.clippy`, and `check`
-and four fixture shards restore it.
+and the fixture shards restore it.
 
 The language caches come with the store: a tool that declares a
 `cache` gets it under the store, so no separate `rust-cache` or
