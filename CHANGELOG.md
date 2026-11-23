@@ -1,5 +1,49 @@
 # Changelog
 
+## 0.4.0 (2026-11-23)
+
+Deployments, commit policy, tools outside runs
+
+relmap deploy rolls published releases out to environments, decide publishes
+each sealed release at its release commit, a commit policy judges messages and
+identities before and after committing, and the tools a map needs install
+outside its runs.
+
+### Breaking
+
+- Deploy published releases to environments with relmap deploy
+- Publish each sealed release at its release commit
+- Name each target's settings and object keys; answer published releases
+
+### Added
+
+- Check a message and identities before committing, and state the policy
+- Subject forms, trailer rules and identity lists in the commit policy
+- A commit policy's floor, open types, and lowercase and period rules
+- Exempt one commit from coverage by its full hash
+- Fail check on comment blocks over declared limits
+- Map ctxmod context modules and vet them with ctxmod
+- Run the work tests of ctxmod work items by reference
+- Run govulncheck, gremlins and StrykerJS as opt-in heavy checks
+- Pass request options to actions: test filter, race, build tags, GOOS
+- Count Rust files under tests/ and cfg-gated test functions as tests
+- Read scan patterns in comments or prose, spared forms, marker comments
+- Give a secret source its main argument right after its name
+- Let tools doctor take tool names, as tools install does
+- Install and report the tools a map needs outside its runs
+
+### Changed
+
+- Judge a tool's findings exit by the findings relmap read
+- Install the hooks beside a shared core.hooksPath
+- Scan merge resolutions, and skip text files over 500 KiB
+
+### Fixed
+
+- Read zone-less and unstamped answers in the cloud deploy probes
+- Read the worker probe's messages in full; create namespaces in helm deploys
+- Keep the built-in library when sources.kdl names no relmap source
+
 ## 0.3.0 (2026-11-22)
 
 Pattern scans, graph exports, quieter runs
@@ -135,12 +179,6 @@ ready.
 ## 0.1.1 (2026-11-17)
 
 First pinnable relmap release
-
-relmap builds from a committed lockfile that takes kdlith from its pinned git
-revision, under a pinned toolchain, so this release builds with --locked
-anywhere. A pipeline runs the checks and the fixture suite on every change.
-
-### Internal
 
 - Keep the version of the relmap line in the workspace manifest
 - Build from a committed lockfile and a pinned toolchain

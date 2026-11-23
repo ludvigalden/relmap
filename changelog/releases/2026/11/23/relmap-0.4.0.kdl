@@ -1,0 +1,37 @@
+release relmap version="0.4.0" channel=stable {
+    summary "Deployments, commit policy, tools outside runs"
+    paragraph "relmap deploy rolls published releases out to environments, decide publishes each sealed release at its release commit, a commit policy judges messages and identities before and after committing, and the tools a map needs install outside its runs."
+    includes cloud-deploy-probes cloudflare-probe-helm-namespace comment-blocks-shortened comment-limits commit-check-verb commit-policy-floor commit-policy-rules coverage-exempt-commit ctxmod-profile ctxmod-work-resolver decide-sealed-releases decide-targets-published deployments fail-on-judges-findings-exit gate-speculative-fixture-order heavy-checks hook-install-shared-hooks request-options rust-tests-dir-and-cfg-tests scan-merges-and-large-files scan-scopes-and-markers scan-unless-example secret-source-positional sources-keep-library tools-doctor-named tools-outside-runs
+    section breaking {
+        item "Deploy published releases to environments with relmap deploy" covers=deployments
+        item "Publish each sealed release at its release commit" covers=decide-sealed-releases
+        item "Name each target's settings and object keys; answer published releases" covers=decide-targets-published
+    }
+    section added {
+        item "Check a message and identities before committing, and state the policy" covers=commit-check-verb
+        item "Subject forms, trailer rules and identity lists in the commit policy" covers=commit-policy-rules
+        item "A commit policy's floor, open types, and lowercase and period rules" covers=commit-policy-floor
+        item "Exempt one commit from coverage by its full hash" covers=coverage-exempt-commit
+        item "Fail check on comment blocks over declared limits" covers=comment-limits
+        item "Map ctxmod context modules and vet them with ctxmod" covers=ctxmod-profile
+        item "Run the work tests of ctxmod work items by reference" covers=ctxmod-work-resolver
+        item "Run govulncheck, gremlins and StrykerJS as opt-in heavy checks" covers=heavy-checks
+        item "Pass request options to actions: test filter, race, build tags, GOOS" covers=request-options
+        item "Count Rust files under tests/ and cfg-gated test functions as tests" covers=rust-tests-dir-and-cfg-tests
+        item "Read scan patterns in comments or prose, spared forms, marker comments" covers=scan-scopes-and-markers
+        item "Give a secret source its main argument right after its name" covers=secret-source-positional
+        item "Let tools doctor take tool names, as tools install does" covers=tools-doctor-named
+        item "Install and report the tools a map needs outside its runs" covers=tools-outside-runs
+    }
+    section changed {
+        item "Judge a tool's findings exit by the findings relmap read" covers=fail-on-judges-findings-exit
+        item "Install the hooks beside a shared core.hooksPath" covers=hook-install-shared-hooks
+        item "Scan merge resolutions, and skip text files over 500 KiB" covers=scan-merges-and-large-files
+    }
+    section fixed {
+        item "Read zone-less and unstamped answers in the cloud deploy probes" covers=cloud-deploy-probes
+        item "Read the worker probe's messages in full; create namespaces in helm deploys" covers=cloudflare-probe-helm-namespace
+        item "Keep the built-in library when sources.kdl names no relmap source" covers=sources-keep-library
+    }
+    sealed at="fbbf337f456621e5c9077ccf29901634a44c89e7"
+}
