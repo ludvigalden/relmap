@@ -31542,6 +31542,27 @@ case scan-file-denied
     stderr-lacks src/a.txt:3
     stderr 2 error(s)
 
+# Only what git tracks is read: the same token in an ignored file under
+# map.local/ and in a file never added passes, while the tracked file
+# that holds it still fails.
+case scan-untracked-unread
+    kind relmap
+    fixture scan/base
+    step stub cp variants/gitignore .gitignore
+    step stub cp variants/local-deny.kdl map.local/scan.kdl
+    step stub cp variants/denied.txt src/a.txt
+    step git init -q -b main
+    step git add -A
+    step git commit -q -m base
+    step stub cp variants/denied.txt map.local/notes.txt
+    step stub cp variants/denied.txt src/draft.txt
+    run check --only scan
+    exit 1
+    stderr src/a.txt:2: deny matches
+    stderr-lacks notes.txt
+    stderr-lacks draft.txt
+    stderr 2 error(s)
+
 # The token in a commit message fails the commit, at its line.
 case scan-message-denied
     kind relmap
