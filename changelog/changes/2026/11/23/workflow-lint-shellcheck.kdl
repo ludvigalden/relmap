@@ -1,0 +1,8 @@
+change workflow-lint-shellcheck {
+    summary "Check workflow run: scripts with shellcheck on any machine"
+    category fixed
+    impact public
+    touches "input:library"
+    commit "1e3babbaeff0a34ee61726941f93b42503fcba02"
+    detail "core.workflow-lint puts the pinned shellcheck on actionlint's PATH (needs-tool core.shellcheck). actionlint checks each run: script with the shellcheck it finds on PATH and skipped them without a word where it found none, so a machine without one passed scripts a CI runner, which has one, failed."
+}

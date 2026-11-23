@@ -43,6 +43,7 @@ outside its runs.
 - Read zone-less and unstamped answers in the cloud deploy probes
 - Read the worker probe's messages in full; create namespaces in helm deploys
 - Keep the built-in library when sources.kdl names no relmap source
+- Check workflow run: scripts with shellcheck on any machine
 
 ## 0.3.0 (2026-11-22)
 
