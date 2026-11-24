@@ -51,6 +51,7 @@ pub(crate) fn run(
         PlaceMethod::Overlay => overlay(cx, task, work, dirs, cancel),
         PlaceMethod::Template => template(cx, task, work, dirs, cancel),
         PlaceMethod::Copy => copy(cx, task, work, dirs, cancel),
+        PlaceMethod::Project => project(cx, task, work, dirs, cancel),
     };
     let mut ran = ran;
     let output = ran.result.excerpt.clone();
@@ -181,6 +182,37 @@ pub(crate) fn rendered(
         }
     }
     Ok(())
+}
+
+// ---- project ----------------------------------------------------------
+
+/// Runs a work project where it lies: its directory is the task's root,
+/// so the paths its tool prints are read from there, and the caches of
+/// its tools scoped to the checkout are keyed by `work`, apart from
+/// what the checkout's own tasks built.
+fn project(cx: &Cx<'_>, task: &Task, work: &WorkTask, dirs: &TaskDirs, cancel: &Cancel) -> Ran {
+    let Some(dir) = work.source_dir.as_deref() else {
+        return refused(
+            Cause::WorkPlacement,
+            "the work project names no directory".to_owned(),
+        );
+    };
+    let root = canonical(Path::new(dir));
+    if !root.is_dir() {
+        return refused(
+            Cause::WorkPlacement,
+            format!("the work project {dir} is not a directory"),
+        );
+    }
+    let roots = vec![root.to_string_lossy().into_owned()];
+    run_form(
+        cx,
+        task,
+        &task.argv,
+        verdict(task, (root.as_path(), roots.as_slice())),
+        dirs,
+        cancel,
+    )
 }
 
 // ---- copy -------------------------------------------------------------

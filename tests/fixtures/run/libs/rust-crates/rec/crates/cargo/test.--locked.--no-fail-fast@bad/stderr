@@ -1,0 +1,7 @@
+   Compiling bad v0.1.0 (%CWD%)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.00s
+     Running unittests src/lib.rs (/cargo-target/debug/deps/bad-7b74055450282130)
+error: test failed, to rerun pass `--lib`
+   Doc-tests bad
+error: 1 target failed:
+    `--lib`

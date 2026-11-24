@@ -17949,8 +17949,10 @@ case work-vet-declarations
     layer run/work-vet
     run vet map
     exit 1
-    errors RELMAP-WORK007 RELMAP-WORK007 RELMAP-WORK007 RELMAP-WORK007 RELMAP-WORK007 RELMAP-WORK007 RELMAP-WORK007 RELMAP-WORK007 RELMAP-WORK007 RELMAP-WORK007 RELMAP-RUN001 RELMAP-RUN003 RELMAP-RUN003 RELMAP-RUN004
+    errors RELMAP-WORK007 RELMAP-WORK007 RELMAP-WORK007 RELMAP-WORK007 RELMAP-WORK007 RELMAP-WORK007 RELMAP-WORK007 RELMAP-WORK007 RELMAP-WORK007 RELMAP-WORK007 RELMAP-WORK007 RELMAP-WORK007 RELMAP-RUN001 RELMAP-RUN003 RELMAP-RUN003 RELMAP-RUN004
     stderr work: the repo layer has a work node already (at map/root.kdl); a layer writes one
+    stderr the work block of demo.project-work: project "sub/marker" is not a file name; a project is the directory that holds a file of that name
+    stderr the work block of demo.project-work: a project runs where it lies and its tool names its tests: drop the test-names and place rules beside project, or move them to an action of their own
     stderr work: the run of resolve holds no {ref}, so the resolver is never given a work reference
     stderr work: the run of resolve names {store}; {ref} is the one placeholder it expands
 
@@ -18024,6 +18026,141 @@ case work-libs-rust-not-compiled
     exit 3
     errors RELMAP-WORK005
     records expect/work-rust-broken.jsonl
+
+# rust.crate-tests: each standalone crate of a work-test directory (a
+# directory holding a Cargo.toml with a [workspace] and a Cargo.lock of
+# its own) runs as a crate of its own where it lies, though the map
+# disables rust.test: cargo test --locked --manifest-path, from the
+# crate's directory, each test credited by its libtest name. One crate
+# passes and one fails, and the run fails.
+case work-libs-rust-crates
+    kind relmap
+    fixture run/libs/rust
+    layer run/libs/rust-crates
+    rename gitignore .gitignore
+    env STUB_TOOLS %tree%/rec/crates:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin cargo rustfmt cargo-clippy
+    step stub cp .work-tests/variants/disable.kdl map/disable.kdl
+    run test --work %tree%/.work-tests/crates --json
+    exit 1
+    records expect/work-crates.jsonl
+
+# The plan of the same run: a task per crate, each handed its crate's
+# directory; rust.test, disabled, takes none of their files.
+case work-libs-rust-crates-plan
+    kind relmap
+    fixture run/libs/rust
+    layer run/libs/rust-crates
+    rename gitignore .gitignore
+    step stub cp .work-tests/variants/disable.kdl map/disable.kdl
+    run plan test --work %tree%/.work-tests/crates
+    exit 0
+    stdout rust.crate-tests@.#1  run   requested        0     1  cargo test --locked --no-fail-fast --manifest-path %tree%/.work-tests/crates/tests/rs/bad/Cargo.toml
+    stdout   work project .work-tests/crates/tests/rs/bad/Cargo.toml (project)
+    stdout rust.crate-tests@.#2  run   requested        0     1  cargo test --locked --no-fail-fast --manifest-path %tree%/.work-tests/crates/tests/rs/ok/Cargo.toml
+    stdout-lacks skipped (
+    stdout-lacks zz_work
+
+# A crate that does not build has failed its task as a work test that
+# does not compile does, the compiler's error placed in the crate's own
+# file; the other crate's verdict stands.
+case work-libs-rust-crates-not-built
+    kind relmap
+    fixture run/libs/rust
+    layer run/libs/rust-crates
+    rename gitignore .gitignore
+    env STUB_TOOLS %tree%/rec/crates-broken:%tree%/rec/crates:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin cargo rustfmt cargo-clippy
+    step stub cp .work-tests/variants/disable.kdl map/disable.kdl
+    step stub cp .work-tests/variants/broken.rs .work-tests/crates/tests/rs/bad/src/lib.rs
+    run test --work %tree%/.work-tests/crates --json
+    exit 3
+    errors RELMAP-WORK005
+    stdout {"type":"work","path":".work-tests/crates/tests/rs/bad/Cargo.toml","mirror":"tests/rs/bad/Cargo.toml","placed":".work-tests/crates/tests/rs/bad/Cargo.toml","method":"project","task":"rust.crate-tests@.#1","status":"error","tests":{"passed":0,"failed":0,"skipped":0},"detail":"does not build: mismatched types"
+    stdout "rule":"E0308","severity":"error","message":"mismatched types","detail":null,"path":".work-tests/crates/tests/rs/bad/src/lib.rs","line":3,"column":18
+    stdout {"type":"work","path":".work-tests/crates/tests/rs/ok/Cargo.toml","mirror":"tests/rs/ok/Cargo.toml","placed":".work-tests/crates/tests/rs/ok/Cargo.toml","method":"project","task":"rust.crate-tests@.#2","status":"passed"
+
+# A crate is built against its own lock: one whose manifest no longer
+# matches it is refused by cargo (--locked), a failure of that crate.
+case work-libs-rust-crates-locked
+    kind relmap
+    fixture run/libs/rust
+    layer run/libs/rust-crates
+    rename gitignore .gitignore
+    env STUB_TOOLS %tree%/rec/crates-locked:%tree%/rec/crates:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin cargo rustfmt cargo-clippy
+    step stub cp .work-tests/variants/disable.kdl map/disable.kdl
+    step stub cp .work-tests/variants/stale.toml .work-tests/crates/tests/rs/ok/Cargo.toml
+    run test --work %tree%/.work-tests/crates --json
+    exit 3
+    errors RELMAP-WORK005
+    stdout "argv":["cargo","test","--locked","--no-fail-fast","--manifest-path","%tree%/.work-tests/crates/tests/rs/ok/Cargo.toml"]
+    stdout "rule":"lockfile","severity":"error","message":"Cargo.lock does not match the manifest; cargo refused to update it (--locked)","detail":null,"path":".work-tests/crates/tests/rs/ok"
+    stdout "status":"error","tests":{"passed":0,"failed":0,"skipped":0},"detail":"does not build: Cargo.lock does not match the manifest; cargo refused to update it (--locked)"
+
+# A plain test runs no crate of a work-test directory, and with rust.test
+# disabled no cargo test at all; asked for by name, the action says it
+# runs only under --work.
+case work-libs-rust-crates-plain-test
+    kind relmap
+    fixture run/libs/rust
+    layer run/libs/rust-crates
+    rename gitignore .gitignore
+    env STUB_TOOLS %tree%/rec/crates:%tree%/rec/versions
+    env STUB_LOG %tree%/stub.log
+    step stub link %case%/bin cargo rustfmt cargo-clippy
+    step stub cp .work-tests/variants/disable.kdl map/disable.kdl
+    run test --json
+    exit 0
+    stdout-lacks "type":"task"
+    stdout-lacks rust.crate-tests
+    no-file stub.log
+
+case work-libs-rust-crates-plain-named
+    kind relmap
+    fixture run/libs/rust
+    layer run/libs/rust-crates
+    rename gitignore .gitignore
+    step stub cp .work-tests/variants/disable.kdl map/disable.kdl
+    run plan test --only rust.crate-tests
+    exit 0
+    stdout rust.crate-tests        skipped                   no-targets: runs only the work projects of relmap test --work
+
+# With rust.test in effect the crates still run as crates of their own:
+# rust.test places none of their files into the repository's crates.
+case work-libs-rust-crates-beside-rust-test
+    kind relmap
+    fixture run/libs/rust
+    layer run/libs/rust-crates
+    rename gitignore .gitignore
+    env STUB_TOOLS %tree%/rec/crates:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin cargo rustfmt cargo-clippy
+    run test --work %tree%/.work-tests/crates --json
+    exit 1
+    stdout "id":"rust.crate-tests@.#1"
+    stdout "id":"rust.crate-tests@.#2"
+    stdout "tests":{"passed":1,"failed":1,"skipped":0},"tasks":2,
+    stdout-lacks "action":"rust.test"
+    stdout-lacks "action":"rust.check"
+
+# Left out by --only, a crate's files are skipped, each with the reason
+# of the action that runs the crate, and the run withholds its verdict.
+case work-libs-rust-crates-left-out
+    kind relmap
+    fixture run/libs/rust
+    layer run/libs/rust-crates
+    rename gitignore .gitignore
+    env STUB_TOOLS %tree%/rec/crates:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin cargo rustfmt cargo-clippy
+    run test --work %tree%/.work-tests/crates --only rust.test --json
+    exit 3
+    errors RELMAP-EXE082 RELMAP-EXE082 RELMAP-EXE082 RELMAP-EXE082 RELMAP-EXE082 RELMAP-EXE082
+    stdout {"type":"work","path":".work-tests/crates/tests/rs/ok/src/lib.rs","mirror":"tests/rs/ok/src/lib.rs","placed":null,"method":null,"task":null,"status":"skipped","tests":{"passed":0,"failed":0,"skipped":0},"detail":"--only leaves out rust.crate-tests, which runs its project","reason":"not-selected-by-only"}
 
 # node.vitest: a configuration rendered into the task's scratch runs the
 # work spec where it lies, the package's own configuration imported, an

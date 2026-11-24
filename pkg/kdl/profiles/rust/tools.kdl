@@ -395,6 +395,30 @@ profile rust layer=ecosystem {
             args work-filter "--" "--exact" "{work.test-names}"
         }
     }
+    // A standalone crate kept in a work-test directory: a directory
+    // there that holds a Cargo.toml (with a [workspace] of its own and
+    // its own Cargo.lock) is a crate of its own, run where it lies,
+    // whether or not the repository's rust.test is in effect, and never
+    // placed into the repository's crates. cargo builds it against its
+    // own lock (--locked) into a target directory apart from the
+    // checkout's; libtest names each test; a crate that does not build
+    // has failed, by cargo's errors. Only `relmap test --work` runs it.
+    action crate-tests kind=test tool=rust.cargo {
+        about "Runs the standalone crates of a work-test directory, each against its own Cargo.lock"
+        on repo
+        exclusive "cargo-build-dir"
+        run "cargo" "test" "--locked" "--no-fail-fast" "--manifest-path" "{work.files}" {
+            ok 0
+            findings 101
+            stream both
+            parse rust.libtest
+            parse rust.locked stream=stderr rule="lockfile" severity=error message="Cargo.lock does not match the manifest; cargo refused to update it (--locked)" fixable=#true path="{group.root}"
+            parse rust.cargo stream=stderr rule="cargo" severity=error
+        }
+        work {
+            project "Cargo.toml"
+        }
+    }
 
     // ---- build ----------------------------------------------------------------
 

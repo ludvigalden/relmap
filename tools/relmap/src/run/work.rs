@@ -616,13 +616,15 @@ fn specs(decls: &Decls) -> Vec<&WorkSpec> {
         .collect()
 }
 
-/// The work tests of the index.
+/// The work tests of the index: what a work project holds is the
+/// project's, which runs where it lies and mirrors nothing.
 fn tests<'a>(index: &'a WorkIndex, decls: &'a Decls) -> impl Iterator<Item = &'a WorkFile> {
     let specs = specs(decls);
-    index
-        .files
-        .iter()
-        .filter(move |file| WorkIndex::is_test(file, specs.iter().copied()))
+    let projects = run_model::work::project_dirs(index, &run_model::work::project_markers(decls));
+    index.files.iter().filter(move |file| {
+        run_model::work::project_of(&projects, &file.path).is_none()
+            && WorkIndex::is_test(file, specs.iter().copied())
+    })
 }
 
 /// A work file whose mirrored directory the repository lacks.

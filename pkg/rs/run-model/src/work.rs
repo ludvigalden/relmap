@@ -165,6 +165,9 @@ pub enum PlaceMethod {
     Template,
     /// A work copy of the group outside the repository.
     Copy,
+    /// A project of its own (`project "FILE"`): the directory that
+    /// holds the file, run where it lies, as its task's root.
+    Project,
 }
 
 impl PlaceMethod {
@@ -173,6 +176,7 @@ impl PlaceMethod {
             PlaceMethod::Overlay => "overlay",
             PlaceMethod::Template => "template",
             PlaceMethod::Copy => "copy",
+            PlaceMethod::Project => "project",
         }
     }
 }
@@ -309,6 +313,10 @@ impl Place {
 pub struct WorkSpec {
     pub test_names: Vec<TestNames>,
     pub places: Vec<Place>,
+    /// `project "FILE"`: the names of the files that make a directory of
+    /// a work-test directory a project of its own. Such an action runs
+    /// only work projects: each its own task, run where it lies.
+    pub projects: Vec<String>,
     /// Read at the root of each work test's unit (its base), for its
     /// placed name and edits.
     pub vars: Vec<crate::model::Var>,
@@ -450,6 +458,49 @@ impl WorkIndex {
         }
         None
     }
+}
+
+/// The file names that make a directory of a work-test directory a
+/// project of its own: every `project "FILE"` of a test action's work
+/// block, whether the action is in effect or not, so that what a
+/// project holds is never another action's work test.
+pub fn project_markers(decls: &crate::model::Decls) -> BTreeSet<String> {
+    decls
+        .actions
+        .values()
+        .map(|resolved| &resolved.action)
+        .filter(|action| action.kind == crate::model::ActionKind::Test)
+        .filter_map(|action| action.work.as_ref())
+        .flat_map(|spec| spec.projects.iter().cloned())
+        .collect()
+}
+
+/// The last segment of a path.
+fn file_name(path: &str) -> &str {
+    path.rsplit('/').next().unwrap_or(path)
+}
+
+/// The work projects of an index: each directory, as its work-test
+/// directory is written, that holds a file `markers` names.
+pub fn project_dirs(index: &WorkIndex, markers: &BTreeSet<String>) -> Vec<String> {
+    let mut dirs: Vec<String> = index
+        .files
+        .iter()
+        .filter(|file| markers.contains(file_name(&file.path)))
+        .map(|file| parent(&file.path).to_owned())
+        .collect();
+    dirs.sort();
+    dirs.dedup();
+    dirs
+}
+
+/// The innermost project of `dirs` a work file lies in: every file at
+/// or below a project's directory is the project's own.
+pub fn project_of<'a>(dirs: &'a [String], path: &str) -> Option<&'a str> {
+    dirs.iter()
+        .filter(|dir| under(path, dir))
+        .max_by_key(|dir| dir.len())
+        .map(String::as_str)
 }
 
 /// What `relmap test --work` asks for: every file of the work-test
@@ -950,6 +1001,101 @@ fn owner<'a>(work: &'a WorkTask, record: &TestRecord) -> Option<&'a WorkItem> {
     work.tests().find(|item| item.owns(&record.name))
 }
 
+/// The row of a work project's task, and the result rewritten. The
+/// task ran the project alone, from its own directory: a path its tool
+/// printed is read from there, and every test it reports is the
+/// project's. A project that builds no test (a compiler error, a lock
+/// cargo refused to change) failed, by its findings.
+fn settle_project(work: &WorkTask, mut result: TaskResult) -> (TaskResult, Vec<WorkRow>) {
+    let Some(item) = work.tests().next() else {
+        return (result, Vec::new());
+    };
+    let dir = parent(&item.source).to_owned();
+    for finding in result
+        .findings
+        .iter_mut()
+        .chain(result.all_findings.iter_mut())
+    {
+        match finding.path.as_deref() {
+            Some(path) => finding.path = Some(join(&dir, path)),
+            // A failed test the output places nowhere is the project's.
+            None if finding.message.starts_with("test failed: ") => {
+                finding.path = Some(item.source.clone());
+                finding.origin = None;
+            }
+            None => {}
+        }
+    }
+    for test in &mut result.tests {
+        if let Some(path) = test.path.as_deref() {
+            test.path = Some(join(&dir, path));
+        }
+    }
+    let counts = TestCounts::of(&result.tests);
+    let executed = result
+        .tests
+        .iter()
+        .filter(|record| record.status != TestStatus::Skipped)
+        .count();
+    // What stopped the project from building: an error that is no
+    // failed test (the compiler's, a lock cargo refused to change).
+    let broken = result
+        .findings
+        .iter()
+        .find(|finding| {
+            finding.severity == crate::model::Severity::Error
+                && !finding.message.starts_with("test failed: ")
+        })
+        .map(|finding| finding.message.clone());
+    let (status, detail) = match (result.status, executed, broken) {
+        (TaskStatus::Skipped, ..) => (WorkStatus::Skipped, None),
+        (_, 1.., _) if counts.failed > 0 => (WorkStatus::Failed, None),
+        (_, 1.., Some(why)) => (
+            WorkStatus::Failed,
+            Some(format!("some of its tests do not build: {why}")),
+        ),
+        (TaskStatus::Clean | TaskStatus::Findings | TaskStatus::Changed, 1.., None) => {
+            (WorkStatus::Passed, None)
+        }
+        // No test ran because the project does not build: the project's
+        // failure, as a work test that does not compile is.
+        (TaskStatus::Error | TaskStatus::Findings | TaskStatus::Unverified, 0, Some(why)) => {
+            result.status = TaskStatus::Error;
+            result.cause = Some(Cause::WorkCompile);
+            result.detail = Some(format!("{dir} does not build ({why})"));
+            (WorkStatus::Error, Some(format!("does not build: {why}")))
+        }
+        (TaskStatus::Clean | TaskStatus::Changed, 0, _)
+        | (TaskStatus::Error, 0, None)
+            if result.cause.is_none() || result.cause == Some(Cause::Vacuous) =>
+        {
+            result.status = TaskStatus::Error;
+            result.cause = Some(Cause::Vacuous);
+            result.detail = Some(format!("work project that ran nothing: {dir}"));
+            (
+                WorkStatus::Vacuous,
+                Some(if result.tests.is_empty() {
+                    "no test ran".to_owned()
+                } else {
+                    format!("its {} test(s) were skipped", result.tests.len())
+                }),
+            )
+        }
+        _ => (WorkStatus::Error, result.detail.clone()),
+    };
+    let row = WorkRow {
+        path: item.source.clone(),
+        mirror: item.mirror.clone(),
+        placed: item.placed.clone(),
+        method: Some(work.method),
+        status,
+        tests: counts,
+        detail,
+        reason: None,
+    };
+    (result, vec![row])
+}
+
 /// The rows of a work task's tests, and the result rewritten: a placed
 /// path read back as its work file, a work test that does not compile
 /// named in the tool error, and one with no executed test attributed a
@@ -958,6 +1104,9 @@ pub fn settle(task: &Task, mut result: TaskResult, output: &str) -> (TaskResult,
     let Some(work) = task.work.as_deref() else {
         return (result, Vec::new());
     };
+    if work.method == PlaceMethod::Project {
+        return settle_project(work, result);
+    }
     for finding in result
         .findings
         .iter_mut()
@@ -1494,8 +1643,60 @@ pub(crate) fn drafts(
         .collect();
     let mut drafts: BTreeMap<(String, String, PlaceMethod, usize, String), Draft> = BTreeMap::new();
     let mut notes: Vec<(String, String)> = Vec::new();
+    // What a work project holds is its own: no other action's work test
+    // or companion, run by the actions that name its file.
+    let projects = project_dirs(&request.index, &project_markers(decls));
+    let in_project = |file: &WorkFile| project_of(&projects, &file.path).is_some();
     for file in &request.index.files {
-        if !WorkIndex::is_test(file, specs.iter().copied()) {
+        let Some(dir) = project_of(&projects, &file.path) else {
+            continue;
+        };
+        if dir != parent(&file.path) {
+            continue;
+        }
+        for action in &actions {
+            if !action
+                .work
+                .as_ref()
+                .is_some_and(|spec| spec.projects.iter().any(|name| name == file_name(&file.path)))
+            {
+                continue;
+            }
+            let item = WorkItem {
+                source: file.path.clone(),
+                mirror: file.mirror.clone(),
+                placed: file.path.clone(),
+                test: true,
+                names: Vec::new(),
+                base: ".".to_owned(),
+                vars: BTreeMap::new(),
+                edits: Vec::new(),
+                qualified: None,
+                files: Vec::new(),
+            };
+            let draft = drafts
+                .entry((
+                    action.name.clone(),
+                    ".".to_owned(),
+                    PlaceMethod::Project,
+                    0,
+                    dir.to_owned(),
+                ))
+                .or_insert_with(|| Draft {
+                    action: action.name.clone(),
+                    group: ".".to_owned(),
+                    method: PlaceMethod::Project,
+                    rule: 0,
+                    source_dir: Some(dir.to_owned()),
+                    members: BTreeSet::new(),
+                    items: Vec::new(),
+                });
+            draft.members.insert(".".to_owned());
+            draft.items.push(item);
+        }
+    }
+    for file in &request.index.files {
+        if in_project(file) || !WorkIndex::is_test(file, specs.iter().copied()) {
             continue;
         }
         for action in &actions {
@@ -1588,7 +1789,7 @@ pub(crate) fn drafts(
     // its own row, withholding the verdict, yet placed as a companion. A
     // file only a `class=` expression names is a companion without one.
     for file in &request.index.files {
-        if WorkIndex::is_test(file, specs.iter().copied()) {
+        if in_project(file) || WorkIndex::is_test(file, specs.iter().copied()) {
             continue;
         }
         let class = file.class.as_deref();
@@ -1633,6 +1834,11 @@ pub(crate) fn drafts(
         .map(|file| (file.path.as_str(), file.dir.as_str()))
         .collect();
     for draft in drafts.values_mut() {
+        // A project's task is handed its directory, and every file of
+        // it with that.
+        if draft.method == PlaceMethod::Project {
+            continue;
+        }
         let dirs: BTreeSet<String> = draft
             .items
             .iter()
@@ -1652,6 +1858,7 @@ pub(crate) fn drafts(
         for file in &request.index.files {
             if tests.contains(&file.path)
                 || !own.contains(file.dir.as_str())
+                || in_project(file)
                 || WorkIndex::is_test(file, specs.iter().copied())
             {
                 continue;
@@ -1659,6 +1866,7 @@ pub(crate) fn drafts(
             let near = match draft.method {
                 PlaceMethod::Overlay => dirs.contains(parent(&file.mirror)),
                 PlaceMethod::Copy | PlaceMethod::Template => under(&file.mirror, &draft.group),
+                PlaceMethod::Project => false,
             };
             if !near {
                 continue;
@@ -1794,6 +2002,53 @@ fn unrun(cx: &Cx<'_>, want: &[ActionKind], file: &WorkFile) -> (Unrun, String) {
     })
 }
 
+/// Why nothing ran a file of a work project: the reason of the action
+/// closest to running the project, of those that name its file. `None`
+/// for a file no project holds.
+fn unrun_project(
+    cx: &Cx<'_>,
+    request: &WorkRequest,
+    want: &[ActionKind],
+    projects: &[String],
+    file: &WorkFile,
+) -> Option<(Unrun, String)> {
+    let dir = project_of(projects, &file.path)?;
+    let names: BTreeSet<&str> = request
+        .index
+        .files
+        .iter()
+        .filter(|other| parent(&other.path) == dir)
+        .map(|other| file_name(&other.path))
+        .collect();
+    let mut best: Option<(Unrun, String)> = None;
+    for (name, resolved) in &cx.decls.actions {
+        let declares = resolved.action.work.as_ref().is_some_and(|spec| {
+            spec.projects
+                .iter()
+                .any(|marker| names.contains(marker.as_str()))
+        });
+        if !declares {
+            continue;
+        }
+        let found = match standing(cx, name, resolved, want) {
+            Standing::Left(reason, why) => (reason, why.replace("takes it", "runs its project")),
+            Standing::Runs | Standing::Never => (
+                Unrun::NoWorkBlock,
+                format!("no task of {name} runs the project {dir}"),
+            ),
+        };
+        if best.as_ref().is_none_or(|(reason, _)| found.0 < *reason) {
+            best = Some(found);
+        }
+    }
+    Some(best.unwrap_or_else(|| {
+        (
+            Unrun::NoWorkBlock,
+            format!("no test action runs the project {dir}"),
+        )
+    }))
+}
+
 /// Whether the plan accounts for the work file: a task runs it, places
 /// it as a companion or is handed its directory, or a row says what
 /// became of it. The one definition of "accounted for".
@@ -1829,6 +2084,7 @@ pub(crate) fn account(cx: &Cx<'_>, request: &WorkRequest, want: &[ActionKind], p
         reason: Some(reason),
     };
     let repo = absolute(&cx.req.repo_root, ".");
+    let projects = project_dirs(&request.index, &project_markers(cx.decls));
     for file in &request.index.files {
         // A file that is a suite's to run is accounted for only by a
         // batch of that suite: no other task's companions stand in.
@@ -1840,7 +2096,8 @@ pub(crate) fn account(cx: &Cx<'_>, request: &WorkRequest, want: &[ActionKind], p
         if ran {
             continue;
         }
-        let (reason, detail) = crate::workcases::unrun(cx, request, want, file)
+        let (reason, detail) = unrun_project(cx, request, want, &projects, file)
+            .or_else(|| crate::workcases::unrun(cx, request, want, file))
             .unwrap_or_else(|| unrun(cx, want, file));
         rows.push(skipped(&file.path, &file.mirror, reason, detail));
     }

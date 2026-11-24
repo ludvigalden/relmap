@@ -363,6 +363,7 @@ action test kind=test tool=go.go {
 | -------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `test-names "REGEX" [class=CLASS]`     | the test names a work test of the class declares (no `class`: every class): for each match, its group `name`, else its first group that matched, else the whole match; `^` and `$` match at line ends. Repeatable |
 | `place overlay\|template\|copy { … }`  | a placement rule; the first whose `when` conditions all hold for a work test places it                                                                                                                            |
+| `project "FILE"`                       | a directory of a work-test directory that holds FILE is a work project, run as a whole where it lies (see "Work projects"). Repeatable; a block with it takes no `test-names` and no `place`                     |
 | `var NAME { read …; default "VALUE" }` | a value read at the root of each work test's unit (its group's directory when the action selects no unit kind), as an action's `var` is read, for its placed name and edits: `{var.NAME}`                         |
 | `env NAME "VALUE"`                     | set for work tasks only                                                                                                                                                                                           |
 | `args NAME "ARG"… [when=] [unless=]`   | an argument group that expands for work tasks only, and as nothing for the action's other tasks                                                                                                                   |
@@ -372,7 +373,49 @@ Beside these, an action's own argument groups take the condition
 tests. `configure NS.A { work { … } }` replaces an action's work block
 as a whole. A work block on an action of another kind than `test` is
 `RELMAP-WORK007`, as is a block that names no `test-names` or no
-`place`, or a rule of the wrong shape.
+`place` (unless it names a `project`), a `project` beside either, a
+`project` that is no plain file name, or a rule of the wrong shape.
+
+### Work projects
+
+Some work tests are no source files to place into the repository's
+own units but projects of their own: a standalone Cargo crate with its
+own `[workspace]` and `Cargo.lock`, kept so that a test's dependencies
+cannot drift with the repository's. A work block that says `project
+"FILE"` runs them:
+
+```kdl
+action crate-tests kind=test tool=rust.cargo {
+    on repo
+    run "cargo" "test" "--locked" "--no-fail-fast" "--manifest-path" "{work.files}" { … }
+    work {
+        project "Cargo.toml"
+    }
+}
+```
+
+- A directory of a work-test directory that holds FILE is a **work
+  project**, the innermost where projects nest. Every file at or below
+  it is the project's: no other action places it or takes it as a
+  companion, whether the project's action is in effect or not, and its
+  mirrored directory need not exist (`RELMAP-WORK003` does not apply).
+- Each project is a task of its own (`NS.ACTION@.#1`, `#2`, …), run
+  where it lies: its directory is the task's root, so a relative path
+  the tool prints is read from there and names the project's file,
+  `{work.files}` is FILE's absolute path and `{work.source-dir}` the
+  project's directory. Nothing is placed and nothing is written into
+  the directory; the caches of the task's tools that are scoped to the
+  checkout are keyed by `work`, as in a work copy.
+- Its tool names its tests: every test record of the task is the
+  project's. Its `work` row (`"method":"project"`) is `passed` or
+  `failed` by them; a project that ran no test because it does not
+  build (an error finding, such as the compiler's or a lock `--locked`
+  refused to change) is `error`, and its task is `work-not-compiled`
+  (`RELMAP-WORK005`) naming the directory, the findings kept; one that
+  builds and runs no test is `vacuous`.
+- Such an action has nothing of its own in the tree: a run without
+  `--work` plans no task of it (named with `--only`, it is skipped as
+  `no-targets`), so it is no gate or prerequisite of anything.
 
 ### Placement rules
 
@@ -514,7 +557,8 @@ handed as its work tests' own (`{work.source-dir}`), or it gets a
 is for a suite that takes work cases to run (a case of it, or a file
 where its cases are defined that holds none) is accounted for only by
 a batch of that suite or by the test action that runs it as its work
-test, never as another task's companion:
+test, never as another task's companion. A file of a work project that
+did not run has the reason of the action that would run the project:
 
 | `reason`                | The file                                                                                                                                                              |
 | ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -557,6 +601,7 @@ which names and filter, and the rows of the files nothing would run
 | Language                   | Placement                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | -------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Go (`go.test`)             | `overlay` into the mirrored package directory as `zz_work_NAME`, beside the package's own files: unexported names, internal imports and the package's `testdata` are the work test's own. `go test -json -overlay={work.overlay} -run {work.test-filter} ./DIR`; vet runs as go test runs it and reports the work file; an overlay maps Go files only, so data a work test keeps beside it (its own `testdata/`) is read through `RELMAP_WORK_DIR`, the directory the work test lies in, set for its task (each directory of work tests runs as a task of its own); no `-count=1`, so an unchanged work test replays from go's test cache                                                                                                                                                                                                                                                                                                                      |
+| Rust (`rust.crate-tests`)  | `project "Cargo.toml"`: each standalone crate of a work-test directory (its own `[workspace]` and `Cargo.lock`) runs where it lies, `cargo test --locked --no-fail-fast --manifest-path CRATE/Cargo.toml`, whatever `rust.test` is; see "Work projects" |
 | Rust (`rust.test`)         | `copy` of the workspace: an integration test (`tests/**`) at `tests/zz_work_STEM.rs`, compiled as module `zz_work_STEM` of the test target `zz_work_STEM` whose root `tests/zz_work_STEM/main.rs` the rule renders (declared a `[[test]]` of the crate); an in-crate module (`src/**`) at its mirrored path, compiled through `#[cfg(test)] #[path = "PLACED"] mod zz_work_STEM;` appended to the file of the module whose directory it mirrors (`src/foo.rs`, else `src/foo/mod.rs`, for `src/foo/probe.rs`; the crate root, `[lib] path` of the crate's `Cargo.toml`, else `src/lib.rs`, else `src/main.rs`, for `src/probe.rs`), so `use super::*` reaches that module's private items; `cargo test --no-fail-fast -p ID -- --exact PATH::NAME…` with the work-scoped target directory, each name the full path of a test in the work test's module (`zz_work_STEM::NAME`, `foo::zz_work_STEM::NAME`), so no committed test runs and none is credited to it |
 | TypeScript (`node.vitest`) | `template`: `vitest.work.config.mjs` with no bare import, importing the group's Vitest configuration by its absolute path, `root` the group's directory, `include` the work specs, and a `resolveId` plugin resolving an import relative to a work spec beside it, else in the directory it mirrors; `vitest run … --config` it                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 | Python (`python.pytest`)   | `copy` of the project, the work test at its mirrored path, so the `conftest.py` files above it and imports relative to its package behave as for a committed test; pytest is given the work tests alone, with `-p no:cacheprovider` and `--junitxml`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |

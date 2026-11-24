@@ -1,0 +1,5 @@
+// The repository keeps no in-tree tests: cargo's test of its own crates
+// is off.
+repo sample {
+    disable rust.test
+}

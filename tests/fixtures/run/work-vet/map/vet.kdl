@@ -41,4 +41,19 @@ repo demo {
             }
         }
     }
+
+    // A project is the directory that holds a file of a name, run where
+    // it lies and named by its tool: a path is no file name, and test
+    // names have nothing to read.
+    action project-work kind=test tool=demo.stub {
+        on repo
+        run "stub" "echo" "{work.files}" {
+            ok 0
+            parse demo.tap
+        }
+        work {
+            project "sub/marker"
+            test-names "probe"
+        }
+    }
 }

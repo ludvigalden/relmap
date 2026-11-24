@@ -92,10 +92,17 @@ fn work_lines(task: &Task, out: &mut String) {
     for item in &work.items {
         // A batch's work files define cases, which its suite names.
         let what = match (item.test, task.batch.is_some()) {
+            // A project is run where it lies, as a whole.
+            _ if work.method == run_model::work::PlaceMethod::Project => "project",
             (true, true) => "case",
             (true, false) => "test",
             (false, _) => "companion",
         };
+        // A project runs where it lies: its file is where it is.
+        if work.method == run_model::work::PlaceMethod::Project {
+            let _ = writeln!(out, "  work {what} {} (project)", item.source);
+            continue;
+        }
         let names = item.full_names();
         let names = if names.is_empty() {
             String::new()
@@ -113,7 +120,10 @@ fn work_lines(task: &Task, out: &mut String) {
     for (path, _) in &work.files {
         let _ = writeln!(out, "  work file {path}");
     }
-    if task.batch.is_none() && work.tests().next().is_some() {
+    if task.batch.is_none()
+        && work.method != run_model::work::PlaceMethod::Project
+        && work.tests().next().is_some()
+    {
         let _ = writeln!(out, "  work filter {}", work.test_filter());
     }
 }

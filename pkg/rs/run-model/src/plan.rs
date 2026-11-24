@@ -1706,6 +1706,21 @@ pub fn plan(decls: &Decls, index: &dyn Index, req: &PlanRequest) -> Plan {
             }
             continue;
         }
+        // An action that runs work projects has nothing of its own in
+        // the tree: it runs only under `test --work`.
+        if action
+            .work
+            .as_ref()
+            .is_some_and(|work| !work.projects.is_empty())
+        {
+            if named {
+                skip(
+                    SkipReason::NoTargets,
+                    "runs only the work projects of relmap test --work".to_string(),
+                );
+            }
+            continue;
+        }
         let Some((form, mode)) = pick_form(req.verb, action) else {
             // Under fix an action without a fix form is only checked
             // again afterwards, unless it was named: then the request

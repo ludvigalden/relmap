@@ -1617,9 +1617,33 @@ impl Vet<'_> {
                     .to_owned(),
             );
         }
+        // A project runs where it lies, as a whole, and its tool names
+        // its tests: it needs no test names and no place rule, and takes
+        // neither.
+        let projects = !work.projects.is_empty();
+        for project in &work.projects {
+            if project.is_empty() || project.contains('/') || project == "." || project == ".." {
+                shape(
+                    self,
+                    format!("project \"{project}\" is not a file name; a project is the directory that holds a file of that name"),
+                );
+            }
+        }
+        if projects && (!work.test_names.is_empty() || !work.places.is_empty()) {
+            shape(
+                self,
+                "a project runs where it lies and its tool names its tests: drop the test-names and place rules beside project, or move them to an action of their own".to_owned(),
+            );
+        }
+        if projects && !self.declared.suites_of(name).is_empty() {
+            shape(
+                self,
+                "the action is bound to a suite, whose engine is handed work cases: it runs no project".to_owned(),
+            );
+        }
         // A suite-bound action takes work cases, which its suite's
         // discovery finds: it needs no test names.
-        if work.test_names.is_empty() && self.declared.suites_of(name).is_empty() {
+        if !projects && work.test_names.is_empty() && self.declared.suites_of(name).is_empty() {
             shape(
                 self,
                 "it declares no test-names, so no work file is ever a work test of it".to_owned(),
@@ -1635,7 +1659,7 @@ impl Vet<'_> {
                 None,
             );
         }
-        if work.places.is_empty() {
+        if !projects && work.places.is_empty() {
             shape(
                 self,
                 "it declares no place rule, so no work test of it is ever placed".to_owned(),
