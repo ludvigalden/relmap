@@ -4,5 +4,10 @@ change skip-rows {
     impact public
     touches "tools/relmap" "pkg/rs/run-model"
     commit "7bd6940e56e003889efa1e2ac82f6acdf53e1d45"
-    detail "More than three skips of one action for one reason that withholds nothing are one row of the run's and plan's human view, with the first one's evidence and how many more there are; prominent skips keep their rows, and the JSON keeps one record each."
+    detail """
+        More than three skips of one action for one reason that withholds nothing are \
+        one row of the run's and plan's human view, with the first one's evidence and \
+        how many more there are; prominent skips keep their rows, and the JSON keeps \
+        one record each.
+        """
 }

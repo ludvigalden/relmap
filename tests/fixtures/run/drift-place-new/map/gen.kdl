@@ -4,6 +4,9 @@ repo demo {
     action gen kind=generate tool=demo.stub {
         on repo
         outputs "out/**"
-        run "sh" "-c" "stub gen-stray out stray.txt in/a.dat in/b.dat && mkdir -p made/deep && echo x > made/deep/new.txt"
+        run "sh" "-c" """
+            stub gen-stray out stray.txt in/a.dat in/b.dat && mkdir -p made/deep && echo x \
+            > made/deep/new.txt
+            """
     }
 }

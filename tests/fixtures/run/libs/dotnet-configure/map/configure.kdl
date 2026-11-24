@@ -2,7 +2,7 @@
 // telemetry setting restated.
 repo sample {
     configure dotnet.dotnet {
-        pin "10.0.103"
         env DOTNET_CLI_TELEMETRY_OPTOUT "true"
+        pin "10.0.103"
     }
 }

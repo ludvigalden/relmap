@@ -14,7 +14,8 @@ profile ocaml layer=ecosystem {
     }
     class dune-file {
         tags ocaml config
-        glob "dune" "dune-project" "dune-workspace" "*.opam" ".ocamlformat" ".ocaml-version"
+        glob "dune" "dune-project" "dune-workspace" "*.opam" ".ocamlformat" \
+                ".ocaml-version"
     }
 
     component dune-project {

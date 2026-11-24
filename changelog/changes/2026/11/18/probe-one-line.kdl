@@ -4,5 +4,9 @@ change probe-one-line {
     impact public
     touches "pkg/rs/tool-store"
     commit "3e08fa648065aef322d558fcb4684e1e463ed469"
-    detail "Version probes run with RUST_BACKTRACE=0, and a probe's failure is quoted on one line, what it printed up to any backtrace: a rustup shim for a missing component no longer prints a backtrace inside every plan row and diagnostic."
+    detail """
+        Version probes run with RUST_BACKTRACE=0, and a probe's failure is quoted on \
+        one line, what it printed up to any backtrace: a rustup shim for a missing \
+        component no longer prints a backtrace inside every plan row and diagnostic.
+        """
 }

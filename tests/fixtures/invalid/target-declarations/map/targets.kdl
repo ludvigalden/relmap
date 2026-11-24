@@ -11,7 +11,8 @@ repo tern {
     }
     // The Azure endpoint names a container, but every file would share
     // one key.
-    target one-key kind=object-store url="https://tern.blob.core.windows.net/downloads" {
+    target one-key kind=object-store \
+            url="https://tern.blob.core.windows.net/downloads" {
         key "{line}/{version}"
     }
     target misplaced kind=npm-registry registry="ghcr.io" url="s3://tern-downloads"

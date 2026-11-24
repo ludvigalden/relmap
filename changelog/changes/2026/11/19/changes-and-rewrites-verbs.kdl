@@ -4,5 +4,14 @@ change changes-and-rewrites-verbs {
     impact public
     touches "pkg/rs/changelog-model" "pkg/rs/diagnostics" "tools/relmap" "@repo"
     commit "21b24d0a9f0122d3969eff64236973be37581bc6"
-    detail "relmap changes draft --base REF proposes a record for the uncovered commits of a branch, one per set of units they change, with touches, commits and the date folder computed and the summary left empty, so that a draft does not vet until it is written; --write writes the files. relmap changes place lists the records whose folder is not their date and, with --write, moves them and re-creates the standing locks of the periods concerned. relmap rewrites add NAME --replace OLD=NEW or --fallback NEW --changes PATTERN writes the rewrite record refs check suggests, which was printed as a command relmap did not have."
+    detail """
+        relmap changes draft --base REF proposes a record for the uncovered commits of \
+        a branch, one per set of units they change, with touches, commits and the date \
+        folder computed and the summary left empty, so that a draft does not vet until \
+        it is written; --write writes the files. relmap changes place lists the \
+        records whose folder is not their date and, with --write, moves them and \
+        re-creates the standing locks of the periods concerned. relmap rewrites add \
+        NAME --replace OLD=NEW or --fallback NEW --changes PATTERN writes the rewrite \
+        record refs check suggests, which was printed as a command relmap did not have.
+        """
 }

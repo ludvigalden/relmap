@@ -5,11 +5,14 @@ repo demo {
         on units {
             kinds rust-crate
         }
-        check "sh" "-c" "code=0; for u; do stub fmt-check \"$u\"/*.txt || code=1; done; exit $code" "sh" "{members}" {
+        check "sh" "-c" \
+                #"code=0; for u; do stub fmt-check "$u"/*.txt || code=1; done; exit $code"# "sh" \
+                "{members}" {
             ok 0
             findings 1
-            parse core.paths rule="format" severity=error message="File is not formatted" fixable=#true
+            parse core.paths rule="format" severity=error message="File is not formatted" \
+                    fixable=#true
         }
-        fix "sh" "-c" "for u; do stub fmt-fix \"$u\"/*.txt; done" "sh" "{members}"
+        fix "sh" "-c" #"for u; do stub fmt-fix "$u"/*.txt; done"# "sh" "{members}"
     }
 }

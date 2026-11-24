@@ -26,7 +26,8 @@ repo demo {
             fetch "file://{repo}/dist/td-{os}-{arch}.bin" as="bin/td" {
                 os linux="linux" macos="osx"
                 arch x64="x64" arm64="arm64"
-                sha512-from "file://{repo}/meta/releases.json" format=json path="releases[*].sdks[version={version}].files[name=td-{os}-{arch}.bin].hash"
+                sha512-from "file://{repo}/meta/releases.json" format=json \
+                        path="releases[*].sdks[version={version}].files[name=td-{os}-{arch}.bin].hash"
             }
             bin td "bin/td"
         }

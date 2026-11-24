@@ -1,6 +1,8 @@
 release notify version="1.4.0" channel=stable {
     summary "Slack delivery"
-    paragraph "A workspace can post its digest to a Slack channel as well as by email."
+    paragraph """
+        A workspace can post its digest to a Slack channel as well as by email.
+        """
     includes notify-slack-channel
     section added {
         item "Digests can post to Slack" covers=notify-slack-channel

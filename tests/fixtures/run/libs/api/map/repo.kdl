@@ -5,7 +5,8 @@
 repo sample {
     import "$relmap/profiles/api/tools.kdl"
     area "."
-    enable api.buf-breaking api.buf-generate api.protoc-compile api.hurlfmt api.hurl-test api.k6-load api.openapi-breaking
+    enable api.buf-breaking api.buf-generate api.protoc-compile api.hurlfmt \
+            api.hurl-test api.k6-load api.openapi-breaking
     exclude "recorded tool outputs" {
         path "rec" "expect"
     }

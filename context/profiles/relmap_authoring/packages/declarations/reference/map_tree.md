@@ -243,6 +243,11 @@ it too:
   must hold; a class of `content` alone tests every file;
 - `tags TAG...` — tags the matched files carry;
 - `set KEY VALUE` — attributes, keyed and repeatable;
+- `schema "PATH"` — the KDL schema the files are read under, from the
+  repository root (`$relmap/schemas/map/root.kdl` names one relmap
+  carries); `core.kdl-format` formats them under its layout rules, and
+  `{schema}` in an action's `member` stands for it. A class that names
+  none takes the schema of the first class it inherits that does;
 - `overrides CLASS` — the class displaced on matched files;
 - `inherits CLASS...` — the classes its files also answer to. Wherever
   a declaration names one of them, directly or through what that one

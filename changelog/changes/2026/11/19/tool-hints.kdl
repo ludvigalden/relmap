@@ -2,9 +2,21 @@ change tool-hints {
     summary "Let a tool say what makes the host provide it"
     category added
     impact public
-    touches "input:library" "pkg/rs/map-kdl" "pkg/rs/map-model" "pkg/rs/run-exec" "pkg/rs/run-model" "pkg/rs/tool-store" "pkg/rs/diagnostics" "tools/relmap" "@repo"
+    touches "input:library" "pkg/rs/map-kdl" "pkg/rs/map-model" "pkg/rs/run-exec" \
+            "pkg/rs/run-model" "pkg/rs/tool-store" "pkg/rs/diagnostics" "tools/relmap" \
+            "@repo"
     commit "2603efcdbf72c07f6dd44955967aff2f21ca19f6"
     commit "cf9cc72cbd4d2ed21c7f07bf3296e47cc19350b7"
     commit "12e4346f972510e19f90ed88ec71eb8ecc2197d1"
-    detail "A tool takes hint \"COMMAND\" [when=COND] nodes: commands a person or a provisioner runs to make the host provide it, each in effect where its condition holds. relmap shows them and never runs one: tools doctor and tools install print a hint line per hint for a tool that did not resolve from the host, a tool-missing, tool-pin-mismatch or tool-unusable skip ends its evidence with them, and the tool records carry them. rust.cargo says how to give a host rustup the pinned toolchain with rustfmt and clippy, after which the store's second copy of the toolchain is no longer used. list tools ends each line with the number of hints."
+    detail """
+        A tool takes hint "COMMAND" [when=COND] nodes: commands a person or a \
+        provisioner runs to make the host provide it, each in effect where its \
+        condition holds. relmap shows them and never runs one: tools doctor and tools \
+        install print a hint line per hint for a tool that did not resolve from the \
+        host, a tool-missing, tool-pin-mismatch or tool-unusable skip ends its \
+        evidence with them, and the tool records carry them. rust.cargo says how to \
+        give a host rustup the pinned toolchain with rustfmt and clippy, after which \
+        the store's second copy of the toolchain is no longer used. list tools ends \
+        each line with the number of hints.
+        """
 }

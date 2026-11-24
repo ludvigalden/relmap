@@ -4,5 +4,9 @@ change merged-profile-fixes {
     impact internal
     touches "input:library" "pkg/rs/run-model"
     commit "0e0101c3a585e483321e36a428d48b96562ea3ec"
-    detail "go.mod-tidy keeps narrow widen, as its form names no member, beside its generator form, and the library expectations carry both the profile changes and the run summary's unchecked count."
+    detail """
+        go.mod-tidy keeps narrow widen, as its form names no member, beside its \
+        generator form, and the library expectations carry both the profile changes \
+        and the run summary's unchecked count.
+        """
 }

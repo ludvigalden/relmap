@@ -7,7 +7,7 @@ repo demo {
     signal-source script json "deps.json" "/scripts"
     prefer format demo.fa {
         signal file "fa.json"
-        signal script "\\bfa\\b"
+        signal script #"\bfa\b"#
     }
     prefer format demo.fa {
         classes data

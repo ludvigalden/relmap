@@ -17,18 +17,20 @@ profile swift layer=ecosystem {
 
     tool swift {
         about "The Swift toolchain"
-        version "swift" "--version" match=#"Swift version (?<version>\d+\.\d+(?:\.\d+)?)"#
-        versions git "https://github.com/swiftlang/swift" tag=#"^swift-(?<version>\d+\.\d+(?:\.\d+)?)-RELEASE$"#
+        version "swift" "--version" \
+                match=#"Swift version (?<version>\d+\.\d+(?:\.\d+)?)"#
+        versions git "https://github.com/swiftlang/swift" \
+                tag=#"^swift-(?<version>\d+\.\d+(?:\.\d+)?)-RELEASE$"#
         default-version "6.4.2"
         pin line ".swift-version" #"^\s*(?<version>\d+\.\d+(?:\.\d+)?)\s*$"#
         prune ".build" ".swiftpm"
         provide host
         provide recipe when="os linux" {
+            size "1.1GB"
             fetch "https://download.swift.org/swift-{version}-release/{host.distro.compact}{arch}/swift-{version}-RELEASE/swift-{version}-RELEASE-{host.distro}{arch}.tar.gz" {
                 arch x64="" arm64="-aarch64"
                 signature pgp "{url}.sig" keyring="$relmap/profiles/swift/keys.asc"
             }
-            size "1.1GB"
             unpack tar strip=1
             bin swift "usr/bin/swift"
             bin swiftc "usr/bin/swiftc"
@@ -73,11 +75,11 @@ profile swift layer=ecosystem {
 
     action swift-format kind=format tool=swift.swift default=off {
         about "Checks Swift sources with swift format"
-        concern format
         on files {
             classes swift-source
             not-tags generated fixture
         }
+        concern format
         check "swift" "format" "lint" "--strict" "{files}" {
             ok 0
             findings 1
@@ -92,7 +94,9 @@ profile swift layer=ecosystem {
         on units {
             kinds swift-package
         }
-        run "sh" "-c" #"swift test --xunit-output "$0" >&2; s=$?; cat "$0" 2>/dev/null; exit $s"# "{scratch}/xunit.xml" {
+        run "sh" "-c" \
+                #"swift test --xunit-output "$0" >&2; s=$?; cat "$0" 2>/dev/null; exit $s"# \
+                "{scratch}/xunit.xml" {
             ok 0
             findings 1
             parse core.junit

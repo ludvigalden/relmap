@@ -12,8 +12,8 @@ repo demo {
         provide host
     }
     tool old {
-        version "stub" "--version" match=#"stub (?<version>\S+)"#
         require "{fact.version}" at-least="2.0" why="needs stub 2 or newer"
+        version "stub" "--version" match=#"stub (?<version>\S+)"#
         provide host
     }
     action with-ghost kind=lint tool=demo.ghost {

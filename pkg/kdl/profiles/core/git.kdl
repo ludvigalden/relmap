@@ -15,7 +15,9 @@ profile core layer=core {
         path ".gitignore"
     }
     file gitattributes format=gitattributes {
-        about "Line endings, fixture data byte for byte, and the classes' git attributes"
+        about """
+            Line endings, fixture data byte for byte, and the classes' git attributes
+            """
         path ".gitattributes"
     }
 
@@ -52,7 +54,8 @@ profile core layer=core {
     ignore-set build-output default=off {
         about "what builds and scratch work leave behind in any ecosystem"
         ignore "build/" "out/" "tmp/" ".tmp/" ".temp/" ".temporary/" ".cache/"
-        ignore ".build/" ".deno/" ".fusebox/" ".miniflare/" "pagefind-search/" ".coverage"
+        ignore ".build/" ".deno/" ".fusebox/" ".miniflare/" "pagefind-search/" \
+                ".coverage"
         ignore "*.o" "*.a" "*.so" "*.dylib" "*.dll" "*.exe" "*.wasm"
         ignore "*.db" "*.sqlite" "*.sqlite3"
         ignore "*.min.js" "*.min.js.map" "*.min.css" "*.min.css.map"

@@ -22,7 +22,9 @@ profile gleam layer=ecosystem {
         provide host
         provide recipe {
             fetch "https://github.com/gleam-lang/gleam/releases/download/v{version}/gleam-v{version}-{triple}.tar.gz" {
-                triple linux-x64="x86_64-unknown-linux-musl" linux-arm64="aarch64-unknown-linux-musl" macos-x64="x86_64-apple-darwin" macos-arm64="aarch64-apple-darwin"
+                triple linux-x64="x86_64-unknown-linux-musl" \
+                        linux-arm64="aarch64-unknown-linux-musl" macos-x64="x86_64-apple-darwin" \
+                        macos-arm64="aarch64-apple-darwin"
                 sha256-from "https://github.com/gleam-lang/gleam/releases/download/v{version}/gleam-v{version}-{triple}.tar.gz.sha256"
             }
             unpack tar
@@ -54,7 +56,7 @@ profile gleam layer=ecosystem {
     // gleam's diagnostics: `error: TITLE` then a location line
     // `┌─ PATH:LINE:COLUMN`.
     parser diagnostics format=lines {
-        header #"^(?<severity>error|warning): (?<message>.+)$"#
+        header "^(?<severity>error|warning): (?<message>.+)$"
         match #"^\s*┌─ (?<path>[^:]+):(?<line>\d+):(?<column>\d+)$"#
         path strip-prefix="{repo}/"
         rule default="gleam"
@@ -70,6 +72,9 @@ profile gleam layer=ecosystem {
     // stands for them, and `0 passed, no failures` ran nothing. The
     // tally is the total the verdicts read are checked against.
     parser gleeunit format=lines {
+        match #"^(?<rule>assert|let assert|panic|todo) (?<path>[^\s:]+):(?<line>\d+)$"#
+        amend #"^\s*info: (?<message>.*)$"#
+        severity default=error
         test #"^\s*(?<status>test): (?<name>\S+)$"# {
             map test failed
         }
@@ -77,25 +82,23 @@ profile gleam layer=ecosystem {
             map passed passed
         }
         total #"^(?<passed>\d+) passed, (?:no failures|(?<failed>\d+) failures?)$"#
-        match #"^(?<rule>assert|let assert|panic|todo) (?<path>[^\s:]+):(?<line>\d+)$"#
-        amend #"^\s*info: (?<message>.*)$"#
-        severity default=error
     }
 
     // ---- format, check and test -------------------------------------------
 
     action gleam-format kind=format tool=gleam.gleam {
         about "Formats Gleam sources with gleam format"
-        concern format
         on files {
             classes gleam-source
             not-tags generated fixture
         }
+        concern format
         check "gleam" "format" "--check" "{files}" {
             ok 0
             findings 1
             stream both
-            parse gleam.unformatted rule="format" severity=error message="File is not formatted" fixable=#true
+            parse gleam.unformatted rule="format" severity=error \
+                    message="File is not formatted" fixable=#true
         }
         fix "gleam" "format" "{files}"
     }
@@ -104,22 +107,21 @@ profile gleam layer=ecosystem {
         on units {
             kinds gleam-project
         }
-        network #true
-        needs-tool gleam.escript when=#"not toml gleam.toml /target equals="javascript""#
         check "gleam" "check" {
             ok 0
             findings 1
             stream stderr
             parse gleam.diagnostics
         }
+        network #true
+        needs-tool gleam.escript \
+                when=#"not toml gleam.toml /target equals="javascript""#
     }
     action gleam-test kind=test tool=gleam.gleam default=off {
         about "Runs a Gleam project's tests"
         on units {
             kinds gleam-project
         }
-        network #true
-        needs-tool gleam.escript when=#"not toml gleam.toml /target equals="javascript""#
         run "gleam" "test" {
             ok 0
             findings 1
@@ -127,6 +129,9 @@ profile gleam layer=ecosystem {
             parse gleam.diagnostics
             parse gleam.gleeunit
         }
+        network #true
+        needs-tool gleam.escript \
+                when=#"not toml gleam.toml /target equals="javascript""#
     }
 
     action gleam-run kind=run tool=gleam.gleam {

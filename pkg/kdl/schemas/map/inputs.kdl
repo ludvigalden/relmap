@@ -93,13 +93,13 @@ schema map version="0" {
                 }
             }
         }
-        children ordering max-occurs=1
-        children infer max-occurs=1
-        children produced-by max-occurs=1
-        children drift max-occurs=1
         identity {
             domain inputs
             compose qualified-name name
         }
+        children ordering max-occurs=1
+        children infer max-occurs=1
+        children produced-by max-occurs=1
+        children drift max-occurs=1
     }
 }

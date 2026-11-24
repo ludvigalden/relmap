@@ -6,8 +6,8 @@ repo tern {
     }
     // a json match is a field path and an expression
     parser one-operand format=json {
-        path "file"
         match #"^(?<path>\S+)$"#
+        path "file"
     }
     // framing belongs to json
     parser framed-lines format=lines framing=lines {

@@ -15,6 +15,10 @@ string_type! {
 }
 
 string_type! {
+    pub struct SchemaPath;
+}
+
+string_type! {
     pub struct Text;
 }
 
@@ -173,6 +177,7 @@ object_type! {
         "inherits" => inherits: ::std::vec::Vec<ClassRef>,
         "content" => content: ::core::option::Option<Regex>,
         "attributes" => attributes: ::std::collections::BTreeMap<String, Attribute>,
+        "schema" => schema: ::core::option::Option<SchemaPath>,
     }
 }
 
@@ -254,6 +259,7 @@ reference_type! {
 pub(crate) const TYPES: &[::kdlith_engine::TypeShape] = &[
     <Name as ::kdlith_engine::Shaped>::SHAPE,
     <RepoPath as ::kdlith_engine::Shaped>::SHAPE,
+    <SchemaPath as ::kdlith_engine::Shaped>::SHAPE,
     <Text as ::kdlith_engine::Shaped>::SHAPE,
     <Severity as ::kdlith_engine::Shaped>::SHAPE,
     <RepeatedImport as ::kdlith_engine::Shaped>::SHAPE,

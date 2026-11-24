@@ -6,6 +6,9 @@ change ledger-multi-currency {
     impact public
     touches "pkg/rs/ledger/src/currency.rs" "data/rates/eur.csv"
     commit "c0ffee0000000000000000000000000000000002"
-    detail "Each amount carries an ISO 4217 code, and totals convert through the embedded rate tables."
+    detail """
+        Each amount carries an ISO 4217 code, and totals convert through the embedded \
+        rate tables.
+        """
     migration "Existing ledgers default to the currency in tern.toml."
 }

@@ -19,7 +19,8 @@ repo demo {
         }
         args newer "--new" when="version >=1.2"
         args older "--old" unless="version >=1.2"
-        check "{tool.stub}" "replay" "replay/late" "{fact.version}" "{newer}" "{older}" {
+        check "{tool.stub}" "replay" "replay/late" "{fact.version}" "{newer}" \
+                "{older}" {
             ok 0
             findings 1
             parse demo.gcc

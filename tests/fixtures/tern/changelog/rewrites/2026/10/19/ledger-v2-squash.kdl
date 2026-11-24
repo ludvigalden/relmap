@@ -9,7 +9,9 @@ rewrite ledger-v2-squash mode=fallback {
     reason "feature/ledger-v2 squash-merged as c0ffee...0023"
     fallback to="c0ffee0000000000000000000000000000000023" {
         changes "ledger-v2-*"
-        replaced "f00d000000000000000000000000000000000001" committed="2026-10-17T09:00:00Z"
-        replaced "f00d000000000000000000000000000000000003" committed="2026-10-18T09:00:00Z"
+        replaced "f00d000000000000000000000000000000000001" \
+                committed="2026-10-17T09:00:00Z"
+        replaced "f00d000000000000000000000000000000000003" \
+                committed="2026-10-18T09:00:00Z"
     }
 }

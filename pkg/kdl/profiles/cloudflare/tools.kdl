@@ -22,27 +22,31 @@ profile cloudflare layer=ecosystem {
     // the host's npm, and run by the host's node.
     tool wrangler {
         about "wrangler, the Cloudflare Workers command line"
-        version "wrangler" "--version" match=#"(?<version>\d+\.\d+\.\d+)"#
-        pin line "package.json" #"^\s*"wrangler":\s*"[\^~]?(?<version>\d+\.\d+\.\d+)""#
-        pin line "pnpm-workspace.yaml" #"^\s*['"]?wrangler['"]?:\s*['"]?[\^~]?(?<version>\d+\.\d+\.\d+)"#
-        versions json "https://registry.npmjs.org/wrangler" keys=#true path="versions" alias-path="dist-tags"
-        default-version "4.151.1"
         env WRANGLER_SEND_METRICS "false"
+        version "wrangler" "--version" match=#"(?<version>\d+\.\d+\.\d+)"#
+        versions json "https://registry.npmjs.org/wrangler" path="versions" \
+                alias-path="dist-tags" keys=#true
+        default-version "4.151.1"
+        pin line "package.json" #"^\s*"wrangler":\s*"[\^~]?(?<version>\d+\.\d+\.\d+)""#
+        pin line "pnpm-workspace.yaml" \
+                #"^\s*['"]?wrangler['"]?:\s*['"]?[\^~]?(?<version>\d+\.\d+\.\d+)"#
         prune ".wrangler"
+        provide host
+        provide recipe {
+            run "npm" "install" "--prefix" "{prefix}" "--no-audit" "--no-fund" \
+                    "--loglevel=error" "wrangler@{version}"
+            bin wrangler "node_modules/.bin/wrangler"
+        }
         // Credentials: an account token and its account, or the global key
         // and its e-mail; else the OAuth login wrangler keeps under the
         // user's configuration directory.
-        secret-name CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID CLOUDFLARE_API_KEY CLOUDFLARE_EMAIL
+        secret-name CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID CLOUDFLARE_API_KEY \
+                CLOUDFLARE_EMAIL
         login "~/.config/.wrangler/config/default.toml" {
             hint "wrangler login"
         }
         login "~/Library/Preferences/.wrangler/config/default.toml" {
             hint "wrangler login"
-        }
-        provide host
-        provide recipe {
-            run "npm" "install" "--prefix" "{prefix}" "--no-audit" "--no-fund" "--loglevel=error" "wrangler@{version}"
-            bin wrangler "node_modules/.bin/wrangler"
         }
     }
 
@@ -52,20 +56,22 @@ profile cloudflare layer=ecosystem {
     tool cf {
         about "cf, the Cloudflare command line"
         version "cf" "--version" match=#"^(?<version>\d+\.\d+\.\d+\S*)"#
-        pin line "package.json" #"^\s*"cf":\s*"[\^~]?(?<version>\d+\.\d+\.\d+\S*)""#
-        versions json "https://registry.npmjs.org/cf" keys=#true path="versions" alias-path="dist-tags"
+        versions json "https://registry.npmjs.org/cf" path="versions" \
+                alias-path="dist-tags" keys=#true
         default-version "1.0.0-beta.32"
+        pin line "package.json" #"^\s*"cf":\s*"[\^~]?(?<version>\d+\.\d+\.\d+\S*)""#
+        provide host
+        provide recipe {
+            run "npm" "install" "--prefix" "{prefix}" "--no-audit" "--no-fund" \
+                    "--loglevel=error" "cf@{version}"
+            bin cf "node_modules/.bin/cf"
+        }
         secret-name CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID
         login "~/.config/cloudflare/config/default.json" {
             hint "cf auth login"
         }
         login "~/Library/Preferences/cloudflare/config/default.json" {
             hint "cf auth login"
-        }
-        provide host
-        provide recipe {
-            run "npm" "install" "--prefix" "{prefix}" "--no-audit" "--no-fund" "--loglevel=error" "cf@{version}"
-            bin cf "node_modules/.bin/cf"
         }
     }
 
@@ -86,11 +92,16 @@ profile cloudflare layer=ecosystem {
     //         }
     //     }
     secret-source cf-profile tool=cloudflare.cf {
-        about "A short-lived account token minted through the cf login, revoked when the run ends"
-        network #true
-        timeout "2m"
-        env CLOUDFLARE_ACCOUNT_ID "{arg.account}"
-        run "sh" "-c" #"at=$(( $(date -u +%s) + $3 * 60 )) && expires=$(date -u -d "@$at" +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date -u -r "$at" +%Y-%m-%dT%H:%M:%SZ) && exec cf accounts tokens create --profile "$1" --name "relmap-$2" --expires-on "$expires" --policies "$4""# "sh" "{var.profile}" "{name}" "{var.lifetime}" "{arg.policies}" {
+        about """
+            A short-lived account token minted through the cf login, revoked when the run \
+            ends
+            """
+        run "sh" "-c" """
+            at=$(( $(date -u +%s) + $3 * 60 )) && expires=$(date -u -d "@$at" \
+            +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date -u -r "$at" +%Y-%m-%dT%H:%M:%SZ) && \
+            exec cf accounts tokens create --profile "$1" --name "relmap-$2" --expires-on \
+            "$expires" --policies "$4"
+            """ "sh" "{var.profile}" "{name}" "{var.lifetime}" "{arg.policies}" {
             format json
             value "/value"
             handle "/id"
@@ -98,7 +109,9 @@ profile cloudflare layer=ecosystem {
         expires "/expires_on" {
             min-left "60s"
         }
-        release "sh" "-c" #"read -r id && exec cf accounts tokens delete "$id" --force --profile "$1""# "sh" "{var.profile}" {
+        release "sh" "-c" \
+                #"read -r id && exec cf accounts tokens delete "$id" --force --profile "$1""# \
+                "sh" "{var.profile}" {
             stdin handle
         }
         var profile {
@@ -107,6 +120,9 @@ profile cloudflare layer=ecosystem {
         var lifetime {
             default "15"
         }
+        env CLOUDFLARE_ACCOUNT_ID "{arg.account}"
+        network #true
+        timeout "2m"
     }
 
     // ---- run ------------------------------------------------------------------
@@ -118,6 +134,10 @@ profile cloudflare layer=ecosystem {
     action wrangler-run kind=run tool=cloudflare.wrangler {
         about "Runs the resolved wrangler with the arguments given"
         on repo
+        run "wrangler" {
+            ok 0
+            parse core.exit
+        }
         secret CLOUDFLARE_API_TOKEN {
             optional #true
         }
@@ -130,10 +150,6 @@ profile cloudflare layer=ecosystem {
         secret CLOUDFLARE_EMAIL {
             optional #true
         }
-        run "wrangler" {
-            ok 0
-            parse core.exit
-        }
     }
     // A Worker deployed from the directory of its configuration, by
     // name only: `relmap run cloudflare.wrangler-deploy`, arguments
@@ -143,14 +159,14 @@ profile cloudflare layer=ecosystem {
         about "Deploys a Worker with wrangler deploy"
         on repo
         label remote
+        run "wrangler" "deploy" {
+            ok 0
+            parse core.exit
+        }
         network #true
         secret CLOUDFLARE_API_TOKEN
         secret CLOUDFLARE_ACCOUNT_ID {
             optional #true
-        }
-        run "wrangler" "deploy" {
-            ok 0
-            parse core.exit
         }
     }
     // The deploy action of a cloudflare-worker target: the bundle the
@@ -170,17 +186,11 @@ profile cloudflare layer=ecosystem {
     // the JSON. A worker whose active deployment carries no relmap
     // message was never deployed by relmap: absent.
     action worker-deploy kind=deploy tool=cloudflare.wrangler {
-        about "Deploys a worker bundle per deployment, stamped with its version and build"
+        about """
+            Deploys a worker bundle per deployment, stamped with its version and build
+            """
         on repo
-        network #true
         timeout "15m"
-        secret CLOUDFLARE_API_TOKEN
-        secret CLOUDFLARE_ACCOUNT_ID {
-            optional #true
-        }
-        secret GITHUB_TOKEN {
-            optional #true
-        }
         probe "sh" "-c" #"""
             set -e
             status=$(wrangler deployments status --json --name "$RELMAP_DEPLOY_NAME")
@@ -212,7 +222,8 @@ profile cloudflare layer=ecosystem {
               }}
               process.stdout.write(JSON.stringify(doc));'
             """# {
-            outcome absent exit=1 match="does not exist|not found|10007|has no deployments" stream=stderr
+            outcome absent exit=1 match="does not exist|not found|10007|has no deployments" \
+                    stream=stderr
         }
         apply "sh" "-c" #"""
             set -e
@@ -254,19 +265,27 @@ profile cloudflare layer=ecosystem {
               ${{RELMAP_DEPLOY_SETTING_COMPATIBILITY_DATE:+--compatibility-date "$RELMAP_DEPLOY_SETTING_COMPATIBILITY_DATE"}} \
               ${{RELMAP_DEPLOY_SETTING_ROUTE:+--route "$RELMAP_DEPLOY_SETTING_ROUTE"}} --message "relmap $RELMAP_DEPLOY_VERSION $RELMAP_DEPLOY_BUILD"
             """#
+        network #true
+        secret CLOUDFLARE_API_TOKEN
+        secret CLOUDFLARE_ACCOUNT_ID {
+            optional #true
+        }
+        secret GITHUB_TOKEN {
+            optional #true
+        }
     }
     action cf-run kind=run tool=cloudflare.cf {
         about "Runs cf with the arguments given after --"
         on repo
+        run "cf" {
+            ok 0
+            parse core.exit
+        }
         secret CLOUDFLARE_API_TOKEN {
             optional #true
         }
         secret CLOUDFLARE_ACCOUNT_ID {
             optional #true
-        }
-        run "cf" {
-            ok 0
-            parse core.exit
         }
     }
 }

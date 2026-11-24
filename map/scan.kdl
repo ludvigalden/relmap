@@ -11,15 +11,30 @@ repo relmap {
         use core.work-ref
         pattern tracking-id #"\b[ESIT](?:\d{2,3}|[1-9]\d{3})\b"#
         pattern ledger-id #"(?:^|[^A-Za-z0-9-])[DAFG]-(?:[A-Z]\d{2,3}-)?\d{1,4}\b"#
-        disable work-ref.work-scheme "tests/fixtures/scan/**" "tests/fixtures/cases.txt" reason="the scan's fixtures plant each shape it refuses"
-        disable work-ref.work-id "tests/fixtures/scan/**" "tests/fixtures/cases.txt" reason="the scan's fixtures plant each shape it refuses"
-        disable work-ref.store-id "tests/fixtures/scan/**" "tests/fixtures/cases.txt" reason="the scan's fixtures plant each shape it refuses"
-        disable work-ref.work-entry "tests/fixtures/scan/**" "tests/fixtures/cases.txt" reason="the scan's fixtures plant each shape it refuses"
-        disable work-ref.work-state "tests/fixtures/scan/**" "tests/fixtures/cases.txt" reason="the scan's fixtures plant each shape it refuses"
-        disable work-ref.work-scheme "tests/fixtures/run/libs/ctxmod-work/rec/**" reason="the recordings replay ctxmod's answers, which name work items"
-        disable work-ref.work-id "tests/fixtures/run/libs/ctxmod-work/rec/**" reason="the recordings replay ctxmod's answers, which name work items"
-        disable work-ref.store-id "tests/fixtures/run/libs/ctxmod-work/rec/**" reason="the recordings replay ctxmod's answers, which name work items"
-        disable work-ref.work-entry "tests/fixtures/run/libs/ctxmod-work/rec/**" reason="the recordings replay ctxmod's answers, which name work items"
-        disable tracking-id "tests/fixtures/run/base/scenarios/records/parse-ruff.jsonl" "tests/fixtures/run/base/scenarios/records/parse-sarif.jsonl" "tests/fixtures/run/parsers/replay/ruff-check/stdout" "tests/fixtures/run/parsers/replay/ruff-sarif/stdout" "tests/fixtures/run/libs/python/rec/ruffcheck-findings/ruff/check.--no-fix/stdout" "tests/fixtures/run/libs/python/expect/ruffcheck-findings.jsonl" reason="recorded ruff output names its rule codes, a letter and three digits"
+        disable work-ref.work-scheme "tests/fixtures/scan/**" "tests/fixtures/cases.txt" \
+                reason="the scan's fixtures plant each shape it refuses"
+        disable work-ref.work-id "tests/fixtures/scan/**" "tests/fixtures/cases.txt" \
+                reason="the scan's fixtures plant each shape it refuses"
+        disable work-ref.store-id "tests/fixtures/scan/**" "tests/fixtures/cases.txt" \
+                reason="the scan's fixtures plant each shape it refuses"
+        disable work-ref.work-entry "tests/fixtures/scan/**" "tests/fixtures/cases.txt" \
+                reason="the scan's fixtures plant each shape it refuses"
+        disable work-ref.work-state "tests/fixtures/scan/**" "tests/fixtures/cases.txt" \
+                reason="the scan's fixtures plant each shape it refuses"
+        disable work-ref.work-scheme "tests/fixtures/run/libs/ctxmod-work/rec/**" \
+                reason="the recordings replay ctxmod's answers, which name work items"
+        disable work-ref.work-id "tests/fixtures/run/libs/ctxmod-work/rec/**" \
+                reason="the recordings replay ctxmod's answers, which name work items"
+        disable work-ref.store-id "tests/fixtures/run/libs/ctxmod-work/rec/**" \
+                reason="the recordings replay ctxmod's answers, which name work items"
+        disable work-ref.work-entry "tests/fixtures/run/libs/ctxmod-work/rec/**" \
+                reason="the recordings replay ctxmod's answers, which name work items"
+        disable tracking-id "tests/fixtures/run/base/scenarios/records/parse-ruff.jsonl" \
+                "tests/fixtures/run/base/scenarios/records/parse-sarif.jsonl" \
+                "tests/fixtures/run/parsers/replay/ruff-check/stdout" \
+                "tests/fixtures/run/parsers/replay/ruff-sarif/stdout" \
+                "tests/fixtures/run/libs/python/rec/ruffcheck-findings/ruff/check.--no-fix/stdout" \
+                "tests/fixtures/run/libs/python/expect/ruffcheck-findings.jsonl" \
+                reason="recorded ruff output names its rule codes, a letter and three digits"
     }
 }

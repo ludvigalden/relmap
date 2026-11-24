@@ -5,6 +5,7 @@ repo demo {
         use core.work-ref
         disable work-ref.work-id "src/ids.txt" reason="the samples plant each shape"
         disable work-ref.work-scheme "src/ids.txt" reason="the samples plant each shape"
-        disable work-ref.store-id "src/ids.txt" reason="the store ids are a format sample"
+        disable work-ref.store-id "src/ids.txt" \
+                reason="the store ids are a format sample"
     }
 }

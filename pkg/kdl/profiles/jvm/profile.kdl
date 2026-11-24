@@ -19,7 +19,8 @@ profile jvm layer=ecosystem {
     }
     class gradle-build {
         tags jvm manifest
-        glob "build.gradle" "build.gradle.kts" "settings.gradle" "settings.gradle.kts" "gradle.properties"
+        glob "build.gradle" "build.gradle.kts" "settings.gradle" "settings.gradle.kts" \
+                "gradle.properties"
         overrides kotlin-source
     }
     class maven-build {

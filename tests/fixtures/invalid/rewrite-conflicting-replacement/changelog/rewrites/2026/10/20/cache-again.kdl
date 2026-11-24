@@ -1,5 +1,6 @@
 // Maps the commit rc1-amend already maps to 0018 to another commit.
 rewrite cache-again mode=manual {
     reason "the cache commit was amended a second time"
-    replace from="c0ffee0000000000000000000000000000000017" to="c0ffee0000000000000000000000000000000019" committed="2026-10-13T22:40:00Z"
+    replace from="c0ffee0000000000000000000000000000000017" \
+            to="c0ffee0000000000000000000000000000000019" committed="2026-10-13T22:40:00Z"
 }

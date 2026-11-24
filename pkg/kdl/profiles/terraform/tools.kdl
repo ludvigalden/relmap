@@ -20,17 +20,28 @@ profile terraform layer=ecosystem {
 
     tool terraform {
         about "The Terraform CLI"
-        version "terraform" "version" match=#"Terraform v(?<version>\d+\.\d+\.\d+\S*)"#
-        versions git "https://github.com/hashicorp/terraform" require-asset=#true
-        default-version "1.17.2"
-        pin line ".terraform-version" #"^\s*v?(?<version>\d+\.\d+\.\d+\S*)\s*$"#
         // No upgrade check, no telemetry.
         env CHECKPOINT_DISABLE "1"
         env TF_IN_AUTOMATION "1"
         env TF_INPUT "0"
+        version "terraform" "version" match=#"Terraform v(?<version>\d+\.\d+\.\d+\S*)"#
+        versions git "https://github.com/hashicorp/terraform" require-asset=#true
+        default-version "1.17.2"
         env-drop TF_CLI_ARGS TF_DATA_DIR TF_WORKSPACE
-        cache plugins env=TF_PLUGIN_CACHE_DIR scope=user
+        pin line ".terraform-version" #"^\s*v?(?<version>\d+\.\d+\.\d+\S*)\s*$"#
         prune ".terraform"
+        cache plugins env=TF_PLUGIN_CACHE_DIR scope=user
+        provide host
+        provide recipe {
+            size "38MB"
+            fetch "https://releases.hashicorp.com/terraform/{version}/terraform_{version}_{os}_{arch}.zip" {
+                os linux="linux" macos="darwin"
+                arch x64="amd64" arm64="arm64"
+                sha256-from "https://releases.hashicorp.com/terraform/{version}/terraform_{version}_SHA256SUMS"
+            }
+            unpack unzip as="bin"
+            bin terraform "bin/terraform"
+        }
         // Credentials: the provider's own variables, which an action that
         // runs against real infrastructure declares (configure
         // terraform.terraform-plan { secret NAME }); TF_TOKEN_host,
@@ -38,44 +49,33 @@ profile terraform layer=ecosystem {
         login "~/.terraform.d/credentials.tfrc.json" {
             hint "terraform login"
         }
-        provide host
-        provide recipe {
-            fetch "https://releases.hashicorp.com/terraform/{version}/terraform_{version}_{os}_{arch}.zip" {
-                os linux="linux" macos="darwin"
-                arch x64="amd64" arm64="arm64"
-                sha256-from "https://releases.hashicorp.com/terraform/{version}/terraform_{version}_SHA256SUMS"
-            }
-            size "38MB"
-            unpack unzip as="bin"
-            bin terraform "bin/terraform"
-        }
     }
     tool tofu {
         about "The OpenTofu CLI"
-        version "tofu" "version" match=#"OpenTofu v(?<version>\d+\.\d+\.\d+\S*)"#
-        versions git "https://github.com/opentofu/opentofu" require-asset=#true
-        default-version "1.13.9"
-        pin line ".opentofu-version" #"^\s*v?(?<version>\d+\.\d+\.\d+\S*)\s*$"#
         env CHECKPOINT_DISABLE "1"
         env TF_IN_AUTOMATION "1"
         env TF_INPUT "0"
+        version "tofu" "version" match=#"OpenTofu v(?<version>\d+\.\d+\.\d+\S*)"#
+        versions git "https://github.com/opentofu/opentofu" require-asset=#true
+        default-version "1.13.9"
         env-drop TF_CLI_ARGS TF_DATA_DIR TF_WORKSPACE
-        cache plugins env=TF_PLUGIN_CACHE_DIR scope=user
+        pin line ".opentofu-version" #"^\s*v?(?<version>\d+\.\d+\.\d+\S*)\s*$"#
         prune ".terraform"
-        // Credentials: as terraform's.
-        login "~/.terraform.d/credentials.tfrc.json" {
-            hint "tofu login"
-        }
+        cache plugins env=TF_PLUGIN_CACHE_DIR scope=user
         provide host
         provide recipe {
+            size "35MB"
             fetch "https://github.com/opentofu/opentofu/releases/download/v{version}/tofu_{version}_{os}_{arch}.tar.gz" {
                 os linux="linux" macos="darwin"
                 arch x64="amd64" arm64="arm64"
                 sha256-from "https://github.com/opentofu/opentofu/releases/download/v{version}/tofu_{version}_SHA256SUMS"
             }
-            size "35MB"
             unpack tar as="bin"
             bin tofu "bin/tofu"
+        }
+        // Credentials: as terraform's.
+        login "~/.terraform.d/credentials.tfrc.json" {
+            hint "tofu login"
         }
     }
     tool tflint {
@@ -86,67 +86,71 @@ profile terraform layer=ecosystem {
         cache plugins env=TFLINT_PLUGIN_DIR scope=user
         provide host
         provide recipe {
+            size "18MB"
             fetch "https://github.com/terraform-linters/tflint/releases/download/v{version}/tflint_{os}_{arch}.zip" {
                 os linux="linux" macos="darwin"
                 arch x64="amd64" arm64="arm64"
                 sha256-from "https://github.com/terraform-linters/tflint/releases/download/v{version}/checksums.txt"
             }
-            size "18MB"
             unpack unzip as="bin"
             bin tflint "bin/tflint"
         }
     }
     tool terraform-docs {
         about "terraform-docs, documentation generated from Terraform modules"
-        version "terraform-docs" "--version" match=#"terraform-docs version v?(?<version>\d+\.\d+\.\d+)"#
-        versions git "https://github.com/terraform-docs/terraform-docs" require-asset=#true
+        version "terraform-docs" "--version" \
+                match=#"terraform-docs version v?(?<version>\d+\.\d+\.\d+)"#
+        versions git "https://github.com/terraform-docs/terraform-docs" \
+                require-asset=#true
         default-version "0.25.1"
         provide host
         provide recipe {
+            size "7MB"
             fetch "https://github.com/terraform-docs/terraform-docs/releases/download/v{version}/terraform-docs-v{version}-{os}-{arch}.tar.gz" {
                 os linux="linux" macos="darwin"
                 arch x64="amd64" arm64="arm64"
                 sha256-from "https://github.com/terraform-docs/terraform-docs/releases/download/v{version}/terraform-docs-v{version}.sha256sum"
             }
-            size "7MB"
             unpack tar as="bin"
             bin terraform-docs "bin/terraform-docs"
         }
     }
     tool terragrunt {
         about "Terragrunt, the orchestrator of Terraform and OpenTofu units"
+        env TG_NO_COLOR "1"
         version "terragrunt" "--version" match=#"v(?<version>\d+\.\d+\.\d+)"#
         versions git "https://github.com/gruntwork-io/terragrunt" require-asset=#true
         default-version "1.2.2"
-        env TG_NO_COLOR "1"
         prune ".terragrunt-cache"
         provide host
         provide recipe {
-            fetch "https://github.com/gruntwork-io/terragrunt/releases/download/v{version}/terragrunt_{os}_{arch}" as="bin/terragrunt" {
+            size "93MB"
+            fetch "https://github.com/gruntwork-io/terragrunt/releases/download/v{version}/terragrunt_{os}_{arch}" \
+                    as="bin/terragrunt" {
                 os linux="linux" macos="darwin"
                 arch x64="amd64" arm64="arm64"
                 sha256-from "https://github.com/gruntwork-io/terragrunt/releases/download/v{version}/SHA256SUMS"
             }
-            size "93MB"
             bin terragrunt "bin/terragrunt"
         }
     }
     tool atmos {
         about "Atmos, the workflow automation of Terraform stacks"
-        version "atmos" "version" match=#"(?<version>\d+\.\d+\.\d+)"#
-        versions git "https://github.com/cloudposse/atmos" require-asset=#true
-        default-version "1.234.1"
         // No version check against the network.
         env ATMOS_VERSION_CHECK_ENABLED "false"
         env ATMOS_TELEMETRY_ENABLED "false"
+        version "atmos" "version" match=#"(?<version>\d+\.\d+\.\d+)"#
+        versions git "https://github.com/cloudposse/atmos" require-asset=#true
+        default-version "1.234.1"
         provide host
         provide recipe {
-            fetch "https://github.com/cloudposse/atmos/releases/download/v{version}/atmos_{version}_{os}_{arch}" as="bin/atmos" {
+            size "326MB"
+            fetch "https://github.com/cloudposse/atmos/releases/download/v{version}/atmos_{version}_{os}_{arch}" \
+                    as="bin/atmos" {
                 os linux="linux" macos="darwin"
                 arch x64="amd64" arm64="arm64"
                 sha256-from "https://github.com/cloudposse/atmos/releases/download/v{version}/atmos_{version}_SHA256SUMS"
             }
-            size "326MB"
             bin atmos "bin/atmos"
         }
     }
@@ -160,7 +164,7 @@ profile terraform layer=ecosystem {
     // that does not parse stops the formatter before it lists the
     // others, so the run saw less than it was given.
     parser hcl-diagnostics format=lines incomplete=#true {
-        header #"^Error: (?<message>.+)$"#
+        header "^Error: (?<message>.+)$"
         match #"^\s+on (?<path>\S+) line (?<line>\d+)"#
         rule default="syntax"
         severity default=error
@@ -223,7 +227,7 @@ profile terraform layer=ecosystem {
     // `terragrunt hcl format --check` logs, bare: the file that is not
     // formatted, or where it does not parse.
     parser hclfmt format=lines {
-        match #"File '(?<path>[^']+)' needs formatting"#
+        match "File '(?<path>[^']+)' needs formatting"
         match #"^\S+ (?<path>/[^:\s]+):(?<line>\d+),(?<column>\d+)-\d+: (?<message>.+)$"#
         path strip-prefix="{repo}/"
     }
@@ -233,15 +237,16 @@ profile terraform layer=ecosystem {
     // 3: files differ, each listed; 2: a file does not parse.
     action terraform-fmt kind=format tool=terraform.terraform {
         about "Formats Terraform sources, variable files and tests with terraform fmt"
-        concern format
         on files {
             classes tf-source tf-vars
             not-tags generated fixture
         }
+        concern format
         check "terraform" "fmt" "-no-color" "-check" "-list=true" "{files}" {
             ok 0
             findings 2 3
-            parse core.paths rule="format" severity=error message="File is not formatted" fixable=#true
+            parse core.paths rule="format" severity=error message="File is not formatted" \
+                    fixable=#true
             parse terraform.hcl-diagnostics stream=stderr
         }
         fix "terraform" "fmt" "-no-color" "-list=false" "{files}"
@@ -250,15 +255,16 @@ profile terraform layer=ecosystem {
     // place of terraform-fmt.
     action tofu-fmt kind=format tool=terraform.tofu default=off {
         about "Formats Terraform sources, variable files and tests with tofu fmt"
-        concern format
         on files {
             classes tf-source tf-vars
             not-tags generated fixture
         }
+        concern format
         check "tofu" "fmt" "-no-color" "-check" "-list=true" "{files}" {
             ok 0
             findings 2 3
-            parse core.paths rule="format" severity=error message="File is not formatted" fixable=#true
+            parse core.paths rule="format" severity=error message="File is not formatted" \
+                    fixable=#true
             parse terraform.hcl-diagnostics stream=stderr
         }
         fix "tofu" "fmt" "-no-color" "-list=false" "{files}"
@@ -267,18 +273,20 @@ profile terraform layer=ecosystem {
     // formatted or does not parse.
     action terragrunt-hclfmt kind=format tool=terraform.terragrunt default=off {
         about "Formats terragrunt configuration with terragrunt hcl format"
-        concern format
         on files {
             classes terragrunt-config
             not-tags generated fixture
         }
         member "--file" "{path}"
         batch 1
-        check "terragrunt" "hcl" "format" "--check" "--no-tips" "--log-format" "bare" "{members}" {
+        concern format
+        check "terragrunt" "hcl" "format" "--check" "--no-tips" "--log-format" "bare" \
+                "{members}" {
             ok 0
             findings 1
             stream stderr
-            parse terraform.hclfmt rule="format" severity=error message="File is not formatted" fixable=#true
+            parse terraform.hclfmt rule="format" severity=error \
+                    message="File is not formatted" fixable=#true
         }
         fix "terragrunt" "hcl" "format" "--no-tips" "--log-format" "bare" "{members}"
     }
@@ -319,14 +327,17 @@ profile terraform layer=ecosystem {
         on units {
             kinds tf-stack
         }
-        network #true
         env TF_DATA_DIR "{scratch}/terraform"
-        check "sh" "-c" "terraform init -backend=false -input=false -no-color -lockfile=readonly >&2 && exec terraform validate -json -no-color" {
+        check "sh" "-c" """
+            terraform init -backend=false -input=false -no-color -lockfile=readonly >&2 && \
+            exec terraform validate -json -no-color
+            """ {
             ok 0
             findings 1
-            outcome error match=#"(?m)^Error: "# stream=stderr
             parse terraform.validate
+            outcome error match="(?m)^Error: " stream=stderr
         }
+        network #true
     }
 
     // ---- generate -------------------------------------------------------------
@@ -341,7 +352,8 @@ profile terraform layer=ecosystem {
         on dirs {
             classes tf-source
         }
-        config ".terraform-docs.yml" ".terraform-docs.yaml" ".config/.terraform-docs.yml" ".config/.terraform-docs.yaml" required=#true
+        config ".terraform-docs.yml" ".terraform-docs.yaml" \
+                ".config/.terraform-docs.yml" ".config/.terraform-docs.yaml" required=#true
         var docs {
             read yaml ".terraform-docs.yml" "/output/file"
             read yaml ".terraform-docs.yaml" "/output/file"
@@ -352,7 +364,8 @@ profile terraform layer=ecosystem {
             ok 0
             findings 1
             stream stderr
-            parse terraform.docs-check message="The generated documentation is not up to date" fixable=#true
+            parse terraform.docs-check \
+                    message="The generated documentation is not up to date" fixable=#true
         }
         run "terraform-docs" "--config" "{config}" "."
     }
@@ -372,13 +385,16 @@ profile terraform layer=ecosystem {
         on units {
             kinds tf-stack
         }
-        cwd unit
         label remote
-        network #true
-        run "sh" "-c" "terraform init -input=false -no-color >&2 && exec terraform plan -input=false -no-color \"$@\"" "sh" {
+        run "sh" "-c" """
+            terraform init -input=false -no-color >&2 && exec terraform plan -input=false \
+            -no-color "$@"
+            """ "sh" {
             ok 0
             parse core.exit
         }
+        network #true
+        cwd unit
     }
     // A stack's changes applied, by name only and from a terminal:
     // terraform asks before it changes anything. The credentials are
@@ -388,12 +404,13 @@ profile terraform layer=ecosystem {
         on units {
             kinds tf-stack
         }
-        cwd unit
+        env TF_INPUT "1"
         label remote
+        run "sh" "-c" #"terraform init -input=false >&2 && exec terraform apply "$@""# \
+                "sh"
         network #true
         interactive #true
-        env TF_INPUT "1"
-        run "sh" "-c" "terraform init -input=false >&2 && exec terraform apply \"$@\"" "sh"
+        cwd unit
     }
 
     // ---- deployments -------------------------------------------------------
@@ -423,14 +440,48 @@ profile terraform layer=ecosystem {
     // The plan form saves the plan apply applies; drift plans with
     // -detailed-exitcode against what is live.
     action tofu-deploy kind=deploy tool=terraform.tofu {
-        about "Plans and applies a stack per deployment, its state keyed by the deployment's name"
+        about """
+            Plans and applies a stack per deployment, its state keyed by the deployment's \
+            name
+            """
         on repo
-        cwd "{deploy.setting.stack}"
-        network #true
         timeout "45m"
         // The tool must release the state lock.
         grace "2m"
         exclusive "tofu:{deploy.setting.stack}:{deploy.deployment}"
+        probe "sh" "-c" """
+            export TF_DATA_DIR=".terraform/relmap/$RELMAP_DEPLOY_ID" && tofu init \
+            -input=false -no-color \
+            ${{RELMAP_DEPLOY_BACKEND:+-backend-config="$RELMAP_DEPLOY_BACKEND"}} >&2 && \
+            exec tofu output -json
+            """ {
+            parse terraform.deploy-live
+        }
+        plan "sh" "-c" """
+            export TF_DATA_DIR=".terraform/relmap/$RELMAP_DEPLOY_ID" && tofu init \
+            -input=false -no-color \
+            ${{RELMAP_DEPLOY_BACKEND:+-backend-config="$RELMAP_DEPLOY_BACKEND"}} >&2 && \
+            exec tofu plan -input=false -no-color -var-file="$RELMAP_DEPLOY_VARS" \
+            -out="$RELMAP_DEPLOY_PLAN"
+            """
+        apply "sh" "-c" """
+            export TF_DATA_DIR=".terraform/relmap/$RELMAP_DEPLOY_ID" && tofu init \
+            -input=false -no-color \
+            ${{RELMAP_DEPLOY_BACKEND:+-backend-config="$RELMAP_DEPLOY_BACKEND"}} >&2 && \
+            exec tofu apply -input=false -no-color "$RELMAP_DEPLOY_PLAN"
+            """
+        drift "sh" "-c" """
+            export TF_DATA_DIR=".terraform/relmap/$RELMAP_DEPLOY_ID" && tofu init \
+            -input=false -no-color \
+            ${{RELMAP_DEPLOY_BACKEND:+-backend-config="$RELMAP_DEPLOY_BACKEND"}} >&2 && \
+            exec tofu plan -input=false -no-color -detailed-exitcode \
+            -var-file="$RELMAP_DEPLOY_VARS"
+            """ {
+            ok 0
+            findings 2
+        }
+        network #true
+        cwd "{deploy.setting.stack}"
         // What the official login actions leave in the environment:
         // optional, and withheld from every task that does not declare
         // it. A non-secret value of six or more characters under one of
@@ -454,27 +505,52 @@ profile terraform layer=ecosystem {
         secret ACTIONS_ID_TOKEN_REQUEST_URL {
             optional #true
         }
-        probe "sh" "-c" "export TF_DATA_DIR=\".terraform/relmap/$RELMAP_DEPLOY_ID\" && tofu init -input=false -no-color ${{RELMAP_DEPLOY_BACKEND:+-backend-config=\"$RELMAP_DEPLOY_BACKEND\"}} >&2 && exec tofu output -json" {
-            parse terraform.deploy-live
-        }
-        plan "sh" "-c" "export TF_DATA_DIR=\".terraform/relmap/$RELMAP_DEPLOY_ID\" && tofu init -input=false -no-color ${{RELMAP_DEPLOY_BACKEND:+-backend-config=\"$RELMAP_DEPLOY_BACKEND\"}} >&2 && exec tofu plan -input=false -no-color -var-file=\"$RELMAP_DEPLOY_VARS\" -out=\"$RELMAP_DEPLOY_PLAN\""
-        apply "sh" "-c" "export TF_DATA_DIR=\".terraform/relmap/$RELMAP_DEPLOY_ID\" && tofu init -input=false -no-color ${{RELMAP_DEPLOY_BACKEND:+-backend-config=\"$RELMAP_DEPLOY_BACKEND\"}} >&2 && exec tofu apply -input=false -no-color \"$RELMAP_DEPLOY_PLAN\""
-        drift "sh" "-c" "export TF_DATA_DIR=\".terraform/relmap/$RELMAP_DEPLOY_ID\" && tofu init -input=false -no-color ${{RELMAP_DEPLOY_BACKEND:+-backend-config=\"$RELMAP_DEPLOY_BACKEND\"}} >&2 && exec tofu plan -input=false -no-color -detailed-exitcode -var-file=\"$RELMAP_DEPLOY_VARS\"" {
-            ok 0
-            findings 2
-        }
     }
     // As tofu-deploy, with terraform: configure terraform.terraform-deploy
     // { env RELMAP_DEPLOY_BACKEND "..." }.
     action terraform-deploy kind=deploy tool=terraform.terraform {
-        about "Plans and applies a stack per deployment, its state keyed by the deployment's name"
+        about """
+            Plans and applies a stack per deployment, its state keyed by the deployment's \
+            name
+            """
         on repo
-        cwd "{deploy.setting.stack}"
-        network #true
         timeout "45m"
         // The tool must release the state lock.
         grace "2m"
         exclusive "terraform:{deploy.setting.stack}:{deploy.deployment}"
+        probe "sh" "-c" """
+            export TF_DATA_DIR=".terraform/relmap/$RELMAP_DEPLOY_ID" && terraform init \
+            -input=false -no-color \
+            ${{RELMAP_DEPLOY_BACKEND:+-backend-config="$RELMAP_DEPLOY_BACKEND"}} >&2 && \
+            exec terraform output -json
+            """ {
+            parse terraform.deploy-live
+        }
+        plan "sh" "-c" """
+            export TF_DATA_DIR=".terraform/relmap/$RELMAP_DEPLOY_ID" && terraform init \
+            -input=false -no-color \
+            ${{RELMAP_DEPLOY_BACKEND:+-backend-config="$RELMAP_DEPLOY_BACKEND"}} >&2 && \
+            exec terraform plan -input=false -no-color -var-file="$RELMAP_DEPLOY_VARS" \
+            -out="$RELMAP_DEPLOY_PLAN"
+            """
+        apply "sh" "-c" """
+            export TF_DATA_DIR=".terraform/relmap/$RELMAP_DEPLOY_ID" && terraform init \
+            -input=false -no-color \
+            ${{RELMAP_DEPLOY_BACKEND:+-backend-config="$RELMAP_DEPLOY_BACKEND"}} >&2 && \
+            exec terraform apply -input=false -no-color "$RELMAP_DEPLOY_PLAN"
+            """
+        drift "sh" "-c" """
+            export TF_DATA_DIR=".terraform/relmap/$RELMAP_DEPLOY_ID" && terraform init \
+            -input=false -no-color \
+            ${{RELMAP_DEPLOY_BACKEND:+-backend-config="$RELMAP_DEPLOY_BACKEND"}} >&2 && \
+            exec terraform plan -input=false -no-color -detailed-exitcode \
+            -var-file="$RELMAP_DEPLOY_VARS"
+            """ {
+            ok 0
+            findings 2
+        }
+        network #true
+        cwd "{deploy.setting.stack}"
         secret "AWS_*" {
             optional #true
         }
@@ -492,15 +568,6 @@ profile terraform layer=ecosystem {
         }
         secret ACTIONS_ID_TOKEN_REQUEST_URL {
             optional #true
-        }
-        probe "sh" "-c" "export TF_DATA_DIR=\".terraform/relmap/$RELMAP_DEPLOY_ID\" && terraform init -input=false -no-color ${{RELMAP_DEPLOY_BACKEND:+-backend-config=\"$RELMAP_DEPLOY_BACKEND\"}} >&2 && exec terraform output -json" {
-            parse terraform.deploy-live
-        }
-        plan "sh" "-c" "export TF_DATA_DIR=\".terraform/relmap/$RELMAP_DEPLOY_ID\" && terraform init -input=false -no-color ${{RELMAP_DEPLOY_BACKEND:+-backend-config=\"$RELMAP_DEPLOY_BACKEND\"}} >&2 && exec terraform plan -input=false -no-color -var-file=\"$RELMAP_DEPLOY_VARS\" -out=\"$RELMAP_DEPLOY_PLAN\""
-        apply "sh" "-c" "export TF_DATA_DIR=\".terraform/relmap/$RELMAP_DEPLOY_ID\" && terraform init -input=false -no-color ${{RELMAP_DEPLOY_BACKEND:+-backend-config=\"$RELMAP_DEPLOY_BACKEND\"}} >&2 && exec terraform apply -input=false -no-color \"$RELMAP_DEPLOY_PLAN\""
-        drift "sh" "-c" "export TF_DATA_DIR=\".terraform/relmap/$RELMAP_DEPLOY_ID\" && terraform init -input=false -no-color ${{RELMAP_DEPLOY_BACKEND:+-backend-config=\"$RELMAP_DEPLOY_BACKEND\"}} >&2 && exec terraform plan -input=false -no-color -detailed-exitcode -var-file=\"$RELMAP_DEPLOY_VARS\"" {
-            ok 0
-            findings 2
         }
     }
 

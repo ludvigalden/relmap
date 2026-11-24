@@ -4,5 +4,11 @@ change setup-relmap-container-ownership {
     impact public
     touches "@repo"
     commit "52ff4eafaad03e4c3ade6bc578a9ed3dc1d74516"
-    detail "When git refuses a checkout as of dubious ownership, as in an Alpine container job, setup-relmap adds it to git's global safe.directory; elsewhere the global config is left alone. The README also says that sharing actions from a private repository works only for organizations, and how a personal account uses the local action instead."
+    detail """
+        When git refuses a checkout as of dubious ownership, as in an Alpine container \
+        job, setup-relmap adds it to git's global safe.directory; elsewhere the global \
+        config is left alone. The README also says that sharing actions from a private \
+        repository works only for organizations, and how a personal account uses the \
+        local action instead.
+        """
 }

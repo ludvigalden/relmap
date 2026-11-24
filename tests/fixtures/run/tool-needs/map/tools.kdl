@@ -10,19 +10,23 @@ repo demo {
         }
     }
     tool built {
+        needs demo.rt
         version "built" "--version" match=#"built (?<version>\S+)"#
         pin "0.1"
-        needs demo.rt
         provide recipe {
+            run "sh" "-c" """
+                {tool.rt} --version > {prefix}/made-with; sh {repo}/tools/install.sh {prefix} \
+                built 0.1.0
+                """
+            bin built "bin/built"
             inputs "tools/gen/**"
             requires demo.rt
-            run "sh" "-c" "{tool.rt} --version > {prefix}/made-with; sh {repo}/tools/install.sh {prefix} built 0.1.0"
-            bin built "bin/built"
         }
     }
     action path kind=lint tool=demo.built {
         on repo
         env OUT "{repo}/../../../../path.log"
-        check "sh" "-c" "echo \"$PATH\" > \"$OUT\"; rt --version >> \"$OUT\"; built --version >> \"$OUT\""
+        check "sh" "-c" \
+                #"echo "$PATH" > "$OUT"; rt --version >> "$OUT"; built --version >> "$OUT""#
     }
 }

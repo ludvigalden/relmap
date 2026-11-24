@@ -15,7 +15,8 @@ repo demo {
         check "stub" "fmt-check" "{files}" {
             ok 0
             findings 1
-            parse core.paths rule="format" severity=error message="File is not formatted" fixable=#true
+            parse core.paths rule="format" severity=error message="File is not formatted" \
+                    fixable=#true
         }
         fix "stub" "fmt-wide" "gen/out.txt" "{files}"
     }

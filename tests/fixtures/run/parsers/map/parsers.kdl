@@ -14,17 +14,17 @@ repo demo {
     // lines: a severity classified by `like`, a rule given a `prefix`.
     parser shellcheck-gcc format=lines {
         match #"^(?<path>[^:]+):(?<line>\d+):(?<column>\d+): (?<severity>\w+): (?<message>.*) \[SC(?<rule>\d+)\]$"#
+        rule prefix="SC"
         severity {
             like "^err" error
             like "^warn" warn
             like "." info
         }
-        rule prefix="SC"
     }
     // lines: a message line, then `amend` adds the position the line
     // after it gives; `skip` drops the trailer.
     parser rustc-human format=lines {
-        skip #"^error: aborting due to"#
+        skip "^error: aborting due to"
         match #"^(?<severity>error|warning)\[(?<rule>E\d+)\]: (?<message>.*)$"#
         amend #"^\s+--> (?<path>[^:]+):(?<line>\d+):(?<column>\d+)$"#
         severity {
@@ -102,15 +102,16 @@ repo demo {
         path "message.spans[is_primary].file_name"
         line "message.spans[is_primary].line_start"
         column "message.spans[is_primary].column_start"
+        rule "message.code.code" default="rustc"
+        message "message.message"
         severity "message.level" default=info {
             map error error
             map warning warn
             map note info
             map help hint
         }
-        rule "message.code.code" default="rustc"
-        message "message.message"
-        fixable "message.children[*].spans[*].suggestion_applicability" contains="MachineApplicable"
+        fixable "message.children[*].spans[*].suggestion_applicability" \
+                contains="MachineApplicable"
     }
     // json, one document per line: test events keyed by name, and the
     // tool's own total read from the records `where` keeps; `differs`.
@@ -137,34 +138,37 @@ repo demo {
         test {
             key "Package" "Test"
             status "Action"
-            map pass passed
-            map fail failed
-            map skip skipped
             output "Output"
             dir "Package" strip-prefix="example.com/sample"
             locate #"^\s*(?<path>\S+\.go):(?<line>\d+):"#
+            map pass passed
+            map fail failed
+            map skip skipped
         }
     }
     // The same output's build failures: a position read by `match` from
     // inside a text field.
     parser go-build format=json framing=lines {
+        match "Output" \
+                #"^(?<path>[^:\s]+\.go):(?<line>\d+):(?<column>\d+): (?<message>.*)$"#
         where "Action" equals="build-output"
-        match "Output" #"^(?<path>[^:\s]+\.go):(?<line>\d+):(?<column>\d+): (?<message>.*)$"#
         rule default="build"
     }
     // json, documents one after another, pretty-printed: errors at
     // `[*]` and `[key=value]`, positions from inside a text field.
     parser go-list format=json framing=stream {
+        match "Error.Err" \
+                #"^(?<path>[^:\s]+\.go):(?<line>\d+):(?<column>\d+): (?<message>.*)$"#
         where "Error" exists=#true
-        match "Error.Err" #"^(?<path>[^:\s]+\.go):(?<line>\d+):(?<column>\d+): (?<message>.*)$"#
-        message "Error.Err"
         rule default="load"
+        message "Error.Err"
     }
     parser go-list-deps format=json framing=stream {
+        match "DepsErrors[*].Err" \
+                #"^(?<path>[^:\s]+\.go):(?<line>\d+):(?<column>\d+): (?<message>.*)$"#
         where "DepsErrors[Pos=]" exists=#true
-        match "DepsErrors[*].Err" #"^(?<path>[^:\s]+\.go):(?<line>\d+):(?<column>\d+): (?<message>.*)$"#
-        severity default=warn
         rule default="dependency"
+        severity default=warn
     }
     parser sarif format=sarif
     parser junit format=junit
@@ -274,7 +278,8 @@ repo demo {
         check "stub" "replay" "replay/gofmt-list" {
             ok 0
             findings 2
-            parse core.paths rule="format" severity=error message="File is not formatted" fixable=#true
+            parse core.paths rule="format" severity=error message="File is not formatted" \
+                    fixable=#true
             parse core.positions stream=stderr rule="syntax"
         }
     }

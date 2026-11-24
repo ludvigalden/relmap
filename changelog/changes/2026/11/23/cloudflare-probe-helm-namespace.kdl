@@ -1,8 +1,17 @@
 change cloudflare-probe-helm-namespace {
-    summary "The worker probe reads messages in full; helm deploys create namespaces"
+    summary """
+        The worker probe reads messages in full; helm deploys create namespaces
+        """
     category fixed
     impact public
     touches "context" "input:library"
     commit "2b098d0337db3b6a9a893e6503389c507736af36"
-    detail "cloudflare.worker-deploy's probe reads the relmap message of the active deployment's one version from wrangler versions list (else wrangler versions view), as wrangler deployments status cuts annotations short with an ellipsis and the probe read a cut build as live; a message still ending in an ellipsis reads unknown, never a wrong build. kubernetes.helm-deploy passes --create-namespace, so a deployment whose namespace does not exist yet installs."
+    detail """
+        cloudflare.worker-deploy's probe reads the relmap message of the active \
+        deployment's one version from wrangler versions list (else wrangler versions \
+        view), as wrangler deployments status cuts annotations short with an ellipsis \
+        and the probe read a cut build as live; a message still ending in an ellipsis \
+        reads unknown, never a wrong build. kubernetes.helm-deploy passes \
+        --create-namespace, so a deployment whose namespace does not exist yet installs.
+        """
 }

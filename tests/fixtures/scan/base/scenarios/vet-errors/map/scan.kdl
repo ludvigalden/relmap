@@ -8,7 +8,9 @@ repo demo {
         pattern twice "b"
         disable nothing reason="no pattern is named so"
         accept twice file="src/a.txt" reason="no content pinned"
-        accept twice commit="0123456789abcdef0123456789abcdef01234567" file="src/a.txt" sha256="0000000000000000000000000000000000000000000000000000000000000000" reason="two forms"
+        accept twice file="src/a.txt" \
+                sha256="0000000000000000000000000000000000000000000000000000000000000000" \
+                commit="0123456789abcdef0123456789abcdef01234567" reason="two forms"
         history from="0123456789abcdef0123456789abcdef01234567" last=3
     }
 }

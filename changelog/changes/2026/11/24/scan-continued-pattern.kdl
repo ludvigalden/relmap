@@ -1,0 +1,13 @@
+change scan-continued-pattern {
+    summary "Read a wrapped scan pattern line as its declaration's own"
+    category fixed
+    impact public
+    touches "tools/relmap"
+    commit "e7ecd91d2f727d232b54fc034f0e956affd5991d"
+    detail """
+        A deny or pattern declaration of map/scan.kdl wrapped with a trailing \
+        backslash, as kdlith fmt wraps a long one, no longer matches its own \
+        continuation line: the scan of tracked, staged and history-added text skips \
+        the declaration's lines whole.
+        """
+}

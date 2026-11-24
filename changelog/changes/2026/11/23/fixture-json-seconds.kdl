@@ -4,5 +4,11 @@ change fixture-json-seconds {
     impact internal
     touches "tests/tools/relmap-fixtures"
     commit "94f8167b827310ebe23e3a9ece035a5f6192b1c7"
-    detail "The fixture harness compares a seconds member of a JSON oracle as any number, in json, json-fixture, json-at, written and stdout-bytes alike; byte comparisons level the number first and still check the layout. A deploy document's task seconds are wall-clock time the case cannot pin, so a loaded host made deploy-apply-first report 2 where its oracle holds 0."
+    detail """
+        The fixture harness compares a seconds member of a JSON oracle as any number, \
+        in json, json-fixture, json-at, written and stdout-bytes alike; byte \
+        comparisons level the number first and still check the layout. A deploy \
+        document's task seconds are wall-clock time the case cannot pin, so a loaded \
+        host made deploy-apply-first report 2 where its oracle holds 0.
+        """
 }

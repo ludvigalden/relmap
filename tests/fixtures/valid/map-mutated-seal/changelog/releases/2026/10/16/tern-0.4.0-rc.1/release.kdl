@@ -3,7 +3,10 @@
 // changes are allowed.
 release tern version="0.4.0-rc.1" channel=rc {
     summary "Half-even rounding and npm installs"
-    paragraph "Ledger totals round half-even across tern and its reports. tern can now be installed from npm through @tern/cli and a per-platform carrier."
+    paragraph """
+        Ledger totals round half-even across tern and its reports. tern can now be \
+        installed from npm through @tern/cli and a per-platform carrier.
+        """
     includes ledger-rounding ledger-internal-cache cli-carriers
     section added {
         item "Install tern from npm with @tern/cli" covers=cli-carriers

@@ -8,7 +8,10 @@ repo demo {
     }
     action collect kind=lint tool=demo.stub {
         on repo
-        check "sh" "-c" "echo data > \"$STUB_CO_CACHE/f\"; mv map map.away; relmap store gc > gc.log; s=$?; mv map.away map; exit $s" {
+        check "sh" "-c" """
+            echo data > "$STUB_CO_CACHE/f"; mv map map.away; relmap store gc > gc.log; \
+            s=$?; mv map.away map; exit $s
+            """ {
             ok 0
         }
     }

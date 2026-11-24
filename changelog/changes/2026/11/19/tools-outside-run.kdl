@@ -2,11 +2,25 @@ change tools-outside-run {
     summary "Use the tools a map resolves from a shell: tools path, exec, shims"
     category added
     impact public
-    touches "tools/relmap" "pkg/rs/tool-store" "pkg/rs/run-exec" "pkg/rs/diagnostics" "tests/tools/relmap-fixtures" "@repo"
+    touches "tools/relmap" "pkg/rs/tool-store" "pkg/rs/run-exec" \
+            "pkg/rs/diagnostics" "tests/tools/relmap-fixtures" "@repo"
     commit "e1c8e4b0fde864b100f23d1487f066995a24b6f4"
     commit "f880f757d6eaf9d7042c88be77b43c547d0842f0"
     commit "be02661eecad3f8b3cae4d4b38586d0f1b3c4140"
     commit "e6781fae2dac10456823023ce8fdf7476763d834"
     commit "c47aa6ba2639d5df03625c41bc4f18016a6cc341"
-    detail "tools path prints where each resolved executable is. tools exec EXE runs the executable the nearest root's map resolves for that name, with the environment a task of the tool gets: its PATH, its env and its caches, so cargo from a shell and relmap check share one build directory; --plain sets PATH alone. tools shims --out DIR writes one small shim per executable the tools of the named roots provide, for a directory put first on PATH: each repository then gets its own pinned version by working directory, and outside a root, or where the map does not provide the name, the next executable on PATH runs. A name only host tools provide gets no shim. A directory of shims is never searched when relmap looks for a host tool. A repeated call answers from a per-checkout file in the store without reading the map; store gc removes it with the checkout's caches. A name two tools provide is RELMAP-REQ019."
+    detail """
+        tools path prints where each resolved executable is. tools exec EXE runs the \
+        executable the nearest root's map resolves for that name, with the environment \
+        a task of the tool gets: its PATH, its env and its caches, so cargo from a \
+        shell and relmap check share one build directory; --plain sets PATH alone. \
+        tools shims --out DIR writes one small shim per executable the tools of the \
+        named roots provide, for a directory put first on PATH: each repository then \
+        gets its own pinned version by working directory, and outside a root, or where \
+        the map does not provide the name, the next executable on PATH runs. A name \
+        only host tools provide gets no shim. A directory of shims is never searched \
+        when relmap looks for a host tool. A repeated call answers from a per-checkout \
+        file in the store without reading the map; store gc removes it with the \
+        checkout's caches. A name two tools provide is RELMAP-REQ019.
+        """
 }

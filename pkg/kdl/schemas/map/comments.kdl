@@ -11,7 +11,7 @@ schema map version="0" {
     types {
         // A file extension, without its dot.
         string CommentExtensionName {
-            pattern #"^[A-Za-z0-9][A-Za-z0-9_+-]*$"#
+            pattern "^[A-Za-z0-9][A-Za-z0-9_+-]*$"
         }
         // What opens a line comment.
         string CommentDelimiter {

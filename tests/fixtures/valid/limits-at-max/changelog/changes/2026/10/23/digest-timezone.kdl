@@ -2,7 +2,10 @@
 // trailing e with a combining acute accent is one grapheme of two code
 // points.
 change digest-timezone {
-    summary "Send digests at local midnight in cafééééééééééééééééééééééééééééééééééé"
+    summary """
+        Send digests at local midnight in \
+        cafééééééééééééééééééééééééééééééééééé
+        """
     category fixed
     touches "services/notify/src/digest.ts"
     commit "c0ffee0000000000000000000000000000000031"

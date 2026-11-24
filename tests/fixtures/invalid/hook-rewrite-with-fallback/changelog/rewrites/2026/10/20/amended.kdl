@@ -1,9 +1,11 @@
 // A hook record may hold replace pairs only, never a fallback.
 rewrite amended mode=hook {
     reason "commit amended before the changelog commit"
-    replace from="c0ffee0000000000000000000000000000000021" to="c0ffee0000000000000000000000000000000022" committed="2026-10-20T10:00:00Z"
+    replace from="c0ffee0000000000000000000000000000000021" \
+            to="c0ffee0000000000000000000000000000000022" committed="2026-10-20T10:00:00Z"
     fallback to="c0ffee0000000000000000000000000000000022" {
         changes syncd-batch-size
-        replaced "c0ffee0000000000000000000000000000000021" committed="2026-10-20T10:00:00Z"
+        replaced "c0ffee0000000000000000000000000000000021" \
+                committed="2026-10-20T10:00:00Z"
     }
 }

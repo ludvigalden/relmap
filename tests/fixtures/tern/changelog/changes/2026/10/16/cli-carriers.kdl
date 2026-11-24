@@ -6,5 +6,6 @@ change cli-carriers {
     impact public
     touches "pkg/es/cli/**" "pkg/es/carrier-*/**"
     commit "c0ffee0000000000000000000000000000000019"
-    note "pkg/es/cli" "npm install -g @tern/cli pulls the carrier for the current platform."
+    note "pkg/es/cli" \
+            "npm install -g @tern/cli pulls the carrier for the current platform."
 }

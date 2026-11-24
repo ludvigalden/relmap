@@ -19,12 +19,12 @@ schema changelog version="0" {
         // A full commit hash: SHA-1 or SHA-256, always quoted, so an
         // all-digit hash never reads as a number.
         string Hash {
-            pattern #"^[0-9a-f]{40}([0-9a-f]{24})?$"#
+            pattern "^[0-9a-f]{40}([0-9a-f]{24})?$"
         }
         // A record file's stem. It never starts with a digit, so a release
         // file is named <line>-<version>, never by a bare version.
         string FileStem {
-            pattern #"^[^0-9].*$"#
+            pattern "^[^0-9].*$"
         }
         // A release version. Build metadata is left out: it marks
         // presented builds, never recorded releases.
@@ -39,7 +39,7 @@ schema changelog version="0" {
         }
 
         codec NameSpelling output=String {
-            match #"(?<name>[a-z][a-z0-9-]*)"#
+            match "(?<name>[a-z][a-z0-9-]*)"
             capture name String
         }
     }
@@ -58,7 +58,8 @@ schema changelog version="0" {
         }
     }
 
-    reference ChangeRef target=Change codec=NameSpelling lookup=changes qualification=explicit
+    reference ChangeRef target=Change codec=NameSpelling lookup=changes \
+            qualification=explicit
 
     profile changes {
         roots {

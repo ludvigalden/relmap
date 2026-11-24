@@ -56,6 +56,7 @@ impl<'a> MapIndex<'a> {
                     class: file.class.clone(),
                     tags,
                     units,
+                    schema: file.schema.clone(),
                 }
             })
             .collect();

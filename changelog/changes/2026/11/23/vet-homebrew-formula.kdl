@@ -4,5 +4,10 @@ change vet-homebrew-formula {
     impact public
     touches "context" "pkg/rs/diagnostics" "pkg/rs/map-model" "tools/relmap"
     commit "8c85ed17e7b975af5fae4434a3a301e0ba7333ea"
-    detail "A homebrew-tap target is written formula by formula, so a delivery to one without formula= passed vet map and failed only when a release came to publish it. vet map now reports it as error RELMAP-MAP022, naming the artifact and the target."
+    detail """
+        A homebrew-tap target is written formula by formula, so a delivery to one \
+        without formula= passed vet map and failed only when a release came to publish \
+        it. vet map now reports it as error RELMAP-MAP022, naming the artifact and the \
+        target.
+        """
 }

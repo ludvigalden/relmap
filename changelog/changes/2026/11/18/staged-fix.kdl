@@ -1,8 +1,15 @@
 change staged-fix {
-    summary "Run only the fixers a check calls for, and re-check only what they wrote"
+    summary """
+        Run only the fixers a check calls for, and re-check only what they wrote
+        """
     category performance
     impact public
     touches "pkg/rs/run-exec" "tests/tools/relmap-stub"
     commit "d16d6434667c673f9f44b8f9c61dc87ffac2093e"
-    detail "relmap fix checks first and leaves out every fixer whose check found nothing, with a note naming them; gates and prerequisites the check ran are taken over by the write pass. With nothing written the first check is the verdict, and a format check over files no fixer wrote stands; everything else is checked again."
+    detail """
+        relmap fix checks first and leaves out every fixer whose check found nothing, \
+        with a note naming them; gates and prerequisites the check ran are taken over \
+        by the write pass. With nothing written the first check is the verdict, and a \
+        format check over files no fixer wrote stands; everything else is checked again.
+        """
 }

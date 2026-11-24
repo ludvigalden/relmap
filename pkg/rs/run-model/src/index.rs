@@ -15,6 +15,10 @@ pub struct FileEntry {
     pub tags: Vec<String>,
     /// Roots of the nearest unit of each kind at or above the file.
     pub units: Vec<String>,
+    /// The KDL schema the file's class reads it under: a path from the
+    /// repository root, or `$relmap/…`; `{schema}` in a member stands for
+    /// it as an absolute path.
+    pub schema: Option<String>,
 }
 
 /// A unit: a directory holding a kind's marker.
@@ -220,6 +224,7 @@ impl MemIndex {
             class: class.map(str::to_string),
             tags: tags.iter().map(|tag| tag.to_string()).collect(),
             units: Vec::new(),
+            schema: None,
         });
         self
     }

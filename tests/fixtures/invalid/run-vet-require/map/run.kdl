@@ -1,8 +1,8 @@
 // A requirement that compares its value with nothing.
 repo tern {
     tool needy {
-        version "needy" "--version" match=#"(?<version>\S+) on (?<runtime>\S+)"#
         require "{fact.runtime}" why="needs a runtime"
+        version "needy" "--version" match=#"(?<version>\S+) on (?<runtime>\S+)"#
         provide host
     }
 }

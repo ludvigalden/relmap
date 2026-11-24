@@ -2,10 +2,27 @@ change scan-scopes-and-markers {
     summary "Read scan patterns in comments or prose, spared forms, marker comments"
     category added
     impact public
-    touches "input:library" "pkg/rs/map-kdl" "pkg/rs/run-model" "tools/relmap" "context"
+    touches "input:library" "pkg/rs/map-kdl" "pkg/rs/run-model" "tools/relmap" \
+            "context"
     commit "252c00bb3d050cf01530bb5c33a70359a26b02a3"
     commit "ab53443a862a5d2ddd61ca30b1da06e050d5bbab"
     commit "7ffaa506fb23d7a1e79adab4698206249a521956"
     commit "bb7c39b7bd3df859d6aa9187c8a93fd4b1c5bc44"
-    detail "A scan pattern, or every pattern of a set a use line takes, reads where in=SCOPE says: in=all every line, the default; in=comments the comments of a file in a language the scan lexes (the C family, CSS, Rust, Python, shell, YAML, TOML, KDL, HTML and Markdown, by extension), nothing of any other file; in=prose those comments and the whole of a Markdown document. A comment that speaks to a tool (nolint, noqa, eslint-…) is none, a tracked path and a commit message are read whole, and a line a commit adds is read in the file as that commit holds it. unless=\"REGEX\" on a pattern line spares a match lying inside a match of that expression on its line, such as an id that is a step of a path; one that does not compile is RELMAP-RUN001. marker \"TEXT\" PATTERN… reason=\"…\" excuses each match of the patterns it names on the line of a comment holding the text and on the next; every run says each marker with its reason and the matches it excused (RELMAP-POL005), and vet map refuses a marker naming no pattern, a pattern its layer lacks, or a blank text (RELMAP-POL007)."
+    detail """
+        A scan pattern, or every pattern of a set a use line takes, reads where \
+        in=SCOPE says: in=all every line, the default; in=comments the comments of a \
+        file in a language the scan lexes (the C family, CSS, Rust, Python, shell, \
+        YAML, TOML, KDL, HTML and Markdown, by extension), nothing of any other file; \
+        in=prose those comments and the whole of a Markdown document. A comment that \
+        speaks to a tool (nolint, noqa, eslint-…) is none, a tracked path and a commit \
+        message are read whole, and a line a commit adds is read in the file as that \
+        commit holds it. unless="REGEX" on a pattern line spares a match lying inside \
+        a match of that expression on its line, such as an id that is a step of a \
+        path; one that does not compile is RELMAP-RUN001. marker "TEXT" PATTERN… \
+        reason="…" excuses each match of the patterns it names on the line of a \
+        comment holding the text and on the next; every run says each marker with its \
+        reason and the matches it excused (RELMAP-POL005), and vet map refuses a \
+        marker naming no pattern, a pattern its layer lacks, or a blank text \
+        (RELMAP-POL007).
+        """
 }

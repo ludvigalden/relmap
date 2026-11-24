@@ -2,7 +2,14 @@ change workspace-version {
     summary "Keep the version of the relmap line in the workspace manifest"
     category internal
     impact internal
-    touches "Cargo.toml" "tools/relmap" "pkg/rs/changelog-model" "pkg/rs/diagnostics" "pkg/rs/file-model" "pkg/rs/lock-model" "pkg/rs/map-model" "pkg/rs/release-model" "pkg/rs/run-exec" "pkg/rs/run-model" "pkg/rs/test-model" "pkg/rs/tool-store"
+    touches "Cargo.toml" "tools/relmap" "pkg/rs/changelog-model" \
+            "pkg/rs/diagnostics" "pkg/rs/file-model" "pkg/rs/lock-model" "pkg/rs/map-model" \
+            "pkg/rs/release-model" "pkg/rs/run-exec" "pkg/rs/run-model" "pkg/rs/test-model" \
+            "pkg/rs/tool-store"
     commit "91f83c72e77a04d18d582acbfb0cf1b39b2d5976"
-    detail "The command line and the model crates take their version from the workspace manifest, which the relmap line names as its version file; each still reads 0.1.0."
+    detail """
+        The command line and the model crates take their version from the workspace \
+        manifest, which the relmap line names as its version file; each still reads \
+        0.1.0.
+        """
 }

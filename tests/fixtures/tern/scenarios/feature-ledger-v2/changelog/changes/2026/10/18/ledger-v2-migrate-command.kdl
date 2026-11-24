@@ -9,6 +9,8 @@ change ledger-v2-migrate-command {
     impact public
     touches "tools/tern/src/cmd/migrate.rs" "content/docs/pages/ledger-v2.md"
     commit "f00d000000000000000000000000000000000003"
-    detail "tern migrate converts a v1 ledger in place and keeps a backup next to it."
+    detail """
+        tern migrate converts a v1 ledger in place and keeps a backup next to it.
+        """
     note "content/docs" "A migration guide is published at /ledger-v2."
 }

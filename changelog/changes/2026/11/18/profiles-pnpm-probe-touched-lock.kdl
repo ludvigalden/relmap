@@ -4,5 +4,10 @@ change profiles-pnpm-probe-touched-lock {
     impact public
     touches "input:library" "tools/relmap"
     commit "237dced029af5d7722be02e327c8634219d9322a"
-    detail "A lockfile newer than pnpm's copy failed the install probe even when its bytes were the same, and the install that followed did not rewrite the copy, so every check stayed withheld. A newer lockfile equal to the copy now holds the probe."
+    detail """
+        A lockfile newer than pnpm's copy failed the install probe even when its bytes \
+        were the same, and the install that followed did not rewrite the copy, so \
+        every check stayed withheld. A newer lockfile equal to the copy now holds the \
+        probe.
+        """
 }

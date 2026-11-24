@@ -9,7 +9,7 @@ repo demo {
         on files {
             classes text
         }
-        check "sh" "-c" "echo tc >> \"$FIXLOG\"" "sh" "{files}" {
+        check "sh" "-c" #"echo tc >> "$FIXLOG""# "sh" "{files}" {
             ok 0
             findings 1
             parse demo.gcc
@@ -19,12 +19,12 @@ repo demo {
         on files {
             classes text
         }
-        check "sh" "-c" "echo lint >> \"$FIXLOG\"" "sh" "{files}" {
+        check "sh" "-c" #"echo lint >> "$FIXLOG""# "sh" "{files}" {
             ok 0
             findings 1
             parse demo.gcc
         }
-        fix "sh" "-c" "echo lint-fix >> \"$FIXLOG\"" "sh" "{files}"
+        fix "sh" "-c" #"echo lint-fix >> "$FIXLOG""# "sh" "{files}"
     }
     action fmt kind=format tool=demo.stub {
         on files {
@@ -33,8 +33,9 @@ repo demo {
         check "stub" "fmt-check" "{files}" {
             ok 0
             findings 1
-            parse core.paths rule="format" severity=error message="File is not formatted" fixable=#true
+            parse core.paths rule="format" severity=error message="File is not formatted" \
+                    fixable=#true
         }
-        fix "sh" "-c" "echo fmt-fix >> \"$FIXLOG\"; stub fmt-fix \"$@\"" "sh" "{files}"
+        fix "sh" "-c" #"echo fmt-fix >> "$FIXLOG"; stub fmt-fix "$@""# "sh" "{files}"
     }
 }

@@ -14,25 +14,28 @@ profile dotnet layer=ecosystem {
 
     tool dotnet {
         about "The .NET SDK"
-        version "dotnet" "--version" match=#"^(?<version>\d+\.\d+\.\d+)"#
-        versions git "https://github.com/dotnet/sdk" tag=#"^v(?<version>\d+\.\d+\.\d+)$"# require-asset=#true
-        default-version "10.0.404"
-        pin json "global.json" "/sdk/version"
         env DOTNET_CLI_TELEMETRY_OPTOUT "1"
         env DOTNET_NOLOGO "1"
         env DOTNET_SKIP_FIRST_TIME_EXPERIENCE "1"
         env DOTNET_CLI_WORKLOAD_UPDATE_NOTIFY_DISABLE "1"
+        version "dotnet" "--version" match=#"^(?<version>\d+\.\d+\.\d+)"#
+        versions git "https://github.com/dotnet/sdk" \
+                tag=#"^v(?<version>\d+\.\d+\.\d+)$"# require-asset=#true
+        default-version "10.0.404"
         env-drop DOTNET_ROOT MSBuildSDKsPath
-        cache packages env=NUGET_PACKAGES scope=user
+        pin json "global.json" "/sdk/version"
         prune "bin" "obj"
+        cache packages env=NUGET_PACKAGES scope=user
         provide host
         provide recipe {
+            size "240MB"
             fetch "https://builds.dotnet.microsoft.com/dotnet/Sdk/{version}/dotnet-sdk-{version}-{os}-{arch}.tar.gz" {
                 os linux="linux" macos="osx"
                 arch x64="x64" arm64="arm64"
-                sha512-from "https://builds.dotnet.microsoft.com/dotnet/release-metadata/{version.major}.0/releases.json" format=json path="releases[*].sdks[version={version}].files[name=dotnet-sdk-{os}-{arch}.tar.gz].hash"
+                sha512-from "https://builds.dotnet.microsoft.com/dotnet/release-metadata/{version.major}.0/releases.json" \
+                        format=json \
+                        path="releases[*].sdks[version={version}].files[name=dotnet-sdk-{os}-{arch}.tar.gz].hash"
             }
-            size "240MB"
             unpack tar
             bin dotnet "dotnet"
         }
@@ -82,12 +85,12 @@ profile dotnet layer=ecosystem {
 
     action dotnet-format kind=format tool=dotnet.dotnet default=off {
         about "Checks a .NET project's formatting with dotnet format"
-        concern format
         on files {
             classes dotnet-project-file
             not-tags fixture
         }
         batch 1
+        concern format
         // 2: the project has changes to make, each an MSBuild diagnostic.
         check "dotnet" "format" "{files}" "--verify-no-changes" {
             ok 0
@@ -103,7 +106,6 @@ profile dotnet layer=ecosystem {
             classes dotnet-project-file
         }
         batch 1
-        network #true
         run "dotnet" "test" "{files}" "--nologo" {
             ok 0
             findings 1
@@ -111,6 +113,7 @@ profile dotnet layer=ecosystem {
             parse dotnet.vstest
             parse dotnet.msbuild
         }
+        network #true
     }
     action dotnet-restore kind=install tool=dotnet.dotnet {
         about "Restores a .NET project's packages from its lock file"
@@ -118,11 +121,11 @@ profile dotnet layer=ecosystem {
             classes dotnet-project-file
         }
         batch 1
-        network #true
         run "dotnet" "restore" "{files}" "--locked-mode" {
             ok 0
             parse core.exit
         }
+        network #true
     }
 
     // ---- run --------------------------------------------------------------

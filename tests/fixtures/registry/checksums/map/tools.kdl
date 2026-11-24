@@ -25,7 +25,8 @@ repo demo {
         pin "1.0.0"
         provide recipe {
             fetch "file://{repo}/dist/tk-linux" as="bin/tkc" {
-                sha256-from "file://{repo}/index.json" format=json path="{version}.{arch}-linux.shasum"
+                sha256-from "file://{repo}/index.json" format=json \
+                        path="{version}.{arch}-linux.shasum"
             }
             bin tkc "bin/tkc"
         }

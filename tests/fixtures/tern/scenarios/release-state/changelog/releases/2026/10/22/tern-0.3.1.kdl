@@ -2,7 +2,9 @@
 // line's current release on stable is 0.3.1 and on rc still 0.4.0-rc.2.
 release tern version="0.3.1" channel=stable {
     summary "Closed-pipe fix for 0.3"
-    paragraph "Exits cleanly when the reading end of a pipe closes, for users still on 0.3."
+    paragraph """
+        Exits cleanly when the reading end of a pipe closes, for users still on 0.3.
+        """
     includes tern-closed-pipe
     section fixed {
         item "Exit cleanly on a closed pipe" covers=tern-closed-pipe

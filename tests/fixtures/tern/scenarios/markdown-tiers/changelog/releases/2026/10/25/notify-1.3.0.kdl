@@ -1,6 +1,9 @@
 release notify version="1.3.0" channel=stable {
     summary "One-click unsubscribe"
-    paragraph "Promotes 1.3.0-rc.1: every digest carries a link that turns it off for its reader."
+    paragraph """
+        Promotes 1.3.0-rc.1: every digest carries a link that turns it off for its \
+        reader.
+        """
     promotes "1.3.0-rc.1"
     section added {
         item "One-click unsubscribe link" covers=notify-digest-unsubscribe

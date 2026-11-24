@@ -5,7 +5,8 @@ repo demo {
         version "tq" "--version" match=#"tq (?<version>\S+)"#
         pin "1.0.0"
         provide recipe {
-            fetch linux="file://{repo}/dist/{os}/{triple}/{libc}/{host.distro.compact}/tq" macos="file://{repo}/dist/macos/tq" {
+            fetch linux="file://{repo}/dist/{os}/{triple}/{libc}/{host.distro.compact}/tq" \
+                    macos="file://{repo}/dist/macos/tq" {
                 triple linux-x64="x86_64-pc-linux" linux-arm64="aarch64-pc-linux"
                 libc gnu="glibc" musl="musl"
             }

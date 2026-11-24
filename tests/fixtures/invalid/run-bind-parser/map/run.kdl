@@ -3,8 +3,8 @@
 repo tern {
     // record conditions belong to json
     parser where-in-lines format=lines {
-        where "kind" equals="diagnostic"
         match #"^(?<path>\S+)$"#
+        where "kind" equals="diagnostic"
     }
     // header, amend and skip belong to lines
     parser header-in-json format=json {

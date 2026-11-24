@@ -61,12 +61,12 @@ profile rust layer=ecosystem {
 
     part rust-module {
         tags rust
-        contains rust-source
         within rust-crate
+        contains rust-source
         identity {
             id template="{component.id}::{module-path}"
         }
-        infer imports lang=rust kind=build
+        infer imports kind=build lang=rust
     }
 
     // ---- git: what the ecosystem never commits, what it tracks ----------

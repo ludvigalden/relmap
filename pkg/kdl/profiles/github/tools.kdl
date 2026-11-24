@@ -15,44 +15,47 @@ profile github layer=ecosystem {
         version "act" "--version" match=#"act version (?<version>\d+\.\d+\.\d+)"#
         versions git "https://github.com/nektos/act" require-asset=#true
         default-version "0.2.97"
-        // Credentials: the token a workflow's GITHUB_TOKEN stands for.
-        secret-name GITHUB_TOKEN
         provide host
         provide recipe {
             fetch "https://github.com/nektos/act/releases/download/v{version}/act_{os}_{arch}.tar.gz" {
                 os linux="Linux" macos="Darwin"
                 arch x64="x86_64" arm64="arm64"
-                sha256-from "https://github.com/nektos/act/releases/download/v{version}/checksums.txt" format=list name="{file}"
+                sha256-from "https://github.com/nektos/act/releases/download/v{version}/checksums.txt" \
+                        format=list name="{file}"
             }
             unpack tar as="bin"
             bin act "bin/act"
         }
+        // Credentials: the token a workflow's GITHUB_TOKEN stands for.
+        secret-name GITHUB_TOKEN
     }
     // gh's macOS release is a zip under another spelling of the system.
     tool gh {
         about "GitHub's command line"
-        version "gh" "--version" match=#"gh version (?<version>\d+\.\d+\.\d+)"#
-        versions git "https://github.com/cli/cli" require-asset=#true
-        default-version "2.104.0"
         // gh must neither ask nor announce updates, and reports nothing.
         env GH_NO_UPDATE_NOTIFIER "1"
         env GH_PROMPT_DISABLED "1"
         env GH_TELEMETRY "0"
         env NO_COLOR "1"
+        version "gh" "--version" match=#"gh version (?<version>\d+\.\d+\.\d+)"#
+        versions git "https://github.com/cli/cli" require-asset=#true
+        default-version "2.104.0"
+        provide host
+        provide recipe {
+            fetch linux="https://github.com/cli/cli/releases/download/v{version}/gh_{version}_linux_{arch}.tar.gz" \
+                    macos="https://github.com/cli/cli/releases/download/v{version}/gh_{version}_macOS_{arch}.zip" {
+                arch x64="amd64" arm64="arm64"
+                sha256-from "https://github.com/cli/cli/releases/download/v{version}/gh_{version}_checksums.txt" \
+                        format=list name="{file}"
+            }
+            unpack auto
+            bin gh "gh_*/bin/gh" glob=#true
+        }
         // Credentials: a token, or the login gh keeps in its configuration
         // directory.
         secret-name GH_TOKEN GITHUB_TOKEN GH_ENTERPRISE_TOKEN GITHUB_ENTERPRISE_TOKEN
         login "~/.config/gh/hosts.yml" {
             hint "gh auth login"
-        }
-        provide host
-        provide recipe {
-            fetch linux="https://github.com/cli/cli/releases/download/v{version}/gh_{version}_linux_{arch}.tar.gz" macos="https://github.com/cli/cli/releases/download/v{version}/gh_{version}_macOS_{arch}.zip" {
-                arch x64="amd64" arm64="arm64"
-                sha256-from "https://github.com/cli/cli/releases/download/v{version}/gh_{version}_checksums.txt" format=list name="{file}"
-            }
-            unpack auto
-            bin gh "gh_*/bin/gh" glob=#true
         }
     }
 
@@ -77,7 +80,8 @@ profile github layer=ecosystem {
             ok 0
             findings 1
             stream stderr
-            parse github.act-errors path=".github/workflows/{path}" rule="workflow-invalid" severity=error
+            parse github.act-errors rule="workflow-invalid" severity=error \
+                    path=".github/workflows/{path}"
         }
     }
 
@@ -87,17 +91,22 @@ profile github layer=ecosystem {
     action act-run kind=run tool=github.act {
         about "Runs the resolved act with the arguments given"
         on repo
-        secret GITHUB_TOKEN {
-            optional #true
-        }
         run "act" {
             ok 0
             parse core.exit
+        }
+        secret GITHUB_TOKEN {
+            optional #true
         }
     }
     action gh-run kind=run tool=github.gh {
         about "Runs the resolved gh with the arguments given"
         on repo
+        run "gh" {
+            ok 0
+            parse core.exit
+        }
+        network #true
         secret GH_TOKEN {
             optional #true
         }
@@ -109,11 +118,6 @@ profile github layer=ecosystem {
         }
         secret GITHUB_ENTERPRISE_TOKEN {
             optional #true
-        }
-        network #true
-        run "gh" {
-            ok 0
-            parse core.exit
         }
     }
 }

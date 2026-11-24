@@ -6,29 +6,29 @@ repo tern {
     target go-proxy kind=go-module-proxy
     // MAP017: deploy names no action, and a lint action.
     target ghost kind=deployment {
-        deploy tern.nowhere
         env production name="ghost" channel=stable
+        deploy tern.nowhere
     }
     target linted kind=deployment {
-        deploy tern.lint-only
         env production name="linted" channel=stable
+        deploy tern.lint-only
     }
     // MAP017: promotions in a cycle across targets; MAP019: a promotion
     // from another channel of an artifact that embeds its version.
     target ring-a kind=deployment {
-        deploy tern.stack-deploy
         env staging name="ring-a-staging" channel=rc {
             promote from=production
         }
         env production name="ring-a" channel=stable {
             promote from=staging
         }
+        deploy tern.stack-deploy
     }
     // MAP017: two artifacts to one deployment target; MAP018: an image
     // no registry holds; MAP020: a bundle no release holds.
     target crowded kind=deployment {
-        deploy tern.stack-deploy
         env production name="crowded" channel=stable
+        deploy tern.stack-deploy
     }
     // MAP021: the preset's default action, which no library declares
     // here.
@@ -50,7 +50,8 @@ repo tern {
     artifact notify-bundle component="services/notify" kind=worker-bundle {
         to github-release
     }
-    artifact docs-bundle component="content/docs" kind=static version-embedded=#false {
+    artifact docs-bundle component="content/docs" kind=static \
+            version-embedded=#false {
         to github-release
     }
     artifact go-module component="." kind=source-tag {

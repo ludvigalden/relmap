@@ -60,6 +60,22 @@ fn declares(path: &str, line: &str) -> bool {
     document && (line.starts_with("deny ") || line.starts_with("pattern "))
 }
 
+/// The 0-based lines of a map document that belong to the scan's own
+/// declarations: a `deny` or `pattern` line and every line a trailing
+/// `\` continues it onto, as a formatter wraps a long one.
+fn declaration_lines(path: &str, content: &str) -> BTreeSet<usize> {
+    let mut lines = BTreeSet::new();
+    let mut continuing = false;
+    for (at, line) in content.split('\n').enumerate() {
+        let declaring = continuing || declares(path, line);
+        if declaring {
+            lines.insert(at);
+        }
+        continuing = declaring && line.trim_end().ends_with('\\');
+    }
+    lines
+}
+
 /// What a run of the scan found and said.
 struct Scanner<'a> {
     policy: &'a Policy,
@@ -384,8 +400,13 @@ pub(crate) fn task(world: &World) -> Option<(TaskRecord, Vec<Finding>)> {
         }
         let content = String::from_utf8_lossy(&bytes);
         let reading = lexes.then(|| Reading::new(path, &content, &policy));
+        let declared = declaration_lines(path, &content);
         let mut offset = 0;
         for (at, line) in content.split('\n').enumerate() {
+            if declared.contains(&at) {
+                offset += line.len() + 1;
+                continue;
+            }
             let number = u32::try_from(at + 1).unwrap_or(u32::MAX);
             let within = reading.as_ref().map(|reading| (reading, offset, at + 1));
             scanner.line(
@@ -462,7 +483,19 @@ pub(crate) fn task(world: &World) -> Option<(TaskRecord, Vec<Finding>)> {
                     // The file as the commit holds it is read only where
                     // a pattern matches a line it adds.
                     let mut reading: Option<Reading> = None;
+                    // A map document's declarations, as the commit holds
+                    // it, never match themselves.
+                    let declared = if declares(path, "pattern ") {
+                        text(root, &["show", &format!("{sha}:{path}")])
+                            .map(|content| declaration_lines(path, &content))
+                            .unwrap_or_default()
+                    } else {
+                        BTreeSet::new()
+                    };
                     for (number, line) in lines {
+                        if declared.contains(&(*number as usize).saturating_sub(1)) {
+                            continue;
+                        }
                         let place = Place {
                             held: now.is_some_and(|lines| lines.contains(line)),
                             ..place
@@ -635,8 +668,13 @@ pub(crate) fn staged(world: &World, paths: &[String]) -> Option<usize> {
         }
         let content = String::from_utf8_lossy(bytes);
         let reading = lexes.then(|| Reading::new(path, &content, &policy));
+        let declared = declaration_lines(path, &content);
         let mut offset = 0;
         for (at, line) in content.split('\n').enumerate() {
+            if declared.contains(&at) {
+                offset += line.len() + 1;
+                continue;
+            }
             let number = u32::try_from(at + 1).unwrap_or(u32::MAX);
             let within = reading.as_ref().map(|reading| (reading, offset, at + 1));
             scanner.line(

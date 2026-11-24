@@ -1,5 +1,4 @@
 // The built-in limits alone, for map.local/ to try to change.
 repo demo {
-    comments {
-    }
+    comments {}
 }

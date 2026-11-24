@@ -4,5 +4,12 @@ change changelog-commit-type {
     impact public
     touches "pkg/rs/run-model"
     commit "d8e7be5c5bf44f7ba75996aea5b8ec2189e28006"
-    detail "style conventional refused changelog: and changelog(release): subjects, although the core changelog layer exempts changelog: for the commits that only write changelog records. changelog now joins the conventional types, and the changelog configuration reference names the subjects: changelog: for change records, changelog(release): for release records, changelog(rewrite): and changelog(config): for the rarer ones, never docs(changelog):."
+    detail """
+        style conventional refused changelog: and changelog(release): subjects, \
+        although the core changelog layer exempts changelog: for the commits that only \
+        write changelog records. changelog now joins the conventional types, and the \
+        changelog configuration reference names the subjects: changelog: for change \
+        records, changelog(release): for release records, changelog(rewrite): and \
+        changelog(config): for the rarer ones, never docs(changelog):.
+        """
 }

@@ -63,7 +63,8 @@ schema map version="0" {
             member absent
         }
         enum ProvideMethod {
-            member host description="Found on PATH; used only when its probed version satisfies the pin"
+            member host \
+                    description="Found on PATH; used only when its probed version satisfies the pin"
             member env description="A path the named environment variable holds"
             member recipe description="Declared steps that fill an empty store entry"
         }
@@ -135,14 +136,14 @@ schema map version="0" {
             min-length 1
         }
         string Duration {
-            pattern #"^[1-9][0-9]*(s|m|h)$"#
+            pattern "^[1-9][0-9]*(s|m|h)$"
         }
         string EnvName {
-            pattern #"^[A-Za-z_][A-Za-z0-9_]*$"#
+            pattern "^[A-Za-z_][A-Za-z0-9_]*$"
         }
         // The name an executable is called by.
         string BinName {
-            pattern #"^[A-Za-z0-9][A-Za-z0-9._+-]*$"#
+            pattern "^[A-Za-z0-9][A-Za-z0-9._+-]*$"
         }
         // Sixty-four hexadecimal digits, or the value a recipe's resolve
         // step looked up: {resolved.NAME}.
@@ -159,7 +160,14 @@ schema map version="0" {
         // gives. Several are joined by ` and `, each optionally after
         // `not`.
         string Condition {
-            pattern #"^(not )?(config|fix|narrowed|work|file [^ ].*|var [a-z][a-z0-9-]*|version (>=|<=|>|<|=)[0-9][0-9A-Za-z.+-]*|claim [a-z][a-z0-9-]*|option [a-z][a-z0-9-]*|(json|toml|yaml) [^ ]+ [^ ]+( equals=[^ ].*)?)( and (not )?(config|fix|narrowed|work|file [^ ].*|var [a-z][a-z0-9-]*|version (>=|<=|>|<|=)[0-9][0-9A-Za-z.+-]*|claim [a-z][a-z0-9-]*|option [a-z][a-z0-9-]*|(json|toml|yaml) [^ ]+ [^ ]+( equals=[^ ].*)?))*$"#
+            pattern """
+                ^(not )?(config|fix|narrowed|work|file [^ ].*|var [a-z][a-z0-9-]*|version \
+                (>=|<=|>|<|=)[0-9][0-9A-Za-z.+-]*|claim [a-z][a-z0-9-]*|option \
+                [a-z][a-z0-9-]*|(json|toml|yaml) [^ ]+ [^ ]+( equals=[^ ].*)?)( and (not \
+                )?(config|fix|narrowed|work|file [^ ].*|var [a-z][a-z0-9-]*|version \
+                (>=|<=|>|<|=)[0-9][0-9A-Za-z.+-]*|claim [a-z][a-z0-9-]*|option \
+                [a-z][a-z0-9-]*|(json|toml|yaml) [^ ]+ [^ ]+( equals=[^ ].*)?))*$
+                """
         }
         // What `provide … when=` tests, conditions joined by ` and `:
         // the version being provided compared, the platform's operating
@@ -167,7 +175,12 @@ schema map version="0" {
         // a feature of the host's CPU, or a file of the repository; each
         // may be negated with `not`.
         string ProvideCondition {
-            pattern #"^(not )?(version (>=|<=|>|<|=) ?[0-9][0-9A-Za-z.+-]*|os (linux|macos)|arch (x64|arm64)|libc (gnu|musl)|distro [^ ]+|file [^ ]+|cpu [A-Za-z0-9_.]+)( and (not )?(version (>=|<=|>|<|=) ?[0-9][0-9A-Za-z.+-]*|os (linux|macos)|arch (x64|arm64)|libc (gnu|musl)|distro [^ ]+|file [^ ]+|cpu [A-Za-z0-9_.]+))*$"#
+            pattern """
+                ^(not )?(version (>=|<=|>|<|=) ?[0-9][0-9A-Za-z.+-]*|os (linux|macos)|arch \
+                (x64|arm64)|libc (gnu|musl)|distro [^ ]+|file [^ ]+|cpu [A-Za-z0-9_.]+)( and \
+                (not )?(version (>=|<=|>|<|=) ?[0-9][0-9A-Za-z.+-]*|os (linux|macos)|arch \
+                (x64|arm64)|libc (gnu|musl)|distro [^ ]+|file [^ ]+|cpu [A-Za-z0-9_.]+))*$
+                """
         }
         // Where a value lies in a JSON document: keys joined by dots,
         // [*] every element, [N] one, [key=value] those whose key equals
@@ -839,6 +852,14 @@ schema map version="0" {
             }
         }
         field version child=version
+        field versions child=versions
+        field default-version {
+            from {
+                child default-version {
+                    argument 0
+                }
+            }
+        }
         field env-drop {
             from {
                 children env-drop {
@@ -869,14 +890,6 @@ schema map version="0" {
                 children provide
             }
         }
-        field versions child=versions
-        field default-version {
-            from {
-                child default-version {
-                    argument 0
-                }
-            }
-        }
         field licence child=licence
         field secret-names {
             from {
@@ -902,16 +915,16 @@ schema map version="0" {
                 }
             }
         }
+        identity {
+            domain tools
+            compose qualified-name namespace name
+        }
         children about max-occurs=1
         children version max-occurs=1
         children versions max-occurs=1
         children default-version max-occurs=1
         children licence max-occurs=1
         children outside-runs max-occurs=1
-        identity {
-            domain tools
-            compose qualified-name namespace name
-        }
     }
 
     node version type=Probe {
@@ -1526,6 +1539,11 @@ schema map version="0" {
                 children secret
             }
         }
+        field work child=work
+        identity {
+            domain actions
+            compose qualified-name namespace name
+        }
         children about max-occurs=1
         children on min-occurs=1 max-occurs=1
         children group max-occurs=1
@@ -1549,12 +1567,7 @@ schema map version="0" {
         children interactive max-occurs=1
         children cwd max-occurs=1
         children scoped max-occurs=1
-        field work child=work
         children work max-occurs=1
-        identity {
-            domain actions
-            compose qualified-name namespace name
-        }
     }
 
     // Singular nodes declare (class, tag); plural nodes refer, as
@@ -2108,6 +2121,7 @@ schema map version="0" {
                 children unit
             }
         }
+        field work child=work
         children commit max-occurs=1
         children header max-occurs=1
         children network max-occurs=1
@@ -2131,14 +2145,17 @@ schema map version="0" {
         children drift max-occurs=1
         children destroy max-occurs=1
         children version max-occurs=1
-        field work child=work
         children work max-occurs=1
     }
 
     // Always NAMESPACE.NAME, in the declaring document too: one spelling
     // per declaration, the one relmap prints and its command line takes.
-    reference ToolRef target=Tool codec=QualifiedName lookup=tools qualification=explicit
-    reference ActionRef target=Action codec=QualifiedName lookup=actions qualification=explicit
-    reference ParserRef target=Parser codec=QualifiedName lookup=parsers qualification=explicit
-    reference TemplateRef target=RecipeTemplate codec=QualifiedName lookup=recipe-templates qualification=explicit
+    reference ToolRef target=Tool codec=QualifiedName lookup=tools \
+            qualification=explicit
+    reference ActionRef target=Action codec=QualifiedName lookup=actions \
+            qualification=explicit
+    reference ParserRef target=Parser codec=QualifiedName lookup=parsers \
+            qualification=explicit
+    reference TemplateRef target=RecipeTemplate codec=QualifiedName \
+            lookup=recipe-templates qualification=explicit
 }

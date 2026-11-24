@@ -3,10 +3,10 @@
 repo demo {
     action session kind=run tool=demo.stub {
         on repo
-        interactive #true
         run "stub" "echo" "session" {
             ok 0
         }
+        interactive #true
     }
     action plain kind=lint tool=demo.stub {
         on repo

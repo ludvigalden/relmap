@@ -51,6 +51,9 @@ pub(crate) struct ClassDecl {
     pub(crate) content: Option<String>,
     /// The attributes the class sets (`set NAME VALUE`), in name order.
     pub(crate) attributes: Vec<(String, map_kdl::Value)>,
+    /// The KDL schema the class's files are read under: a path from the
+    /// repository root, or `$relmap/…` for one relmap carries.
+    pub(crate) schema: Option<String>,
     pub(crate) site: Site,
 }
 
@@ -315,6 +318,19 @@ impl Catalog {
             .unwrap_or_default()
     }
 
+    /// The KDL schema the files of the class `name` are read under: its
+    /// own, else that of the first class it inherits that names one.
+    pub fn class_schema(&self, name: &str) -> Option<String> {
+        let class = self.classes.get(name)?;
+        class.schema.clone().or_else(|| {
+            class.inherits.iter().find_map(|parent| {
+                self.classes
+                    .get(parent)
+                    .and_then(|parent| parent.schema.clone())
+            })
+        })
+    }
+
     /// The tags of the kind `name`, each with the tags it descends
     /// from.
     pub fn kind_tags(&self, name: &str) -> BTreeSet<String> {
@@ -462,6 +478,10 @@ fn class_decl(class: &Class, tier: Tier, profile: Option<&str>, site: Site) -> C
             .iter()
             .map(|(name, attribute)| (name.clone(), attribute.value.clone()))
             .collect(),
+        schema: class
+            .schema
+            .as_ref()
+            .map(|schema| schema.as_str().to_owned()),
         site,
     }
 }

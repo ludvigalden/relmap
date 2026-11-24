@@ -4,5 +4,12 @@ change relmap-release-source {
     impact public
     touches "input:library"
     commit "b3bde9d9efaa8198ddbc2c4bb5d9ad28f2ccdcb6"
-    detail "relmap.relmap listed its versions and fetched its archives from a releases repository that does not exist, so no pinned relmap could be installed. The library now takes the vX.Y.Z tags of github.com/ludvigalden/relmap and fetches relmap-VERSION-TRIPLE.tar.gz with its SHA256SUMS from that repository's releases. While the repository is private the store cannot download from it: a release installed by hand with a read-only token is taken from PATH at the pin."
+    detail """
+        relmap.relmap listed its versions and fetched its archives from a releases \
+        repository that does not exist, so no pinned relmap could be installed. The \
+        library now takes the vX.Y.Z tags of github.com/ludvigalden/relmap and fetches \
+        relmap-VERSION-TRIPLE.tar.gz with its SHA256SUMS from that repository's \
+        releases. While the repository is private the store cannot download from it: a \
+        release installed by hand with a read-only token is taken from PATH at the pin.
+        """
 }

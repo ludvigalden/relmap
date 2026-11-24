@@ -4,5 +4,10 @@ change dependents-files {
     impact public
     touches "pkg/rs/run-model"
     commit "2e1d5c3c8b6c73a136830250302996fad5fb3f65"
-    detail "--dependents no longer carries format and lint actions on files to every file of the dependent units, whose verdict on a file reads that file alone; unit, workspace and directory actions, and file actions that type-check, build or test, still follow the edges."
+    detail """
+        --dependents no longer carries format and lint actions on files to every file \
+        of the dependent units, whose verdict on a file reads that file alone; unit, \
+        workspace and directory actions, and file actions that type-check, build or \
+        test, still follow the edges.
+        """
 }

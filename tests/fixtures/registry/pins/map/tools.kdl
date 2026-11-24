@@ -3,7 +3,7 @@ repo demo {
     tool fa {
         version "fa" "--version" match=#"f (?<version>\S+)"#
         versions git "file://{repo}/upstream"
-        pin json "package.json" "/packageManager" match=#"^fa@(?<version>[^+]+)"#
+        pin json "package.json" "/packageManager" match="^fa@(?<version>[^+]+)"
         provide recipe {
             fetch "file://{repo}/dist/{version}/f" as="bin/fa"
             bin fa "bin/fa"

@@ -105,7 +105,7 @@ repo demo {
             kinds pkg
         }
         inputs "corpus/**"
-        run "sh" "-c" "for u; do echo \"ok 1 - $u\"; done" "sh" "{members}" {
+        run "sh" "-c" #"for u; do echo "ok 1 - $u"; done"# "sh" "{members}" {
             parse demo.tap
         }
     }
@@ -171,10 +171,12 @@ repo demo {
         args workspace "--in-workspace" when="file pkg.toml"
         args modern "--modern" when="version >=1.0"
         args legacy "--legacy" unless="version >=1.0"
-        check "stub" "echo" "{cfg}" "{defaults}" "{writing}" "{narrow}" "{workspace}" "{modern}" "{legacy}" {
+        check "stub" "echo" "{cfg}" "{defaults}" "{writing}" "{narrow}" "{workspace}" \
+                "{modern}" "{legacy}" {
             ok 0
         }
-        fix "stub" "echo" "{cfg}" "{defaults}" "{writing}" "{narrow}" "{workspace}" "{modern}" "{legacy}"
+        fix "stub" "echo" "{cfg}" "{defaults}" "{writing}" "{narrow}" "{workspace}" \
+                "{modern}" "{legacy}"
     }
     action unit-flags kind=lint tool=demo.stub {
         on units {

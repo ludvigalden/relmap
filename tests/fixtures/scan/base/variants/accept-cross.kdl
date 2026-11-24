@@ -5,6 +5,7 @@
 repo demo {
     scan {
         deny "local-only-token"
-        accept deny commit="7b5d70855413304e5d5ab04eb866c9e533ce2f9d" reason="on this machine"
+        accept deny commit="7b5d70855413304e5d5ab04eb866c9e533ce2f9d" \
+                reason="on this machine"
     }
 }

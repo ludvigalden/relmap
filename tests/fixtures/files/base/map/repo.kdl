@@ -28,10 +28,11 @@ repo demo {
         batch 1
         // What the fix rewrites, the check finds: a line indented by
         // two spaces.
-        check "sh" "-c" "if grep -l '^  [^ ]' \"$@\"; then exit 1; fi" "sh" "{files}" {
+        check "sh" "-c" #"if grep -l '^  [^ ]' "$@"; then exit 1; fi"# "sh" "{files}" {
             ok 0
             findings 1
-            parse core.paths rule="format" severity=error message="File is not formatted" fixable=#true
+            parse core.paths rule="format" severity=error message="File is not formatted" \
+                    fixable=#true
         }
         fix "stub" "subst" "{files}" "  " "    "
     }
@@ -47,14 +48,14 @@ repo demo {
         about "A JSON configuration with comments allowed"
         path "app.json" "app.jsonc"
         for demo.fmt
-        content #"""
+        content """
             {
               "$schema": "https://example.org/{tool.demo.stub.version}/schema.json",
               "width": "{style.line-width}",
               "name": "{repo.name}",
               "list": ["a"]
             }
-            """#
+            """
     }
     enable demo.app
     configure demo.app {
@@ -64,35 +65,35 @@ repo demo {
 
     file settings format=toml {
         path "settings.toml"
+        when "not toml pyproject.toml /tool/demo"
         var edition {
             read toml "edition.toml" "package.edition"
             default "2015"
         }
-        when "not toml pyproject.toml /tool/demo"
-        content #"""
+        content """
             edition = "{var.edition}"
             indent = "{style.source.indent-width}"
 
             [table]
             keep = true
-            """#
+            """
     }
 
     file lint format=yaml {
         path ".lint.yaml" ".lint.yml"
-        content #"""
+        content """
             rules:
               width: "{style.line-width}"
               names: [one, two]
-            """#
+            """
     }
 
     file setup format=ini {
         path "setup.ini"
-        content #"""
+        content """
             [main]
             width = {style.line-width}
-            """#
+            """
     }
 
     file ignore format=lines {
@@ -105,7 +106,10 @@ repo demo {
     file stamp format=text {
         path ".stamp"
         commit #false
-        content "{%tool.demo.stub.version%}\n"
+        content """
+            {%tool.demo.stub.version%}
+
+            """
     }
 
     file pkg-config format=json {

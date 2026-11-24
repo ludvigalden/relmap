@@ -4,5 +4,22 @@ change ctxmod-profile {
     impact public
     touches "input:library" "tools/relmap" "context"
     commit "66c2f3e89044eff6e39ea9e1e4a76f739d57100f"
-    detail "The built-in library gains profiles/ctxmod: a directory holding a module.yaml is a ctxmod-module component whose id is the manifest's path, private where it says private: true, whether it is a context root (context/, context.internal/, any context.NAME/) or the root of a repository that is a module itself; its requires are runtime edges to the modules the map holds. The marker puts the profile in effect with no import, and relmap map suggest drafts the import of profiles/ctxmod/tools.kdl. The module's YAML declarations (module.yaml, profile.yaml, package.yaml, skill.yaml, command.yaml, tool, hook and source declarations) take classes of their own; its Markdown stays markdown. ctxmod.vet runs ctxmod vet --root . once per repository with context files and reads its JSON diagnostics by file, error, warning and note as error, warn and info, leaving out the CTX-VET005 notes a clean pass carries (ctxmod.diagnostics keeps them); ctxmod.ctxmod-run passes arguments through. ctxmod.ctxmod is the host's ctxmod, or the one CTXMOD_BINARY_PATH names, with a hint to build it from source; the ignore set ctxmod.local keeps context.local/ out of the generated .gitignore."
+    detail """
+        The built-in library gains profiles/ctxmod: a directory holding a module.yaml \
+        is a ctxmod-module component whose id is the manifest's path, private where it \
+        says private: true, whether it is a context root (context/, context.internal/, \
+        any context.NAME/) or the root of a repository that is a module itself; its \
+        requires are runtime edges to the modules the map holds. The marker puts the \
+        profile in effect with no import, and relmap map suggest drafts the import of \
+        profiles/ctxmod/tools.kdl. The module's YAML declarations (module.yaml, \
+        profile.yaml, package.yaml, skill.yaml, command.yaml, tool, hook and source \
+        declarations) take classes of their own; its Markdown stays markdown. \
+        ctxmod.vet runs ctxmod vet --root . once per repository with context files and \
+        reads its JSON diagnostics by file, error, warning and note as error, warn and \
+        info, leaving out the CTX-VET005 notes a clean pass carries \
+        (ctxmod.diagnostics keeps them); ctxmod.ctxmod-run passes arguments through. \
+        ctxmod.ctxmod is the host's ctxmod, or the one CTXMOD_BINARY_PATH names, with \
+        a hint to build it from source; the ignore set ctxmod.local keeps \
+        context.local/ out of the generated .gitignore.
+        """
 }

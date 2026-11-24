@@ -67,19 +67,19 @@ profile ctxmod layer=ecosystem {
     // a finding about a module by its path alone has no place in the
     // tree. A note is info.
     parser diagnostics format=json {
+        match "source_path" "^(?<path>/.+)$"
         records "diagnostics"
         path "location"
         line "line"
         column "col"
+        rule "code"
+        message "message"
+        detail "correction"
         severity "severity" default=info {
             map error error
             map warning warn
             map note info
         }
-        rule "code"
-        message "message"
-        detail "correction"
-        match "source_path" #"^(?<path>/.+)$"#
     }
     // The same, less what the clean-admission gate accepts: the
     // CTX-VET005 notes of tool declarations whose program is looked up
@@ -87,20 +87,20 @@ profile ctxmod layer=ecosystem {
     // defect of the tree; any finding fails a run unless `fail-on` says
     // otherwise, so a clean pass is a clean task.
     parser admission format=json {
+        match "source_path" "^(?<path>/.+)$"
         records "diagnostics"
         where "code" differs="CTX-VET005"
         path "location"
         line "line"
         column "col"
+        rule "code"
+        message "message"
+        detail "correction"
         severity "severity" default=info {
             map error error
             map warning warn
             map note info
         }
-        rule "code"
-        message "message"
-        detail "correction"
-        match "source_path" #"^(?<path>/.+)$"#
     }
 
     // One task a repository: ctxmod reads every context root at the
@@ -109,8 +109,9 @@ profile ctxmod layer=ecosystem {
     action vet kind=lint tool=ctxmod.ctxmod {
         about "Vets the repository's context modules with ctxmod"
         on files {
-            glob "module.yaml" "**/context/**" "**/context.*/**" "profile.yaml" "package.yaml" "skill.yaml" "source.yaml" "tool.yaml"
             not-tags generated fixture
+            glob "module.yaml" "**/context/**" "**/context.*/**" "profile.yaml" \
+                    "package.yaml" "skill.yaml" "source.yaml" "tool.yaml"
         }
         except "**/context.local/**"
         narrow widen

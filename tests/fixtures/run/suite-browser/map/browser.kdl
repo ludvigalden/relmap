@@ -38,8 +38,12 @@ repo demo {
         provide host
     }
     tool webprobe-relmap-adapter {
-        about "Turns one webprobe ndjson stream into case records, and answers the readiness probe"
-        version "webprobe-relmap-adapter" "--version" match=#"^webprobe-relmap-adapter (?<version>\S+)"#
+        about """
+            Turns one webprobe ndjson stream into case records, and answers the readiness \
+            probe
+            """
+        version "webprobe-relmap-adapter" "--version" \
+                match=#"^webprobe-relmap-adapter (?<version>\S+)"#
         provide host
     }
 
@@ -67,9 +71,12 @@ repo demo {
     // ends as webprobe's own lease-timeout and not as a kill.
     action e2e kind=test tool=demo.webprobe {
         on repo
-        inputs "tests/e2e/**"
         timeout "20m"
-        run "sh" "-c" #"exec "$0" run --format ndjson --lease-timeout 10m --root tests/e2e <"tests/e2e/$1""# "{tool.webprobe}" "{cases}" {
+        inputs "tests/e2e/**"
+        run "sh" "-c" """
+            exec "$0" run --format ndjson --lease-timeout 10m --root tests/e2e \
+            <"tests/e2e/$1"
+            """ "{tool.webprobe}" "{cases}" {
             ok 0
             findings 1 2 3 4 5
             parse demo.webprobe-cases

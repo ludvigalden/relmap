@@ -4,5 +4,11 @@ change gate-speculative-fixture-order {
     impact internal
     touches "tests/tools/relmap-stub"
     commit "6b5313e26e80f5b3e853e6f70d476b68fa641b09"
-    detail "The stub tool gains after FILE TEXT SECONDS CMD ARGS..., which waits, at most SECONDS, until FILE holds the line TEXT and then runs CMD, and fails when it never does. The speculative gate case's type check waits on it for the first lint start, so the cancelled lint run has always logged before the verdict cancels it; on a loaded host the verdict could otherwise land first."
+    detail """
+        The stub tool gains after FILE TEXT SECONDS CMD ARGS..., which waits, at most \
+        SECONDS, until FILE holds the line TEXT and then runs CMD, and fails when it \
+        never does. The speculative gate case's type check waits on it for the first \
+        lint start, so the cancelled lint run has always logged before the verdict \
+        cancels it; on a loaded host the verdict could otherwise land first.
+        """
 }

@@ -76,14 +76,14 @@ schema map version="0" {
             }
         }
         field compat child=compat
-        children components min-occurs=1
-        children initial-version max-occurs=1
-        children tag max-occurs=1
-        children compat max-occurs=1
         identity {
             domain lines
             compose qualified-name name
         }
+        children components min-occurs=1
+        children initial-version max-occurs=1
+        children tag max-occurs=1
+        children compat max-occurs=1
     }
 
     node version-file type=VersionFile parent=line {
@@ -98,5 +98,6 @@ schema map version="0" {
         field required property=required
     }
 
-    reference LineRef target=Line codec=NameSpelling lookup=lines qualification=explicit
+    reference LineRef target=Line codec=NameSpelling lookup=lines \
+            qualification=explicit
 }

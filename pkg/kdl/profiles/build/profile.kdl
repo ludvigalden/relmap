@@ -9,7 +9,8 @@ profile build layer=ecosystem {
 
     class bazel-build {
         tags build config source
-        glob "BUILD" "BUILD.bazel" "WORKSPACE" "WORKSPACE.bazel" "MODULE.bazel" "*.bzl" "*.BUILD"
+        glob "BUILD" "BUILD.bazel" "WORKSPACE" "WORKSPACE.bazel" "MODULE.bazel" "*.bzl" \
+                "*.BUILD"
     }
     class bazel-version {
         tags build config

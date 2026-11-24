@@ -4,5 +4,14 @@ change commit-check-verb {
     impact public
     touches "context" "tools/relmap"
     commit "d424695a6df498e88d3a8525762ffc85f3f79fa2"
-    detail "relmap commit check --message FILE [--author IDENT] [--committer IDENT] [--json] judges a message as the commit-msg hook does (the commit policy and the scan's patterns) and the identities as the pre-commit hook does, the ones given or the ones git would use, before anything is staged; exit 0 when all hold, 1 when any does not, 2 when the message cannot be read. relmap commit policy [--json] states the policy in effect for the commit being made, both layers read: the message's rules, the trailers and their values, the identity lists and the scan's pattern names."
+    detail """
+        relmap commit check --message FILE [--author IDENT] [--committer IDENT] \
+        [--json] judges a message as the commit-msg hook does (the commit policy and \
+        the scan's patterns) and the identities as the pre-commit hook does, the ones \
+        given or the ones git would use, before anything is staged; exit 0 when all \
+        hold, 1 when any does not, 2 when the message cannot be read. relmap commit \
+        policy [--json] states the policy in effect for the commit being made, both \
+        layers read: the message's rules, the trailers and their values, the identity \
+        lists and the scan's pattern names.
+        """
 }
