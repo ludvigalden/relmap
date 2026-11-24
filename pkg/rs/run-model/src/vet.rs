@@ -1625,7 +1625,9 @@ impl Vet<'_> {
             if project.is_empty() || project.contains('/') || project == "." || project == ".." {
                 shape(
                     self,
-                    format!("project \"{project}\" is not a file name; a project is the directory that holds a file of that name"),
+                    format!(
+                        "project \"{project}\" is not a file name; a project is the directory that holds a file of that name"
+                    ),
                 );
             }
         }

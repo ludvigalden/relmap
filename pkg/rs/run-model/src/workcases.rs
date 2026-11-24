@@ -148,10 +148,8 @@ pub(crate) fn drafts(
         .filter_map(|resolved| resolved.action.work.as_ref())
         .collect();
     // Nor is a file of a work project, which its own task is handed.
-    let projects = crate::work::project_dirs(
-        &request.index,
-        &crate::work::project_markers(cx.decls),
-    );
+    let projects =
+        crate::work::project_dirs(&request.index, &crate::work::project_markers(cx.decls));
     let mut out = Vec::new();
     for (name, sites) in by_action {
         let Some(resolved) = cx.decls.actions.get(name) else {

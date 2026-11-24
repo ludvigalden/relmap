@@ -1001,11 +1001,9 @@ fn owner<'a>(work: &'a WorkTask, record: &TestRecord) -> Option<&'a WorkItem> {
     work.tests().find(|item| item.owns(&record.name))
 }
 
-/// The row of a work project's task, and the result rewritten. The
-/// task ran the project alone, from its own directory: a path its tool
-/// printed is read from there, and every test it reports is the
-/// project's. A project that builds no test (a compiler error, a lock
-/// cargo refused to change) failed, by its findings.
+/// The row of a work project's task, and the result rewritten: every
+/// test it reports is the project's, a path is read from its directory,
+/// and a project that builds no test failed, by its findings.
 fn settle_project(work: &WorkTask, mut result: TaskResult) -> (TaskResult, Vec<WorkRow>) {
     let Some(item) = work.tests().next() else {
         return (result, Vec::new());
@@ -1065,8 +1063,7 @@ fn settle_project(work: &WorkTask, mut result: TaskResult) -> (TaskResult, Vec<W
             result.detail = Some(format!("{dir} does not build ({why})"));
             (WorkStatus::Error, Some(format!("does not build: {why}")))
         }
-        (TaskStatus::Clean | TaskStatus::Changed, 0, _)
-        | (TaskStatus::Error, 0, None)
+        (TaskStatus::Clean | TaskStatus::Changed, 0, _) | (TaskStatus::Error, 0, None)
             if result.cause.is_none() || result.cause == Some(Cause::Vacuous) =>
         {
             result.status = TaskStatus::Error;
@@ -1655,11 +1652,11 @@ pub(crate) fn drafts(
             continue;
         }
         for action in &actions {
-            if !action
-                .work
-                .as_ref()
-                .is_some_and(|spec| spec.projects.iter().any(|name| name == file_name(&file.path)))
-            {
+            if !action.work.as_ref().is_some_and(|spec| {
+                spec.projects
+                    .iter()
+                    .any(|name| name == file_name(&file.path))
+            }) {
                 continue;
             }
             let item = WorkItem {

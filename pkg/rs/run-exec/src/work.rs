@@ -186,10 +186,8 @@ pub(crate) fn rendered(
 
 // ---- project ----------------------------------------------------------
 
-/// Runs a work project where it lies: its directory is the task's root,
-/// so the paths its tool prints are read from there, and the caches of
-/// its tools scoped to the checkout are keyed by `work`, apart from
-/// what the checkout's own tasks built.
+/// Runs a work project where it lies, its directory the task's root:
+/// the paths its tool prints are read from there.
 fn project(cx: &Cx<'_>, task: &Task, work: &WorkTask, dirs: &TaskDirs, cancel: &Cancel) -> Ran {
     let Some(dir) = work.source_dir.as_deref() else {
         return refused(
