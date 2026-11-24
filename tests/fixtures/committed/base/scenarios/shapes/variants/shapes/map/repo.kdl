@@ -1,0 +1,15 @@
+// The shapes map with the deno library beside the node one: a case
+// copies it over map/repo.kdl where Deno is to be in effect.
+repo demo {
+    import "$relmap/profiles/core/profile.kdl"
+    import "$relmap/profiles/rust/profile.kdl"
+    import "$relmap/profiles/node/profile.kdl"
+    import "$relmap/profiles/deno/profile.kdl"
+    import "$relmap/profiles/rust/tools.kdl"
+    import "$relmap/profiles/node/tools.kdl"
+
+    area "shapes" "map"
+    disable rust.rustfmt
+
+    tests allow "shapes/allowed/**" reason="an excused directory a link points into"
+}

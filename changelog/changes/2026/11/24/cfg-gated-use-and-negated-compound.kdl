@@ -1,0 +1,16 @@
+change cfg-gated-use-and-negated-compound {
+    summary "A fn after a gated use or under not(all(test, ...)) is no test code"
+    category fixed
+    impact public
+    touches "input:library"
+    commit "d27478dd98dac1abe0df500d97147e9950c7a40f"
+    detail """
+        The Rust test action's test-names took the fn after a #[cfg(test)] use ...; \
+        line for a test, and took a fn under #[cfg(not(all(test, ...)))] or \
+        #[cfg(not(any(test, ...)))] for one, so the committed-tests check refused \
+        production code. A cfg names a test now only when test sits directly in it or \
+        under all(...) and any(...) alone, and only attributes or a comment may follow \
+        the gate on its line before the fn or module it gates. A gated const, unsafe \
+        or extern fn is found on the gate's line or under it.
+        """
+}

@@ -19,6 +19,16 @@ profile deno layer=ecosystem {
         // A lockfile is written by the package manager.
         set linguist-generated #true
     }
+    // Deno's bare test file: deno test collects test.ts beside the
+    // NAME_test and NAME.test forms the node profile's es-test names.
+    // It takes the file from es-test (one under __tests__) and from
+    // es-source, and is read as es-test wherever that class is named.
+    class deno-test {
+        tags deno code test
+        glob "test.ts" "test.tsx" "test.mts" "test.js" "test.jsx" "test.mjs"
+        overrides es-test
+        inherits es-test
+    }
 
     component deno-project {
         tags deno

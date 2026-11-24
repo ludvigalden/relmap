@@ -32,11 +32,12 @@ profile node layer=ecosystem {
         tags node code source
         glob "*.ts" "*.tsx" "*.mts" "*.cts" "*.js" "*.jsx" "*.mjs" "*.cjs"
     }
-    // A test file by its name, as the test runners collect it: a
-    // spec or test of Vitest, Jest, node --test or Bun, and Deno's
-    // NAME_test form. It is test code by construction, whether or not
-    // it calls a runner (one that only imports its cases, a table of
-    // them).
+    // A test file by its name or its directory, as the test runners
+    // collect it: a spec or test of Vitest, Jest, node --test or Bun,
+    // Deno's NAME_test form, and any source under a __tests__
+    // directory, which Jest collects. It is test code by construction,
+    // whether or not it calls a runner (one that only imports its
+    // cases, a table of them).
     class es-test {
         tags node code test
         glob "*.test.ts" "*.test.tsx" "*.test.mts" "*.test.cts" "*.test.js" "*.test.jsx" \
@@ -45,6 +46,9 @@ profile node layer=ecosystem {
                 "*.spec.mjs" "*.spec.cjs"
         glob "*_test.ts" "*_test.tsx" "*_test.mts" "*_test.cts" "*_test.js" "*_test.jsx" \
                 "*_test.mjs" "*_test.cjs"
+        glob "*.ts" "*.tsx" "*.mts" "*.cts" "*.js" "*.jsx" "*.mjs" "*.cjs" {
+            in-dir "__tests__"
+        }
         overrides es-source
     }
     // The Node version a version manager installs, and the package

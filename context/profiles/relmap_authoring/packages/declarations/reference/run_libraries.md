@@ -741,8 +741,10 @@ minutes, 15) and revokes it when the run ends.
 
 The deno profile maps a project by its `deno.json` or `deno.jsonc`
 (`deno-project`), over the node profile's sources, with `deno-config`
-and `deno-lock`. `deno/tools.kdl` declares Deno, pinned by `.dvmrc`,
-from its release with the digest beside it (from 2.0.1), and its tools;
+and `deno-lock`, and `deno-test`, the bare `test.ts` (and its other ES
+extensions) `deno test` collects, read as `es-test` wherever that class
+is named. `deno/tools.kdl` declares Deno, pinned by `.dvmrc`, from its
+release with the digest beside it (from 2.0.1), and its tools;
 the formatter and linter run only where a `deno.json` is, which is
 what makes Deno the owner of a project's sources. Deno runs with its
 update check and prompts off; the type checker gates the rest.
