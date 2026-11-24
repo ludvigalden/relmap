@@ -1,0 +1,7 @@
+// An acceptance that gives no reason.
+repo demo {
+    configure core.large-files {
+        accept file="vendor/pkg-linux-x64-0.2.1.tgz" \
+                sha256="a9b98d5e84db26fb9b52c243156b702de1b455fe68f9e65db8a55397c7a5a6ec"
+    }
+}

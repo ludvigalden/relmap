@@ -1,0 +1,9 @@
+lockfileVersion: '9.0'
+
+importers:
+
+  .:
+    devDependencies:
+      fmt:
+        specifier: ^1.2.0
+        version: 1.2.3(peer@2.0.0)

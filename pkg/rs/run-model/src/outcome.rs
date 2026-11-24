@@ -56,6 +56,29 @@ pub enum Reading {
     Probe,
 }
 
+/// What became of one `accept` of the action's findings in a task.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum AcceptState {
+    /// The file's bytes are the accepted ones: the findings the task
+    /// reported there, by rule, are left out of its verdict.
+    Accepted { rules: Vec<String> },
+    /// The task found something in the file and its bytes are not the
+    /// accepted ones: the findings stand. `actual` is the file's digest,
+    /// or why it could not be read.
+    Stale { actual: String },
+    /// The task checked the file and found nothing there.
+    Unused,
+}
+
+/// One `accept` of the action's findings, judged in one task.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Acceptance {
+    pub file: String,
+    pub sha256: String,
+    pub reason: String,
+    pub state: AcceptState,
+}
+
 /// What one invocation amounted to.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TaskResult {
@@ -88,6 +111,8 @@ pub struct TaskResult {
     /// It fails nothing, and still fails a prerequisite. Never set for
     /// the `exit` parser's own finding or a failure nothing was read of.
     pub below_threshold: bool,
+    /// The action's acceptances this task judged.
+    pub acceptances: Vec<Acceptance>,
 }
 
 impl TaskResult {
@@ -108,6 +133,7 @@ impl TaskResult {
             satisfied: None,
             failure: false,
             below_threshold: false,
+            acceptances: Vec::new(),
         }
     }
 
@@ -461,6 +487,16 @@ pub fn interpret(
             .iter()
             .any(|held| held.covers(finding.path.as_deref(), finding.rule.as_deref()))
     });
+    // What the action accepts in a file whose bytes are the accepted
+    // ones is no finding of the task's; a failure only they made is
+    // none.
+    result.acceptances = accept(
+        &action.accepts,
+        task,
+        cx.roots.first().map(String::as_str),
+        &mut findings,
+        killed.is_some(),
+    );
     let failure = failure && !(findings.is_empty() && read > 0);
     result.failure = failure;
     // A findings exit whose every finding the parsers read lies below
@@ -577,6 +613,76 @@ pub fn interpret(
         TaskStatus::Findings
     };
     result
+}
+
+/// Judges the action's acceptances against the task's findings: the
+/// accepted bytes take a file's findings out, other bytes are stale, a
+/// checked file with none is unused; an unchecked file is not judged.
+fn accept(
+    accepts: &[crate::model::FindingAccept],
+    task: &Task,
+    root: Option<&str>,
+    findings: &mut Vec<Finding>,
+    killed: bool,
+) -> Vec<Acceptance> {
+    use sha2::{Digest, Sha256};
+    let mut judged = Vec::new();
+    for accept in accepts {
+        let named = |finding: &Finding| finding.path.as_deref() == Some(accept.file.as_str());
+        let state = if !findings.iter().any(named) {
+            if killed || !checks(task, &accept.file) {
+                continue;
+            }
+            AcceptState::Unused
+        } else {
+            let digest = root
+                .ok_or_else(|| "the repository root is not known".to_owned())
+                .and_then(|root| {
+                    std::fs::read(std::path::Path::new(root).join(&accept.file))
+                        .map_err(|error| format!("unreadable ({error})"))
+                })
+                .map(|bytes| {
+                    Sha256::digest(&bytes)
+                        .iter()
+                        .map(|byte| format!("{byte:02x}"))
+                        .collect::<String>()
+                });
+            match digest {
+                Ok(actual) if actual == accept.sha256 => {
+                    let mut rules: Vec<String> = findings
+                        .iter()
+                        .filter(|finding| named(finding))
+                        .map(|finding| finding.rule.clone().unwrap_or_else(|| "-".to_owned()))
+                        .collect();
+                    rules.sort();
+                    rules.dedup();
+                    findings.retain(|finding| !named(finding));
+                    AcceptState::Accepted { rules }
+                }
+                Ok(actual) | Err(actual) => AcceptState::Stale { actual },
+            }
+        };
+        judged.push(Acceptance {
+            file: accept.file.clone(),
+            sha256: accept.sha256.clone(),
+            reason: accept.reason.clone(),
+            state,
+        });
+    }
+    judged
+}
+
+/// Whether a task checked a file: it is one of the members, or lies in
+/// one, or the task runs over its whole group.
+fn checks(task: &Task, file: &str) -> bool {
+    let within = |dir: &str| {
+        let dir = dir.trim_end_matches('/');
+        dir == "." || dir.is_empty() || file == dir || file.starts_with(&format!("{dir}/"))
+    };
+    if task.members.is_empty() {
+        return within(&task.group);
+    }
+    task.members.iter().any(|member| within(member))
 }
 
 /// Whether findings the parsers read all lie below the threshold; not

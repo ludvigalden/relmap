@@ -208,6 +208,8 @@ the condition's severity itself; `error` fails the run, `warning` and
 | RELMAP-RUN024  | error   | a recipe `inputs` pattern selects no file of the repository                                                                                                                                                                                                                                                        |
 | RELMAP-RUN025  | warning | an action on files or directories has a form that hands its tool none of them (no `{files}`, `{dirs}` or `{members}`) and declares no `narrow`: it runs over its whole group, and a narrower request widens it                                                                                                     |
 | RELMAP-RUN026  | error   | an action declares an option twice, or the option `filter` as a switch (`relmap test --filter EXPR` gives it a value)                                                                                                                                                                                              |
+| RELMAP-RUN027  | error   | an `accept` of an action's findings lacks `file=`, `sha256=` or `reason=`, or names no file of the repository                                                                                                                                                                                                      |
+| RELMAP-RUN028  | error   | a recipe's `inputs unit="KIND:ROOT"` names no unit of the map                                                                                                                                                                                                                                                      |
 | RELMAP-RUN030  | error   | a placeholder or a shell expansion would put a secret's value into a command line; at run time, a task whose argument carries a value is not started (`secret-in-argv`)                                                                                                                                            |
 | RELMAP-RUN031  | error   | a secret, a secret source or a binding cannot be carried out as written                                                                                                                                                                                                                                            |
 | RELMAP-RUN032  | error   | a dotenv file a binding reads lies in the repository and git does not ignore it                                                                                                                                                                                                                                    |
@@ -247,102 +249,108 @@ with these codes; the token after the colon is the cause or skip
 reason the records carry. Each withholds the verdict (exit 3) unless
 the row says otherwise:
 
-| Code           | Level   | Condition                                                                                                         |
-| -------------- | ------- | ----------------------------------------------------------------------------------------------------------------- |
-| RELMAP-EXE001  | error   | a tool ended with an exit code its form lists neither as `ok` nor as `findings`: `unexpected-exit`                |
-| RELMAP-EXE002  | error   | a tool's exit says findings and its parsers read none: `nonzero-no-findings`                                      |
-| RELMAP-EXE003  | error   | a tool printed what its declared parser cannot read: `unparseable-output`                                         |
-| RELMAP-EXE004  | error   | a test action executed no test: `vacuous`                                                                         |
-| RELMAP-EXE005  | error   | a parser read another number of test verdicts than the tool says it ran: `test-count-mismatch`                    |
-| RELMAP-EXE006  | error   | a parser declared `incomplete` read a finding: the tool could not analyse what it was given                       |
-| RELMAP-EXE007  | error   | a task was killed at its time limit: `timeout`                                                                    |
-| RELMAP-EXE008  | error   | a tool was ended by a signal: `killed`                                                                            |
-| RELMAP-EXE009  | error   | a task's program could not be started: `spawn-failed`                                                             |
-| RELMAP-EXE010  | error   | a task run wider than the request failed, and nothing it found lies inside the request: `outside-request`         |
-| RELMAP-EXE011  | error   | a fixer wrote outside what it was given: `fix-escape`                                                             |
-| RELMAP-EXE012  | error   | a generator wrote outside its declared outputs: `generate-escape`                                                 |
-| RELMAP-EXE013  | error   | a writing form (a fixer, a generator, an install) ended in failure: `writer-failed`                               |
-| RELMAP-EXE014  | error   | a fixer broke a member that had passed its gate; the member was put back: `fix-reverted`                          |
-| RELMAP-EXE015  | error   | an `outcome error` rule of the form matched: `outcome-error`                                                      |
-| RELMAP-EXE016  | error   | a parser cannot be used as declared, or its adapter wrote nothing: `parser-invalid`                               |
-| RELMAP-EXE017  | error   | an argument names a value nothing provides for the task: `unresolved-placeholder`                                 |
-| RELMAP-EXE018  | error   | the run was interrupted: `interrupted`                                                                            |
-| RELMAP-EXE019  | error   | the verb planned no task: `no-tasks`                                                                              |
-| RELMAP-EXE020  | error   | an action a task needs failed, was skipped or could not be verified: the skip `prerequisite-failed`               |
-| RELMAP-EXE021  | error   | what a task needs is not installed (an install action's probe does not hold): the skip `needs-install`            |
-| RELMAP-EXE022  | error   | a requested path exists and no action selects it: `no-targets` (listed, not failed, by the hook)                  |
-| RELMAP-EXE023  | error   | a task needs the network (`network #true`) and the run is `--offline`: the skip `network-denied`                  |
-| RELMAP-EXE024  | error   | `relmap run` of an interactive action under `--json`, or where standard input or output is no terminal (exit 2)   |
-| RELMAP-EXE025  | error   | a task's output is not all there: longer than `--output-limit`, or a stream whose spill file could not be written |
-| RELMAP-EXE026  | error   | under `policy { unchecked withhold }`, a `check` file no action selects or one holds under no target: `unchecked` |
-| RELMAP-EXE030  | error   | a secret a task requires is yielded by no source and its tool keeps no login: the skip `credentials-missing`      |
-| RELMAP-EXE031  | warning | a secret source's release failed: what it minted may still be valid                                               |
-| RELMAP-WORK004 | error   | a work test would be placed over a file that exists: `work-placed-exists`                                         |
-| RELMAP-WORK005 | error   | a work test does not compile, failing its group: `work-not-compiled`                                              |
-| RELMAP-WORK006 | error   | a work test could not be placed (the work copy, a rendered file or an edit failed): `work-placement-failed`       |
-| RELMAP-EXE080  | error   | the resolver says a work reference's store is not on this device; nothing runs: `work-unavailable`                |
-| RELMAP-EXE081  | error   | the resolver's answer is not one relmap reads; nothing runs: `work-resolve-protocol`                              |
-| RELMAP-EXE082  | error   | a file of a work-test directory was run by nothing; its `work` record says why: `work-skipped`                    |
+| Code           | Level   | Condition                                                                                                              |
+| -------------- | ------- | ---------------------------------------------------------------------------------------------------------------------- |
+| RELMAP-EXE001  | error   | a tool ended with an exit code its form lists neither as `ok` nor as `findings`: `unexpected-exit`                     |
+| RELMAP-EXE002  | error   | a tool's exit says findings and its parsers read none: `nonzero-no-findings`                                           |
+| RELMAP-EXE003  | error   | a tool printed what its declared parser cannot read: `unparseable-output`                                              |
+| RELMAP-EXE004  | error   | a test action executed no test: `vacuous`                                                                              |
+| RELMAP-EXE005  | error   | a parser read another number of test verdicts than the tool says it ran: `test-count-mismatch`                         |
+| RELMAP-EXE006  | error   | a parser declared `incomplete` read a finding: the tool could not analyse what it was given                            |
+| RELMAP-EXE007  | error   | a task was killed at its time limit: `timeout`                                                                         |
+| RELMAP-EXE008  | error   | a tool was ended by a signal: `killed`                                                                                 |
+| RELMAP-EXE009  | error   | a task's program could not be started: `spawn-failed`                                                                  |
+| RELMAP-EXE010  | error   | a task run wider than the request failed, and nothing it found lies inside the request: `outside-request`              |
+| RELMAP-EXE011  | error   | a fixer wrote outside what it was given: `fix-escape`                                                                  |
+| RELMAP-EXE012  | error   | a generator wrote outside its declared outputs: `generate-escape`                                                      |
+| RELMAP-EXE013  | error   | a writing form (a fixer, a generator, an install) ended in failure: `writer-failed`                                    |
+| RELMAP-EXE014  | error   | a fixer broke a member that had passed its gate; the member was put back: `fix-reverted`                               |
+| RELMAP-EXE015  | error   | an `outcome error` rule of the form matched: `outcome-error`                                                           |
+| RELMAP-EXE016  | error   | a parser cannot be used as declared, or its adapter wrote nothing: `parser-invalid`                                    |
+| RELMAP-EXE017  | error   | an argument names a value nothing provides for the task: `unresolved-placeholder`                                      |
+| RELMAP-EXE018  | error   | the run was interrupted: `interrupted`                                                                                 |
+| RELMAP-EXE019  | error   | the verb planned no task: `no-tasks`                                                                                   |
+| RELMAP-EXE020  | error   | an action a task needs failed, was skipped or could not be verified: the skip `prerequisite-failed`                    |
+| RELMAP-EXE021  | error   | what a task needs is not installed (an install action's probe does not hold): the skip `needs-install`                 |
+| RELMAP-EXE022  | error   | a requested path exists and no action selects it: `no-targets` (listed, not failed, by the hook)                       |
+| RELMAP-EXE023  | error   | a task needs the network (`network #true`) and the run is `--offline`: the skip `network-denied`                       |
+| RELMAP-EXE024  | error   | `relmap run` of an interactive action under `--json`, or where standard input or output is no terminal (exit 2)        |
+| RELMAP-EXE025  | error   | a task's output is not all there: longer than `--output-limit`, or a stream whose spill file could not be written      |
+| RELMAP-EXE026  | error   | under `policy { unchecked withhold }`, a `check` file no action selects or one holds under no target: `unchecked`      |
+| RELMAP-EXE027  | info    | what an action found in a file is accepted: the file's bytes are the ones its `accept` names (said on every run)       |
+| RELMAP-EXE028  | error   | an `accept` is stale: the task found something in the file and its SHA-256 is not the accepted one; the findings stand |
+| RELMAP-EXE029  | warning | an `accept` accepts nothing: the task checked the file and found nothing in it                                         |
+| RELMAP-EXE030  | error   | a secret a task requires is yielded by no source and its tool keeps no login: the skip `credentials-missing`           |
+| RELMAP-EXE031  | warning | a secret source's release failed: what it minted may still be valid                                                    |
+| RELMAP-WORK004 | error   | a work test would be placed over a file that exists: `work-placed-exists`                                              |
+| RELMAP-WORK005 | error   | a work test does not compile, failing its group: `work-not-compiled`                                                   |
+| RELMAP-WORK006 | error   | a work test could not be placed (the work copy, a rendered file or an edit failed): `work-placement-failed`            |
+| RELMAP-EXE080  | error   | the resolver says a work reference's store is not on this device; nothing runs: `work-unavailable`                     |
+| RELMAP-EXE081  | error   | the resolver's answer is not one relmap reads; nothing runs: `work-resolve-protocol`                                   |
+| RELMAP-EXE082  | error   | a file of a work-test directory was run by nothing; its `work` record says why: `work-skipped`                         |
 
 A tool that cannot be had is the skip named in its row (`tool-missing`
 where the row names none) for the tasks that need it, and fails
 `relmap tools install` with exit 3:
 
-| Code             | Level   | Condition                                                                                                                                                            |
-| ---------------- | ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| RELMAP-TOOL001   | error   | no `provide` of a tool has it: the skip `tool-missing`                                                                                                               |
-| RELMAP-TOOL002   | error   | a tool exists at a version its pin does not allow: the skip `tool-pin-mismatch`                                                                                      |
-| RELMAP-TOOL003   | error   | a `require` of a tool or of an action is unmet: the skip `tool-unusable`                                                                                             |
-| RELMAP-TOOL004   | error   | getting a tool needs the network and the run is `--offline`, with nothing recorded to fall back on                                                                   |
-| RELMAP-TOOL005   | error   | a tool resolves to something other than the local lock records for it, and the run is `--frozen`                                                                     |
-| RELMAP-TOOL006   | error   | a fetched file does not have the digest expected of it                                                                                                               |
-| RELMAP-TOOL007   | error   | a store entry failed its integrity check again after it was rebuilt once                                                                                             |
-| RELMAP-TOOL008   | error   | a recipe step failed, or what it built does not run (or a `bin glob` matches no single file)                                                                         |
-| RELMAP-TOOL009   | error   | a tool's declaration cannot be carried out as written                                                                                                                |
-| RELMAP-TOOL010   | error   | the tool store cannot be opened or kept                                                                                                                              |
-| RELMAP-TOOL011   | error   | `map.local/tools.lock.kdl` does not read                                                                                                                             |
-| RELMAP-TOOL012   | warning | `map.local/tools.lock.kdl` cannot be written; what was resolved is used, and not recorded                                                                            |
-| RELMAP-TOOL013   | error   | tools need each other (`needs`, a recipe's `requires`) in a circle                                                                                                   |
-| RELMAP-TOOL014   | error   | installing a tool needs its licence accepted and the map has no `accept-licence` for it                                                                              |
-| RELMAP-TOOL015   | error   | a fetched file's signature does not verify                                                                                                                           |
-| RELMAP-TOOL016   | error   | the program that checks a declared signature (`minisign`, `gpg`) is not to be had; nothing is installed                                                              |
-| RELMAP-TOOL017   | error   | no version a tool lists satisfies its pin (or has its download, with `require-asset`), or the versions do not list                                                   |
-| RELMAP-FILE001   | error   | an owned file in effect is not what the map declares (values for structured formats, bytes for others)                                                               |
-| RELMAP-FILE002   | error   | an owned file in effect is missing                                                                                                                                   |
-| RELMAP-FILE003   | error   | a file operation does not apply: a pointer crosses a value that is not an object, an array operation meets another kind, or the operation does not fit the format    |
-| RELMAP-FILE004   | error   | a file in effect exists and differs, and the map has not adopted it: adopt it, disable it, or pass --force                                                           |
-| RELMAP-FILE005   | warning | a file written per unit or workspace lies where that unit no longer exists (`relmap files --prune` removes it)                                                       |
-| RELMAP-FILE006   | error   | a file's content, a merge fragment, or the file on disk does not read in its format                                                                                  |
-| RELMAP-FILE007   | error   | a placeholder names nothing its file expands                                                                                                                         |
-| RELMAP-FILE008   | error   | a file's `when` is no condition                                                                                                                                      |
-| RELMAP-FILE009   | error   | `for`, `adopt` or a command line names no file, tool or action the map imports                                                                                       |
-| RELMAP-FILE010   | error   | the tracked set (an area, a `track`) names a path in `map.local/`, which the generated `.gitignore` always ignores                                                   |
-| RELMAP-FILE011   | error   | git tracks a file the generated `.gitignore` would ignore (`vet map`, `files --check`)                                                                               |
-| RELMAP-FILE012   | error   | a map `ignore` hides a whole area                                                                                                                                    |
-| RELMAP-FILE013   | error   | two path alternatives of one file exist together                                                                                                                     |
-| RELMAP-FILE014   | error   | `map.local/` changes a committed file (a `configure`, or a `style`)                                                                                                  |
-| RELMAP-FILE015   | error   | `{tool.NS.T.version}` names a tool without one exact committed pin                                                                                                   |
-| RELMAP-FILE016   | error   | a condition of a git declaration (`track`, an ignore set) reads the classified tree (`units`, `workspaces`)                                                          |
-| RELMAP-FILE017   | error   | a class sets a git attribute `.gitattributes` cannot carry for it: it claims files by content, or the name is no class attribute                                     |
-| RELMAP-FILE018   | error   | relmap would write a file git shows modified and unstaged (`--force` writes it)                                                                                      |
-| RELMAP-FILE019   | warning | a tracked file holds CRLF in the index under a normalising rule of the generated `.gitattributes` (`vet map`)                                                        |
-| RELMAP-FILE020   | error   | an owned file's path is not a regular file (a link, a device, a pipe) or lies below a link: relmap writes, replaces and removes only regular files in the repository |
-| RELMAP-FILE021   | error   | a `unit` block of a `configure` names no unit or workspace of the kinds the file is written for, or configures a file written once (no `each`)                       |
-| RELMAP-FILE022   | error   | an `lfs` rule's `over` is no size: bytes, or a whole number with `k`, `M` or `G`                                                                                     |
-| RELMAP-FILE023   | error   | git has a file an `lfs` rule sends through git-lfs as a plain blob (`relmap files`, then `git add --renormalize PATH`)                                               |
-| RELMAP-COMMIT001 | error   | a commit subject does not follow the declared style, its types or scopes, or a `subject` form; matches a `refuse-subject` form; or is empty or ends in whitespace    |
-| RELMAP-COMMIT002 | error   | a commit subject is longer than `max-subject`                                                                                                                        |
-| RELMAP-COMMIT003 | error   | a commit message has a body and the policy says `body #false`                                                                                                        |
-| RELMAP-COMMIT004 | error   | a commit message ends in trailers and the policy says `trailers #false`                                                                                              |
-| RELMAP-COMMIT005 | error   | the commit is (the pre-commit hook, `commit check`) or was (the `commits` task) authored as an identity a list of authors in effect does not name                    |
-| RELMAP-COMMIT006 | error   | a `commits` block in the wrong layer (rules or `until` in `map.local/`), two committed blocks, or rules that do not read or cannot hold together (`until` too)       |
-| RELMAP-COMMIT007 | error   | a commit subject holds an uppercase character under `style conventional`                                                                                             |
-| RELMAP-COMMIT008 | error   | a commit subject ends in a period under `style conventional`                                                                                                         |
-| RELMAP-COMMIT009 | error   | the declared `floor` names no commit of the repository, or one `HEAD` does not descend from                                                                          |
-| RELMAP-COMMIT010 | error   | a commit message lacks a `require-trailer` key, holds a `forbid-trailer` key, or a trailer whose value no `trailer` block names                                      |
-| RELMAP-COMMIT011 | error   | the commit is or was committed as an identity a list of committers in effect does not name                                                                           |
-| RELMAP-COMMIT012 | error   | a commit message is not UTF-8, or holds a carriage return that ends no line                                                                                          |
-| RELMAP-COMMIT013 | error   | an `until` bound names no commit of the repository, or one `HEAD` does not descend from                                                                              |
+| Code             | Level   | Condition                                                                                                                                                                   |
+| ---------------- | ------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| RELMAP-TOOL001   | error   | no `provide` of a tool has it: the skip `tool-missing`                                                                                                                      |
+| RELMAP-TOOL002   | error   | a tool exists at a version its pin does not allow: the skip `tool-pin-mismatch`                                                                                             |
+| RELMAP-TOOL003   | error   | a `require` of a tool or of an action is unmet: the skip `tool-unusable`                                                                                                    |
+| RELMAP-TOOL004   | error   | getting a tool needs the network and the run is `--offline`, with nothing recorded to fall back on                                                                          |
+| RELMAP-TOOL005   | error   | a tool resolves to something other than the local lock records for it, and the run is `--frozen`                                                                            |
+| RELMAP-TOOL006   | error   | a fetched file does not have the digest expected of it                                                                                                                      |
+| RELMAP-TOOL007   | error   | a store entry failed its integrity check again after it was rebuilt once                                                                                                    |
+| RELMAP-TOOL008   | error   | a recipe step failed, or what it built does not run (or a `bin glob` matches no single file)                                                                                |
+| RELMAP-TOOL009   | error   | a tool's declaration cannot be carried out as written                                                                                                                       |
+| RELMAP-TOOL010   | error   | the tool store cannot be opened or kept                                                                                                                                     |
+| RELMAP-TOOL011   | error   | `map.local/tools.lock.kdl` does not read                                                                                                                                    |
+| RELMAP-TOOL012   | warning | `map.local/tools.lock.kdl` cannot be written; what was resolved is used, and not recorded                                                                                   |
+| RELMAP-TOOL013   | error   | tools need each other (`needs`, a recipe's `requires`) in a circle                                                                                                          |
+| RELMAP-TOOL014   | error   | installing a tool needs its licence accepted and the map has no `accept-licence` for it                                                                                     |
+| RELMAP-TOOL015   | error   | a fetched file's signature does not verify                                                                                                                                  |
+| RELMAP-TOOL016   | error   | the program that checks a declared signature (`minisign`, `gpg`) is not to be had; nothing is installed                                                                     |
+| RELMAP-TOOL017   | error   | no version a tool lists satisfies its pin (or has its download, with `require-asset`), or the versions do not list                                                          |
+| RELMAP-TOOL018   | error   | no pin source the map writes yields a version (file missing, key or pointer absent, `match` not capturing, value empty), and the map writes no `default-version` of its own |
+| RELMAP-TOOL019   | error   | a recipe's `inputs-check` dep-info file names repository files its inputs do not select; the entry is not completed                                                         |
+| RELMAP-TOOL020   | error   | the build action a `provide build` names did not build the executable; nothing built before is used                                                                         |
+| RELMAP-FILE001   | error   | an owned file in effect is not what the map declares (values for structured formats, bytes for others)                                                                      |
+| RELMAP-FILE002   | error   | an owned file in effect is missing                                                                                                                                          |
+| RELMAP-FILE003   | error   | a file operation does not apply: a pointer crosses a value that is not an object, an array operation meets another kind, or the operation does not fit the format           |
+| RELMAP-FILE004   | error   | a file in effect exists and differs, and the map has not adopted it: adopt it, disable it, or pass --force                                                                  |
+| RELMAP-FILE005   | warning | a file written per unit or workspace lies where that unit no longer exists (`relmap files --prune` removes it)                                                              |
+| RELMAP-FILE006   | error   | a file's content, a merge fragment, or the file on disk does not read in its format                                                                                         |
+| RELMAP-FILE007   | error   | a placeholder names nothing its file expands                                                                                                                                |
+| RELMAP-FILE008   | error   | a file's `when` is no condition                                                                                                                                             |
+| RELMAP-FILE009   | error   | `for`, `adopt` or a command line names no file, tool or action the map imports                                                                                              |
+| RELMAP-FILE010   | error   | the tracked set (an area, a `track`) names a path in `map.local/`, which the generated `.gitignore` always ignores                                                          |
+| RELMAP-FILE011   | error   | git tracks a file the generated `.gitignore` would ignore (`vet map`, `files --check`)                                                                                      |
+| RELMAP-FILE012   | error   | a map `ignore` hides a whole area                                                                                                                                           |
+| RELMAP-FILE013   | error   | two path alternatives of one file exist together                                                                                                                            |
+| RELMAP-FILE014   | error   | `map.local/` changes a committed file (a `configure`, or a `style`)                                                                                                         |
+| RELMAP-FILE015   | error   | `{tool.NS.T.version}` names a tool without one exact committed pin                                                                                                          |
+| RELMAP-FILE016   | error   | a condition of a git declaration (`track`, an ignore set) reads the classified tree (`units`, `workspaces`)                                                                 |
+| RELMAP-FILE017   | error   | a class sets a git attribute `.gitattributes` cannot carry for it: it claims files by content, or the name is no class attribute                                            |
+| RELMAP-FILE018   | error   | relmap would write a file git shows modified and unstaged (`--force` writes it)                                                                                             |
+| RELMAP-FILE019   | warning | a tracked file holds CRLF in the index under a normalising rule of the generated `.gitattributes` (`vet map`)                                                               |
+| RELMAP-FILE020   | error   | an owned file's path is not a regular file (a link, a device, a pipe) or lies below a link: relmap writes, replaces and removes only regular files in the repository        |
+| RELMAP-FILE021   | error   | a `unit` block of a `configure` names no unit or workspace of the kinds the file is written for, or configures a file written once (no `each`)                              |
+| RELMAP-FILE022   | error   | an `lfs` rule's `over` is no size: bytes, or a whole number with `k`, `M` or `G`                                                                                            |
+| RELMAP-FILE023   | error   | git has a file an `lfs` rule sends through git-lfs as a plain blob (`relmap files`, then `git add --renormalize PATH`)                                                      |
+| RELMAP-COMMIT001 | error   | a commit subject does not follow the declared style, its types or scopes, or a `subject` form; matches a `refuse-subject` form; or is empty or ends in whitespace           |
+| RELMAP-COMMIT002 | error   | a commit subject is longer than `max-subject`                                                                                                                               |
+| RELMAP-COMMIT003 | error   | a commit message has a body and the policy says `body #false`                                                                                                               |
+| RELMAP-COMMIT004 | error   | a commit message ends in trailers and the policy says `trailers #false`                                                                                                     |
+| RELMAP-COMMIT005 | error   | the commit is (the pre-commit hook, `commit check`) or was (the `commits` task) authored as an identity a list of authors in effect does not name                           |
+| RELMAP-COMMIT006 | error   | a `commits` block in the wrong layer (rules or `until` in `map.local/`), two committed blocks, or rules that do not read or cannot hold together (`until` too)              |
+| RELMAP-COMMIT007 | error   | a commit subject holds an uppercase character under `style conventional`                                                                                                    |
+| RELMAP-COMMIT008 | error   | a commit subject ends in a period under `style conventional`                                                                                                                |
+| RELMAP-COMMIT009 | error   | the declared `floor` names no commit of the repository, or one `HEAD` does not descend from                                                                                 |
+| RELMAP-COMMIT010 | error   | a commit message lacks a `require-trailer` key, holds a `forbid-trailer` key, or a trailer whose value no `trailer` block names                                             |
+| RELMAP-COMMIT011 | error   | the commit is or was committed as an identity a list of committers in effect does not name                                                                                  |
+| RELMAP-COMMIT012 | error   | a commit message is not UTF-8, or holds a carriage return that ends no line                                                                                                 |
+| RELMAP-COMMIT013 | error   | an `until` bound names no commit of the repository, or one `HEAD` does not descend from                                                                                     |
 
 | Code          | Level | Condition (`vet map`; a run verb refuses to start, exit 2)                                                                                  |
 | ------------- | ----- | ------------------------------------------------------------------------------------------------------------------------------------------- |

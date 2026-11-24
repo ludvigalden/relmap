@@ -250,6 +250,50 @@ pub fn problems(
     };
     // A task that ran in two passes says a thing once.
     let mut said: Vec<String> = Vec::new();
+    for task in tasks {
+        for acceptance in &task.acceptances {
+            use crate::outcome::AcceptState;
+            let at = site(&task.action, &task.id);
+            let line = match &acceptance.state {
+                AcceptState::Accepted { rules } => diagnostics::render(
+                    diagnostics::Level::Info,
+                    &diagnostics::FINDING_ACCEPTED,
+                    &format!(
+                        "{}: accept {} ({}): {}",
+                        task.id,
+                        acceptance.file,
+                        rules.join(", "),
+                        acceptance.reason
+                    ),
+                    &at,
+                    None,
+                ),
+                AcceptState::Stale { actual } => diagnostics::render(
+                    diagnostics::Level::Error,
+                    &diagnostics::FINDING_ACCEPT_STALE,
+                    &format!(
+                        "{}: accept {} is stale: it accepts sha256 {}, and the file's is {actual}",
+                        task.id, acceptance.file, acceptance.sha256
+                    ),
+                    &at,
+                    None,
+                ),
+                AcceptState::Unused => diagnostics::render(
+                    diagnostics::Level::Warning,
+                    &diagnostics::FINDING_ACCEPT_UNUSED,
+                    &format!(
+                        "{}: accept {} accepts nothing: {} checked the file and found nothing in it; remove the acceptance",
+                        task.id, acceptance.file, task.action
+                    ),
+                    &at,
+                    None,
+                ),
+            };
+            if !said.contains(&line) {
+                said.push(line);
+            }
+        }
+    }
     let mut say = |code: &diagnostics::Code, message: &str, at: &str, tail: &str| {
         let line = diagnostics::render(diagnostics::Level::Error, code, message, at, None) + tail;
         if !said.contains(&line) {

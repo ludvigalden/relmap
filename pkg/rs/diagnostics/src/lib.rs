@@ -589,6 +589,10 @@ codes! {
     /// An action declares an option twice, or `filter` as a switch.
     OPTION_SHAPE = "RELMAP-RUN026", "option-shape", Error,
         "<action> declares the option <option> <how>";
+    /// An `accept` of an action's findings lacks its file, its digest
+    /// or its reason, or names no file of the repository.
+    FINDING_ACCEPT_SHAPE = "RELMAP-RUN027", "finding-accept-shape", Error,
+        "accept <file> of <action> <reason>";
     // ---- tool choice: RUN040-RUN049 ----
     /// A `choose` names an action the map does not have in effect, or a
     /// concern no action in effect serves.
@@ -810,6 +814,18 @@ codes! {
     /// the map's `unchecked withhold` policy.
     UNCHECKED = "RELMAP-EXE026", "unchecked", Error,
         "<path> <why nothing checked it>; the map's policy (unchecked withhold) withholds the verdict";
+    /// What an action found in a file is accepted: the file's bytes are
+    /// the ones the acceptance names. Said on every run.
+    FINDING_ACCEPTED = "RELMAP-EXE027", "finding-accepted", Info,
+        "<task>: accept <path> (<rules>): <reason>";
+    /// An acceptance of what an action finds in a file names a digest
+    /// the file's bytes no longer have: the finding is reported again.
+    FINDING_ACCEPT_STALE = "RELMAP-EXE028", "finding-accept-stale", Error,
+        "<task>: accept <path> is stale: it accepts sha256 <expected>, and the file's is <actual>";
+    /// An acceptance of what an action finds in a file accepts nothing:
+    /// the action checked the file and found nothing there.
+    FINDING_ACCEPT_UNUSED = "RELMAP-EXE029", "finding-accept-unused", Warning,
+        "<task>: accept <path> accepts nothing: <why>";
     /// A secret a task requires is yielded by no source, and its tool
     /// keeps no login.
     CREDENTIALS_MISSING = "RELMAP-EXE030", "credentials-missing", Error,
@@ -882,6 +898,21 @@ codes! {
     /// cannot be listed.
     TOOL_NO_VERSION = "RELMAP-TOOL017", "tool-no-version", Error,
         "<task>: <detail>";
+    /// A pin source the repository declares yields no value, and the
+    /// repository gives no default version to fall back to.
+    TOOL_PIN_UNRESOLVED = "RELMAP-TOOL018", "tool-pin-unresolved", Error,
+        "<task>: <detail>";
+    /// A recipe's build read repository files its inputs do not select;
+    /// the entry is not completed.
+    TOOL_INPUT_UNDECLARED = "RELMAP-TOOL019", "tool-input-undeclared", Error,
+        "<task>: <detail>";
+    /// The build action a tool's `provide build` names did not build
+    /// its executable; no earlier build stands in.
+    TOOL_BUILD_FAILED = "RELMAP-TOOL020", "tool-build-failed", Error,
+        "<task>: <detail>";
+    /// A recipe's `inputs unit=` names no unit of the map.
+    RECIPE_INPUT_UNIT = "RELMAP-RUN028", "recipe-input-unit", Error,
+        "provide recipe of <tool> takes the inputs of unit <unit>, which <reason>";
     // ---- work tests (RELMAP-WORK003…; 001 and 002 were the checks of a
     // declared work root and are not reused) ----
     /// A work file mirrors a directory the repository does not have.

@@ -72,6 +72,7 @@ pub(crate) struct Draft {
     pub(crate) notes: Vec<String>,
     pub(crate) size: Option<u64>,
     pub(crate) resolved: Vec<(String, String)>,
+    pub(crate) inputs: Option<crate::InputsKey>,
 }
 
 pub(crate) type Facts = BTreeMap<String, String>;
@@ -353,7 +354,7 @@ impl Store {
 
     /// The pin of a declared tool, and where it is written: the first
     /// pin source that yields a value. `None` for an unpinned tool.
-    pub fn pin(&self, tool: &str) -> Result<Option<(String, String)>, String> {
+    pub fn pin(&self, tool: &str) -> Result<Option<(String, String)>, crate::PinError> {
         if let Some(value) = self.opts.pins.get(tool) {
             return Ok(Some((value.clone(), "override".to_owned())));
         }
@@ -364,16 +365,33 @@ impl Store {
     }
 
     /// The first pin source that yields a value, else the declared
-    /// default version.
-    fn declared_pin(&self, decl: &ToolDecl) -> Result<Option<Pin>, String> {
+    /// default version. Pin sources the repository wrote without a
+    /// default of its own must yield one: the library's default
+    /// version is not the version the repository says it uses.
+    fn declared_pin(&self, decl: &ToolDecl) -> Result<Option<Pin>, crate::PinError> {
         if let Some(value) = self.opts.pins.get(&decl.name) {
             return Ok(Some(Pin::new(value.clone(), "override")));
         }
-        Ok(pin::resolve(&decl.pins, &self.repo)?.or_else(|| {
-            decl.default_version
-                .as_ref()
-                .map(|value| Pin::new(value.clone(), "default"))
-        }))
+        let resolution = pin::resolve(&decl.pins, &self.repo).map_err(|cause| crate::PinError {
+            kind: Failure::Declaration,
+            cause,
+        })?;
+        if let Some(pin) = resolution.pin {
+            return Ok(Some(pin));
+        }
+        if decl.pins_required && !resolution.misses.is_empty() {
+            return Err(crate::PinError {
+                kind: Failure::PinUnresolved,
+                cause: format!(
+                    "no pin source the repository declares yields a version, and it declares no default-version: {}",
+                    resolution.misses.join("; ")
+                ),
+            });
+        }
+        Ok(decl
+            .default_version
+            .as_ref()
+            .map(|value| Pin::new(value.clone(), "default")))
     }
 
     /// The version a pin stands for: a version as written; a moving pin
@@ -575,7 +593,9 @@ impl Store {
                 Provide::Host { names, .. } if !names.is_empty() => {
                     names.iter().for_each(|name| add(name));
                 }
-                Provide::Host { .. } | Provide::Env { .. } => add(&Self::exe_name(decl)),
+                Provide::Host { .. } | Provide::Env { .. } | Provide::Build { .. } => {
+                    add(&Self::exe_name(decl));
+                }
                 Provide::Recipe(_) => {}
             }
         }
@@ -588,14 +608,17 @@ impl Store {
     }
 
     /// Whether relmap can deliver the tool from somewhere other than
-    /// the caller's PATH: it has a `provide recipe` or a `provide env`.
+    /// the caller's PATH: it has a `provide recipe`, `env` or `build`.
     /// A tool whose providers are all `host`, or that has none (which
     /// means the host), is only ever the host's own executable.
     pub fn deliverable(&self, tool: &str) -> bool {
         self.tools.get(tool).is_some_and(|decl| {
-            decl.provides
-                .iter()
-                .any(|provide| matches!(provide, Provide::Recipe(_) | Provide::Env { .. }))
+            decl.provides.iter().any(|provide| {
+                matches!(
+                    provide,
+                    Provide::Recipe(_) | Provide::Env { .. } | Provide::Build { .. }
+                )
+            })
         })
     }
 
@@ -649,14 +672,17 @@ impl Store {
         names
     }
 
-    /// Whether a recipe of the tool keys its entry by files of the
-    /// repository (`inputs`): what it resolves to then follows those
-    /// files' content.
+    /// Whether the tool is built from the files of the repository: a
+    /// recipe keys its entry by them (`inputs`), or a build action of
+    /// the map builds it in the checkout. What it resolves to then
+    /// follows those files' content.
     pub fn built_from_repository(&self, tool: &str) -> bool {
         self.tools.get(tool).is_some_and(|decl| {
-            decl.provides.iter().any(
-                |provide| matches!(provide, Provide::Recipe(recipe) if !recipe.inputs.is_empty()),
-            )
+            decl.provides.iter().any(|provide| match provide {
+                Provide::Recipe(recipe) => !recipe.inputs.is_empty(),
+                Provide::Build { .. } => true,
+                _ => false,
+            })
         })
     }
 
@@ -761,7 +787,7 @@ impl Store {
         };
         let pin = match self
             .declared_pin(decl)
-            .map_err(|e| fail(Failure::Declaration, e, String::new()))?
+            .map_err(|e| fail(e.kind, e.cause, String::new()))?
         {
             Some(pin) => Some(
                 self.target(decl, pin)
@@ -804,7 +830,9 @@ impl Store {
                 continue;
             }
             let when = match provide {
-                Provide::Host { when, .. } | Provide::Env { when, .. } => when.as_deref(),
+                Provide::Host { when, .. }
+                | Provide::Env { when, .. }
+                | Provide::Build { when, .. } => when.as_deref(),
                 Provide::Recipe(recipe) => recipe.when.as_deref(),
             };
             if let Some(when) = when {
@@ -825,6 +853,9 @@ impl Store {
                 Provide::Host { names, .. } => ("host", self.host(decl, names, pin.as_ref())),
                 Provide::Env { var, .. } => ("env", self.env(decl, var, pin.as_ref())),
                 Provide::Recipe(recipe) => ("recipe", self.recipe(decl, recipe, pin.as_ref())),
+                Provide::Build {
+                    action, capture, ..
+                } => ("build", self.build(decl, action, capture, pin.as_ref())),
             };
             match result {
                 Ok(draft) => {
@@ -907,8 +938,9 @@ impl Store {
                 .push(format!("the entry for the option {}", options.join(", ")));
         }
         // The lock records the tool as every request resolves it; an
-        // entry an option asked for is not that.
-        if options.is_empty() {
+        // entry an option asked for is not that, nor a build of this
+        // checkout, which is had anew each time.
+        if options.is_empty() && !matches!(draft.provenance, Provenance::Build(_)) {
             let mut lock = self.lock.lock().unwrap_or_else(PoisonError::into_inner);
             let recorded = lock.file.get(tool, &entry.platform);
             if recorded != Some(&entry) {
@@ -943,6 +975,7 @@ impl Store {
             notes: draft.notes,
             size: draft.size,
             seconds: started.elapsed().as_secs_f64(),
+            inputs: draft.inputs,
         }))
     }
 
@@ -1001,6 +1034,72 @@ impl Store {
             notes,
             size: None,
             resolved: Vec::new(),
+            inputs: None,
+        })
+    }
+
+    /// The executable a build action of the map builds in the checkout,
+    /// built now: the store's builder runs the action and says what it
+    /// captured. A build that fails ends the search; no earlier build
+    /// stands in.
+    fn build(
+        &self,
+        decl: &ToolDecl,
+        action: &str,
+        capture: &str,
+        pin: Option<&Pin>,
+    ) -> Result<Draft, Fail> {
+        let Some(builder) = &self.opts.builder else {
+            return Err(Fail::hard(
+                Failure::Declaration,
+                format!("{action} builds it, and nothing here runs a build"),
+            ));
+        };
+        let path = builder(self, action, capture)
+            .map_err(|why| Fail::hard(Failure::BuildFailed, format!("{action}: {why}")))?;
+        let path = if path.is_absolute() {
+            path
+        } else {
+            self.repo.join(path)
+        };
+        if !sys::is_executable(&path) {
+            return Err(Fail::hard(
+                Failure::BuildFailed,
+                format!(
+                    "{action} captured {} under {capture}, which is not an executable file",
+                    path.display()
+                ),
+            ));
+        }
+        let bins = vec![(Self::exe_name(decl), path)];
+        let facts = self
+            .probe(decl, &bins, &self.needs_dirs(decl), false)
+            .map_err(|e| {
+                Fail::hard(
+                    Failure::BuildFailed,
+                    format!("the version probe of what {action} built failed: {e}"),
+                )
+            })?;
+        let version = facts
+            .as_ref()
+            .and_then(|facts| facts.get("version").cloned());
+        let mut notes = self
+            .check_pin(decl, pin, version.as_deref())
+            .map_err(|e| Fail::hard(Failure::PinMismatch, format!("{action}: {e}")))?;
+        notes.push(format!("built by {action} in the checkout"));
+        Ok(Draft {
+            version,
+            provenance: Provenance::Build(action.to_owned()),
+            bins,
+            facts: facts.unwrap_or_default(),
+            prefix: None,
+            recipe: None,
+            installed: false,
+            fetches: Vec::new(),
+            notes,
+            size: None,
+            resolved: Vec::new(),
+            inputs: None,
         })
     }
 
@@ -1037,6 +1136,7 @@ impl Store {
             notes,
             size: None,
             resolved: Vec::new(),
+            inputs: None,
         })
     }
 

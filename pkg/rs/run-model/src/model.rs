@@ -728,6 +728,17 @@ impl FormName {
     }
 }
 
+/// An acceptance of what an action finds in one file, bound to the
+/// SHA-256 of the file's bytes.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FindingAccept {
+    /// Repository-relative.
+    pub file: String,
+    /// Sixty-four lowercase hexadecimal digits.
+    pub sha256: String,
+    pub reason: String,
+}
+
 /// An action: everything the engine runs.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Action {
@@ -743,6 +754,10 @@ pub struct Action {
     pub select: Selector,
     /// Glob patterns over paths the action never selects.
     pub except: Vec<String>,
+    /// `accept file= sha256= reason=`: what the action finds in a file
+    /// is accepted while the file's bytes have that digest. Only the
+    /// acceptances written whole; vet reports the others.
+    pub accepts: Vec<FindingAccept>,
     pub group: Option<Group>,
     /// Argv per member; absent in the declaration: `["{path}"]`.
     pub member: Vec<String>,
@@ -834,6 +849,7 @@ impl Action {
             on: On::Repo,
             select: Selector::default(),
             except: Vec::new(),
+            accepts: Vec::new(),
             group: None,
             member: vec!["{path}".to_string()],
             batch: None,

@@ -67,6 +67,9 @@ schema map version="0" {
                     description="Found on PATH; used only when its probed version satisfies the pin"
             member env description="A path the named environment variable holds"
             member recipe description="Declared steps that fill an empty store entry"
+            member build description="""
+                The executable a build action of the map captures, built in the checkout first
+                """
         }
         enum UnpackFormat {
             member gunzip description="One gzip-compressed file"
@@ -370,6 +373,14 @@ schema map version="0" {
             field bins "map<BinName, BinPath>"
             // Repository files whose content keys the entry.
             field inputs "list<String>"
+            // recipe: units whose files key the entry, each KIND:ROOT,
+            // with every unit and input they reach by a build edge and
+            // the manifests of the workspaces they lie in.
+            field input-units "list<String>"
+            // recipe: a dep-info file the build writes, read once the
+            // steps ran: a repository file it names that the inputs do
+            // not cover fails the install.
+            field inputs-check "optional<InputsCheck>"
             // Tools whose resolved versions key the entry.
             field requires "list<ToolRef>"
             // Tried only where every condition holds.
@@ -379,6 +390,15 @@ schema map version="0" {
             field args "map<Name, TemplateValue>"
             // recipe: what the download weighs, as information.
             field size "optional<Size>"
+            // build: the key of the build action's capture that holds the
+            // executable's path; the action is the one value.
+            field capture "optional<String>"
+        }
+        // `inputs-check depfile="PATH"`: the Makefile-style dep-info
+        // file (`target: dep dep …`) the recipe's build writes, which
+        // takes {prefix}, {work} and {repo}.
+        object InputsCheck {
+            field depfile Arg
         }
         // The steps of a recipe, in the order written.
         union RecipeStep {
@@ -532,6 +552,9 @@ schema map version="0" {
             field about "optional<Text>"
             field on Scope
             field except "list<String>"
+            // Findings accepted in a file while its bytes are the ones
+            // accepted; the file stays selected.
+            field accepts "list<FindingAccept>"
             field group "optional<GroupBy>"
             field member "list<Arg>"
             field batch "optional<Integer>"
@@ -750,6 +773,17 @@ schema map version="0" {
         object FailOn {
             field severity Level
         }
+        // `accept file="PATH" sha256="HEX" reason="…"` on an action or a
+        // configure of one: what the action finds in the file is
+        // accepted while the SHA-256 of the file's bytes is HEX. The file
+        // is still selected and checked; an edit makes the acceptance
+        // stale, and the finding is reported again. `except` is what
+        // leaves a path out. Each field is required, which vet says.
+        object FindingAccept {
+            field file "optional<RepoPath>"
+            field sha256 "optional<ContentSha256>"
+            field reason "optional<Text>"
+        }
         // A field-wise override of one action, of every action of a
         // library, or of one tool: a field written here replaces the
         // declaration's; `except`, `env` and `needs` add to it.
@@ -758,6 +792,8 @@ schema map version="0" {
             field target ConfigureTarget
             field layer "optional<ConfigureLayer>"
             field except "optional<list<String>>"
+            // Added to the action's.
+            field accepts "optional<list<FindingAccept>>"
             field group "optional<GroupBy>"
             field member "optional<list<Arg>>"
             field batch "optional<Integer>"
@@ -1022,6 +1058,7 @@ schema map version="0" {
         field relocatable property=relocatable
         field when property=when
         field from property=from
+        field capture property=capture
         field args {
             from {
                 entries arg key="arg(0)" value=TemplateValue
@@ -1056,6 +1093,14 @@ schema map version="0" {
                 }
             }
         }
+        field input-units {
+            from {
+                children inputs {
+                    property unit
+                }
+            }
+        }
+        field inputs-check child=inputs-check
         field requires {
             from {
                 children requires {
@@ -1077,6 +1122,9 @@ schema map version="0" {
             when property=method equals=recipe
         }
         children inputs max-occurs=0 {
+            when property=method equals=recipe
+        }
+        children inputs-check max-occurs=0 {
             when property=method equals=recipe
         }
         children requires max-occurs=0 {
@@ -1331,6 +1379,11 @@ schema map version="0" {
                 children except {
                     args
                 }
+            }
+        }
+        field accepts {
+            from {
+                children accept
             }
         }
         field group {
@@ -1708,6 +1761,17 @@ schema map version="0" {
         field unless property=unless
     }
 
+    node inputs-check type=InputsCheck parent=provide {
+        field depfile property=depfile
+    }
+
+    node accept type=FindingAccept {
+        parents action configure
+        field file property=file
+        field sha256 property=sha256
+        field reason property=reason
+    }
+
     node option type=OptionDecl parent=action {
         field name arg=0
         field about property=about
@@ -1892,6 +1956,11 @@ schema map version="0" {
                 children except {
                     args
                 }
+            }
+        }
+        field accepts {
+            from {
+                children accept
             }
         }
         field group {

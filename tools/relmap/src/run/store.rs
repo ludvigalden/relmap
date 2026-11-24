@@ -389,15 +389,11 @@ fn list(args: ToolsArgs) -> Exit {
         let pin = match store.pin(&name) {
             Ok(pin) => pin,
             Err(why) => {
+                let code = run_model::codes::of_tool_failure(why.kind.code())
+                    .unwrap_or(&diagnostics::TOOL_DECLARATION);
                 eprintln!(
                     "{}",
-                    diagnostics::render(
-                        Level::Error,
-                        &diagnostics::TOOL_DECLARATION,
-                        &format!("{name}: {why}"),
-                        &name,
-                        None,
-                    )
+                    diagnostics::render(Level::Error, code, &format!("{name}: {why}"), &name, None,)
                 );
                 exit = Exit::Withheld;
                 None
@@ -483,6 +479,7 @@ pub(super) struct Record {
     cause: Option<String>,
     detail: Option<String>,
     notes: Vec<String>,
+    inputs: Option<tool_store::InputsKey>,
 }
 
 impl Record {
@@ -504,6 +501,7 @@ impl Record {
             cause: None,
             detail: None,
             notes: Vec::new(),
+            inputs: None,
         }
     }
 
@@ -525,6 +523,7 @@ impl Record {
                 record.size = resolved.size;
                 record.seconds = Some(resolved.seconds);
                 record.notes.clone_from(&resolved.notes);
+                record.inputs.clone_from(&resolved.inputs);
                 // A pin no source of the store's yields (an override) is
                 // still the pin the tool satisfies.
                 if record.pin.is_none()
@@ -573,6 +572,7 @@ impl Record {
             "cause": self.cause,
             "detail": self.detail,
             "notes": self.notes,
+            "inputs": self.inputs.as_ref().map(|key| json!({"files": key.files, "digest": key.digest})),
             "hints": if from_host { Vec::new() } else { hints(store, &self.name) },
             "outside_runs": self.outside_runs,
         })
@@ -596,13 +596,18 @@ fn resolve_each(store: &Store, names: &[String], in_use: &InUse, json: bool) -> 
             Ok(resolved) => {
                 if !json {
                     println!(
-                        "tool {name} ok version {} provenance {}{}{}",
+                        "tool {name} ok version {} provenance {}{}{}{}",
                         resolved.version.as_deref().unwrap_or("-"),
                         resolved.provenance,
                         if resolved.installed { " installed" } else { "" },
                         resolved
                             .size
                             .map(|size| format!(" size {}", shown_size(size)))
+                            .unwrap_or_default(),
+                        resolved
+                            .inputs
+                            .as_ref()
+                            .map(|key| format!(" inputs {} digest {}", key.files, key.digest))
                             .unwrap_or_default()
                     );
                 }

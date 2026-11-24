@@ -5,8 +5,8 @@
 use kdlith_engine::{enum_type, object_type, reference_type, string_type, union_type};
 
 use super::{
-    Claim, ClassRef, Concern, ConfigKey, Extractor, FileEdit, FileUnit, JsonPath, KindRef, Login,
-    Name, Parser, SecretUse, TagRef, Text, Where, WorkSpec,
+    Claim, ClassRef, Concern, ConfigKey, ContentSha256, Extractor, FileEdit, FileUnit, JsonPath,
+    KindRef, Login, Name, Parser, RepoPath, SecretUse, TagRef, Text, Where, WorkSpec,
 };
 
 enum_type! {
@@ -88,6 +88,7 @@ enum_type! {
         "host" => Host,
         "env" => Env,
         "recipe" => Recipe,
+        "build" => Build,
     }
 }
 
@@ -391,11 +392,21 @@ object_type! {
         "steps" => steps: ::std::vec::Vec<RecipeStep>,
         "bins" => bins: ::std::collections::BTreeMap<BinName, BinPath>,
         "inputs" => inputs: ::std::vec::Vec<String>,
+        "input-units" => input_units: ::std::vec::Vec<String>,
+        "inputs-check" => inputs_check: ::core::option::Option<InputsCheck>,
         "requires" => requires: ::std::vec::Vec<ToolRef>,
         "when" => when: ::core::option::Option<ProvideCondition>,
         "from" => from: ::core::option::Option<TemplateRef>,
         "args" => args: ::std::collections::BTreeMap<Name, TemplateValue>,
         "size" => size: ::core::option::Option<Size>,
+        "capture" => capture: ::core::option::Option<String>,
+    }
+}
+
+object_type! {
+    exhaustive;
+    pub struct InputsCheck {
+        "depfile" => depfile: Arg,
     }
 }
 
@@ -571,6 +582,7 @@ object_type! {
         "about" => about: ::core::option::Option<Text>,
         "on" => on: Scope,
         "except" => except: ::std::vec::Vec<String>,
+        "accepts" => accepts: ::std::vec::Vec<FindingAccept>,
         "group" => group: ::core::option::Option<GroupBy>,
         "member" => member: ::std::vec::Vec<Arg>,
         "batch" => batch: ::core::option::Option<i64>,
@@ -781,11 +793,21 @@ object_type! {
 
 object_type! {
     exhaustive;
+    pub struct FindingAccept {
+        "file" => file: ::core::option::Option<RepoPath>,
+        "sha256" => sha256: ::core::option::Option<ContentSha256>,
+        "reason" => reason: ::core::option::Option<Text>,
+    }
+}
+
+object_type! {
+    exhaustive;
     pub struct Configure {
         "namespace" => namespace: Name,
         "target" => target: ConfigureTarget,
         "layer" => layer: ::core::option::Option<ConfigureLayer>,
         "except" => except: ::core::option::Option<::std::vec::Vec<String>>,
+        "accepts" => accepts: ::core::option::Option<::std::vec::Vec<FindingAccept>>,
         "group" => group: ::core::option::Option<GroupBy>,
         "member" => member: ::core::option::Option<::std::vec::Vec<Arg>>,
         "batch" => batch: ::core::option::Option<i64>,
@@ -910,6 +932,7 @@ pub(crate) const TYPES: &[::kdlith_engine::TypeShape] = &[
     <Requirement as ::kdlith_engine::Shaped>::SHAPE,
     <Cache as ::kdlith_engine::Shaped>::SHAPE,
     <Provider as ::kdlith_engine::Shaped>::SHAPE,
+    <InputsCheck as ::kdlith_engine::Shaped>::SHAPE,
     <RecipeStep as ::kdlith_engine::Shaped>::SHAPE,
     <Resolve as ::kdlith_engine::Shaped>::SHAPE,
     <ResolvedValue as ::kdlith_engine::Shaped>::SHAPE,
@@ -944,6 +967,7 @@ pub(crate) const TYPES: &[::kdlith_engine::TypeShape] = &[
     <Disable as ::kdlith_engine::Shaped>::SHAPE,
     <RepoEnv as ::kdlith_engine::Shaped>::SHAPE,
     <FailOn as ::kdlith_engine::Shaped>::SHAPE,
+    <FindingAccept as ::kdlith_engine::Shaped>::SHAPE,
     <Configure as ::kdlith_engine::Shaped>::SHAPE,
     <ToolRef as ::kdlith_engine::Shaped>::SHAPE,
     <ActionRef as ::kdlith_engine::Shaped>::SHAPE,

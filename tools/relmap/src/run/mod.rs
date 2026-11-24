@@ -3,6 +3,7 @@
 //! `store` keep what the map pins. Records on stdout, humans on stderr.
 
 mod batching;
+mod build;
 mod comments;
 mod commits;
 mod committed;
@@ -840,6 +841,7 @@ fn files_task(
         started: 0,
         case_errors: Vec::new(),
         said: Default::default(),
+        acceptances: Vec::new(),
     };
     (record, findings)
 }

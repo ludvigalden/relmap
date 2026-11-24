@@ -1,0 +1,23 @@
+// The recipe keyed by app's unit and everything it is built from, and
+// the assets its main includes.
+repo demo {
+    import "$relmap/profiles/core/profile.kdl"
+    import "$relmap/profiles/rust/profile.kdl"
+
+    area "."
+
+    class text {
+        glob "*.txt"
+    }
+
+    tool app {
+        version "app" "--version" match=#"^app (?<version>\S+)"#
+        provide recipe {
+            run "sh" "{repo}/tools/build.sh" "{repo}" "{prefix}" "{work}"
+            bin app "bin/app"
+            inputs unit="rust-crate:nope"
+            inputs "assets/**"
+            inputs-check depfile="{work}/app.d"
+        }
+    }
+}

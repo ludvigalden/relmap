@@ -8454,7 +8454,7 @@ case run-tools-list-resolved
     exit 0
     stdout {"type":"header","schema":"relmap-tools/1","query":"tools list","root":"%tree%","platform":
     stdout {"type":"tool","name":"demo.rt","used":true,"pin":"3.1","pin_source":"declared","state":"recorded","version":"3.1.4","provenance":"store:
-    stdout {"type":"tool","name":"demo.stub","used":false,"pin":null,"pin_source":null,"state":"recorded","version":null,"provenance":null,"key":null,"bins":[],"installed":false,"size":null,"seconds":null,"cause":null,"detail":null,"notes":[],"hints":[],"outside_runs":false}
+    stdout {"type":"tool","name":"demo.stub","used":false,"pin":null,"pin_source":null,"state":"recorded","version":null,"provenance":null,"key":null,"bins":[],"installed":false,"size":null,"seconds":null,"cause":null,"detail":null,"notes":[],"inputs":null,"hints":[],"outside_runs":false}
 
 # `relmap tools install` resolves every tool an action in effect uses,
 # installing what a recipe provides, and writes the lock.
@@ -8645,6 +8645,392 @@ case run-tools-list-pin-source
     exit 0
     stdout tool demo.filed pin 1.2.3 from VERSION version - provenance - used yes
     stdout tool demo.pinned pin 1.2 from declared
+
+# `provide build`: the tool is what the map's build action makes in the
+# checkout, built when it is resolved. `tools exec` runs it with its own
+# arguments and exits with its own code.
+case run-provide-build-exec
+    kind relmap
+    fixture run/provide-build
+    run tools exec demo-bin 7
+    exit 7
+    stdout marker A
+    errors
+
+# An edit is built before the next run, and nothing else need run.
+case run-provide-build-exec-edited
+    kind relmap
+    fixture run/provide-build
+    step relmap tools exec demo-bin
+    step stub cp variants/marker-b.txt src/marker.txt
+    run tools exec demo-bin
+    exit 0
+    stdout marker B
+    stdout-lacks marker A
+
+# Each checkout builds into its own cache and runs its own build: the
+# second checkout's marker in the second, the first's in the first.
+case run-provide-build-exec-two-checkouts
+    kind relmap
+    fixture run/provide-build
+    step stub cp variants/marker-b.txt src/marker.txt
+    step relmap tools exec demo-bin
+    cwd b
+    run tools exec demo-bin
+    exit 0
+    stdout marker C
+    stdout-lacks marker B
+
+case run-provide-build-exec-two-checkouts-first
+    kind relmap
+    fixture run/provide-build
+    step stub cp variants/marker-b.txt src/marker.txt
+    step sh exec-b.sh
+    run tools exec demo-bin
+    exit 0
+    stdout marker B
+    stdout-lacks marker C
+
+# A build that fails is relmap's failure, exit 3, the compiler's words
+# on stderr; what it built before does not run.
+case run-provide-build-exec-broken
+    kind relmap
+    fixture run/provide-build
+    step relmap tools exec demo-bin
+    step stub cp variants/broken.txt src/marker.txt
+    run tools exec demo-bin
+    exit 3
+    stderr expected a marker, found a syntax error
+    stderr demo.demo-bin cannot be had (tool-build-failed): build: demo.build: the build failed
+    stdout-lacks marker A
+
+case run-provide-build-path-broken
+    kind relmap
+    fixture run/provide-build
+    step stub cp variants/broken.txt src/marker.txt
+    run tools path demo-bin
+    exit 3
+    errors RELMAP-TOOL020
+    stderr expected a marker, found a syntax error
+
+# `tools path` says where it comes from: the build action, and the path
+# it captured in the checkout's cache.
+case run-provide-build-path-json
+    kind relmap
+    fixture run/provide-build
+    run tools path demo-bin --json
+    exit 0
+    stdout "provenance":"build:demo.build"
+    stdout "path":"%case%/home/.cache/relmap/store/v1/cache/demo.sh/build/co-
+    stdout "notes":["built by demo.build in the checkout"]
+
+case run-provide-build-path
+    kind relmap
+    fixture run/provide-build
+    run tools path demo-bin
+    exit 0
+    stdout exe demo-bin tool demo.demo-bin version - provenance build:demo.build path %case%/home/.cache/relmap/store/v1/cache/demo.sh/build/co-
+
+# A build of the checkout is had anew each time: the lock records
+# nothing of it.
+case run-provide-build-unlocked
+    kind relmap
+    fixture run/provide-build
+    run tools install demo.demo-bin
+    exit 0
+    stdout tool demo.demo-bin ok version - provenance build:demo.build
+    file-lacks map.local/tools.lock.kdl demo.demo-bin
+
+# `{tool.NAME}` in an action: the build runs before the task, and the
+# task runs what it built.
+case run-provide-build-placeholder
+    kind relmap
+    fixture run/provide-build
+    step stub cp variants/use.kdl map/use.kdl
+    step stub cp variants/marker-b.txt src/marker.txt
+    run run demo.use-it
+    exit 0
+    stdout marker B
+    stderr demo.use-it@.  run   clean
+
+# A shim is written for the name: inside each checkout it runs that
+# checkout's build, and outside every root the next demo-bin on PATH.
+case run-provide-build-shims
+    kind program
+    fixture run/provide-build
+    run sh shims.sh
+    exit 0
+    stdout top: marker A
+    stdout b: marker C
+    stdout outside: the other demo-bin
+
+# vet map: a build names one action of kind build and the capture that
+# holds the executable; the schema already refuses a recipe's nodes in
+# it.
+case run-provide-build-vet
+    kind relmap
+    fixture run/provide-build
+    run vet map
+    exit 0
+    errors
+
+case run-provide-build-vet-shapes
+    kind relmap
+    fixture run/provide-build
+    step stub cp variants/shapes.kdl map/shapes.kdl
+    run vet map
+    exit 1
+    errors RELMAP-RUN018 RELMAP-RUN018 RELMAP-RUN018 RELMAP-RUN018
+    stderr provide build of demo.no-action names no action
+    stderr provide build of demo.not-build names demo.check-it, which is an action of kind lint
+    stderr provide build of demo.no-capture names no capture
+    stderr provide build of demo.unknown names demo.nothing, which is no action the map imports
+
+# A recipe that checks what its build read: inputs that name app's
+# files alone leave out the path crate it depends on and the file its
+# main includes, so the install fails, names both, and completes no
+# entry.
+case run-recipe-inputs-undeclared
+    kind relmap
+    fixture run/recipe-units
+    run tools install demo.app
+    exit 3
+    errors RELMAP-TOOL019
+    stderr demo.app: recipe: the build read 2 repository file(s) its inputs do not select
+    stderr assets/banner.txt, lib/src/lib.rs; add them to inputs
+    no-files-below %case%/home/.cache/relmap/store/v1/entries/demo.app
+
+# `tools exec` runs no build whose inputs are incomplete.
+case run-recipe-inputs-undeclared-exec
+    kind relmap
+    fixture run/recipe-units
+    run tools exec app
+    exit 3
+    stderr demo.app cannot be had (tool-input-undeclared)
+    stdout-lacks marker
+
+# Without the check, the recipe installs from the inputs it declares,
+# as before.
+case run-recipe-inputs-unchecked
+    kind relmap
+    fixture run/recipe-units
+    step stub cp variants/unchecked.kdl map/repo.kdl
+    run tools install demo.app
+    exit 0
+    errors
+    stdout tool demo.app ok version 0.1.0
+    stdout installed inputs 2 digest
+
+# `inputs unit=`: the unit's files, those of the path crate it reaches
+# by its build edge, and the workspace's manifests key the entry; with
+# the assets it includes, the check passes. The key and its file count
+# are said.
+case run-recipe-inputs-unit
+    kind relmap
+    fixture run/recipe-units
+    step stub cp variants/unit.kdl map/repo.kdl
+    run tools install demo.app
+    exit 0
+    errors
+    stdout tool demo.app ok version 0.1.0
+    stdout installed inputs 7 digest
+    stderr note: demo.app: 7 input file(s) hashed, digest
+
+case run-recipe-inputs-unit-path-json
+    kind relmap
+    fixture run/recipe-units
+    step stub cp variants/unit.kdl map/repo.kdl
+    run tools path demo.app --json
+    exit 0
+    stdout "inputs":{"files":7,"digest":"
+
+case run-recipe-inputs-unit-doctor
+    kind relmap
+    fixture run/recipe-units
+    step stub cp variants/unit.kdl map/repo.kdl
+    step relmap tools install demo.app
+    run tools doctor demo.app
+    exit 0
+    stdout tool demo.app ok version 0.1.0
+    stdout inputs 7 digest
+
+# An edit to the path crate is a new key: the entry is built again, and
+# what runs is the new build.
+case run-recipe-inputs-unit-dependency-edited
+    kind relmap
+    fixture run/recipe-units
+    step stub cp variants/unit.kdl map/repo.kdl
+    step relmap tools install demo.app
+    step stub cp variants/lib-b.rs lib/src/lib.rs
+    run tools install demo.app
+    exit 0
+    stdout installed inputs 7 digest
+
+case run-recipe-inputs-unit-dependency-edited-exec
+    kind relmap
+    fixture run/recipe-units
+    step stub cp variants/unit.kdl map/repo.kdl
+    step relmap tools exec app
+    step stub cp variants/lib-b.rs lib/src/lib.rs
+    run tools exec app
+    exit 0
+    stdout marker lib-B
+    stdout-lacks marker lib-A
+
+# A file outside the closure keeps the key: nothing is built again.
+case run-recipe-inputs-unit-outside-edited
+    kind relmap
+    fixture run/recipe-units
+    step stub cp variants/unit.kdl map/repo.kdl
+    step relmap tools install demo.app
+    step stub cp variants/README.md README.md
+    run tools install demo.app
+    exit 0
+    stdout tool demo.app ok version 0.1.0
+    stdout-lacks installed
+
+# A unit that is none of the map's is a vet error, and refuses the
+# recipe where it is resolved.
+case run-recipe-inputs-unit-unknown-vet
+    kind relmap
+    fixture run/recipe-units
+    step stub cp variants/unit-unknown.kdl map/repo.kdl
+    run vet map
+    exit 1
+    errors RELMAP-RUN028
+    stderr provide recipe of demo.app takes the inputs of unit rust-crate:nope, which is no unit: no unit of the map has the root nope
+
+case run-recipe-inputs-unit-unknown-install
+    kind relmap
+    fixture run/recipe-units
+    step stub cp variants/unit-unknown.kdl map/repo.kdl
+    run tools install demo.app
+    exit 3
+    errors RELMAP-TOOL009
+    stderr inputs unit="rust-crate:nope" is no unit
+
+# A pin source the repository writes must yield a version: a configure
+# that replaces a library tool's pin sources, and writes no default
+# version of its own, does not fall back to the library's. While the
+# lockfile names the version, the pin is read from it.
+case run-pin-required-resolves
+    kind relmap
+    fixture run/base
+    layer run/pin-required
+    run tools list
+    exit 0
+    errors
+    stdout tool house.fmt pin 1.2.3 from pnpm-lock.yaml
+
+case run-pin-required-resolves-check
+    kind relmap
+    fixture run/base
+    layer run/pin-required
+    run check
+    exit 0
+    errors
+    stderr demo.format@.  check clean
+
+# The pointer is absent from every document of the lockfile: the pin is
+# unresolved, named with the file, the pointer and the reason, and the
+# library's default version is not taken.
+case run-pin-required-pointer-absent
+    kind relmap
+    fixture run/base
+    layer run/pin-required
+    step stub cp variants/pnpm-lock-moved.yaml pnpm-lock.yaml
+    run tools list
+    exit 3
+    errors RELMAP-TOOL018
+    stderr house.fmt: no pin source the repository declares yields a version
+    stderr pnpm-lock.yaml "/importers/./devDependencies/fmt/version": the pointer is absent in every document
+    stdout tool house.fmt pin - from -
+    stdout-lacks from default
+
+case run-pin-required-pointer-absent-check
+    kind relmap
+    fixture run/base
+    layer run/pin-required
+    step stub cp variants/pnpm-lock-moved.yaml pnpm-lock.yaml
+    run check
+    exit 3
+    errors RELMAP-TOOL018
+    stderr tool-pin-unresolved
+    stderr pnpm-lock.yaml "/importers/./devDependencies/fmt/version": the pointer is absent in every document
+    stderr-lacks check clean
+
+# The lockfile is gone: the same code, with the file missing.
+case run-pin-required-file-missing
+    kind relmap
+    fixture run/base
+    layer run/pin-required
+    remove pnpm-lock.yaml
+    run tools list
+    exit 3
+    errors RELMAP-TOOL018
+    stderr pnpm-lock.yaml "/importers/./devDependencies/fmt/version": the file is missing
+    stdout-lacks from default
+
+case run-pin-required-file-missing-check
+    kind relmap
+    fixture run/base
+    layer run/pin-required
+    remove pnpm-lock.yaml
+    run check
+    exit 3
+    errors RELMAP-TOOL018
+    stderr the file is missing
+
+# The value is there and the configure's `match` does not capture in it.
+case run-pin-required-match-uncaptured
+    kind relmap
+    fixture run/base
+    layer run/pin-required
+    step stub cp variants/pnpm-lock-unversioned.yaml pnpm-lock.yaml
+    run tools list
+    exit 3
+    errors RELMAP-TOOL018
+    stderr did not capture in "link:../fmt"
+    stdout-lacks from default
+
+# A default version the repository writes itself is its declared
+# fallback: with it, the pin reads as before.
+case run-pin-required-own-default
+    kind relmap
+    fixture run/base
+    layer run/pin-required
+    step stub cp variants/default.kdl map/default.kdl
+    step stub cp variants/pnpm-lock-moved.yaml pnpm-lock.yaml
+    run tools list
+    exit 0
+    errors
+    stdout tool house.fmt pin 1.2.3 from default
+
+# The library's own pin sources keep the library's fallback: without
+# the configure, a package.json that names nothing leaves the default.
+case run-pin-required-library-falls-back
+    kind relmap
+    fixture run/base
+    layer run/pin-required
+    step stub cp variants/pins-library.kdl map/pins.kdl
+    run tools list
+    exit 0
+    errors
+    stdout tool house.fmt pin 1.2.3 from default
+
+# A tool of the map's own whose file pin yields nothing is unresolved
+# too, not unpinned.
+case run-pin-required-own-tool
+    kind relmap
+    fixture run/base
+    layer run/pin-required
+    step stub cp variants/own.kdl map/own.kdl
+    run tools list
+    exit 3
+    errors RELMAP-TOOL018
+    stderr demo.own: no pin source the repository declares yields a version
+    stderr own.toml "tools.own": the file is missing
+    stdout tool demo.own pin - from -
 
 # Recipes. `fetch` downloads one file through a sub-process and verifies
 # it against the digest the map writes; the lock records the digest and
@@ -10559,6 +10945,112 @@ case libs-core-lf-error
     run check --only core.large-files docs/good.md --json
     exit 3
     records expect/lf-error.jsonl
+
+# An action's findings accepted bound to the file's bytes: the vendored
+# tarball is over the limit and its bytes are the accepted ones, so the
+# run is clean and says the acceptance; the file is still selected.
+case run-accept-digest-holds
+    kind relmap
+    fixture run/accept
+    run check --only core.large-files --json
+    exit 0
+    errors
+    stdout "status":"clean"
+    stdout "members":["vendor/pkg-linux-x64-0.2.1.tgz"]
+    stdout-lacks "type":"finding"
+    stderr info[RELMAP-EXE027]: core.large-files@.: accept vendor/pkg-linux-x64-0.2.1.tgz (large-file): vendored release tarball
+
+# One byte appended: the acceptance is stale, with the digest it accepts
+# and the one the file has, and the finding is reported again.
+case run-accept-digest-stale
+    kind relmap
+    fixture run/accept
+    step stub cp variants/pkg-linux-x64-0.2.1.tgz.appended vendor/pkg-linux-x64-0.2.1.tgz
+    run check --only core.large-files
+    exit 1
+    errors RELMAP-EXE028
+    stderr accept vendor/pkg-linux-x64-0.2.1.tgz is stale: it accepts sha256 a9b98d5e84db26fb9b52c243156b702de1b455fe68f9e65db8a55397c7a5a6ec, and the file's is 053d7b3f9a17473971f13917c3b209331a070c0091b2847bff1ec529e6a819ca
+    stderr large-file  File is larger than the size limit
+    stderr-lacks RELMAP-EXE027
+
+case run-accept-digest-stale-json
+    kind relmap
+    fixture run/accept
+    step stub cp variants/pkg-linux-x64-0.2.1.tgz.appended vendor/pkg-linux-x64-0.2.1.tgz
+    run check --only core.large-files --json
+    exit 1
+    errors RELMAP-EXE028
+    stdout "rule":"large-file","severity":"warn","message":"File is larger than the size limit","detail":null,"path":"vendor/pkg-linux-x64-0.2.1.tgz"
+
+# A sibling over the limit at another path is not accepted: the
+# acceptance names one file, and still accepts it.
+case run-accept-digest-sibling
+    kind relmap
+    fixture run/accept
+    step stub cp variants/pkg-linux-arm64-0.2.1.tgz vendor/pkg-linux-arm64-0.2.1.tgz
+    run check --only core.large-files --json
+    exit 1
+    errors
+    stdout "path":"vendor/pkg-linux-arm64-0.2.1.tgz"
+    stdout-lacks "path":"vendor/pkg-linux-x64-0.2.1.tgz"
+    stderr info[RELMAP-EXE027]: core.large-files@.: accept vendor/pkg-linux-x64-0.2.1.tgz
+
+# The file the action checked holds nothing it finds: the acceptance
+# accepts nothing, and says so.
+case run-accept-digest-unused
+    kind relmap
+    fixture run/accept
+    step stub cp variants/pkg-linux-x64-0.2.1.tgz.small vendor/pkg-linux-x64-0.2.1.tgz
+    run check --only core.large-files
+    exit 0
+    errors
+    stderr warning[RELMAP-EXE029]: core.large-files@.: accept vendor/pkg-linux-x64-0.2.1.tgz accepts nothing: core.large-files checked the file and found nothing in it
+
+# vet map: an acceptance is bound to the file's content, gives a
+# reason, names a file the repository holds, and is written on an
+# action.
+case run-accept-vet-clean
+    kind relmap
+    fixture run/accept
+    run vet map
+    exit 0
+    errors
+
+case run-accept-vet-no-sha256
+    kind relmap
+    fixture run/accept
+    step stub cp variants/no-sha.kdl map/no-sha.kdl
+    run vet map
+    exit 1
+    errors RELMAP-RUN027
+    stderr accept "vendor/pkg-linux-x64-0.2.1.tgz" of core.large-files is not bound to the file's content
+
+case run-accept-vet-no-reason
+    kind relmap
+    fixture run/accept
+    step stub cp variants/no-reason.kdl map/no-reason.kdl
+    run vet map
+    exit 1
+    errors RELMAP-RUN027
+    stderr accept "vendor/pkg-linux-x64-0.2.1.tgz" of core.large-files gives no reason
+
+case run-accept-vet-no-file
+    kind relmap
+    fixture run/accept
+    step stub cp variants/no-file.kdl map/no-file.kdl
+    run vet map
+    exit 1
+    errors RELMAP-RUN027
+    stderr accept "vendor/gone.tgz" of core.large-files names no file of the repository
+
+case run-accept-vet-on-tool
+    kind relmap
+    fixture run/accept
+    step stub cp variants/on-tool.kdl map/on-tool.kdl
+    run vet map
+    exit 1
+    errors RELMAP-RUN008
+    stderr configure core.find writes accept, which a tool does not have
 
 # core.prettier-format: --list-different names each file that differs.
 case libs-core-prettier-findings
@@ -31435,7 +31927,7 @@ case env-tools-json-fields
     layer run/exec
     run sh record-fields.sh
     exit 0
-    stdout tool records, each with exactly the 18 fields
+    stdout tool records, each with exactly the 19 fields
     stdout headers: 5
     stdout demo.rt installable
     stdout demo.rt ok
