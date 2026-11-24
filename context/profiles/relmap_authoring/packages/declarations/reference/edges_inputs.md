@@ -85,7 +85,9 @@ The input kinds: `data`, `migrations`, `contract`, `patch`, `topology`,
   owns it ships, as migrations do;
 - `infer NAME` — a named inference the input invokes, such as the
   terraform binding inference that turns a stack's literal service
-  bindings into runtime edges;
+  bindings into runtime edges, whether written as nested binding
+  blocks or as entries of a `bindings` attribute
+  (`reference/profile_documents.md`);
 - `produced-by UNIT` — for a generated input, the unit whose build
   produces it;
 - `committed=#BOOL` — an input that is never committed is checked by

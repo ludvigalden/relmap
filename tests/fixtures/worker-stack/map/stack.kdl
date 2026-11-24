@@ -1,0 +1,8 @@
+// The worker module's bindings name the worker or the resource they
+// bind in ref, where the provider's name a worker in service.
+profile worker-stack layer=structure {
+    infer worker-bindings {
+        binding service kind=runtime ordering=callee-first target=ref
+        binding queue kind=runtime target=ref
+    }
+}

@@ -1,0 +1,40 @@
+// Workers deployed from two stacks: a module per worker whose bindings
+// name what they bind in ref, and the provider's resource, which names
+// a bound worker in service. No worker carries a wrangler config, so
+// the map declares the name each is deployed under.
+repo worker-stack {
+    import "$relmap/profiles/core/profile.kdl"
+    import "$relmap/profiles/node/profile.kdl"
+    import "$relmap/profiles/terraform/profile.kdl"
+
+    area "apps" "services" "workers" "infra" "map" "*.json" "*.yaml" "*.kdl"
+
+    unit "apps/portal" {
+        id "apps-portal"
+    }
+    unit "services/auth" {
+        id "services-auth"
+    }
+    unit "services/mailer" {
+        id "services-mailer"
+    }
+    unit "workers/sync" {
+        id "workers-sync"
+    }
+
+    input stack kind=topology {
+        glob "*.tf" {
+            in-dir "infra/stack"
+        }
+        infer worker-bindings
+    }
+    input provider kind=topology {
+        glob "*.tf" {
+            in-dir "infra/provider"
+        }
+        infer terraform-bindings
+    }
+
+    // No worker calls back into one that calls it.
+    check cycles edges="runtime"
+}

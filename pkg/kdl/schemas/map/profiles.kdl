@@ -86,9 +86,13 @@ schema map version="0" {
             field name Name
             field bindings "map<String, TfBinding>"
         }
+        // One binding kind: the edge it makes, and the literal attribute
+        // of a binding that names the worker it binds (`service` when
+        // unset).
         object TfBinding {
             field kind EdgeKind
             field ordering "optional<Ordering>"
+            field target "optional<String>"
         }
     }
 
@@ -358,6 +362,7 @@ schema map version="0" {
     node binding type=TfBinding parent=infer {
         field kind property=kind
         field ordering property=ordering
+        field target property=target
     }
 
     reference KindRef target=Kind codec=NameSpelling lookup=kinds qualification=explicit

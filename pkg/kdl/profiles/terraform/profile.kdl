@@ -1,7 +1,9 @@
 // The terraform profile: stacks and the bindings relmap reads from them.
 // Only literal bindings are read, never evaluated HCL: service bindings
 // become runtime edges, and d1, kv, and queue bindings become resource
-// edges the delivery order reads.
+// edges the delivery order reads. A binding is a nested `*_binding`
+// block or an entry of a `bindings` attribute, and names the worker it
+// binds in `service`, as the provider writes it.
 profile terraform layer=ecosystem {
     about "Terraform stacks and their worker bindings"
     import "../core/profile.kdl" repeated=coalesce
