@@ -65,8 +65,8 @@ repo relmap {
         tags generated
         glob "kdlith-manifest"
     }
-    // The onboarding test's stand-ins for gh and openssl: Python
-    // programs named as the tools they replace on PATH.
+    // Python programs run as executables, by their shebang: a fixture's
+    // script that the python library runs.
     class python-executable {
         tags code source
         content #"\A#!\s*/usr/bin/env\s+python3\b"#

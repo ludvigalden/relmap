@@ -1,0 +1,8 @@
+change class-inherits {
+    summary "A class inherits the classes it is read as"
+    category added
+    impact public
+    touches "context" "input:library" "pkg/rs/map-kdl" "pkg/rs/map-model" "pkg/rs/run-model" "tools/relmap"
+    commit "c02a4cc8a9c5c835b9907e0d287012ecb53f5ff0"
+    detail "A class may name, with inherits CLASS..., the classes its files also answer to. Wherever a declaration names one of them, directly or through what that one inherits, it names the class too: an action's or a choice's classes and covers, a work block's test-names class=, and a kind's contains and manifests; a tests allow kind= of their language covers its files. Tags and attributes stay the class's own. So a map's class that overrides a library class, such as the sources of a runner's crates under tests/tools taking files from rust-test, can inherit rust-source: rustfmt formats them and committed-tests looks for test names in them, with no action or work block restated in the map."
+}

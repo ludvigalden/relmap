@@ -5,9 +5,12 @@
 # A release is built from its own commit (`build_commit`), which can be
 # older than the commit this run gates: the release record may have
 # landed before a merge of later work. This run vouches only for its
-# own commit, so a release of an older one is publishable only when
-# that commit has a green run of this same workflow; otherwise nothing
-# has gated the tree that would be built, and the release waits.
+# own commit (INPUT_SHA, else GITHUB_SHA), so a release of an older one
+# is publishable only when that commit has a green run of the gating
+# workflow (INPUT_GATE_WORKFLOW, else this run's own); otherwise
+# nothing has gated the tree that would be built, and the release
+# waits. A release workflow that a gate's completion starts names the
+# gate and the commit it passed.
 #
 # decide lists the releases of one line and channel in ascending
 # version order, and they must reach their targets in that order: the
@@ -37,7 +40,8 @@ api() {
 
 branch="${INPUT_BRANCH:-${GITHUB_REF_NAME:-}}"
 [ -n "$branch" ] || fail "no branch to decide for: give the branch input"
-[ -n "${GITHUB_SHA:-}" ] || fail "GITHUB_SHA is not set"
+sha="${INPUT_SHA:-${GITHUB_SHA:-}}"
+[ -n "$sha" ] || fail "no commit this run vouches for: GITHUB_SHA is not set"
 [ -n "${GITHUB_REPOSITORY:-}" ] || fail "GITHUB_REPOSITORY is not set"
 
 cd "${INPUT_WORKING_DIRECTORY:-.}"
@@ -92,14 +96,18 @@ if [ "$schema" != 3 ]; then
 fi
 
 head="$(jq -r '.head // ""' "$work/decide.json")"
-if [ -n "$head" ] && [ "$head" != "$GITHUB_SHA" ]; then
-  echo "::warning title=release-plan::relmap decided at $head, not at this run's commit $GITHUB_SHA" >&2
+if [ -n "$head" ] && [ "$head" != "$sha" ]; then
+  echo "::warning title=release-plan::relmap decided at $head, not at this run's commit $sha" >&2
 fi
 
-# The workflow file this run belongs to: GITHUB_WORKFLOW_REF is
-# OWNER/REPO/.github/workflows/FILE@REF.
-workflow_path="${GITHUB_WORKFLOW_REF%@*}"
-workflow_file="${workflow_path##*/}"
+# The workflow file whose green runs gate a commit: the one given, else
+# the one this run belongs to (GITHUB_WORKFLOW_REF is
+# OWNER/REPO/.github/workflows/FILE@REF).
+workflow_file="${INPUT_GATE_WORKFLOW:-}"
+if [ -z "$workflow_file" ]; then
+  workflow_path="${GITHUB_WORKFLOW_REF%@*}"
+  workflow_file="${workflow_path##*/}"
+fi
 
 # Whether a commit has a green run of this workflow; asked once per
 # commit, as several releases can share one.
@@ -140,7 +148,7 @@ while IFS= read -r release; do
     echo "$release" >>"$work/waiting.ndjson"
     continue
   fi
-  if [ "$commit" = "$GITHUB_SHA" ] || gated "$commit"; then
+  if [ "$commit" = "$sha" ] || gated "$commit"; then
     echo "$what is built from $commit: publishing" >&2
     echo "$release" >>"$work/publish.ndjson"
     continue

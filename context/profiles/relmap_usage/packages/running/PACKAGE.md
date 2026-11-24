@@ -55,3 +55,6 @@ Read on demand:
   `reference/presented_version.md`
 - the git hooks and the changelog lock lifecycle —
   `reference/hooks_and_locks.md`
+- running relmap in GitHub Actions: the caller file, what a repository
+  sets up first, triggers and minutes, concurrency, and which relmap a
+  run takes — `reference/github_workflows.md`

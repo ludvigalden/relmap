@@ -43,6 +43,8 @@ pub(crate) struct ClassDecl {
     /// Each glob's patterns and the directory they are read from.
     pub(crate) globs: Vec<(Vec<String>, Option<String>)>,
     pub(crate) overrides: Option<String>,
+    /// The classes a file of the class also answers to (`inherits`).
+    pub(crate) inherits: Vec<String>,
     pub(crate) tags: BTreeSet<String>,
     /// An expression the head of a file must match for the class to
     /// claim it.
@@ -149,6 +151,15 @@ impl Catalog {
         self.classes.get(name)?.profile.as_deref()
     }
 
+    /// The language of the class: the library profile that declares
+    /// it, else that of the nearest class it inherits that a library
+    /// declares.
+    pub fn class_language(&self, name: &str) -> Option<&str> {
+        self.class_lineage(name)
+            .into_iter()
+            .find_map(|class| self.class_profile(class))
+    }
+
     /// Whether every glob of the class is read from one directory
     /// (`in-dir`): a convention of a tree's layout, not of a file.
     pub fn class_in_dir(&self, name: &str) -> bool {
@@ -192,6 +203,29 @@ impl Catalog {
     /// The class the class overrides, if it names one.
     pub fn class_overrides(&self, name: &str) -> Option<&str> {
         self.classes.get(name)?.overrides.as_deref()
+    }
+
+    /// The class and every class it inherits, directly or through the
+    /// classes it inherits, nearest first: every name a declaration may
+    /// use for a file of the class. Just the name for a class the map
+    /// and its libraries do not declare.
+    pub fn class_lineage<'c>(&'c self, name: &'c str) -> Vec<&'c str> {
+        let mut lineage = vec![name];
+        let mut at = 0;
+        while let Some(name) = lineage.get(at).copied() {
+            for inherited in self
+                .classes
+                .get(name)
+                .into_iter()
+                .flat_map(|class| &class.inherits)
+            {
+                if !lineage.contains(&inherited.as_str()) {
+                    lineage.push(inherited);
+                }
+            }
+            at += 1;
+        }
+        lineage
     }
 
     /// Whether the class claims a file by its content as well as by a
@@ -409,6 +443,11 @@ fn class_decl(class: &Class, tier: Tier, profile: Option<&str>, site: Site) -> C
             .overrides
             .as_ref()
             .map(|class| class.written().to_owned()),
+        inherits: class
+            .inherits
+            .iter()
+            .map(|class| class.written().to_owned())
+            .collect(),
         tags: class
             .tags
             .iter()

@@ -17,44 +17,46 @@
 # A tree is tested once. A run that passes records its tree as gated
 # (the artifact gated-tree-<tree>), and `build` asks
 # .github/gate/select.sh what else this run needs: nothing more for a
-# push whose tree is gated (a pull request merged onto the base it was
-# gated on); else, against a gated previous head or pull request base,
-# the fixtures only when relmap selects any of their cases for the
-# changed paths (`relmap plan test --changed`) and the action tests only
-# when .github/ changed; else everything. A draft pull request runs no
-# fixtures: marking it ready for review runs them.
+# push whose tree is gated (a branch merged onto the main it was gated
+# on); else, against a gated previous head, the fixtures only when
+# relmap selects any of their cases for the changed paths (`relmap plan
+# test --changed`) and the action tests only when .github/ changed;
+# else everything.
+#
+# It runs on pushes to main, and by hand: pull requests start no run.
+# Run it for a branch from the Actions tab or with `gh workflow run
+# gate --ref BRANCH`; it then selects against the branch's merge base
+# with main, and its checks show on the branch's commit, so on its pull
+# request too. A newer push to main cancels the run of an older one: the
+# newest tree is the one to gate, and a cancelled commit's change is in
+# it. A release's merge (a head commit whose subject starts with
+# chore(release)) runs in a group of its own and is never cancelled, as
+# its release is built from that commit and needs its green run.
 #
 # Each job is billed by the minute, rounded up, and pays its checkout
 # and cache restore again: the jobs are as few as keep the gate's wall
 # time near its longest shard.
 #
 # Pushes to main keep the build they save, for the next run to start
-# from. A pull request's run saves its build only for its own jobs to
-# restore, and `cleanup` deletes it once they are done.
+# from. A run by hand on another branch saves its build only for its own
+# jobs to restore, and `finish` deletes it once they are done; `finish`
+# also records a passing run's tree.
 #
-# A push to main that passes the gate then publishes what the changelog
-# releases, with no tag pushed by hand: `plan` asks `relmap decide`
-# (the release-plan action), `archives` builds each planned release
-# from its own commit for six platforms, and `publish` stages the
-# archives on a draft GitHub release, mints the annotated tag that
-# commits to their digests (release-mint) and publishes the draft (the
-# release-github action), one release after another in decide's order,
-# then moves the major tag (v0) to the newest release.
-# `verify` probes each line's current release (decide's `published`
-# decisions) and fails the run when one is incomplete. With nothing
-# planned, the jobs after `plan` are skipped. A publish is never
-# cancelled: runs on main wait for each other rather than cancel.
+# Releases are release.yml's: it starts when this workflow passes on
+# main, and is never cancelled.
 name: gate
 
 on:
   push:
     branches: [main]
-  pull_request:
-    types: [opened, synchronize, reopened, ready_for_review]
+  workflow_dispatch:
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  group: >-
+    ${{ github.workflow }}-${{ github.ref }}${{
+    startsWith(github.event.head_commit.message, 'chore(release)')
+    && format('-{0}', github.sha) || '' }}
+  cancel-in-progress: true
 
 env:
   # What the cargo builds read: the workspace and its crates, the harness
@@ -110,9 +112,7 @@ jobs:
         name: Select what the change reaches
         env:
           EVENT: ${{ github.event_name }}
-          BASE: ${{ github.event.pull_request.base.sha }}
           BEFORE: ${{ github.event.before }}
-          DRAFT: ${{ github.event.pull_request.draft }}
           GH_TOKEN: ${{ github.token }}
         run: .github/gate/select.sh
 
@@ -141,10 +141,10 @@ jobs:
       - name: Run the deploy actions end to end
         run: RELMAP_BIN="$(command -v relmap)" .github/actions/deploy-lib/e2e.sh
 
-  # The pipeline's own actions, the App creator and the App's
-  # onboarding, each against the fakes its test puts on PATH: no relmap,
-  # no network, no GitHub. deploy-lib's holds its copy of the deployment
-  # contract to relmap's.
+  # The pipeline's own actions, the App creator and the caller file
+  # repositories copy, each against the fakes its test puts on PATH: no
+  # relmap, no network, no GitHub. deploy-lib's holds its copy of the
+  # deployment contract to relmap's.
   actions:
     needs: build
     if: needs.build.outputs.actions == 'true'
@@ -157,7 +157,7 @@ jobs:
       - name: Run every action's test
         run: |
           status=0
-          for test in .github/actions/*/test.sh .github/gate/test.sh .github/app/test.sh .github/app/onboarding/*test.sh; do
+          for test in .github/actions/*/test.sh .github/gate/test.sh .github/app/test.sh .github/caller/test.sh; do
             echo "::group::$test"
             "$test" || { status=1; echo "::error title=actions::$test failed"; }
             echo "::endgroup::"
@@ -203,241 +203,15 @@ jobs:
           fi
           relmap test --only relmap.fixtures "${cases[@]}"
 
-  # What this push releases: the release decisions whose build commit
-  # this run or an earlier green run of this workflow has gated.
-  plan:
-    needs: [build, check, fixtures, actions]
-    # The fixtures and the action tests are skipped where the tree, or
-    # what the push changed, needs them not (build's select step).
-    if: >-
-      github.event_name == 'push' && github.ref == 'refs/heads/main' &&
-      !cancelled() && needs.check.result == 'success' &&
-      contains(fromJSON('["success", "skipped"]'), needs.fixtures.result) &&
-      contains(fromJSON('["success", "skipped"]'), needs.actions.result)
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    permissions:
-      contents: read
-      actions: read
-    outputs:
-      releases: ${{ steps.plan.outputs.releases }}
-      count: ${{ steps.plan.outputs.count }}
-      published: ${{ steps.plan.outputs.published }}
-      published-count: ${{ steps.plan.outputs.published-count }}
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          # decide reads the commit graph and the release tags.
-          fetch-depth: 0
-      - name: Record the tree as gated
-        run: |
-          echo "$GITHUB_SHA" >"$RUNNER_TEMP/gated"
-          echo "TREE=$(git rev-parse 'HEAD^{tree}')" >>"$GITHUB_ENV"
-      - uses: actions/upload-artifact@v4
-        with:
-          name: gated-tree-${{ env.TREE }}
-          path: ${{ runner.temp }}/gated
-          retention-days: 30
-      - uses: ./.github/actions/setup-relmap
-        with:
-          build-group: gate
-          save-cache: false
-          cache-key-files: ${{ env.TOOL_INPUTS }}
-          build-inputs: ${{ env.BUILD_INPUTS }}
-      - id: plan
-        uses: ./.github/actions/release-plan
-
-  # One archive of relmap per planned release and platform, built from
-  # the release's own commit with the toolchain that commit pins. The
-  # Linux targets are built on a runner of their own architecture, the
-  # glibc ones on the oldest Ubuntu image so the binary asks for no
-  # newer glibc than it has; the musl ones on the same runners with the
-  # rustup musl target and Ubuntu's musl-tools (the C compiler blake3's
-  # build needs), so nothing is cross-compiled and the result is a
-  # static executable. Both macOS targets are built on the arm64 macOS
-  # runner, whose Apple toolchain compiles for either architecture.
-  #
-  # Before an archive is kept, the relmap unpacked from it must answer
-  # `--version` with the release's version on a system of its platform:
-  # the runner, an Alpine container for musl, and Rosetta 2 for the x64
-  # macOS build (GitHub's Intel macOS runners are being withdrawn).
-  archives:
-    needs: plan
-    if: needs.plan.outputs.count != '0'
-    strategy:
-      fail-fast: true
-      matrix:
-        release: ${{ fromJSON(needs.plan.outputs.releases) }}
-        target:
-          - x86_64-unknown-linux-gnu
-          - aarch64-unknown-linux-gnu
-          - x86_64-unknown-linux-musl
-          - aarch64-unknown-linux-musl
-          - x86_64-apple-darwin
-          - aarch64-apple-darwin
-        include:
-          - target: x86_64-unknown-linux-gnu
-            runner: ubuntu-22.04
-          - target: aarch64-unknown-linux-gnu
-            runner: ubuntu-22.04-arm
-          - target: x86_64-unknown-linux-musl
-            runner: ubuntu-22.04
-          - target: aarch64-unknown-linux-musl
-            runner: ubuntu-22.04-arm
-          - target: x86_64-apple-darwin
-            runner: macos-15
-          - target: aarch64-apple-darwin
-            runner: macos-15
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 60
-    permissions:
-      contents: read
-    env:
-      VERSION: ${{ matrix.release.version }}
-      TARGET: ${{ matrix.target }}
-      ARCHIVE: relmap-${{ matrix.release.version }}-${{ matrix.target }}.tar.gz
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ matrix.release.build_commit }}
-      - name: Install the pinned toolchain
-        run: |
-          channel="$(sed -n 's/^channel = "\(.*\)"/\1/p' rust-toolchain.toml)"
-          rustup toolchain install "$channel" --profile minimal --target "$TARGET"
-      - name: Install the musl C compiler
-        if: endsWith(matrix.target, '-musl')
-        run: sudo apt-get update && sudo apt-get install -y musl-tools
-      - name: Install Rosetta 2
-        if: matrix.target == 'x86_64-apple-darwin'
-        run: softwareupdate --install-rosetta --agree-to-license
-      - name: Build relmap
-        run: cargo build --release --locked -p relmap --target "$TARGET"
-      # The archive holds `relmap` at its top level and nothing else.
-      - name: Pack the archive
-        run: tar -C "target/$TARGET/release" -czf "$ARCHIVE" relmap
-      - name: Run relmap from the archive
-        run: |
-          mkdir smoke
-          tar -C smoke -xzf "$ARCHIVE"
-          case "$TARGET" in
-            *-musl) said="$(docker run --rm -v "$PWD/smoke:/smoke:ro" alpine:3.22 /smoke/relmap --version)" ;;
-            *) said="$(./smoke/relmap --version)" ;;
-          esac
-          if [ "$said" != "relmap $VERSION" ]; then
-            echo "::error::$ARCHIVE holds a relmap that says: $said"
-            exit 1
-          fi
-      - uses: actions/upload-artifact@v4
-        with:
-          name: archive-${{ matrix.release.line }}-${{ matrix.release.version }}-${{ matrix.target }}
-          path: ${{ env.ARCHIVE }}
-          if-no-files-found: error
-          retention-days: 3
-
-  # The GitHub release of each planned release, with the archives and
-  # their SHA256SUMS as assets and the annotated tag minted at the build
-  # commit: staged on a draft, then the tag, then published. relmap has
-  # no other target, so the draft's assets are what a re-run finishes
-  # from. One release at a time, in decide's order, and a failure stops
-  # the ones after it. Every step can run again: after a failure,
-  # re-run the failed jobs of this run (a fresh run would decide anew).
-  publish:
-    needs: [plan, archives]
-    if: needs.plan.outputs.count != '0'
-    strategy:
-      max-parallel: 1
-      fail-fast: true
-      matrix:
-        release: ${{ fromJSON(needs.plan.outputs.releases) }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with:
-          pattern: archive-${{ matrix.release.line }}-${{ matrix.release.version }}-*
-          path: ${{ runner.temp }}/release
-          merge-multiple: true
-      # A release commit whose workflow files differ from main's (any
-      # later workflow edit makes them differ) takes no ref from the
-      # workflow's own token: GitHub wants the Workflows permission,
-      # which the workflow's token never has. The release token is the
-      # GitHub App's when the variable RELMAP_APP_ID names one
-      # (with its key in the secret RELMAP_APP_KEY), else the
-      # secret RELMAP_RELEASE_TOKEN, else the workflow's own.
-      - id: app-token
-        if: vars.RELMAP_APP_ID != ''
-        uses: actions/create-github-app-token@v2
-        with:
-          app-id: ${{ vars.RELMAP_APP_ID }}
-          private-key: ${{ secrets.RELMAP_APP_KEY }}
-          permission-contents: write
-          permission-workflows: write
-      # Which token the release steps get, so a refused call says which
-      # one GitHub refused (release-lib's ref_failed).
-      - name: Name the release token
-        env:
-          SOURCE: ${{ steps.app-token.outputs.token != '' && 'app' || secrets.RELMAP_RELEASE_TOKEN != '' && 'secret' || 'workflow' }}
-        run: echo "RELMAP_RELEASE_TOKEN_SOURCE=$SOURCE" >>"$GITHUB_ENV"
-      - uses: ./.github/actions/release-github
-        with:
-          step: stage
-          release: ${{ toJSON(matrix.release) }}
-          files: ${{ runner.temp }}/release
-          token: ${{ steps.app-token.outputs.token || secrets.RELMAP_RELEASE_TOKEN || github.token }}
-      - uses: ./.github/actions/release-mint
-        with:
-          release: ${{ toJSON(matrix.release) }}
-          files: ${{ runner.temp }}/release
-          token: ${{ steps.app-token.outputs.token || secrets.RELMAP_RELEASE_TOKEN || github.token }}
-      - uses: ./.github/actions/release-github
-        with:
-          step: publish
-          release: ${{ toJSON(matrix.release) }}
-          token: ${{ steps.app-token.outputs.token || secrets.RELMAP_RELEASE_TOKEN || github.token }}
-      # Callers of the reusable workflow name @v0: it follows the
-      # newest release, whose archive setup-relmap installs.
-      - name: Move the major tag to the newest release
-        env:
-          VERSION: ${{ matrix.release.version }}
-          GH_TOKEN: ${{ steps.app-token.outputs.token || secrets.RELMAP_RELEASE_TOKEN || github.token }}
-        run: .github/gate/move-major.sh
-
-  # Each line's current release is complete: published on GitHub with
-  # the assets its tag lists. One whose publish broke off after the tag
-  # was minted (decide then calls it published, and plans no release)
-  # fails this run; the archives are on its draft, so no rebuild is
-  # needed: re-run the failed publish job of the run that minted the
-  # tag.
-  verify:
-    needs: plan
-    if: needs.plan.outputs.published-count != '0'
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@v4
-      - id: verify
-        uses: ./.github/actions/release-verify
-        with:
-          releases: ${{ needs.plan.outputs.published }}
-      - name: Fail on an incomplete release
-        if: steps.verify.outputs.complete != 'true'
-        env:
-          INCOMPLETE: ${{ steps.verify.outputs.incomplete }}
-        run: |
-          jq -r '.[] | "::error title=verify::\(.line) \(.version) (\(.tag)) is not complete on \(.missing | join(", ")): re-run the failed publish job of the run that minted \(.tag); its assets are on the draft release, nothing needs rebuilding"' <<<"$INCOMPLETE"
-          exit 1
-
-  # A pull request's build was saved for this run's jobs alone: delete it
-  # once they are done, so pull requests do not crowd main's builds out
+  # What every run does last: a run that passed records its tree as
+  # gated, so the push that merges a branch onto the main it was gated
+  # on, or a later push of the same tree, runs nothing it ran. A run by
+  # hand on another branch saved its build for its own jobs alone, and
+  # that build is deleted, so branches do not crowd main's builds out
   # of the repository's cache quota.
-  cleanup:
+  finish:
     needs: [build, check, fixtures, actions]
-    if: always() && github.event_name == 'pull_request'
+    if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -446,10 +220,7 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       SUFFIX: -${{ github.run_id }}-${{ github.run_attempt }}
-      REF: refs/pull/${{ github.event.number }}/merge
     steps:
-      # A pull request whose run passed records its tree, so the push
-      # that merges it onto the same base runs nothing it ran.
       - name: Name the tree to record
         id: tree
         if: >-
@@ -469,9 +240,10 @@ jobs:
           path: ${{ runner.temp }}/gated
           retention-days: 30
       - name: Delete this run's build cache
+        if: github.ref != 'refs/heads/main'
         run: |
           gh api -X GET "repos/$GITHUB_REPOSITORY/actions/caches" \
-            -f key=relmap-v1-build- -f ref="$REF" -F per_page=100 \
+            -f key=relmap-v1-build- -f ref="$GITHUB_REF" -F per_page=100 \
             --jq ".actions_caches[] | select(.key | endswith(\"$SUFFIX\")) | .id" |
             while read -r id; do
               gh api -X DELETE "repos/$GITHUB_REPOSITORY/actions/caches/$id"

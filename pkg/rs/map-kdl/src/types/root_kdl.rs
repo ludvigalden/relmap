@@ -170,6 +170,7 @@ object_type! {
         "tags" => tags: ::std::vec::Vec<TagRef>,
         "globs" => globs: ::std::vec::Vec<Glob>,
         "overrides" => overrides: ::core::option::Option<ClassRef>,
+        "inherits" => inherits: ::std::vec::Vec<ClassRef>,
         "content" => content: ::core::option::Option<Regex>,
         "attributes" => attributes: ::std::collections::BTreeMap<String, Attribute>,
     }

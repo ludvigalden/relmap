@@ -6193,7 +6193,7 @@ case invalid-run-forms
     layer invalid/run-vet-forms
     run vet map
     exit 1
-    errors RELMAP-RUN009 RELMAP-RUN009 RELMAP-RUN009 RELMAP-RUN009 RELMAP-RUN009 RELMAP-RUN009 RELMAP-RUN009 RELMAP-RUN009
+    errors RELMAP-RUN009 RELMAP-RUN009 RELMAP-RUN009 RELMAP-RUN009 RELMAP-RUN009 RELMAP-RUN009 RELMAP-RUN009 RELMAP-RUN009 RELMAP-RUN009
     stderr action tern.formless has neither a check nor a run form
     stderr action tern.lint-by-run has no check form
     stderr action tern.lint-by-run has a run form
@@ -6201,6 +6201,7 @@ case invalid-run-forms
     stderr action tern.build-with-fix has a fix form; only a format or lint action fixes
     stderr action tern.lint-with-outputs declares outputs; only a generate action owns files
     stderr action tern.units-attached declares attach; only an action on the repository is attached to units
+    stderr action tern.units-referencing declares references; only an action on files reads them in its members
     stderr action tern.bare-outcome writes an outcome of its check form with neither exit nor match
 
 case invalid-run-pin
@@ -17085,6 +17086,105 @@ case libs-api-spectral-findings
     exit 1
     records expect/spectral-findings.jsonl
 
+# api.spectral is pinned by the version of the CLI package the lockfile
+# resolved. pnpm 12 writes its lockfile as two YAML documents, the one
+# naming the package manager first: the pin is read from the document
+# that holds the importers' dependencies.
+case libs-api-spectral-pin-pnpm-lockfile
+    kind relmap
+    fixture run/libs/api-workspace
+    run tools list
+    exit 0
+    stdout tool api.spectral pin 6.17.0 from pnpm-lock.yaml
+
+# Without a lockfile, the pnpm catalog pins it.
+case libs-api-spectral-pin-pnpm-catalog
+    kind relmap
+    fixture run/libs/api-workspace
+    remove pnpm-lock.yaml
+    run tools list
+    exit 0
+    stdout tool api.spectral pin 6.17.0 from pnpm-workspace.yaml
+
+# The Spectral the workspace installed, at the version the lockfile
+# resolved, is the one that runs: no standalone build is fetched.
+case libs-api-spectral-workspace-host
+    kind relmap
+    fixture run/libs/api-workspace
+    env STUB_TOOLS %tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin spectral
+    run tools path api.spectral
+    exit 0
+    stdout %case%/bin/spectral
+    stderr pin 6.17.0 from pnpm-lock.yaml
+
+# api.spectral-lint follows a document's $refs: a request for a file
+# the document reaches through them, here two files away, lints that
+# document and no other.
+case libs-api-spectral-fragment-plan
+    kind relmap
+    fixture run/libs/api-workspace
+    run plan check --only api.spectral-lint oas/responses/ok.yaml
+    exit 0
+    stdout spectral lint --format sarif --quiet --ruleset .spectral.yaml split.yaml
+    stdout plan: tasks=1 skipped=0 files=1 unchecked=0
+    stdout-lacks other.yaml
+
+# A file no document references selects none.
+case libs-api-spectral-fragment-unreferenced
+    kind relmap
+    fixture run/libs/api-workspace
+    run plan check --only api.spectral-lint oas/paths/orphan.yaml
+    exit 0
+    stdout no action selects oas/paths/orphan.yaml
+    stdout plan: tasks=0 skipped=1 files=1 unchecked=1
+
+# The pre-commit duty with only a referenced file staged: a defect in it
+# refuses the commit through the document that references it, which is
+# what Spectral is run on; the finding names the staged file.
+case libs-api-spectral-fragment-hook-refused
+    kind relmap
+    fixture run/libs/api-workspace
+    env STUB_TOOLS %tree%/rec/spectral-fragment-findings:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    env STUB_LOG %case%/log
+    step stub link %case%/bin spectral
+    step git init -q -b main
+    step git add -A
+    step git commit -q -m base
+    step stub write oas/responses/ok.yaml {"description":5}
+    step git add oas/responses/ok.yaml
+    run hook run pre-commit --checks
+    exit 1
+    stderr api.spectral-lint@oas  check findings
+    stderr oas/responses/ok.yaml
+    stderr oas3-schema
+    stderr-lacks no action selects
+    stdout hook pre-commit: refused
+    file-holds %case%/log spectral lint --format sarif --quiet --ruleset .spectral.yaml split.yaml\n
+    file-lacks %case%/log other.yaml
+
+# A clean referenced file, written as JSON, passes through its document.
+case libs-api-spectral-fragment-hook-clean
+    kind relmap
+    fixture run/libs/api-workspace
+    env STUB_TOOLS %tree%/rec/spectral-fragment-clean:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    env STUB_LOG %case%/log
+    step stub link %case%/bin spectral
+    step git init -q -b main
+    step git add -A
+    step git commit -q -m base
+    step stub write oas/paths/c.yaml {"get":{"summary":"c","description":"c.","operationId":"getC","tags":["c"],"responses":{"200":{"$ref":"../responses/ok.yaml"}}}}
+    step git add oas/paths/c.yaml
+    run hook run pre-commit --checks
+    exit 0
+    stderr api.spectral-lint@oas  check clean
+    stderr-lacks no action selects
+    stdout hook pre-commit: ok
+    file-holds %case%/log spectral lint --format sarif --quiet --ruleset .spectral.yaml split.yaml\n
+
 # flatc and protoc-gen-go are pinned by the runtimes go.mod requires; a
 # FlatBuffers schema has a class.
 case libs-api-tools-pinned-by-go-mod
@@ -25389,6 +25489,101 @@ case committed-test-new-crate-tests-file-refused
     exit 1
     stderr tests/new.rs is a new file holding a file of the test class rust-test
     stderr-lacks src/gated.rs holds committed test code
+
+# A class that displaces the test class under tests/ (a runner's crate
+# under tests/tools) and inherits the source class is named wherever
+# the source class is: a test planted in its files is found by the
+# source class's test names, and the crate's kind holds its files as
+# modules.
+case committed-test-inherited-class-planted-test-refused
+    kind relmap
+    fixture committed/base
+    overlay inherits
+    step git init -q -b main
+    step git add -A
+    step git commit -q -m base
+    step stub cp variants/lane_with_test.rs tests/tools/runner/src/lane.rs
+    run check --only committed-tests
+    exit 1
+    stderr tests/tools/runner/src/lane.rs gains test code it did not hold before (planted)
+    stderr 1 error(s)
+
+case committed-test-inherited-class-clean-passes
+    kind relmap
+    fixture committed/base
+    overlay inherits
+    step git init -q -b main
+    step git add -A
+    step git commit -q -m base
+    step stub write tests/tools/runner/src/lane.rs pub
+    run check --only committed-tests
+    exit 0
+    stderr 1 changed file(s), 0 with test code
+
+case committed-test-inherited-class-classified-as-a-module
+    kind relmap
+    fixture committed/base
+    overlay inherits
+    run classify tests/tools/runner/src/lane.rs
+    exit 0
+    stdout file tests/tools/runner/src/lane.rs class runner-source part tests/tools/runner/src/lane.rs components [tests/tools/runner]
+
+# The language an exception names covers the class through what it
+# inherits: the heir of a Rust class is Rust.
+case committed-test-inherited-class-allowed-by-its-language
+    kind relmap
+    fixture committed/base
+    overlay inherits
+    step stub cp variants/allow-rust.kdl map/allow.kdl
+    step git init -q -b main
+    step git add -A
+    step git commit -q -m base
+    step stub cp variants/lane_with_test.rs tests/tools/runner/src/lane.rs
+    run check --only committed-tests
+    exit 0
+    stderr committed-tests: allowed kind rust (the rule is off for it): the runner keeps its own tests
+    stderr-lacks RELMAP-POL001
+
+# Without inherits the class is named by nothing that names the source
+# class: the planted test passes unseen, and rustfmt selects none of its
+# files.
+case committed-test-class-without-inherits-reads-no-test-names
+    kind relmap
+    fixture committed/base
+    overlay inherits
+    step stub cp variants/runner-alone.kdl map/runner.kdl
+    step git init -q -b main
+    step git add -A
+    step git commit -q -m base
+    step stub cp variants/lane_with_test.rs tests/tools/runner/src/lane.rs
+    run check --only committed-tests
+    exit 0
+    stderr 1 changed file(s), 0 with test code
+
+case committed-test-class-without-inherits-formats-nothing
+    kind relmap
+    fixture committed/base
+    overlay inherits
+    step stub cp variants/runner-alone.kdl map/runner.kdl
+    run plan check --only rust.rustfmt tests/tools/runner
+    exit 0
+    stdout no-targets
+    stdout plan: tasks=0 skipped=1
+
+# An action that selects the source class selects its heir's files: the
+# runner's sources are rustfmt's members, with no action restated.
+case committed-test-inherited-class-formatted
+    kind relmap
+    fixture committed/base
+    overlay inherits
+    layer committed/rust-versions
+    env STUB_TOOLS %tree%/rec/versions
+    step stub link %case%/bin cargo rustfmt cargo-clippy
+    run plan check --only rust.rustfmt tests/tools/runner
+    exit 0
+    stdout rust.rustfmt@tests/tools/runner
+    stdout --edition "$e" "$@" sh 2021 src/lane.rs src/main.rs
+    stdout plan: tasks=1 skipped=0
 
 # In the pre-commit hook the change is what is staged: a staged test
 # file refuses the commit from the check duty, and no test runs.

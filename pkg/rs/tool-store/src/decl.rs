@@ -154,7 +154,8 @@ pub enum PinSelect {
     Toml(String),
     /// A JSON pointer (`/engines/node`).
     Json(String),
-    /// A JSON pointer into the first YAML document.
+    /// A JSON pointer into a YAML stream: the first document that
+    /// holds it.
     Yaml(String),
     /// A regular expression searched in the text: the group `capture`
     /// names, else its `version` group, else the whole match.

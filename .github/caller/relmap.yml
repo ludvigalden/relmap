@@ -1,20 +1,26 @@
 # relmap: the checks, tests and releases this repository's map/
-# declares, run by relmap's reusable workflow on every push and pull
-# request. The relmap GitHub App's onboarding added this file; what it
-# runs and every input below are described in
+# declares, run by relmap's reusable workflow. Copy this file to
+# .github/workflows/relmap.yml; what it runs, every input below and what
+# the repository needs set up first are described in relmap's usage
+# context (reference/github_workflows.md of its running package) and in
 # https://github.com/ludvigalden/relmap/blob/main/.github/workflows/README.md
 name: relmap
 
+# Pushes to the default branch, and runs by hand (the Actions tab, or
+# `gh workflow run relmap --ref BRANCH`). Every run bills minutes: add
+# `pull_request:` to check each pull request's every push as well.
 on:
   push:
     branches: [main]
-  pull_request:
+  workflow_dispatch:
 
-# One run per ref: a pull request's newer push cancels its older run;
-# a push to the default branch waits, so a release is never cut off.
+# One run per ref at a time. A run on the default branch may publish a
+# release, which must not be cut off, so a newer push waits instead of
+# cancelling it. A repository that publishes nothing (releases: "false")
+# may set cancel-in-progress to true.
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  cancel-in-progress: false
 
 permissions: {}
 
@@ -30,10 +36,10 @@ jobs:
       id-token: write # npm provenance and the clouds' OIDC logins
     secrets: inherit
     with:
-      # The relmap App's ID; onboarding fills it in. Its key is the
-      # Actions secret RELMAP_APP_KEY, the organization's or this
-      # repository's.
-      app-id: "{{app-id}}"
+      # The relmap App's ID, the Actions variable RELMAP_APP_ID; its key
+      # is the Actions secret RELMAP_APP_KEY, the organization's or this
+      # repository's. Without them, give a RELMAP_READ_TOKEN secret.
+      app-id: ${{ vars.RELMAP_APP_ID }}
       # Overrides, each shown with its default.
       # checks: true
       # tests: true

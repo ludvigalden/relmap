@@ -1,0 +1,42 @@
+---
+lockfileVersion: '9.0'
+
+importers:
+
+  .:
+    configDependencies: {}
+    packageManagerDependencies:
+      pnpm:
+        specifier: 12.14.0
+        version: 12.14.0
+
+packages:
+
+  pnpm@12.14.0:
+    resolution: {integrity: sha512-AAAA}
+    hasBin: true
+
+snapshots:
+
+  pnpm@12.14.0: {}
+
+---
+lockfileVersion: '9.0'
+
+settings:
+  autoInstallPeers: true
+  excludeLinksFromLockfile: false
+
+catalogs:
+  default:
+    '@stoplight/spectral-cli':
+      specifier: 6.17.0
+      version: 6.17.0
+
+importers:
+
+  .:
+    devDependencies:
+      '@stoplight/spectral-cli':
+        specifier: 'catalog:'
+        version: 6.17.0
