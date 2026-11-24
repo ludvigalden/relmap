@@ -1,0 +1,14 @@
+openapi: 3.0.0
+info:
+  title: split
+  version: "1"
+  description: A document split across files.
+  contact:
+    name: sample
+servers:
+  - url: https://api.example.com
+tags:
+  - name: c
+paths:
+  /c:
+    $ref: "paths/c.yaml"

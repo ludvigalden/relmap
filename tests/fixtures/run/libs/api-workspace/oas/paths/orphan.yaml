@@ -1,0 +1,6 @@
+get:
+  summary: orphan
+  operationId: getOrphan
+  responses:
+    "200":
+      description: ok

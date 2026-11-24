@@ -792,6 +792,10 @@ pub struct Action {
     pub requires: Vec<Require>,
     pub attach: Vec<Attach>,
     pub inputs: Vec<String>,
+    /// `references "KEY"…` (on files): the keys whose values name the
+    /// other files a member reads; a request for one of those selects
+    /// the member.
+    pub references: Vec<String>,
     pub outputs: Vec<String>,
     /// Opt-in labels: the action runs only with `--with LABEL` or when named.
     pub labels: Vec<String>,
@@ -854,6 +858,7 @@ impl Action {
             requires: Vec::new(),
             attach: Vec::new(),
             inputs: Vec::new(),
+            references: Vec::new(),
             outputs: Vec::new(),
             labels: Vec::new(),
             options: Vec::new(),

@@ -2114,6 +2114,12 @@ impl Vet<'_> {
                 "declares attach; only an action on the repository is attached to units",
             );
         }
+        if !action.references.is_empty() && action.on.level != ScopeLevel::Files {
+            problem(
+                self,
+                "declares references; only an action on files reads them in its members",
+            );
+        }
         if !action.member.is_empty() && action.on.level == ScopeLevel::Repo {
             problem(
                 self,

@@ -592,6 +592,7 @@ object_type! {
         "tool-needs" => tool_needs: ::std::vec::Vec<ToolNeed>,
         "attach" => attach: ::std::vec::Vec<Attach>,
         "inputs" => inputs: ::std::vec::Vec<String>,
+        "references" => references: ::std::vec::Vec<String>,
         "outputs" => outputs: ::std::vec::Vec<String>,
         "labels" => labels: ::std::vec::Vec<Name>,
         "options" => options: ::std::vec::Vec<OptionDecl>,

@@ -1,0 +1,9 @@
+get:
+  summary: c
+  description: Reads c.
+  operationId: getC
+  tags:
+    - c
+  responses:
+    "200":
+      $ref: '../responses/ok.yaml'

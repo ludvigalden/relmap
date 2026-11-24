@@ -524,7 +524,11 @@ are x64 only), `api.protoc-gen-go` (pinned by the
 `google.golang.org/protobuf` requirement of `go.mod`; a buf.gen.yaml
 that names it as a local plugin needs `configure api.buf { needs
 api.protoc-gen-go }`) and `api.spectral` (Spectral's standalone build,
-pinned by the `@stoplight/spectral-cli` version the lockfile resolved).
+pinned by the `@stoplight/spectral-cli` version the lockfile resolved,
+else the version the root manifest or the pnpm catalog names).
+`api.spectral-lint` follows each document's `$ref`s: a requested file
+a document reaches through them (a path file of a document split
+across files) selects that document, which Spectral reads it through.
 
 | Action                 | Kind     | Selects                                                                                                 | Default | Labels | Notes                                                                                                                                      |
 | ---------------------- | -------- | ------------------------------------------------------------------------------------------------------- | ------- | ------ | ------------------------------------------------------------------------------------------------------------------------------------------ |
