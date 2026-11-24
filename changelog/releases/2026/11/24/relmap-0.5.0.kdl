@@ -31,5 +31,5 @@ release relmap version="0.5.0" channel=stable {
         item "Trust the checkout in a container job" covers=setup-relmap-container-ownership
         item "Say saved plans only when the deploy probe saved one" covers=deploy-probe-saved-plans-log
     }
-    sealed at="f5cc0a0dce13fea27e4ba334cca5c5bd12cad2b8"
+    sealed at="2252b3a12fafb2cf98b75b9d3d0237549055797f"
 }
