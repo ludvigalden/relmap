@@ -3,12 +3,12 @@
 repo tern {
     target github kind=github-release repo="tern-dev/tern"
     target api-run kind=deployment {
-        deploy terraform.tofu-deploy
-        setting stack "infra/stack"
         env staging name="tern-api-staging" channel=stable
         env production name="tern-api" channel=stable {
             promote from=staging soak="30m"
         }
+        deploy terraform.tofu-deploy
+        setting stack "infra/stack"
     }
     artifact api-bundle component="services/api" kind=worker-bundle {
         name "api-bundle-{version}.js"

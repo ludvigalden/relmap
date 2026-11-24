@@ -5,11 +5,11 @@
 repo tern {
     target github kind=github-release repo="tern-dev/tern"
     target api-run kind=deployment {
-        deploy tern.fake-deploy
         env staging name="tern-api-staging" channel=stable
         env production name="tern-api" channel=stable {
             promote from=staging soak="30m"
         }
+        deploy tern.fake-deploy
     }
     artifact api-bundle component="services/api" kind=worker-bundle {
         name "api-bundle-{version}.js"
