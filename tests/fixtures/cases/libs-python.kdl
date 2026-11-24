@@ -2,7 +2,8 @@ defaults kind=relmap fixture="run/libs/python"
 
 table parsers {
     template {
-        step "stub" "link" "%case%/bin" "uv" "ruff" "sh"
+        layer "%row.layer%"
+        step "stub" "link" "%case%/bin" "%row.tools%"
         env "STUB_TOOLS" "%tree%/rec/%row.rec%:%tree%/rec/versions"
         env "STUB_ROOT" "%tree%"
         run "%row.verb%" "--only" "%row.only%" "%row.target%" "--json"
@@ -10,9 +11,13 @@ table parsers {
         records "expect/%row.rec%.jsonl"
     }
     // python.ruff-check: the JSON array: severity by rule code, fixable where the fix is safe.
-    row ruffcheck-findings only=python.ruff-check target="src/sample/lint.py" rec=ruffcheck-findings verb=check
+    row ruffcheck-findings only=python.ruff-check target="src/sample/lint.py" rec=ruffcheck-findings verb=check tools="uv ruff sh"
     // python.ruff-format: an unformatted record per file.
-    row rufffmt-findings only=python.ruff-format target="src/sample/lint.py" rec=rufffmt-findings verb=check
+    row rufffmt-findings only=python.ruff-format target="src/sample/lint.py" rec=rufffmt-findings verb=check tools="uv ruff sh"
+    // python.mypy: mypy's JSON lines in the synced environment.
+    row mypy-findings only=python.mypy rec=mypy-findings verb=check layer="run/libs/python-mypy" tools="uv ruff"
+    // python.pytest: the JUnit report read once the suite ends.
+    row pytest-findings only=python.pytest rec=pytest-findings verb=test tools="uv ruff sh"
 }
 
 // python.ruff-check: a configuration ruff rejects exits 2.
@@ -47,17 +52,6 @@ case libs-python-rufffmt-fix {
     file-holds "src/sample/lint.py" "return x * 2"
 }
 
-// python.mypy: mypy's JSON lines in the synced environment.
-case libs-python-mypy-findings {
-    layer "run/libs/python-mypy"
-    env "STUB_TOOLS" "%tree%/rec/mypy-findings:%tree%/rec/versions"
-    env "STUB_ROOT" "%tree%"
-    step "stub" "link" "%case%/bin" "uv" "ruff"
-    run "check" "--only" "python.mypy" "--json"
-    exit 1
-    records "expect/mypy-findings.jsonl"
-}
-
 // python.mypy: uv cannot start the program and exits 2 (recorded with a name that is not installed).
 case libs-python-mypy-error {
     layer "run/libs/python-mypy"
@@ -67,16 +61,6 @@ case libs-python-mypy-error {
     run "check" "--only" "python.mypy" "--json"
     exit 3
     records "expect/mypy-error.jsonl"
-}
-
-// python.pytest: the JUnit report read once the suite ends.
-case libs-python-pytest-findings {
-    env "STUB_TOOLS" "%tree%/rec/pytest-findings:%tree%/rec/versions"
-    env "STUB_ROOT" "%tree%"
-    step "stub" "link" "%case%/bin" "uv" "ruff" "sh"
-    run "test" "--only" "python.pytest" "--json"
-    exit 1
-    records "expect/pytest-findings.jsonl"
 }
 
 // ---- profiles: python ----
