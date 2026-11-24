@@ -1,0 +1,8 @@
+change unchecked-untargeted {
+    summary "Count a file its kind's judge cannot place as unchecked"
+    category fixed
+    impact public
+    touches "tools/relmap" "pkg/rs/run-exec" "pkg/rs/run-model" "pkg/rs/diagnostics"
+    commit "ece94cc7b35ab130d5d68e73a97dae5ce6f81617"
+    detail "A file that a check of files or directories selects but, grouped by a kind, holds under no target (a .rs file under no crate, which the plan skips as no-targets) now counts as unchecked even when other actions, such as the core ones, check it. plan's unchecked= and the check and fix summaries count it, a note names it with the action and the kind, and under policy { unchecked withhold } it withholds the check with RELMAP-EXE026 naming the action that left it. Tests, actions without a check form and opt-in actions are no judge of it."
+}
