@@ -454,7 +454,7 @@ fn draft<'s>(
         library::draft_entry("suggest", &candidates),
     )
     .unwrap_or_default();
-    let decls = run_model::convert::decls(&declared);
+    let decls = run_model::convert::decls(&declared, &survey.catalog);
     // The opt-in actions to enable, and the namespaces with an action
     // that would run on something found.
     let mut enables: Vec<String> = Vec::new();

@@ -1,0 +1,15 @@
+// The committed/base map with a crate tests directory in scope.
+repo demo {
+    import "$relmap/profiles/core/profile.kdl"
+    import "$relmap/profiles/go/profile.kdl"
+    import "$relmap/profiles/rust/profile.kdl"
+    import "$relmap/profiles/python/profile.kdl"
+    import "$relmap/profiles/node/profile.kdl"
+    import "$relmap/profiles/go/tools.kdl"
+    import "$relmap/profiles/rust/tools.kdl"
+    import "$relmap/profiles/python/tools.kdl"
+    import "$relmap/profiles/node/tools.kdl"
+
+    area "pkg" "src" "svc" "map" "tests"
+    disable go.gofmt python.ruff-check python.ruff-format
+}

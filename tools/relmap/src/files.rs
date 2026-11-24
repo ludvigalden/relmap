@@ -233,7 +233,7 @@ fn git_inputs(
                 .unwrap_or_else(|| map_model::Site::new(String::new(), None)),
         });
     }
-    let decls = run_model::convert::decls(declared);
+    let decls = run_model::convert::decls(declared, catalog);
     let mut generated: Vec<String> = run_model::plan::generated_outputs(&decls, index)
         .into_iter()
         .map(|(_, pattern)| pattern)

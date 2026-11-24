@@ -160,7 +160,8 @@ An exception is one line with a reason, in one of three forms:
 `reason` is required. Every exception in force is listed by each
 `relmap check`, with its form, target and reason
 (`committed-tests: allowed path "pkg/**": …`); a `kind=` exception
-switches the rule off for a whole language and reads that way.
+switches the rule off for a whole language and reads that way. A class
+that inherits a library's class is of that library's language.
 
 `vet map` refuses an exception that names two forms or none, or a
 `kind` that is no library and no unit kind (`RELMAP-TST021`); one that
