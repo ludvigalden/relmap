@@ -1,66 +1,28 @@
 defaults kind=relmap fixture="run/libs/terraform"
 
 // ---- terraform library ----
-
-// terraform.terraform-fmt: the files that differ, exit 3.
-case libs-terraform-fmt-findings {
-    env "STUB_TOOLS" "%tree%/rec/fmt-findings:%tree%/rec/versions"
-    env "STUB_ROOT" "%tree%"
-    step "stub" "link" "%case%/bin" "terraform"
-    run "check" "--only" "terraform.terraform-fmt" "modules/net" "--json"
-    exit 1
-    records "expect/fmt-findings.jsonl"
-}
-
-// terraform.tofu-fmt, in place of terraform-fmt: the files that differ, exit 3.
-case libs-terraform-tofu-findings {
-    layer "run/libs/terraform-tofu"
-    env "STUB_TOOLS" "%tree%/rec/tofu-findings:%tree%/rec/versions"
-    env "STUB_ROOT" "%tree%"
-    step "stub" "link" "%case%/bin" "tofu"
-    run "check" "--only" "terraform.tofu-fmt" "modules/net" "--json"
-    exit 1
-    records "expect/tofu-findings.jsonl"
-}
-
-// terraform.terragrunt-hclfmt: one file per invocation, its absolute path made relative.
-case libs-terraform-hclfmt-findings {
-    env "STUB_TOOLS" "%tree%/rec/hclfmt-findings:%tree%/rec/versions"
-    env "STUB_ROOT" "%tree%"
-    step "stub" "link" "%case%/bin" "terragrunt"
-    run "check" "--only" "terraform.terragrunt-hclfmt" "live/app" "--json"
-    exit 1
-    records "expect/hclfmt-findings.jsonl"
-}
-
-// terraform.tflint-check: issues of the bundled rules, exit 2; paths from the module's directory.
-case libs-terraform-tflint-findings {
-    env "STUB_TOOLS" "%tree%/rec/tflint-findings:%tree%/rec/versions"
-    env "STUB_ROOT" "%tree%"
-    step "stub" "link" "%case%/bin" "tflint"
-    run "check" "--only" "terraform.tflint-check" "modules/net" "--json"
-    exit 1
-    records "expect/tflint-findings.jsonl"
-}
-
-// terraform.terraform-validate: the stack initialised in scratch, one diagnostic.
-case libs-terraform-validate-findings {
-    env "STUB_TOOLS" "%tree%/rec/validate-findings:%tree%/rec/versions"
-    env "STUB_ROOT" "%tree%"
-    step "stub" "link" "%case%/bin" "terraform" "sh"
-    run "check" "--only" "terraform.terraform-validate" "stacks/web" "--json"
-    exit 1
-    records "expect/validate-findings.jsonl"
-}
-
-// terraform.terraform-docs-generate: the module's README is missing.
-case libs-terraform-docs-findings {
-    env "STUB_TOOLS" "%tree%/rec/docs-findings:%tree%/rec/versions"
-    env "STUB_ROOT" "%tree%"
-    step "stub" "link" "%case%/bin" "terraform-docs"
-    run "check" "--only" "terraform.terraform-docs-generate" "modules/net" "--json"
-    exit 1
-    records "expect/docs-findings.jsonl"
+table parsers {
+    template {
+        layer "%row.layer%"
+        step "stub" "link" "%case%/bin" "%row.tools%"
+        env "STUB_TOOLS" "%tree%/rec/%row.rec%:%tree%/rec/versions"
+        env "STUB_ROOT" "%tree%"
+        run "check" "--only" "%row.only%" "%row.target%" "--json"
+        exit 1
+        records "expect/%row.rec%.jsonl"
+    }
+    // terraform.terraform-fmt: the files that differ, exit 3.
+    row fmt-findings only=terraform.terraform-fmt target="modules/net" rec=fmt-findings tools=terraform
+    // terraform.tofu-fmt, in place of terraform-fmt: the files that differ, exit 3.
+    row tofu-findings only=terraform.tofu-fmt target="modules/net" rec=tofu-findings layer="run/libs/terraform-tofu" tools=tofu
+    // terraform.terragrunt-hclfmt: one file per invocation, its absolute path made relative.
+    row hclfmt-findings only=terraform.terragrunt-hclfmt target="live/app" rec=hclfmt-findings tools=terragrunt
+    // terraform.tflint-check: issues of the bundled rules, exit 2; paths from the module's directory.
+    row tflint-findings only=terraform.tflint-check target="modules/net" rec=tflint-findings tools=tflint
+    // terraform.terraform-validate: the stack initialised in scratch, one diagnostic.
+    row validate-findings only=terraform.terraform-validate target="stacks/web" rec=validate-findings tools="terraform sh"
+    // terraform.terraform-docs-generate: the module's README is missing.
+    row docs-findings only=terraform.terraform-docs-generate target="modules/net" rec=docs-findings tools=terraform-docs
 }
 
 // Every action of the library in effect, OpenTofu's formatter in place
