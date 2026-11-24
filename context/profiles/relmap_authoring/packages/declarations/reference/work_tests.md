@@ -273,6 +273,21 @@ work {
 A resolver writes nothing when it resolves, runs fast, and needs no
 network: it runs before every work run that names a reference.
 
+### Selecting by owner
+
+A reference is whatever key the resolver keeps work tests by: a work
+item, or the session or agent that wrote them. `relmap test --work KEY`
+is the selection by owner; there is no other flag for it, and relmap
+reads nothing of the key. Where the resolver nests keys (`a/b`, an
+agent beneath its session `a`), it answers for `a` with the
+directories of `a` and of `a/b`, never those of a sibling `c`, and for
+`a/b` with that owner's alone. An owner that holds no directory, nor
+does any owner beneath it, selects nothing: the run is `vacuous`, with
+exit 3. A directory an owner resolves to is checked as one named by its
+path: one inside the repository that git does not ignore
+(`RELMAP-WORK009`), or that holds a file git has (`RELMAP-WORK010`),
+refuses the run, and nothing of the owner's other directories runs.
+
 ### ctxmod work items
 
 A map that imports `$relmap/profiles/ctxmod/tools.kdl` resolves a
