@@ -25576,6 +25576,9 @@ case committed-test-inherited-class-formatted
     kind relmap
     fixture committed/base
     overlay inherits
+    layer committed/rust-versions
+    env STUB_TOOLS %tree%/rec/versions
+    step stub link %case%/bin cargo rustfmt cargo-clippy
     run plan check --only rust.rustfmt tests/tools/runner
     exit 0
     stdout rust.rustfmt@tests/tools/runner
