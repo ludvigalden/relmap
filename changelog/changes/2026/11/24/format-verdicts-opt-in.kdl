@@ -1,0 +1,8 @@
+change format-verdicts-opt-in {
+    summary "Run every format check fresh unless --remember-format asks"
+    category changed
+    impact public
+    touches "pkg/rs/run-exec" "tools/relmap" "context"
+    commit "aeea0edae8f27dccc1630410dad78ce9b1950f5f"
+    detail "check and fix no longer take or keep remembered clean format verdicts by default: every task runs fresh. --remember-format turns the memo on, keeping a clean format check's verdict and taking it for a later one over the same inputs, keyed as before. --no-cache still runs every format check and wins over --remember-format."
+}
