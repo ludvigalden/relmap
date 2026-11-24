@@ -13,22 +13,17 @@ case libs-php-phpunit-failure {
     stdout "\"path\":\"tests/CalcTest.php\",\"line\":14"
 }
 
-// php.php-lint: php -l's parse error (exit 255).
-case libs-php-lint-findings {
-    env "STUB_TOOLS" "%tree%/rec/lint-findings:%tree%/rec/versions"
-    env "STUB_ROOT" "%tree%"
-    step "stub" "link" "%case%/bin" "php" "mago"
-    run "check" "--only" "php.php-lint" "--json"
-    exit 1
-    records "expect/lint-findings.jsonl"
-}
-
-// php.mago-format: the dry run's diff headers, and a parse error.
-case libs-php-magofmt-findings {
-    env "STUB_TOOLS" "%tree%/rec/mago-format-findings:%tree%/rec/versions"
-    env "STUB_ROOT" "%tree%"
-    step "stub" "link" "%case%/bin" "php" "mago"
-    run "check" "--only" "php.mago-format" "--json"
-    exit 1
-    records "expect/magofmt-findings.jsonl"
+table parsers {
+    template {
+        step "stub" "link" "%case%/bin" "php" "mago"
+        env "STUB_TOOLS" "%row.stub-tools%"
+        env "STUB_ROOT" "%tree%"
+        run "check" "--only" "%row.only%" "--json"
+        exit 1
+        records "expect/%row.rec%.jsonl"
+    }
+    // php.php-lint: php -l's parse error (exit 255).
+    row lint-findings only=php.php-lint rec=lint-findings stub-tools="%tree%/rec/lint-findings:%tree%/rec/versions"
+    // php.mago-format: the dry run's diff headers, and a parse error.
+    row magofmt-findings only=php.mago-format rec=magofmt-findings stub-tools="%tree%/rec/mago-format-findings:%tree%/rec/versions"
 }
