@@ -1,33 +1,19 @@
 defaults kind=relmap fixture="run/libs/config"
 
 // ---- config library ----
-
-// config.cue-vet: a conflict, at both positions cue names.
-case libs-config-cuevet-findings {
-    env "STUB_TOOLS" "%tree%/rec/vet-findings:%tree%/rec/versions"
-    env "STUB_ROOT" "%tree%"
-    step "stub" "link" "%case%/bin" "cue" "pkl"
-    run "check" "--only" "config.cue-vet" "--json"
-    exit 1
-    records "expect/cuevet-findings.jsonl"
-}
-
-// config.cue-fmt: the files cue fmt would rewrite.
-case libs-config-cuefmt-findings {
-    env "STUB_TOOLS" "%tree%/rec/fmt-findings:%tree%/rec/versions"
-    env "STUB_ROOT" "%tree%"
-    step "stub" "link" "%case%/bin" "cue" "pkl"
-    run "check" "--only" "config.cue-fmt" "--json"
-    exit 1
-    records "expect/cuefmt-findings.jsonl"
-}
-
-// config.pkl-eval: the error, at the module's own frame.
-case libs-config-pkleval-findings {
-    env "STUB_TOOLS" "%tree%/rec/eval-findings:%tree%/rec/versions"
-    env "STUB_ROOT" "%tree%"
-    step "stub" "link" "%case%/bin" "cue" "pkl"
-    run "check" "--only" "config.pkl-eval" "--json"
-    exit 1
-    records "expect/pkleval-findings.jsonl"
+table parsers {
+    template {
+        step "stub" "link" "%case%/bin" "cue" "pkl"
+        env "STUB_TOOLS" "%row.stub-tools%"
+        env "STUB_ROOT" "%tree%"
+        run "check" "--only" "%row.only%" "--json"
+        exit 1
+        records "expect/%row.rec%.jsonl"
+    }
+    // config.cue-vet: a conflict, at both positions cue names.
+    row cuevet-findings only=config.cue-vet rec=cuevet-findings stub-tools="%tree%/rec/vet-findings:%tree%/rec/versions"
+    // config.cue-fmt: the files cue fmt would rewrite.
+    row cuefmt-findings only=config.cue-fmt rec=cuefmt-findings stub-tools="%tree%/rec/fmt-findings:%tree%/rec/versions"
+    // config.pkl-eval: the error, at the module's own frame.
+    row pkleval-findings only=config.pkl-eval rec=pkleval-findings stub-tools="%tree%/rec/eval-findings:%tree%/rec/versions"
 }
