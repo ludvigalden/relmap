@@ -92,7 +92,7 @@ profile deno layer=ecosystem {
         about "Formats sources where a deno.json is"
         concern format
         on files {
-            classes es-source markdown json-config
+            classes es-source es-test markdown json-config
             not-tags generated fixture
         }
         group config
@@ -108,7 +108,7 @@ profile deno layer=ecosystem {
     action deno-lint kind=lint tool=deno.deno {
         about "Lints sources where a deno.json is"
         on files {
-            classes es-source
+            classes es-source es-test
             not-tags generated fixture
         }
         group config
@@ -132,7 +132,7 @@ profile deno layer=ecosystem {
             kinds deno-project
         }
         concern typecheck
-        covers es-source
+        covers es-source es-test
         network #true
         check "deno" "check" "." {
             ok 0

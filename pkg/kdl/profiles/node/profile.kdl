@@ -32,6 +32,18 @@ profile node layer=ecosystem {
         tags node code source
         glob "*.ts" "*.tsx" "*.mts" "*.cts" "*.js" "*.jsx" "*.mjs" "*.cjs"
     }
+    // A test file by its name, as the test runners collect it: a
+    // spec or test of Vitest, Jest, node --test or Bun, and Deno's
+    // NAME_test form. It is test code by construction, whether or not
+    // it calls a runner (one that only imports its cases, a table of
+    // them).
+    class es-test {
+        tags node code test
+        glob "*.test.ts" "*.test.tsx" "*.test.mts" "*.test.cts" "*.test.js" "*.test.jsx" "*.test.mjs" "*.test.cjs"
+        glob "*.spec.ts" "*.spec.tsx" "*.spec.mts" "*.spec.cts" "*.spec.js" "*.spec.jsx" "*.spec.mjs" "*.spec.cjs"
+        glob "*_test.ts" "*_test.tsx" "*_test.mts" "*_test.cts" "*_test.js" "*_test.jsx" "*_test.mjs" "*_test.cjs"
+        overrides es-source
+    }
     // The Node version a version manager installs, and the package
     // managers' own settings.
     class node-version-file {
@@ -65,7 +77,7 @@ profile node layer=ecosystem {
         // not a package, as a virtual Cargo workspace is no crate.
         marker "package.json" unless=node-workspace
         within node-workspace
-        contains es-source
+        contains es-source es-test
         manifests package-manifest
         identity {
             id json "package.json" "/name"

@@ -1,0 +1,17 @@
+// The test shapes: Rust and ES sources the rust and node libraries
+// read, with their test actions' expressions; Python and Go files whose
+// libraries are not imported and none of whose markers is in the tree.
+// Each case commits the near misses under shapes/, then copies in the
+// shapes from variants/shapes/ where it asks for them.
+repo demo {
+    import "$relmap/profiles/core/profile.kdl"
+    import "$relmap/profiles/rust/profile.kdl"
+    import "$relmap/profiles/node/profile.kdl"
+    import "$relmap/profiles/rust/tools.kdl"
+    import "$relmap/profiles/node/tools.kdl"
+
+    area "shapes" "map"
+    disable rust.rustfmt
+
+    tests allow "shapes/allowed/**" reason="an excused directory a link points into"
+}

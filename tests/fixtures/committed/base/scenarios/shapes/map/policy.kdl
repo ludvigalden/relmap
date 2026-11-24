@@ -1,0 +1,6 @@
+// Every tracked file is held to the rule.
+repo demo {
+    policy {
+        committed-tests strict
+    }
+}
