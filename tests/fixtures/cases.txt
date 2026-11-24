@@ -17121,6 +17121,21 @@ case libs-kubernetes-run-withheld-kubeconfig
     stderr from the tasks that do not declare them:
     stderr KUBECONFIG; --env-allow NAME passes one
 
+# An action of the repository that declares KUBECONFIG itself receives
+# an exported one, masked where relmap shows the value, and nothing is
+# noted as withheld.
+case libs-kubernetes-run-declared-kubeconfig
+    kind relmap
+    fixture run/libs/kubernetes
+    layer run/libs/kubernetes-env
+    env KUBECONFIG %case%/exported-kubeconfig
+    run run sample.kubeconfig-declared
+    exit 0
+    stdout KUBECONFIG=***
+    stdout HOME=%case%/home
+    stdout-lacks exported-kubeconfig
+    stderr-lacks KUBECONFIG
+
 
 # ---- security library ----
 
