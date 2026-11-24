@@ -18479,6 +18479,175 @@ case files-uncommitted-written-before-plan
     stderr note: wrote .stamp, which the map declares and git does not keep
     file-holds .stamp 1.2.3
 
+# A write of an owned file git does not keep says what it changes: the
+# lines it removes and adds on stderr, the whole diff in the run's
+# `write` record. The .gitignore is written once, then edited by hand.
+case gitfiles-uncommitted-note-removed
+    kind relmap
+    fixture gitfiles/uncommitted
+    step git init -q -b main
+    step git add map notes.txt
+    step git commit -q -m base
+    step relmap files
+    step stub append .gitignore secret/
+    run check
+    exit 0
+    stderr note: wrote .gitignore, which the map declares and git does not keep: removed secret/; added nothing
+    file-lacks .gitignore secret/
+
+case gitfiles-uncommitted-note-removed-and-added
+    kind relmap
+    fixture gitfiles/uncommitted
+    step git init -q -b main
+    step git add map notes.txt
+    step git commit -q -m base
+    step relmap files
+    step stub subst .gitignore /map.local/ /stale/
+    step stub append .gitignore secret/
+    run test
+    exit 3
+    stderr note: wrote .gitignore, which the map declares and git does not keep: removed /stale/, secret/; added /map.local/
+    file-holds .gitignore /map.local/
+
+case gitfiles-uncommitted-note-created
+    kind relmap
+    fixture gitfiles/uncommitted
+    step git init -q -b main
+    step git add map notes.txt
+    step git commit -q -m base
+    run check --only files
+    exit 1
+    stderr note: wrote .gitignore, which the map declares and git does not keep: created it
+    file-holds .gitignore /map.local/
+
+case gitfiles-uncommitted-json-record
+    kind relmap
+    fixture gitfiles/uncommitted
+    step git init -q -b main
+    step git add map notes.txt
+    step git commit -q -m base
+    step relmap files
+    step stub append .gitignore secret/
+    run check --json
+    exit 0
+    stdout {"type":"write","path":".gitignore","file":"core.gitignore","done":true,"created":false,"summary":"removed secret/; added nothing","removed":["secret/"],"added":[],"diff":"--- a/.gitignore\n+++ b/.gitignore\n
+    stdout \n /.gitignore\n-secret/\n"}
+
+# The plan lists the write as a task of its own, phase 0, with what it
+# would change, and counts it; its JSON is the run's record, not done.
+case gitfiles-uncommitted-plan-lists-write
+    kind relmap
+    fixture gitfiles/uncommitted
+    step git init -q -b main
+    step git add map notes.txt
+    step git commit -q -m base
+    step relmap files
+    step stub append .gitignore secret/
+    run plan check
+    exit 0
+    stdout files  write owned            0     1  .gitignore, which git does not keep: removes secret/; adds nothing
+    stdout unchecked=2 writes=1
+    file-holds .gitignore secret/
+
+case gitfiles-uncommitted-plan-json
+    kind relmap
+    fixture gitfiles/uncommitted
+    step git init -q -b main
+    step git add map notes.txt
+    step git commit -q -m base
+    step relmap files
+    step stub append .gitignore secret/
+    run plan check --json
+    exit 0
+    stdout {"type":"write","path":".gitignore","file":"core.gitignore","done":false,"created":false,"summary":"removes secret/; adds nothing","removed":["secret/"],"added":[]
+    stdout "writes":1
+    file-holds .gitignore secret/
+
+# --no-owned-writes leaves the file's bytes alone: check's files task
+# reports it as not current, and the plan lists no write.
+case gitfiles-uncommitted-no-owned-writes-check
+    kind relmap
+    fixture gitfiles/uncommitted
+    step git init -q -b main
+    step git add map notes.txt
+    step git commit -q -m base
+    step relmap files
+    step stub append .gitignore secret/
+    run check --no-owned-writes --json
+    exit 1
+    stdout "rule":"RELMAP-FILE001","severity":"error","message":".gitignore is not what the map declares"
+    stderr-lacks note: wrote
+    stdout-lacks "type":"write"
+    file-holds .gitignore /.gitignore\nsecret/\n
+
+case gitfiles-uncommitted-no-owned-writes-plan
+    kind relmap
+    fixture gitfiles/uncommitted
+    step git init -q -b main
+    step git add map notes.txt
+    step git commit -q -m base
+    step relmap files
+    step stub append .gitignore secret/
+    run plan check --no-owned-writes
+    exit 0
+    stdout-lacks write
+    file-holds .gitignore secret/
+
+# A verb without a files task warns of what it leaves alone; fix writes
+# no owned file and its files task reports the file.
+case gitfiles-uncommitted-no-owned-writes-test
+    kind relmap
+    fixture gitfiles/uncommitted
+    step git init -q -b main
+    step git add map notes.txt
+    step git commit -q -m base
+    step relmap files
+    step stub append .gitignore secret/
+    run test --no-owned-writes
+    exit 3
+    stderr warning[RELMAP-FILE001]: .gitignore is not what the map declares: writing it removes secret/; adds nothing; --no-owned-writes leaves it as it is
+    stderr-lacks note: wrote
+    file-holds .gitignore secret/
+
+case gitfiles-uncommitted-no-owned-writes-fix
+    kind relmap
+    fixture gitfiles/uncommitted
+    step git init -q -b main
+    step git add map notes.txt
+    step git commit -q -m base
+    step relmap files
+    step stub append .gitignore secret/
+    run fix --no-owned-writes --json
+    exit 1
+    stdout "rule":"RELMAP-FILE001","severity":"error","message":".gitignore is not what the map declares"
+    stderr-lacks warning[RELMAP-FILE001]
+    file-holds .gitignore secret/
+
+# A current file is neither written, said nor planned.
+case gitfiles-uncommitted-current
+    kind relmap
+    fixture gitfiles/uncommitted
+    step git init -q -b main
+    step git add map notes.txt
+    step git commit -q -m base
+    step relmap files
+    run check --json
+    exit 0
+    stderr-lacks note: wrote
+    stdout-lacks "type":"write"
+
+case gitfiles-uncommitted-current-plan
+    kind relmap
+    fixture gitfiles/uncommitted
+    step git init -q -b main
+    step git add map notes.txt
+    step git commit -q -m base
+    step relmap files
+    run plan check
+    exit 0
+    stdout-lacks write
+    stdout plan: tasks=0 skipped=0 files=2 unchecked=2
+
 # The files task of check: an owned file that is not current is a
 # finding of its own task, and fails the run.
 case files-check-task
