@@ -40,7 +40,9 @@ use tool_store::Store;
 use crate::Exit;
 use crate::vet::{self, Mapped};
 
-pub(crate) use commits::{git_ok, identity_problems, message_problems, pending_ident, window_of};
+pub(crate) use commits::{
+    Bounds, git_ok, identity_problems, judged, message_problems, pending_ident, window_of,
+};
 pub(crate) use discover::{DiscoverFlags, discover};
 pub(crate) use plan::plan;
 pub(crate) use probe::probe;
@@ -267,7 +269,7 @@ pub(crate) struct World {
 /// The declarations in effect of a map read at `root`, each site shown
 /// from the root.
 pub(crate) fn decls_of(mapped: &Mapped, root: &Path) -> Decls {
-    let mut decls = run_model::convert::decls(&mapped.declared);
+    let mut decls = run_model::convert::decls(&mapped.declared, &mapped.catalog);
     for kind in mapped.catalog.kind_names() {
         decls.kind_markers.insert(
             kind.to_owned(),

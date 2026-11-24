@@ -1,0 +1,35 @@
+release relmap version="0.5.0" channel=stable {
+    summary "Identities over history, test binds, work crates"
+    paragraph "check judges commit identities over merges, pushes and the whole history, a test case binds the unit its definition names, a work-test directory's own crates run as crates, and rust.check type-checks for another target triple."
+    includes app-headless-callback cfg-not-test-is-no-test class-inherits commit-identities-history committed-tests-shapes deploy-oidc-immutable-subject deploy-probe-saved-plans-log empty-download-fails-closed fixture-json-seconds go-toolchain-patchless-line owned-write-notes references-select-members release-actions-provenance release-actions-refusal-docs rust-check-target rust-work-crate-tests setup-relmap-container-ownership setup-relmap-unusable-token test-binds-relation unchecked-untargeted vet-homebrew-formula work-owner-selection worker-bindings-attribute yaml-pin-documents
+    section added {
+        item "Judge commit identities in merges, pushes and the whole history" covers=commit-identities-history
+        item "Bind a test case to a unit, held against what its engine derives" covers=test-binds-relation
+        item "Run a work-test directory's standalone crates as crates" covers=rust-work-crate-tests
+        item "Type-check rust.check for another target triple" covers=rust-check-target
+        item "Find more test shapes, links and unread test files in committed-tests" covers=committed-tests-shapes
+        item "Say what an uncommitted owned write changes; leave them with a flag" covers=owned-write-notes
+        item "Read worker bindings written as a bindings attribute" covers=worker-bindings-attribute
+        item "Let a class inherit the classes it is read as" covers=class-inherits
+        item "Refuse a homebrew-tap delivery with no formula in vet map" covers=vet-homebrew-formula
+        item "Create the GitHub App from a headless host" covers=app-headless-callback
+    }
+    section changed {
+        item "Describe selecting work tests by owner through the work resolver" covers=work-owner-selection
+        item "Refuse a token the local setup-relmap action cannot use" covers=setup-relmap-unusable-token
+        item "Document the immutable OIDC subject form for deploy identities" covers=deploy-oidc-immutable-subject
+    }
+    section fixed {
+        item "Count a file its kind's judge cannot place as unchecked" covers=unchecked-untargeted
+        item "Take no cfg(not(test)) item for committed test code" covers=cfg-not-test-is-no-test
+        item "Lint an OpenAPI document when a file it references is asked for" covers=references-select-members
+        item "Read a YAML pin from the document of the file that holds it" covers=yaml-pin-documents
+        item "Install the first release of a go.mod go line without a patch" covers=go-toolchain-patchless-line
+        item "Refuse an empty artifact download directory" covers=empty-download-fails-closed
+        item "Request npm provenance only from public repositories" covers=release-actions-provenance
+        item "Name the refused release call; document private Homebrew assets" covers=release-actions-refusal-docs
+        item "Trust the checkout in a container job" covers=setup-relmap-container-ownership
+        item "Say saved plans only when the deploy probe saved one" covers=deploy-probe-saved-plans-log
+    }
+    sealed at="2252b3a12fafb2cf98b75b9d3d0237549055797f"
+}

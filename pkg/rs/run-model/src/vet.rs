@@ -2114,6 +2114,12 @@ impl Vet<'_> {
                 "declares attach; only an action on the repository is attached to units",
             );
         }
+        if !action.references.is_empty() && action.on.level != ScopeLevel::Files {
+            problem(
+                self,
+                "declares references; only an action on files reads them in its members",
+            );
+        }
         if !action.member.is_empty() && action.on.level == ScopeLevel::Repo {
             problem(
                 self,
@@ -2794,7 +2800,7 @@ impl Vet<'_> {
     /// decides, configurations no claim can read, and classes no action
     /// claims for a concern its actions serve.
     fn choices(&mut self) {
-        let mut decls = crate::convert::decls(self.declared);
+        let mut decls = crate::convert::decls(self.declared, self.catalog);
         let prefix = format!("{}/", self.root.display());
         for choose in &mut decls.chooses {
             if let Some(shown) = choose.site.strip_prefix(&prefix) {

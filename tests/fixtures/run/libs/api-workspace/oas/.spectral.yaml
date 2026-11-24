@@ -1,0 +1,9 @@
+extends: ["spectral:oas"]
+rules:
+  operation-operationId:
+    description: Every operation needs an operationId.
+    given: "$.paths[*][get,put,post,delete,patch]"
+    severity: error
+    then:
+      field: operationId
+      function: truthy

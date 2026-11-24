@@ -123,13 +123,15 @@ schema map version="0" {
             field key TrailerKey
             field values "list<Text>"
         }
-        // `author ["NAME"] { email "…"… }`, and `committer` alike: an
-        // identity by its name (any name without one) and its addresses
-        // (any address without one), the addresses compared without
-        // regard to case.
+        // `author ["NAME"] [until="SHA"] { email "…"… }`, and
+        // `committer` alike: an identity by its name (any name without
+        // one) and its addresses (any address without one), the
+        // addresses compared without regard to case. `until` bounds it
+        // to the commit SHA names and the commits that one reaches.
         object CommitAuthor {
             field name "optional<Text>"
             field emails "list<String>"
+            field until "optional<String>"
         }
     }
 
@@ -372,6 +374,7 @@ schema map version="0" {
     }
     node author type=CommitAuthor parent=commits {
         field name arg=0
+        field until property=until
         field emails {
             from {
                 children email {
@@ -382,6 +385,7 @@ schema map version="0" {
     }
     node committer type=CommitAuthor parent=commits {
         field name arg=0
+        field until property=until
         field emails {
             from {
                 children email {

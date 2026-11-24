@@ -12,21 +12,22 @@
 # passed that skipped only what the change since a gated tree does not
 # reach. So:
 #
-# - A push whose tree is gated (a pull request merged onto the base it
-#   was gated on) runs neither.
-# - A push whose previous head (EVENT_BEFORE) is gated runs the fixture
-#   suite when relmap selects any of its cases for the changed paths,
-#   and the action tests when .github/ changed.
+# - A push whose tree is gated (a branch merged onto the main it was
+#   gated on) runs neither.
+# - A push whose previous head (BEFORE) is gated runs the fixture suite
+#   when relmap selects any of its cases for the changed paths, and the
+#   action tests when .github/ changed.
 # - Any other push runs both.
-# - A pull request selects in the same way against its base. A draft
-#   runs no fixtures, and records nothing; nor does a pull request whose
-#   base is not gated.
+# - A run started by hand (workflow_dispatch) on a branch selects in
+#   the same way against the branch's merge base with origin/main
+#   (BASE, else computed), and records its tree only when that base is
+#   gated. Started by hand on main itself, it runs everything.
 #
-# Inputs (environment): EVENT (github.event_name), BASE (the pull
-# request's base sha), BEFORE (the push's previous head), DRAFT ('true'
-# for a draft pull request), GITHUB_REPOSITORY, GH_TOKEN, GITHUB_OUTPUT.
-# relmap, gh and git on PATH; HEAD the commit under test with its
-# history.
+# Inputs (environment): EVENT (github.event_name), BEFORE (the push's
+# previous head), BASE (optional: the merge base a run by hand selects
+# against), GITHUB_REPOSITORY, GH_TOKEN, GITHUB_OUTPUT. relmap, gh and
+# git on PATH; HEAD the commit under test with its history, and
+# origin/main fetched.
 set -euo pipefail
 
 out() { echo "$1=$2" | tee -a "$GITHUB_OUTPUT"; }
@@ -57,16 +58,18 @@ select_since() {
 }
 
 case "${EVENT:?}" in
-  pull_request)
-    if [ "${DRAFT:-false}" = true ]; then
-      echo "a draft pull request runs no fixtures; mark it ready to run them"
-      out fixtures false
-      if git diff --quiet "${BASE:?}" HEAD -- .github; then out actions false; else out actions true; fi
-      out record false
+  workflow_dispatch)
+    base="${BASE:-$(git merge-base HEAD origin/main 2>/dev/null || true)}"
+    if [ -z "$base" ] || [ "$base" = "$(git rev-parse HEAD)" ]; then
+      echo "a run by hand with no branch point before it: running everything"
+      out fixtures true
+      out actions true
+      out record true
     else
-      select_since "${BASE:?}"
-      if gated "$BASE"; then out record true; else
-        echo "the base $BASE has no gated tree: this run records none"
+      echo "a run by hand: selecting against the merge base $base"
+      select_since "$base"
+      if gated "$base"; then out record true; else
+        echo "the merge base $base has no gated tree: this run records none"
         out record false
       fi
     fi

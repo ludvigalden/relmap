@@ -62,7 +62,8 @@ apply to them.
   declares `workspaces` for another tool is a member of the pnpm
   workspace, not a workspace of its own;
 - `within KIND` — the enclosing kind a member must sit in;
-- `contains CLASS...` — the file classes a member's files belong to;
+- `contains CLASS...` — the file classes a member's files belong to
+  (with every class that inherits one);
 - `manifests CLASS...` — the manifests that carry the unit's identity;
 - `identity { ... }` — the extractors that yield it;
 - `envs METHOD OPERANDS` — a component's deploy environments, one per

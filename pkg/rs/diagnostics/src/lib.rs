@@ -1048,6 +1048,10 @@ codes! {
     /// ends no line.
     COMMIT_TEXT = "RELMAP-COMMIT012", "commit-text", Error,
         "<commit>: the message <reason>";
+    /// The bound of an identity list's entry (`until`) names no commit
+    /// of the repository, or one HEAD does not descend from.
+    COMMIT_BOUND = "RELMAP-COMMIT013", "commit-bound", Error,
+        "the bound <sha> of <identity> <reason>";
 
     // ---- discovery of a suite's cases (RELMAP-EXE040…050) ------------------
     /// A discovery could not be carried out: its command did not exit

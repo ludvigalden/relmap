@@ -1,0 +1,15 @@
+// The crates under tests/tools are a runner the suite runs, not test
+// code: their sources displace the test class every Rust file under a
+// tests directory takes, and inherit the source class, so what reads
+// Rust sources (the test names a source may not hold, rustfmt) reads
+// them with no declaration restated.
+repo demo {
+    class runner-source {
+        tags rust code source
+        glob "*/src/**/*.rs" {
+            in-dir "tests/tools"
+        }
+        overrides rust-test
+        inherits rust-source
+    }
+}

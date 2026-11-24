@@ -1,0 +1,8 @@
+// A bound in this machine's layer, which judges no history.
+repo demo {
+    commits {
+        author until="0123456789abcdef0123456789abcdef01234567" {
+            email "old@example.invalid"
+        }
+    }
+}

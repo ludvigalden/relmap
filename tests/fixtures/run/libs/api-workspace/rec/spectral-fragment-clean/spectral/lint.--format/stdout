@@ -1,0 +1,18 @@
+{
+  "$schema": "http://json.schemastore.org/sarif-2.1.0-rtm.6.json",
+  "version": "2.1.0",
+  "runs": [
+    {
+      "tool": {
+        "driver": {
+          "name": "spectral",
+          "rules": [],
+          "version": "6.16.3",
+          "informationUri": "https://github.com/stoplightio/spectral"
+        }
+      },
+      "results": [],
+      "artifacts": []
+    }
+  ]
+}

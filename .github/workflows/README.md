@@ -1,8 +1,12 @@
 # relmap's workflows
 
 - `ci.yml` is relmap's own gate: it builds this tree's relmap once,
-  checks, runs the fixture suite in shards (on a pull request only when
-  the change reaches it) and releases relmap itself.
+  checks and runs the fixture suite in shards, on pushes to main and by
+  hand for a branch (`gh workflow run gate --ref BRANCH`); pull
+  requests start no run, and a newer push to main cancels an older
+  run.
+- `release.yml` releases relmap itself once the gate has passed on
+  main; it is never cancelled.
 - `relmap.yml` is the reusable workflow any repository with a `map/`
   calls: it runs the checks and tests that repository's map declares,
   and on its default branch publishes what `relmap decide` releases.
@@ -11,10 +15,11 @@
 ## The caller file
 
 GitHub runs no workflow a repository does not hold, so a repository
-holds one file that calls `relmap.yml`. The relmap App's onboarding
-opens a pull request adding
-[`.github/app/onboarding/relmap.yml`](../app/onboarding/relmap.yml) as
-`.github/workflows/relmap.yml`, with the App's ID filled in:
+holds one file that calls `relmap.yml`: a copy of
+[`.github/caller/relmap.yml`](../caller/relmap.yml) as
+`.github/workflows/relmap.yml`, taken as it is. relmap's usage context
+(`reference/github_workflows.md` in its running package) says what a
+repository sets up first and how to choose its triggers:
 
 ```yaml
 name: relmap
@@ -22,11 +27,11 @@ name: relmap
 on:
   push:
     branches: [main]
-  pull_request:
+  workflow_dispatch:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  cancel-in-progress: false
 
 permissions: {}
 
@@ -40,14 +45,17 @@ jobs:
       id-token: write
     secrets: inherit
     with:
-      app-id: "123456"
+      app-id: ${{ vars.RELMAP_APP_ID }}
 ```
 
-Every input is an override, listed commented out in the file with its
-default. Without any, `relmap check` and `relmap test` run what the map
-declares, and releases go out when the map says what to build (below).
-A repository whose default branch is not `main` names its own under
-`push`.
+Every other input is an override, listed commented out in the file with
+its default. Without any, `relmap check` and `relmap test` run what the
+map declares, and releases go out when the map says what to build
+(below). A repository whose default branch is not `main` names its own
+under `push`. Pull requests start no run unless the repository adds
+`pull_request:` to `on`: each run bills minutes, and a run by hand
+(`gh workflow run relmap --ref BRANCH`) checks a branch when it is
+wanted.
 
 ## What runs when
 
@@ -91,7 +99,7 @@ A repository whose default branch is not `main` names its own under
 
 | Input                            | Default                      | What it does                                                                                                   |
 | -------------------------------- | ---------------------------- | -------------------------------------------------------------------------------------------------------------- |
-| `app-id`                         | `vars.RELMAP_APP_ID`         | the relmap App's ID; onboarding writes it into the caller file                                                 |
+| `app-id`                         | `vars.RELMAP_APP_ID`         | the relmap App's ID; the caller file passes `vars.RELMAP_APP_ID`                                               |
 | `checks`                         | `true`                       | run `relmap check`                                                                                             |
 | `tests`                          | `true`                       | run `relmap test`                                                                                              |
 | `install`                        | `true`                       | run `relmap install` first: the install actions the map declares, where needed                                 |
@@ -173,9 +181,10 @@ job it adds to nothing.
 
 ## Concurrency
 
-The caller file holds one run per workflow and ref: a pull request's
-newer push cancels its older run, and runs on the default branch wait
-for each other, so a publish is never cut off. While one runs, GitHub
+The caller file holds one run per workflow and ref, and its runs wait
+for each other rather than cancel, so a publish is never cut off. A
+repository that publishes nothing (`releases: "false"`) may cancel
+instead. While one runs, GitHub
 keeps one waiting run per group and replaces it with a newer one, as
 relmap's own gate does; a release whose build commit's run was so
 replaced waits, with a warning, until that commit's run is re-run.
@@ -274,12 +283,13 @@ The publishers' credentials stay the repository's:
 
 ## Testing
 
-[`../app/onboarding/test.sh`](../app/onboarding/test.sh) holds the
-caller file to this workflow without GitHub: the ref it names, the
-inputs it passes and shows (each with this workflow's default), the
-placeholder onboarding fills in, `secrets: inherit`, the permissions
-(exactly what the jobs ask for), and the concurrency (the caller's, none
-here). It then breaks a copy of the caller in each of those ways and
+[`../caller/test.sh`](../caller/test.sh) holds the caller file to this
+workflow without GitHub: the ref it names, its triggers (pushes and
+runs by hand), the inputs it passes and shows (each with this
+workflow's default), the App's ID from `vars.RELMAP_APP_ID` and no
+placeholder to fill in, `secrets: inherit`, the permissions (exactly
+what the jobs ask for), and the concurrency (the caller's, never
+cancelling; none here). It then breaks a copy of the caller in each of those ways and
 checks each is caught, and, with actionlint at hand, lints the pair
 with the call made local, which checks the inputs' names against this
 workflow's. `relmap check .github` lints this workflow with actionlint.

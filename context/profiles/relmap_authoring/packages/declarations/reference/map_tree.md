@@ -230,8 +230,9 @@ A `facet` groups tags; a tag may name a `parent` tag and carries a
 declared once and referenced everywhere by its name.
 
 A `class` names a set of files. The files its globs match carry the
-class's tags and attributes, and an `overrides` class gives way to it
-on those files:
+class's tags and attributes, an `overrides` class gives way to it on
+those files, and a declaration that names an `inherits` class names
+it too:
 
 - `glob PATTERN...` — patterns expanded against the tree; a child
   `in-dir "DIR"` scopes them below one directory;
@@ -242,7 +243,35 @@ on those files:
   must hold; a class of `content` alone tests every file;
 - `tags TAG...` — tags the matched files carry;
 - `set KEY VALUE` — attributes, keyed and repeatable;
-- `overrides CLASS` — the class displaced on matched files.
+- `overrides CLASS` — the class displaced on matched files;
+- `inherits CLASS...` — the classes its files also answer to. Wherever
+  a declaration names one of them, directly or through what that one
+  inherits, it names this class too: an action's or a choice's
+  `classes` and `covers`, a work block's `test-names class=`, a kind's
+  `contains` and `manifests`; and a `tests allow kind=` of their
+  language covers its files. Tags and attributes are not inherited:
+  the class states its own.
+
+`overrides` decides which class a file takes; `inherits` decides what
+else that class is read as. A class that takes files from a library's
+class, yet should be read as another of the library's classes, says
+both, and the library's declarations reach it with nothing restated.
+The crates under `tests/tools` below are a runner, not tests: their
+sources leave the test class every Rust file under a `tests/`
+directory takes, and `rust.rustfmt` formats them and the
+committed-tests rule looks for test names in them as in any Rust
+source:
+
+```kdl
+class runner-source {
+    tags rust code source
+    glob "*/src/**/*.rs" {
+        in-dir "tests/tools"
+    }
+    overrides rust-test
+    inherits rust-source
+}
+```
 
 A file that `.gitattributes` marks `linguist-generated` (set, or
 `=true`) carries the `generated` tag whatever its class, as GitHub

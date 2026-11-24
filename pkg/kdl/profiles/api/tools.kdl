@@ -385,15 +385,18 @@ profile api layer=ecosystem {
     }
 
     // Spectral's standalone build, at the version of the CLI package a
-    // repository depends on. Its rulesets are the ones it bundles: a
-    // repository that overrides them in its package manager runs its
-    // own installed Spectral instead, so the linter is opt-in.
+    // repository depends on: the version the lockfile resolved, else
+    // the version the root manifest or the pnpm catalog names. Its
+    // rulesets are the ones it bundles: a repository that overrides
+    // them in its package manager runs its own installed Spectral
+    // instead, so the linter is opt-in.
     tool spectral {
         about "Spectral, the OpenAPI and AsyncAPI linter"
         version "spectral" "--version" match=#"^(?<version>\d+\.\d+\.\d+)"#
         pin yaml "pnpm-lock.yaml" "/importers/./devDependencies/@stoplight~1spectral-cli/version" match=#"^(?<version>\d+\.\d+\.\d+)"#
         pin json "package-lock.json" "/packages/node_modules~1@stoplight~1spectral-cli/version"
         pin line "package.json" #"^\s*"@stoplight/spectral-cli":\s*"(?<version>\d+\.\d+\.\d+)""#
+        pin yaml "pnpm-workspace.yaml" "/catalog/@stoplight~1spectral-cli" match=#"^(?<version>\d+\.\d+\.\d+)$"#
         versions git "https://github.com/stoplightio/spectral" tag=#"^v(?<version>\d+\.\d+\.\d+)$"# require-asset=#true
         default-version "6.15.0"
         provide host
@@ -407,12 +410,15 @@ profile api layer=ecosystem {
     }
     // The OpenAPI documents under a Spectral ruleset, one run per
     // ruleset, from its directory. Exit 1: a result at error severity.
+    // A document split across files reads the others through its
+    // `$ref`s: a request for one of them lints the document.
     action spectral-lint kind=lint tool=api.spectral default=off {
         about "Lints OpenAPI documents with the repository's Spectral ruleset"
         on files {
             classes openapi-spec openapi-spec-json
             not-tags generated fixture
         }
+        references "$ref"
         group config
         config ".spectral.yaml" ".spectral.yml" ".spectral.json" required=#true
         check "spectral" "lint" "--format" "sarif" "--quiet" "--ruleset" "{config}" "{files}" {

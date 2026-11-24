@@ -77,9 +77,9 @@ run() {
   : >"$work/gh.log"
   (
     cd "$work/repo"
-    PATH="$work/bin:$PATH" GITHUB_OUTPUT="$work/out" GITHUB_SHA="$HEAD_SHA" \
+    PATH="$work/bin:$PATH" GITHUB_OUTPUT="$work/out" GITHUB_SHA="${RUN_SHA:-$HEAD_SHA}" \
       GITHUB_REPOSITORY=o/r GITHUB_REF_NAME=main \
-      GITHUB_WORKFLOW_REF=o/r/.github/workflows/ci.yml@refs/heads/main \
+      GITHUB_WORKFLOW_REF="o/r/.github/workflows/${RUN_WORKFLOW:-ci.yml}@refs/heads/main" \
       FAKE_GH_LOG="$work/gh.log" "$here/plan.sh"
   ) >"$work/stdout" 2>"$work/stderr" || status=$?
   local verdict=ok
@@ -125,6 +125,15 @@ FAKE_GREEN="$OLD_SHA" run "one release at an older green commit" 0 '.count == 1 
 FAKE_GREEN="" run "one release at an older commit with no green run" 0 '.count == 0 and .waiting[0].version == "0.3.0"'
 grep -q "::warning title=release-plan::relmap 0.3.0 (v0.3.0) on stable is built from $OLD_SHA, which has no green run of ci.yml" "$work/stderr" ||
   { echo "  the waiting release's warning is missing"; failures=$((failures + 1)); }
+
+# A release workflow started by the gate's completion: its own commit
+# is main's newest, the gate passed INPUT_SHA, and the gate's workflow
+# file is the one whose green runs count.
+doc 3 "$(release 0.3.0 "$HEAD_SHA")" >"$FAKE_DECIDE"
+RUN_SHA="$OLD_SHA" INPUT_SHA="$HEAD_SHA" FAKE_GREEN="" run "the commit the gate passed needs no other run" 0 '.count == 1 and .log == ""'
+doc 3 "$(release 0.3.0 "$OLD_SHA")" >"$FAKE_DECIDE"
+RUN_WORKFLOW=release.yml INPUT_SHA="$HEAD_SHA" INPUT_GATE_WORKFLOW=ci.yml FAKE_GREEN="$OLD_SHA" run "an older commit is asked of the gate's workflow" 0 '.count == 1 and (.log | test("workflows/ci.yml/runs"))'
+RUN_WORKFLOW=release.yml INPUT_SHA="$HEAD_SHA" FAKE_GREEN="$OLD_SHA" run "without the gate's workflow, the run's own is asked" 1 "the green runs of release.yml at $OLD_SHA"
 
 doc 3 "$(release 0.3.0 "$OLD_SHA")" "$(release 0.4.0 "$HEAD_SHA")" "$(release 1.0.0 "$HEAD_SHA" other)" >"$FAKE_DECIDE"
 FAKE_GREEN="" run "two versions where the first waits" 0 '.count == 1 and .releases[0].line == "other" and ([.waiting[].version] == ["0.3.0", "0.4.0"])'

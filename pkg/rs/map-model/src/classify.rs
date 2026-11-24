@@ -585,7 +585,7 @@ impl Placer<'_> {
                     decl.markers.iter().any(|marker| marker.file == name)
                         || class
                             .as_ref()
-                            .is_some_and(|class| decl.manifests.contains(class))
+                            .is_some_and(|class| self.names(&decl.manifests, class))
                 }) {
                     placed.workspaces.insert((dir.clone(), kind.clone()));
                 }
@@ -608,6 +608,15 @@ impl Placer<'_> {
         (placed, home)
     }
 
+    /// Whether `named` names a file of `class`: the class or one it
+    /// inherits.
+    fn names(&self, named: &BTreeSet<String>, class: &str) -> bool {
+        self.catalog
+            .class_lineage(class)
+            .iter()
+            .any(|class| named.contains(*class))
+    }
+
     /// The class a file takes, as [`Classes::of`] places it.
     fn class(&self, path: &str, findings: &mut Vec<Finding>) -> Option<String> {
         self.classes.of(path, findings)
@@ -622,7 +631,7 @@ impl Placer<'_> {
             .catalog
             .kinds
             .iter()
-            .filter(|(_, kind)| kind.role == Role::Part && kind.contains.contains(class))
+            .filter(|(_, kind)| kind.role == Role::Part && self.names(&kind.contains, class))
             .filter(|(_, kind)| self.on(kind))
             .find_map(|(name, kind)| {
                 let within = kind.within.as_deref()?;
@@ -640,7 +649,7 @@ impl Placer<'_> {
                 self.catalog
                     .kinds
                     .get(name)
-                    .is_some_and(|decl| decl.contains.contains(class))
+                    .is_some_and(|decl| self.names(&decl.contains, class))
             })
         {
             components.insert(part.clone());
@@ -665,7 +674,7 @@ impl Placer<'_> {
             component.kinds.iter().any(|kind| {
                 self.catalog.kinds.get(kind).is_some_and(|decl| {
                     class.is_some_and(|class| {
-                        decl.contains.contains(class) || decl.manifests.contains(class)
+                        self.names(&decl.contains, class) || self.names(&decl.manifests, class)
                     })
                 })
             })

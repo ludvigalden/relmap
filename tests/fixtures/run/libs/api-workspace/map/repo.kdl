@@ -1,0 +1,11 @@
+// A pnpm 12 workspace that installs Spectral, with an OpenAPI document
+// split across files under a ruleset beside a document of one file.
+// The recorded tool outputs the cases replay are no part of it.
+repo sample {
+    import "$relmap/profiles/api/tools.kdl"
+    area "."
+    enable api.spectral-lint
+    exclude "recorded tool outputs" {
+        path "rec"
+    }
+}

@@ -150,6 +150,135 @@ fn floor(root: &Path, floor: &str) -> Floor {
     }
 }
 
+/// The bounds the committed identity lists name (`until`), each
+/// resolved against HEAD to the commits it reaches, itself included.
+#[derive(Default)]
+pub(crate) struct Bounds {
+    reach: BTreeMap<String, std::collections::HashSet<String>>,
+}
+
+impl Bounds {
+    /// Reads every bound of `lists`, once each: a bound that is no full
+    /// hash, names no commit of the repository, or names one HEAD does
+    /// not descend from is a problem, one per identity it bounds, and
+    /// then holds for no commit.
+    pub(crate) fn read(
+        root: &Path,
+        lists: &[(run_model::commits::Role, &[run_model::commits::Identity])],
+    ) -> (Self, Vec<run_model::commits::Problem>) {
+        let mut bounds = Bounds::default();
+        let mut broken: BTreeMap<String, &'static str> = BTreeMap::new();
+        let mut problems = Vec::new();
+        for (role, list) in lists {
+            for identity in list.iter() {
+                let Some(bound) = &identity.until else {
+                    continue;
+                };
+                if !bounds.reach.contains_key(bound) && !broken.contains_key(bound) {
+                    match reach(root, bound) {
+                        Ok(reach) => {
+                            bounds.reach.insert(bound.clone(), reach);
+                        }
+                        Err(reason) => {
+                            broken.insert(bound.clone(), reason);
+                        }
+                    }
+                }
+                if let Some(reason) = broken.get(bound) {
+                    problems.push(run_model::commits::Problem {
+                        code: &diagnostics::COMMIT_BOUND,
+                        message: format!(
+                            "the bound {bound} of the {} {} {reason}",
+                            match role {
+                                run_model::commits::Role::Author => "author",
+                                run_model::commits::Role::Committer => "committer",
+                            },
+                            identity.who()
+                        ),
+                    });
+                }
+            }
+        }
+        (bounds, problems)
+    }
+
+    /// Whether the commit `sha` is the bound or one the bound reaches;
+    /// never for a bound that could not be read.
+    pub(crate) fn within(&self, bound: &str, sha: &str) -> bool {
+        self.reach
+            .get(bound)
+            .is_some_and(|reach| reach.contains(sha))
+    }
+}
+
+/// The commits `bound` reaches, itself included, when it is a full hash
+/// of a commit HEAD descends from; else why not.
+fn reach(root: &Path, bound: &str) -> Result<std::collections::HashSet<String>, &'static str> {
+    if !run_model::commits::full_hash(bound) {
+        return Err("is no full commit hash");
+    }
+    let named = git(
+        root,
+        &[
+            "rev-parse",
+            "--verify",
+            "--quiet",
+            &format!("{bound}^{{commit}}"),
+        ],
+    );
+    if named.as_deref() != Some(bound) {
+        return Err("names no commit of this repository");
+    }
+    if !git_ok(root, &["merge-base", "--is-ancestor", bound, "HEAD"]) {
+        return Err("names a commit HEAD does not descend from");
+    }
+    match git(root, &["rev-list", bound]) {
+        Some(listed) => Ok(listed.lines().map(str::to_owned).collect()),
+        None => Err("names a commit whose history git cannot read"),
+    }
+}
+
+/// What the committed lists say of the author and committer of
+/// `commit`, `short` naming it, the bounds read in `bounds`; with
+/// whether an identity bounded by `until` named one of them where an
+/// unbounded one did not.
+pub(crate) fn judged(
+    authors: &[run_model::commits::Identity],
+    committers: &[run_model::commits::Identity],
+    bounds: &Bounds,
+    commit: &Read,
+    short: &str,
+) -> (Vec<run_model::commits::Problem>, bool) {
+    use run_model::commits::Role;
+    let mut problems = Vec::new();
+    let mut bounded = false;
+    let within = |bound: &str| bounds.within(bound, &commit.sha);
+    for (role, list, ident) in [
+        (Role::Author, authors, &commit.author),
+        (Role::Committer, committers, &commit.committer),
+    ] {
+        if list.is_empty() {
+            continue;
+        }
+        let said = format!("{short} was");
+        let found = run_model::commits::identity_problems(list, role, &said, ident, &within);
+        if found.is_empty()
+            && !run_model::commits::identity_problems(
+                list,
+                role,
+                &said,
+                ident,
+                &run_model::commits::unbounded,
+            )
+            .is_empty()
+        {
+            bounded = true;
+        }
+        problems.extend(found.into_iter().map(|(_, problem)| problem));
+    }
+    (problems, bounded)
+}
+
 /// The `commits` task of `relmap check`: each commit of the window the
 /// policy names checked against the rules the committed map declares (a
 /// merge's message aside, as git writes it), and the author and
@@ -157,8 +286,10 @@ fn floor(root: &Path, floor: &str) -> Floor {
 /// window starts after an explicit `--base`, else after the declared
 /// floor, else after the merge base with the branch's upstream or
 /// `origin/HEAD`; under `--from-root` it is every commit HEAD reaches,
-/// and the floor bounds the messages alone. A window git cannot read
-/// withholds the verdict. `None` when the map declares neither rules nor
+/// and the floor bounds the messages alone. An identity bounded by
+/// `until` names only the commits its bound reaches; a bound that does
+/// not read is a finding. A window git cannot read withholds the
+/// verdict. `None` when the map declares neither rules nor
 /// lists; a skipped task when no start is known.
 pub(crate) fn policy_task(
     root: &Path,
@@ -265,7 +396,17 @@ pub(crate) fn policy_task(
     let Some(read) = window(root, &range) else {
         return Some(unreadable(record, findings, &range, started));
     };
+    let (bounds, broken) = Bounds::read(
+        root,
+        &[
+            (Role::Author, authors.as_slice()),
+            (Role::Committer, committers.as_slice()),
+        ],
+    );
+    // The bounds' own problems first, then each commit's in order.
+    let mut said = broken;
     let mut merges = 0;
+    let mut bounded = 0;
     for commit in &read {
         let short = &commit.sha[..commit.sha.len().min(12)];
         let mut problems = Vec::new();
@@ -282,32 +423,30 @@ pub(crate) fn policy_task(
             let message = run_model::commits::cleaned(&message);
             problems.extend(run_model::commits::check(policy, short, &message));
         }
-        for (role, list, ident) in [
-            (Role::Author, &authors, &commit.author),
-            (Role::Committer, &committers, &commit.committer),
-        ] {
-            if list.is_empty() {
-                continue;
-            }
-            problems.extend(
-                run_model::commits::identity_problems(list, role, &format!("{short} was"), ident)
-                    .into_iter()
-                    .map(|(_, problem)| problem),
-            );
+        let (found, by_bound) = judged(&authors, &committers, &bounds, commit, short);
+        problems.extend(found);
+        if by_bound {
+            bounded += 1;
         }
-        for problem in problems {
-            let mut finding = run_model::record::Finding::new("commits", None);
-            finding.rule = Some(problem.code.code().to_owned());
-            finding.severity = run_model::model::Severity::Error;
-            finding.message = problem.message;
-            findings.push(finding);
-        }
+        said.extend(problems);
     }
-    let merged = if merges > 0 {
+    for problem in said {
+        let mut finding = run_model::record::Finding::new("commits", None);
+        finding.rule = Some(problem.code.code().to_owned());
+        finding.severity = run_model::model::Severity::Error;
+        finding.message = problem.message;
+        findings.push(finding);
+    }
+    let mut merged = if merges > 0 {
         format!(", {merges} merge(s) judged by identity alone")
     } else {
         String::new()
     };
+    if bounded > 0 {
+        merged.push_str(&format!(
+            ", {bounded} named by an identity bounded by until"
+        ));
+    }
     record.detail = Some(match (&start, &floor_at) {
         (Some(start), _) => format!(
             "{} commit(s) since {}{}{merged}",
@@ -452,13 +591,20 @@ pub(crate) fn pending_ident(root: &Path, role: run_model::commits::Role) -> Stri
 
 /// What the identity lists in effect for the commit being made say of
 /// `ident` as its `role`, each with whether this machine's list said it.
+/// No bounded identity names the commit being made.
 pub(crate) fn identity_problems(
     declared: &run_model::Declarations,
     role: run_model::commits::Role,
     ident: &str,
 ) -> Vec<(bool, run_model::commits::Problem)> {
     let list = run_model::commits::identities(declared, role, run_model::commits::Reach::Commit);
-    run_model::commits::identity_problems(&list, role, "the commit would be", ident)
+    run_model::commits::identity_problems(
+        &list,
+        role,
+        "the commit would be",
+        ident,
+        &run_model::commits::unbounded,
+    )
 }
 
 /// What the commit policy and the scan say of the message in `file`,

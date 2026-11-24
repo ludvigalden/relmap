@@ -1,0 +1,12 @@
+// The runner's class without inherits: it displaces the test class and
+// is named by nothing that names the source class, so no test name is
+// looked for in its files and rustfmt selects none of them.
+repo demo {
+    class runner-source {
+        tags rust code source
+        glob "*/src/**/*.rs" {
+            in-dir "tests/tools"
+        }
+        overrides rust-test
+    }
+}

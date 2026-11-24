@@ -1,0 +1,8 @@
+change node-install-content {
+    summary "Probe a pnpm install by what its lockfiles say, never by their times"
+    category fixed
+    impact public
+    touches "context" "input:library"
+    commit "e4204c20eae6ac5648bc47ccb9e0ba29f636fccb"
+    detail "node.install held only while pnpm's copy of the lockfile, node_modules/.pnpm/lock.yaml, was no older than the lockfile or byte for byte the same. An install that finds nothing to do rewrites neither file, and pnpm 12 writes the lockfile as two documents, its copy holding the second, so after a checkout gave the lockfile a new time the probe refused an install that was current until a file was touched. The probe now reads both as YAML, the lockfile's last document, and holds when they say the same, whatever the quoting, flow or block style, comments, key order or times; YAML it does not read (anchors, tags, block scalars) fails it. It also requires each importer's direct dependencies but optional ones in node_modules (the root's too under node-linker=hoisted), so a dependency taken out of node_modules, or a lockfile edited without an install however old, needs an install; a workspace with no dependency, of which pnpm keeps no copy, is installed when its lockfile lists none. pnpm's own check of the manifests still runs last."
+}

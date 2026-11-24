@@ -385,8 +385,10 @@ action test kind=test tool=go.go {
 
 Beside these, an action's own argument groups take the condition
 `work` (`when="work"`, `unless="work"`): whether the task runs work
-tests. `configure NS.A { work { … } }` replaces an action's work block
-as a whole. A work block on an action of another kind than `test` is
+tests. A `test-names` expression for a class reads the files of every
+class that inherits it too (`map_tree.md`), so a map's class needs no
+restated work block. `configure NS.A { work { … } }` replaces an
+action's work block as a whole. A work block on an action of another kind than `test` is
 `RELMAP-WORK007`, as is a block that names no `test-names` or no
 `place` (unless it names a `project`), a `project` beside either, a
 `project` that is no plain file name, or a rule of the wrong shape.

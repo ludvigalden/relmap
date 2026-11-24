@@ -6193,7 +6193,7 @@ case invalid-run-forms
     layer invalid/run-vet-forms
     run vet map
     exit 1
-    errors RELMAP-RUN009 RELMAP-RUN009 RELMAP-RUN009 RELMAP-RUN009 RELMAP-RUN009 RELMAP-RUN009 RELMAP-RUN009 RELMAP-RUN009
+    errors RELMAP-RUN009 RELMAP-RUN009 RELMAP-RUN009 RELMAP-RUN009 RELMAP-RUN009 RELMAP-RUN009 RELMAP-RUN009 RELMAP-RUN009 RELMAP-RUN009
     stderr action tern.formless has neither a check nor a run form
     stderr action tern.lint-by-run has no check form
     stderr action tern.lint-by-run has a run form
@@ -6201,6 +6201,7 @@ case invalid-run-forms
     stderr action tern.build-with-fix has a fix form; only a format or lint action fixes
     stderr action tern.lint-with-outputs declares outputs; only a generate action owns files
     stderr action tern.units-attached declares attach; only an action on the repository is attached to units
+    stderr action tern.units-referencing declares references; only an action on files reads them in its members
     stderr action tern.bare-outcome writes an outcome of its check form with neither exit nor match
 
 case invalid-run-pin
@@ -11853,7 +11854,7 @@ case libs-node-tsc-incremental-direct
     env STUB_ROOT %tree%
     env STUB_LOG %case%/log
     step stub link %case%/bin node pnpm biome
-    step stub write node_modules/.pnpm/lock.yaml installed
+    step stub cp pnpm-lock.yaml node_modules/.pnpm/lock.yaml
     run check --only node.tsc packages/broken
     exit 1
     stderr TS2322
@@ -11871,7 +11872,7 @@ case libs-node-tsc-incremental-script
     env STUB_ROOT %tree%
     env STUB_LOG %case%/log
     step stub link %case%/bin node pnpm biome
-    step stub write node_modules/.pnpm/lock.yaml installed
+    step stub cp pnpm-lock.yaml node_modules/.pnpm/lock.yaml
     run check --only node.tsc packages/scripted
     exit 0
     file-holds %case%/log pnpm run typecheck --incremental --tsBuildInfoFile
@@ -11889,7 +11890,7 @@ case libs-node-tsc-incremental-fallback
     env STUB_STATE %case%/stub-applied
     env STUB_LOG %case%/log
     step stub link %case%/bin node pnpm biome
-    step stub write node_modules/.pnpm/lock.yaml installed
+    step stub cp pnpm-lock.yaml node_modules/.pnpm/lock.yaml
     run check --only node.tsc packages/broken
     exit 1
     stderr TS2322
@@ -12157,31 +12158,76 @@ case libs-node-install-run
     records expect/install-run.jsonl
 
 
-# node.install: pnpm's copy of the lockfile, in pnpm's own style, never
-# equals a committed lockfile a formatter keeps; the probe holds when the
-# copy is no older and pnpm's own check of the manifests holds.
+# node.install: the probe compares what the lockfiles say, not how they
+# say it. A lockfile a formatter keeps, with the package manager's own
+# document first as pnpm 12 writes it, says what pnpm's copy in its own
+# style says; an optional dependency pnpm skipped (fsevents, of another
+# platform) may be absent from node_modules.
 case libs-node-install-styled-lock
     kind relmap
     fixture run/libs/node
     env STUB_TOOLS %tree%/rec/install-styled:%tree%/rec/versions
     env STUB_ROOT %tree%
     step stub link %case%/bin node pnpm biome
-    step stub write node_modules/.pnpm/lock.yaml lockfileVersion:_'9.0'
+    step stub cp rec/install-content/pnpm-lock.yaml pnpm-lock.yaml
+    step stub cp rec/install-content/lock.yaml node_modules/.pnpm/lock.yaml
+    step mkdir -p node_modules/is-number packages/good/node_modules/is-odd
     run install --only node.install
     exit 0
     errors
     stderr node.install@.  run   clean
     stderr already satisfied
 
-# node.install: a lockfile newer than pnpm's copy of it needs an install.
+# node.install: an install that finds nothing to do rewrites neither
+# lockfile, so pnpm's copy stays older than a lockfile a checkout wrote
+# since. What they say is the same: the probe holds, and no install runs.
+case libs-node-install-noop-older-copy
+    kind relmap
+    fixture run/libs/node
+    env STUB_TOOLS %tree%/rec/install-styled:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin node pnpm biome
+    step stub cp rec/install-content/pnpm-lock.yaml pnpm-lock.yaml
+    step stub cp rec/install-content/lock.yaml node_modules/.pnpm/lock.yaml
+    step mkdir -p node_modules/is-number packages/good/node_modules/is-odd
+    step touch -d 2000-01-01 node_modules/.pnpm/lock.yaml
+    run install --only node.install
+    exit 0
+    errors
+    stderr node.install@.  run   clean
+    stderr already satisfied
+
+# node.install: a lockfile that says another thing than pnpm's copy, a
+# pull that changed it without an install, needs an install however old
+# the lockfile is.
 case libs-node-install-stale-lock
     kind relmap
     fixture run/libs/node
     env STUB_TOOLS %tree%/rec/install-styled:%tree%/rec/versions
     env STUB_ROOT %tree%
     step stub link %case%/bin node pnpm biome
-    step stub write node_modules/.pnpm/lock.yaml lockfileVersion:_'9.0'
-    step touch -d 2099-01-01 pnpm-lock.yaml
+    step stub cp rec/install-content/pnpm-lock.yaml pnpm-lock.yaml
+    step stub cp rec/install-content/lock.yaml node_modules/.pnpm/lock.yaml
+    step mkdir -p node_modules/is-number packages/good/node_modules/is-odd
+    step stub subst pnpm-lock.yaml 6.0.0 6.0.1
+    step touch -d 2000-01-01 pnpm-lock.yaml
+    run check --only node.tsc packages/good
+    exit 3
+    errors RELMAP-EXE021 RELMAP-EXE021
+    stderr node.install@. is not satisfied
+
+# node.install: a direct dependency of an importer taken out of
+# node_modules needs an install, though the lockfiles say the same.
+case libs-node-install-dependency-removed
+    kind relmap
+    fixture run/libs/node
+    env STUB_TOOLS %tree%/rec/install-styled:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin node pnpm biome
+    step stub cp rec/install-content/pnpm-lock.yaml pnpm-lock.yaml
+    step stub cp rec/install-content/lock.yaml node_modules/.pnpm/lock.yaml
+    step mkdir -p node_modules/is-number packages/good/node_modules/is-odd
+    step stub rm packages/good/node_modules/is-odd
     run check --only node.tsc packages/good
     exit 3
     errors RELMAP-EXE021 RELMAP-EXE021
@@ -17111,6 +17157,105 @@ case libs-api-spectral-findings
     exit 1
     records expect/spectral-findings.jsonl
 
+# api.spectral is pinned by the version of the CLI package the lockfile
+# resolved. pnpm 12 writes its lockfile as two YAML documents, the one
+# naming the package manager first: the pin is read from the document
+# that holds the importers' dependencies.
+case libs-api-spectral-pin-pnpm-lockfile
+    kind relmap
+    fixture run/libs/api-workspace
+    run tools list
+    exit 0
+    stdout tool api.spectral pin 6.17.0 from pnpm-lock.yaml
+
+# Without a lockfile, the pnpm catalog pins it.
+case libs-api-spectral-pin-pnpm-catalog
+    kind relmap
+    fixture run/libs/api-workspace
+    remove pnpm-lock.yaml
+    run tools list
+    exit 0
+    stdout tool api.spectral pin 6.17.0 from pnpm-workspace.yaml
+
+# The Spectral the workspace installed, at the version the lockfile
+# resolved, is the one that runs: no standalone build is fetched.
+case libs-api-spectral-workspace-host
+    kind relmap
+    fixture run/libs/api-workspace
+    env STUB_TOOLS %tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin spectral
+    run tools path api.spectral
+    exit 0
+    stdout %case%/bin/spectral
+    stderr pin 6.17.0 from pnpm-lock.yaml
+
+# api.spectral-lint follows a document's $refs: a request for a file
+# the document reaches through them, here two files away, lints that
+# document and no other.
+case libs-api-spectral-fragment-plan
+    kind relmap
+    fixture run/libs/api-workspace
+    run plan check --only api.spectral-lint oas/responses/ok.yaml
+    exit 0
+    stdout spectral lint --format sarif --quiet --ruleset .spectral.yaml split.yaml
+    stdout plan: tasks=1 skipped=0 files=1 unchecked=0
+    stdout-lacks other.yaml
+
+# A file no document references selects none.
+case libs-api-spectral-fragment-unreferenced
+    kind relmap
+    fixture run/libs/api-workspace
+    run plan check --only api.spectral-lint oas/paths/orphan.yaml
+    exit 0
+    stdout no action selects oas/paths/orphan.yaml
+    stdout plan: tasks=0 skipped=1 files=1 unchecked=1
+
+# The pre-commit duty with only a referenced file staged: a defect in it
+# refuses the commit through the document that references it, which is
+# what Spectral is run on; the finding names the staged file.
+case libs-api-spectral-fragment-hook-refused
+    kind relmap
+    fixture run/libs/api-workspace
+    env STUB_TOOLS %tree%/rec/spectral-fragment-findings:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    env STUB_LOG %case%/log
+    step stub link %case%/bin spectral
+    step git init -q -b main
+    step git add -A
+    step git commit -q -m base
+    step stub write oas/responses/ok.yaml {"description":5}
+    step git add oas/responses/ok.yaml
+    run hook run pre-commit --checks
+    exit 1
+    stderr api.spectral-lint@oas  check findings
+    stderr oas/responses/ok.yaml
+    stderr oas3-schema
+    stderr-lacks no action selects
+    stdout hook pre-commit: refused
+    file-holds %case%/log spectral lint --format sarif --quiet --ruleset .spectral.yaml split.yaml\n
+    file-lacks %case%/log other.yaml
+
+# A clean referenced file, written as JSON, passes through its document.
+case libs-api-spectral-fragment-hook-clean
+    kind relmap
+    fixture run/libs/api-workspace
+    env STUB_TOOLS %tree%/rec/spectral-fragment-clean:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    env STUB_LOG %case%/log
+    step stub link %case%/bin spectral
+    step git init -q -b main
+    step git add -A
+    step git commit -q -m base
+    step stub write oas/paths/c.yaml {"get":{"summary":"c","description":"c.","operationId":"getC","tags":["c"],"responses":{"200":{"$ref":"../responses/ok.yaml"}}}}
+    step git add oas/paths/c.yaml
+    run hook run pre-commit --checks
+    exit 0
+    stderr api.spectral-lint@oas  check clean
+    stderr-lacks no action selects
+    stdout hook pre-commit: ok
+    file-holds %case%/log spectral lint --format sarif --quiet --ruleset .spectral.yaml split.yaml\n
+
 # flatc and protoc-gen-go are pinned by the runtimes go.mod requires; a
 # FlatBuffers schema has a class.
 case libs-api-tools-pinned-by-go-mod
@@ -20066,6 +20211,301 @@ case commits-identities-push-remote-held
     exit 0
     stderr hook pre-push: 1 commit(s) of refs/heads/main that origin does not hold
     stderr-lacks RELMAP-COMMIT
+
+# ---- identities bounded by until ----------------------------------------
+#
+# An identity the repository no longer commits as is named with
+# until="SHA": it names that commit and the commits it reaches, and no
+# other. The cases write the map after the history, as the bound is a
+# commit of it (variants/until.sh BOUND).
+
+# From the root: the old author's and the old committer's commits up to
+# the bound pass, and the current identity's after it.
+case commits-identity-until-from-root
+    kind relmap
+    fixture gitfiles/base
+    overlay commits-identities-until
+    step git init -q -b main
+    step git add -f --pathspec-from-file=tracked.txt
+    step env GIT_AUTHOR_EMAIL=old@example.invalid git commit -q -m base
+    step env GIT_COMMITTER_NAME=Elder git commit -q --allow-empty -m Second
+    step git commit -q --allow-empty -m Current
+    step sh variants/until.sh HEAD~1
+    run check --only commits --from-root
+    exit 0
+    stderr 1 task(s): 0 error(s)
+    stderr 3 commit(s) from the root, 2 named by an identity bounded by until
+
+# The old author after the bound is refused, the bound named in what the
+# list holds; the old committer too.
+case commits-identity-until-after-bound-author
+    kind relmap
+    fixture gitfiles/base
+    overlay commits-identities-until
+    step git init -q -b main
+    step git add -f --pathspec-from-file=tracked.txt
+    step env GIT_AUTHOR_EMAIL=old@example.invalid git commit -q -m base
+    step env GIT_AUTHOR_EMAIL=old@example.invalid git commit -q --allow-empty -m Later
+    step sh variants/until.sh HEAD~1
+    run check --only commits --from-root
+    exit 1
+    stderr error    RELMAP-COMMIT005
+    stderr 1 task(s): 1 error(s)
+    stderr 2 commit(s) from the root, 1 named by an identity bounded by until
+    stderr was authored as A Fixture <old@example.invalid>, which the committed commits block does not name (any name <fixture@example.invalid>, any name <old@example.invalid> until
+case commits-identity-until-after-bound-committer
+    kind relmap
+    fixture gitfiles/base
+    overlay commits-identities-until
+    step git init -q -b main
+    step git add -f --pathspec-from-file=tracked.txt
+    step env GIT_COMMITTER_NAME=Elder git commit -q -m base
+    step env GIT_COMMITTER_NAME=Elder git commit -q --allow-empty -m Later
+    step sh variants/until.sh HEAD~1
+    run check --only commits --from-root
+    exit 1
+    stderr error    RELMAP-COMMIT011
+    stderr 1 task(s): 1 error(s)
+    stderr was committed as Elder <fixture@example.invalid>, which the committed commits block does not name (A Fixture, Elder until
+
+# A bound names one identity: an address no line names is refused before
+# it as after it.
+case commits-identity-until-names-only-its-identity
+    kind relmap
+    fixture gitfiles/base
+    overlay commits-identities-until
+    step git init -q -b main
+    step git add -f --pathspec-from-file=tracked.txt
+    step env GIT_AUTHOR_EMAIL=stranger@example.invalid git commit -q -m base
+    step git commit -q --allow-empty -m Later
+    step sh variants/until.sh HEAD
+    run check --only commits --from-root
+    exit 1
+    stderr error    RELMAP-COMMIT005
+    stderr 1 task(s): 1 error(s)
+    stderr was authored as A Fixture <stranger@example.invalid>
+
+# The window after a base reads the bound the same way.
+case commits-identity-until-window
+    kind relmap
+    fixture gitfiles/base
+    overlay commits-identities-until
+    step git init -q -b main
+    step git add -f --pathspec-from-file=tracked.txt
+    step git commit -q -m base
+    step env GIT_AUTHOR_EMAIL=old@example.invalid git commit -q --allow-empty -m Old
+    step git commit -q --allow-empty -m Current
+    step sh variants/until.sh HEAD~1
+    run check --only commits --base HEAD~2
+    exit 0
+    stderr 1 task(s): 0 error(s)
+    stderr 2 commit(s) since
+    stderr 1 named by an identity bounded by until
+case commits-identity-until-window-after-bound
+    kind relmap
+    fixture gitfiles/base
+    overlay commits-identities-until
+    step git init -q -b main
+    step git add -f --pathspec-from-file=tracked.txt
+    step env GIT_AUTHOR_EMAIL=old@example.invalid git commit -q -m base
+    step git commit -q --allow-empty -m Current
+    step env GIT_AUTHOR_EMAIL=old@example.invalid git commit -q --allow-empty -m Old
+    step sh variants/until.sh HEAD~2
+    run check --only commits --base HEAD~2
+    exit 1
+    stderr error    RELMAP-COMMIT005
+    stderr 1 task(s): 1 error(s)
+    stderr 2 commit(s) since
+    stderr was authored as A Fixture <old@example.invalid>
+
+# A bound HEAD does not descend from is a finding, and names nothing:
+# the old identity's commits are refused with it.
+case commits-identity-until-not-ancestor
+    kind relmap
+    fixture gitfiles/base
+    overlay commits-identities-until
+    step git init -q -b main
+    step git add -f --pathspec-from-file=tracked.txt
+    step env GIT_AUTHOR_EMAIL=old@example.invalid git commit -q -m base
+    step git switch -q -c side
+    step git commit -q --allow-empty -m Side
+    step git switch -q main
+    step git commit -q --allow-empty -m Current
+    step sh variants/until.sh side
+    run check --only commits --from-root
+    exit 1
+    stderr error    RELMAP-COMMIT013
+    stderr error    RELMAP-COMMIT005
+    stderr 1 task(s): 3 error(s)
+    stderr of the author any name <old@example.invalid> names a commit HEAD does not descend from
+    stderr of the committer Elder names a commit HEAD does not descend from
+    stderr was authored as A Fixture <old@example.invalid>
+
+# A bound that names no commit of the repository is a finding too.
+case commits-identity-until-unknown
+    kind relmap
+    fixture gitfiles/base
+    overlay commits-identities-until
+    step git init -q -b main
+    step git add -f --pathspec-from-file=tracked.txt
+    step env GIT_AUTHOR_EMAIL=old@example.invalid git commit -q -m base
+    step sh variants/until.sh 0123456789abcdef0123456789abcdef01234567
+    run check --only commits --from-root
+    exit 1
+    stderr error    RELMAP-COMMIT013
+    stderr error    RELMAP-COMMIT005
+    stderr 1 task(s): 3 error(s)
+    stderr the bound 0123456789abcdef0123456789abcdef01234567 of the author any name <old@example.invalid> names no commit of this repository
+    stderr the bound 0123456789abcdef0123456789abcdef01234567 of the committer Elder names no commit of this repository
+
+# A bound is a full hash: a ref or a short hash moves or grows
+# ambiguous, so vet refuses it.
+case commits-identity-until-not-a-hash
+    kind relmap
+    fixture gitfiles/base
+    overlay commits-identities-until
+    step git init -q -b main
+    step git add -f --pathspec-from-file=tracked.txt
+    step git commit -q -m base
+    step sh variants/until.sh HEAD as-written
+    run vet map
+    exit 1
+    errors RELMAP-COMMIT006 RELMAP-COMMIT006
+    stderr until="HEAD" is no full commit hash
+
+# A list of bounded identities alone could name no new commit; vet
+# refuses it.
+case commits-identity-until-all-bounded
+    kind relmap
+    fixture gitfiles/base
+    overlay commits-identities-until
+    step stub cp variants/all-bounded.kdl map/commits.kdl
+    run vet map
+    exit 1
+    errors RELMAP-COMMIT006
+    stderr every author is bounded by until, so no new commit can be authored
+
+# map.local/ judges only the commit being made, which no bound reaches.
+case commits-identity-until-local
+    kind relmap
+    fixture gitfiles/base
+    overlay commits-identities-until
+    step git init -q -b main
+    step git add -f --pathspec-from-file=tracked.txt
+    step git commit -q -m base
+    step sh variants/until.sh HEAD
+    step stub cp variants/local-bounded.kdl map.local/commits.kdl
+    run vet map
+    exit 1
+    errors RELMAP-COMMIT006
+    stderr commits in map.local/: until="0123456789abcdef0123456789abcdef01234567" bounds an identity over the history
+
+# The commit being made is past every bound: the old identity is refused
+# there, the current one passes, and the policy states the bound.
+case commits-identity-until-new-commit
+    kind relmap
+    fixture gitfiles/base
+    overlay commits-identities-until
+    step git init -q -b main
+    step git add -f --pathspec-from-file=tracked.txt
+    step env GIT_AUTHOR_EMAIL=old@example.invalid git commit -q -m base
+    step sh variants/until.sh HEAD
+    run commit check --author Someone<old@example.invalid>
+    exit 1
+    errors RELMAP-COMMIT005
+    stderr the commit would be authored as Someone <old@example.invalid>, which the committed commits block does not name (any name <fixture@example.invalid>, any name <old@example.invalid> until
+case commits-identity-until-new-commit-current
+    kind relmap
+    fixture gitfiles/base
+    overlay commits-identities-until
+    step git init -q -b main
+    step git add -f --pathspec-from-file=tracked.txt
+    step env GIT_AUTHOR_EMAIL=old@example.invalid git commit -q -m base
+    step sh variants/until.sh HEAD
+    run commit check
+    exit 0
+    errors
+    stdout ok: commit check
+case commits-identity-until-pre-commit
+    kind relmap
+    fixture gitfiles/base
+    overlay commits-identities-until
+    env GIT_AUTHOR_EMAIL old@example.invalid
+    step git init -q -b main
+    step git add -f --pathspec-from-file=tracked.txt
+    step git commit -q -m base
+    step sh variants/until.sh HEAD
+    run hook run --no-checks pre-commit
+    exit 1
+    errors RELMAP-COMMIT005
+    stderr the commit would be authored as A Fixture <old@example.invalid>
+case commits-identity-until-policy
+    kind relmap
+    fixture gitfiles/base
+    overlay commits-identities-until
+    step git init -q -b main
+    step git add -f --pathspec-from-file=tracked.txt
+    step git commit -q -m base
+    step sh variants/until.sh HEAD
+    run commit policy
+    exit 0
+    stdout author any name <old@example.invalid> until
+    stdout committer Elder until
+
+# The pre-push hook: the old identity's commits the remote does not
+# hold pass up to the bound, and are refused after it, or where the
+# bound does not read.
+case commits-identity-until-push
+    kind program
+    fixture gitfiles/base
+    overlay commits-identities-until
+    step git init -q -b main
+    step git add -f --pathspec-from-file=tracked.txt
+    step env GIT_AUTHOR_EMAIL=old@example.invalid git commit -q -m base
+    step git init -q --bare remote.git
+    step git remote add origin remote.git
+    step git commit -q --allow-empty -m Current
+    step sh variants/until.sh HEAD~1
+    step relmap hook install
+    run git push -q origin main
+    exit 0
+    stderr hook pre-push: 2 commit(s) of refs/heads/main that origin does not hold, each author and committer judged, 1 named by an identity bounded by until
+    stderr-lacks RELMAP-COMMIT
+case commits-identity-until-push-after-bound
+    kind program
+    fixture gitfiles/base
+    overlay commits-identities-until
+    step git init -q -b main
+    step git add -f --pathspec-from-file=tracked.txt
+    step git commit -q -m base
+    step git init -q --bare remote.git
+    step git remote add origin remote.git
+    step git push -q origin main
+    step env GIT_AUTHOR_EMAIL=old@example.invalid git commit -q --allow-empty -m Old
+    step sh variants/until.sh HEAD~1
+    step relmap hook install
+    run git push -q origin main
+    exit 1
+    stderr error[RELMAP-COMMIT005]
+    stderr was authored as A Fixture <old@example.invalid>
+    stdout hook pre-push: refused
+case commits-identity-until-push-unknown
+    kind program
+    fixture gitfiles/base
+    overlay commits-identities-until
+    step git init -q -b main
+    step git add -f --pathspec-from-file=tracked.txt
+    step env GIT_AUTHOR_EMAIL=old@example.invalid git commit -q -m base
+    step git init -q --bare remote.git
+    step git remote add origin remote.git
+    step sh variants/until.sh 0123456789abcdef0123456789abcdef01234567
+    step relmap hook install
+    run git push -q origin main
+    exit 1
+    stderr error[RELMAP-COMMIT013]
+    stderr names no commit of this repository
+    stderr error[RELMAP-COMMIT005]
+    stdout hook pre-push: refused
 
 # The commit-msg hook reads the message with the scan's patterns, as the
 # history reads a commit's; a disable for some paths excuses nothing in
@@ -25415,6 +25855,101 @@ case committed-test-new-crate-tests-file-refused
     exit 1
     stderr tests/new.rs is a new file holding a file of the test class rust-test
     stderr-lacks src/gated.rs holds committed test code
+
+# A class that displaces the test class under tests/ (a runner's crate
+# under tests/tools) and inherits the source class is named wherever
+# the source class is: a test planted in its files is found by the
+# source class's test names, and the crate's kind holds its files as
+# modules.
+case committed-test-inherited-class-planted-test-refused
+    kind relmap
+    fixture committed/base
+    overlay inherits
+    step git init -q -b main
+    step git add -A
+    step git commit -q -m base
+    step stub cp variants/lane_with_test.rs tests/tools/runner/src/lane.rs
+    run check --only committed-tests
+    exit 1
+    stderr tests/tools/runner/src/lane.rs gains test code it did not hold before (planted)
+    stderr 1 error(s)
+
+case committed-test-inherited-class-clean-passes
+    kind relmap
+    fixture committed/base
+    overlay inherits
+    step git init -q -b main
+    step git add -A
+    step git commit -q -m base
+    step stub write tests/tools/runner/src/lane.rs pub
+    run check --only committed-tests
+    exit 0
+    stderr 1 changed file(s), 0 with test code
+
+case committed-test-inherited-class-classified-as-a-module
+    kind relmap
+    fixture committed/base
+    overlay inherits
+    run classify tests/tools/runner/src/lane.rs
+    exit 0
+    stdout file tests/tools/runner/src/lane.rs class runner-source part tests/tools/runner/src/lane.rs components [tests/tools/runner]
+
+# The language an exception names covers the class through what it
+# inherits: the heir of a Rust class is Rust.
+case committed-test-inherited-class-allowed-by-its-language
+    kind relmap
+    fixture committed/base
+    overlay inherits
+    step stub cp variants/allow-rust.kdl map/allow.kdl
+    step git init -q -b main
+    step git add -A
+    step git commit -q -m base
+    step stub cp variants/lane_with_test.rs tests/tools/runner/src/lane.rs
+    run check --only committed-tests
+    exit 0
+    stderr committed-tests: allowed kind rust (the rule is off for it): the runner keeps its own tests
+    stderr-lacks RELMAP-POL001
+
+# Without inherits the class is named by nothing that names the source
+# class: the planted test passes unseen, and rustfmt selects none of its
+# files.
+case committed-test-class-without-inherits-reads-no-test-names
+    kind relmap
+    fixture committed/base
+    overlay inherits
+    step stub cp variants/runner-alone.kdl map/runner.kdl
+    step git init -q -b main
+    step git add -A
+    step git commit -q -m base
+    step stub cp variants/lane_with_test.rs tests/tools/runner/src/lane.rs
+    run check --only committed-tests
+    exit 0
+    stderr 1 changed file(s), 0 with test code
+
+case committed-test-class-without-inherits-formats-nothing
+    kind relmap
+    fixture committed/base
+    overlay inherits
+    step stub cp variants/runner-alone.kdl map/runner.kdl
+    run plan check --only rust.rustfmt tests/tools/runner
+    exit 0
+    stdout no-targets
+    stdout plan: tasks=0 skipped=1
+
+# An action that selects the source class selects its heir's files: the
+# runner's sources are rustfmt's members, with no action restated.
+case committed-test-inherited-class-formatted
+    kind relmap
+    fixture committed/base
+    overlay inherits
+    layer committed/rust-versions
+    env STUB_TOOLS %tree%/rec/versions
+    step stub link %case%/bin cargo rustfmt cargo-clippy
+    run plan check --only rust.rustfmt tests/tools/runner
+    exit 0
+    stdout rust.rustfmt@tests/tools/runner
+    stdout --edition "$e" "$@" sh 2021 src/lane.rs src/main.rs
+    stdout plan: tasks=1 skipped=0
 
 # In the pre-commit hook the change is what is staged: a staged test
 # file refuses the commit from the check duty, and no test runs.

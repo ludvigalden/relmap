@@ -134,6 +134,9 @@ schema map version="0" {
             field tags "list<TagRef>"
             field globs "list<Glob>"
             field overrides "optional<ClassRef>"
+            // The classes a file of this class also answers to wherever
+            // a declaration names them.
+            field inherits "list<ClassRef>"
             // An expression the head of a file must match for the class
             // to claim it.
             field content "optional<Regex>"
@@ -393,7 +396,8 @@ schema map version="0" {
     }
 
     // A file class: the files its globs match carry its tags and
-    // attributes, and an overridden class gives way to it on those files.
+    // attributes, an overridden class gives way to it on those files, and
+    // a declaration naming an inherited class names it too.
     node class role=declaration type=Class {
         parents repo profile
         field name arg=0
@@ -416,6 +420,13 @@ schema map version="0" {
                 }
             }
         }
+        field inherits {
+            from {
+                child inherits {
+                    args
+                }
+            }
+        }
         field attributes {
             from {
                 entries set key="arg(0)" value=Attribute
@@ -432,6 +443,7 @@ schema map version="0" {
         children tags max-occurs=1
         children glob
         children overrides max-occurs=1
+        children inherits max-occurs=1
         children content max-occurs=1
         identity {
             domain classes
