@@ -457,25 +457,29 @@ impl Work<'_> {
             hit(&mut out, at, "engine", Vec::new());
         }
         // What the changed units reach, through the graph, of what the
-        // case exercises.
-        for subject in case.paths(Rel::Exercises) {
-            if is_glob(subject) {
-                continue;
-            }
-            for unit in lifted(reading.index, subject) {
-                if let Some(chain) = self.reached.get(&unit) {
-                    // A chain of one is the changed unit itself, which
-                    // the path match above has said already.
-                    let said = out
-                        .iter()
-                        .any(|reason| reason.kind == "exercises" && reason.via.is_empty());
-                    if chain.len() > 1 || !said {
-                        out.push(Reason {
-                            kind: "exercises",
-                            path: Some(subject.to_owned()),
-                            change: None,
-                            via: chain.clone(),
-                        });
+        // case exercises or is bound to.
+        for rel in [Rel::Exercises, Rel::Binds] {
+            let kind = rel.as_str();
+            for subject in case.paths(rel) {
+                if is_glob(subject) {
+                    continue;
+                }
+                for unit in lifted(reading.index, subject) {
+                    if let Some(chain) = self.reached.get(&unit) {
+                        // A chain of one is the changed unit itself,
+                        // which the path match above has said already;
+                        // its `via` is the role the engine gave.
+                        let said = out
+                            .iter()
+                            .any(|reason| reason.kind == kind && reason.change.is_some());
+                        if chain.len() > 1 || !said {
+                            out.push(Reason {
+                                kind,
+                                path: Some(subject.to_owned()),
+                                change: None,
+                                via: chain.clone(),
+                            });
+                        }
                     }
                 }
             }

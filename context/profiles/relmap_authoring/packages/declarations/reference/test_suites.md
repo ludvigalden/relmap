@@ -58,7 +58,7 @@ share the name of the action it binds.
 | `tags TAG…`                                                      | tags every case carries; each is declared in a `facet`                                                                                                         |
 | `engine "GLOB"…`                                                 | files that are part of the engine beside the units the action is attached to (lockfiles, toolchain pins)                                                       |
 | `complete "GLOB"…`                                               | paths for which the cases' own relations are complete: a change there reaches only the cases that name it                                                      |
-| `relate "CASE-GLOB" { exercises; uses; requires; tags }`         | relations for the cases the pattern matches, where discovery cannot know them; they add to what is derived and never remove                                    |
+| `relate "CASE-GLOB" { exercises; uses; binds; requires; tags }`  | relations for the cases the pattern matches, where discovery cannot know them; they add to what is derived and never remove                                    |
 | `label NAME { reason "TEXT"; cases "GLOB"…; requires P…; solo }` | cases that run only when the label or the case is named; `solo` gives each a batch of its own                                                                  |
 | `exclude "REASON" { cases "GLOB"… }`                             | cases left out of every run, with the reason                                                                                                                   |
 | `whole allow\|deny`                                              | whether every case may run without a reason: with no source in the request, or when a change hits the suite's scope and nothing finer is known; default `deny` |
@@ -210,7 +210,7 @@ relmap reads (`1`). It exits 0; any other exit is a failed discovery.
 |                     | `at.path`, `at.line`       | the path is required: the definition, from the repository's root, under a `root` of the suite and matched by the discovery's `inputs`                      |
 |                     | `group`                    | required under `select group`: the unit the engine is handed for the case                                                                                  |
 |                     | `tags`, `covers`           | optional; tags a facet declares, and opaque ids `--covers` matches exactly                                                                                 |
-|                     | `deps[]`                   | optional; `rel` is `exercises` or `uses`, `path` is from the repository's root (`uses` may be a pattern, `input:NAME` names an input), `role` is free text |
+|                     | `deps[]`                   | optional; `rel` is `exercises`, `uses` or `binds`, `path` is from the repository's root (`uses` may be a pattern, `input:NAME` an input), `role` free text |
 |                     | `requires[]`               | optional; providers the map declares, by name in the suite's namespace or `NS.NAME`                                                                        |
 |                     | `state{}`                  | optional; one token per state scope a required provider declares                                                                                           |
 | `problem`           | `severity`, `message`      | required; `error` (a file that may hold cases could not be loaded), `warning` or `info`; `code` and `at.path` optional                                     |
@@ -242,6 +242,7 @@ What a listing is checked for, fresh or read from the cache:
 | `RELMAP-EXE048` | a case names a tag no facet declares, a provider nothing declares, or a state scope none of its providers declares; the case is unresolved                                                                                                                                                                                              |
 | `RELMAP-EXE049` | a case is defined under no root of the suite; the case is unresolved                                                                                                                                                                                                                                                                    |
 | `RELMAP-EXE050` | a `problem` of severity `error`: the cases listed stand, and the file is an unresolved `load-problem` entry of every request that reaches the suite                                                                                                                                                                                     |
+| `RELMAP-EXE092` | the bindings a case's `relate` rules declare are not the ones its engine derives (below); the case is unresolved                                                                                                                                                                                                                        |
 
 `RELMAP-EXE040` to `RELMAP-EXE045` leave the suite not discovered.
 
@@ -252,6 +253,34 @@ is redundant (`RELMAP-EXE091`, info). One the engine does not report,
 where it says `deps` are `complete`, is drift (`RELMAP-EXE090`,
 warning): the engine misses a derivation or the declaration is stale.
 Declared relations only ever add to what is derived.
+
+### Bindings
+
+A case **binds** a unit or a file when its own definition says which
+one it is bound to: a queue consumer's scenario names the job it
+takes, a handler's case the route it serves. The engine reads that
+field and reports it as a dependency of the case's record,
+`{"rel":"binds","path":"svc/mailer","role":"job"}`; a binding reaches
+the case as `exercises` does, and the selection gives the reason
+`binds`.
+
+A `relate` rule may state what its cases are bound to:
+
+```kdl
+relate "mail/*" {
+    binds "svc/mailer"
+}
+```
+
+Where the suite's engine lists its cases, the bindings the rules
+matching a case declare must be exactly those the engine derives for
+it, whatever the listing's `deps` says: a declared binding the engine
+does not derive, or one it derives that no matching rule declares, is
+`RELMAP-EXE092` (`binding-drift`), and the case is unresolved. The
+declaration and the field it mirrors therefore cannot part in silence.
+A case no rule with `binds` matches keeps the bindings its engine
+derives; a suite no engine lists has its declared bindings and nothing
+to hold them against.
 
 Under `select group` the engine is handed whole groups, so a label or
 an exclusion must take every case of a group or none: one that takes
@@ -405,9 +434,9 @@ declarations (usage profile, `reference/suite_runs.md`):
 
 - a change in a unit the action is attached to, or in a file an
   `engine` pattern names, reaches every case;
-- a change to a path a case `uses`, to what it `exercises` or to a unit
-  that one is built from or runs with, or to the `inputs` of a provider
-  it requires, reaches that case;
+- a change to a path a case `uses`, to what it `exercises` or `binds`
+  or to a unit that one is built from or runs with, or to the `inputs`
+  of a provider it requires, reaches that case;
 - a change to anything else under a root, the action's `inputs` or the
   suite's `uses` reaches no case in particular. A statically discovered
   suite cannot rule it out either, so the selection is left unresolved

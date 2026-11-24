@@ -213,14 +213,11 @@ impl Reader<'_> {
             None | Some(Value::Null) => {}
             Some(Value::Array(deps)) => {
                 for dep in deps {
-                    let rel = match dep.get("rel").and_then(Value::as_str) {
-                        Some("exercises") => Rel::Exercises,
-                        Some("uses") => Rel::Uses,
-                        _ => {
-                            return Err(self.bad(&format!(
-                                "gives the case {id} a dependency whose `rel` is neither exercises nor uses"
-                            )));
-                        }
+                    let Some(rel) = dep.get("rel").and_then(Value::as_str).and_then(Rel::parse)
+                    else {
+                        return Err(self.bad(&format!(
+                            "gives the case {id} a dependency whose `rel` is none of exercises, uses and binds"
+                        )));
                     };
                     let path = dep.get("path").and_then(Value::as_str).ok_or_else(|| {
                         self.bad(&format!("gives the case {id} a dependency without `path`"))
@@ -547,7 +544,71 @@ pub fn index(
             ),
         );
     }
+    bindings(suite, &mut index);
     index
+}
+
+/// Holds what the suite's `relate` rules bind each case they match to
+/// against what the engine derives, before the declared relations are
+/// laid over the cases: where the two differ, the case is undecided.
+fn bindings(suite: &Suite, index: &mut SuiteIndex) {
+    let Some((engine, _)) = index.engine.clone() else {
+        return;
+    };
+    if !index.discovered() {
+        return;
+    }
+    let mut problems = Vec::new();
+    for case in index.cases.values() {
+        let rules: Vec<_> = suite
+            .relates
+            .iter()
+            .filter(|relate| !relate.binds.is_empty() && case_matches(&relate.cases, &case.id))
+            .collect();
+        if rules.is_empty() {
+            continue;
+        }
+        let declared: BTreeSet<&str> = rules
+            .iter()
+            .flat_map(|relate| &relate.binds)
+            .map(String::as_str)
+            .collect();
+        let derived: BTreeSet<&str> = case
+            .deps
+            .iter()
+            .filter(|dep| dep.rel == Rel::Binds && dep.source.starts_with("derived:"))
+            .map(|dep| dep.path.as_str())
+            .collect();
+        if declared == derived {
+            continue;
+        }
+        let shown = |paths: &BTreeSet<&str>| {
+            if paths.is_empty() {
+                "no binding".to_owned()
+            } else {
+                paths.iter().copied().collect::<Vec<_>>().join(", ")
+            }
+        };
+        let site = rules
+            .iter()
+            .map(|relate| format!("relate \"{}\"", relate.cases))
+            .collect::<Vec<_>>()
+            .join(", ");
+        problems.push((
+            case.id.clone(),
+            format!(
+                "{} is bound by {site} of {} to {}, and {engine} derives {} from its definition at {}",
+                index.reference(&case.id),
+                suite.name,
+                shown(&declared),
+                shown(&derived),
+                case.at
+            ),
+        ));
+    }
+    for (id, message) in problems {
+        index.fault(Fault::Binding, Some(&id), message);
+    }
 }
 
 /// What a discovery says of a relation the map declares.

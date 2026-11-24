@@ -350,11 +350,7 @@ fn case_read(record: &Value) -> Option<Case> {
         ..Case::default()
     };
     for dep in record.get("deps")?.as_array()? {
-        let rel = match dep.get(0)?.as_str()? {
-            "exercises" => Rel::Exercises,
-            "uses" => Rel::Uses,
-            _ => return None,
-        };
+        let rel = Rel::parse(dep.get(0)?.as_str()?)?;
         case.depend(rel, dep.get(1)?.as_str()?, None, "base");
     }
     for (scope, token) in record.get("state")?.as_object()? {

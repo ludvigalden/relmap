@@ -406,7 +406,7 @@ fn reason_line(reason: &Reason) -> String {
             };
             format!("{kind} {path}{role}  changed {}", change.letter())
         }
-        (None, "exercises") => {
+        (None, kind @ ("exercises" | "binds")) => {
             // The chain: the changed unit, then an edge and the unit it
             // leads to, up to the exercised one.
             let mut chain = String::new();
@@ -426,9 +426,9 @@ fn reason_line(reason: &Reason) -> String {
                 }
             }
             if reason.via.len() > 1 {
-                format!("exercises {path} via {chain}")
+                format!("{kind} {path} via {chain}")
             } else {
-                format!("exercises {path}  changed")
+                format!("{kind} {path}  changed")
             }
         }
         (None, kind) => kind.to_owned(),
@@ -453,6 +453,9 @@ fn remedy(suite: &str, why: &str, coarse: bool) -> String {
             "the suite declares no discovery, so it is selectable only whole; {whole}, or declare `whole allow`"
         ),
         "not-discovered" => "its cases are unknown; fix its discovery".to_owned(),
+        "binding-drift" => {
+            "make the case's own binding and the relate rules that bind it agree".to_owned()
+        }
         _ => "fix the case or what it names".to_owned(),
     }
 }

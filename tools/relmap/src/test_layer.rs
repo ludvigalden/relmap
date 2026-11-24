@@ -240,8 +240,15 @@ pub(crate) fn list_cases(root: Option<PathBuf>, named: &[String]) -> Exit {
             } else {
                 String::new()
             };
+            // A binding is shown where a case has one.
+            let binds = paths(test_model::cases::Rel::Binds);
+            let binds = if binds.is_empty() {
+                String::new()
+            } else {
+                format!(" binds [{}]", binds.join(" "))
+            };
             println!(
-                "case {} at {} source {} exercises [{}] uses [{}] tags [{}]{said}{state}",
+                "case {} at {} source {} exercises [{}] uses [{}]{binds} tags [{}]{said}{state}",
                 index.reference(&case.id),
                 case.at,
                 source.as_str(),

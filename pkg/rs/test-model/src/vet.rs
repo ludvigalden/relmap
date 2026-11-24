@@ -276,6 +276,8 @@ impl Vet<'_> {
                 .iter()
                 .chain(read.relates.iter().flat_map(|relate| &relate.uses));
             written.extend(uses.map(|path| ("uses", path.as_str())));
+            let binds = read.relates.iter().flat_map(|relate| &relate.binds);
+            written.extend(binds.map(|path| ("binds", path.as_str())));
             written.extend(read.roots.iter().map(|path| ("root", path.as_str())));
             written.sort_unstable();
             written.dedup();

@@ -1,0 +1,41 @@
+// A suite whose engine binds each case to the unit the `job` line of
+// its definition names, and reports every dependency. mailer is built
+// from queue.
+repo demo {
+    import "$relmap/profiles/rust/profile.kdl"
+
+    tool sh {
+        version "sh" "-c" "echo sh 1" match=#"sh (?<version>\S+)"#
+        provide host
+    }
+
+    parser results format=lines {
+        test #"^(?<status>ok|FAILED) (?<name>\S+)$"# {
+            map ok passed
+            map FAILED failed
+        }
+    }
+
+    edge "svc/mailer" "svc/queue" kind=build
+
+    action jobs kind=test tool=demo.sh {
+        on repo
+        inputs "cases/**" "svc/**"
+        run "sh" "tools/engine.sh" "{cases}" {
+            ok 0
+            findings 1
+            parse demo.results
+        }
+    }
+    suite jobs action=demo.jobs {
+        about "One case per file under cases, bound to the job it names"
+        root "cases"
+        discover engine {
+            run "sh" "tools/list.sh"
+            inputs "cases/**" "listings/**"
+            timeout "20s"
+        }
+        select case
+        whole allow
+    }
+}

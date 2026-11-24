@@ -25700,6 +25700,111 @@ case suite-engine-drift-does-not-fail-a-test-run
     stderr warning[RELMAP-EXE090]
     stdout "state":"complete","cause":null,"exit":0
 
+# Bindings. The engine binds each case to the unit the `job` line of
+# its definition names. A binding reaches the case as an exercised unit
+# does: at the unit, and through the graph from what it is built from.
+case suite-binds-path-at-a-bound-unit
+    kind relmap
+    fixture run/base
+    layer run/suite-binds
+    run test svc/mailer --json --no-evidence
+    exit 0
+    errors
+    stdout "case":"send.case","state":"selected","origin":"committed","reasons":[{"kind":"binds","path":"svc/mailer","change":"M","via":["job"]}]
+    stdout "argv":["sh","tools/engine.sh","send.case"]
+    stdout "counts":{"discovered":3,"selected":1,"unaffected":2,"excluded":0,"unresolved":0
+
+case suite-binds-change-through-the-graph
+    kind relmap
+    fixture run/base
+    layer run/suite-binds
+    run test --paths-from changes/queue.tsv --no-evidence
+    exit 0
+    errors
+    stderr binds svc/mailer via svc/queue (build)
+    stderr suite demo.jobs  discovered 3 (engine)  selected 1  unaffected 2
+
+case suite-binds-list-cases
+    kind relmap
+    fixture run/base
+    layer run/suite-binds
+    step relmap discover --no-evidence
+    run list cases
+    exit 0
+    errors
+    stdout case demo.jobs::send.case at cases/send.case source cache exercises [] uses [] binds [svc/mailer] tags []
+    stdout case demo.jobs::idle.case at cases/idle.case source cache exercises [] uses [] tags []
+
+# Declared bindings are held against the derived ones. Where they agree
+# the discovery is clean; where a case's field and its declaration part,
+# the case is unresolved and named, whatever else the engine reports.
+case suite-binds-declared-agrees
+    kind relmap
+    fixture run/base
+    layer run/suite-binds
+    step stub cp variants/declared.kdl map/binds.kdl
+    run discover --no-evidence
+    exit 0
+    errors
+
+case suite-binds-declared-drifts
+    kind relmap
+    fixture run/base
+    layer run/suite-binds
+    step stub cp variants/declared.kdl map/binds.kdl
+    step stub subst cases/send.case svc/mailer svc/billing
+    run discover --json --no-evidence
+    exit 3
+    errors RELMAP-EXE092
+    stderr demo.jobs::send.case is bound by relate "send.case" of demo.jobs to svc/mailer, and fixture-engine derives svc/billing from its definition at cases/send.case
+    stdout "cause":"binding-drift","exit":3
+
+case suite-binds-drift-withholds-a-test-run
+    kind relmap
+    fixture run/base
+    layer run/suite-binds
+    step stub cp variants/declared.kdl map/binds.kdl
+    step stub subst cases/send.case svc/mailer svc/billing
+    run test --json --no-evidence
+    exit 3
+    errors RELMAP-EXE092 RELMAP-EXE051
+    stdout "case":"send.case","state":"unresolved","origin":"committed","why":"binding-drift"
+    stdout "argv":["sh","tools/engine.sh","charge.case","idle.case"]
+    stdout "state":"withheld","cause":"selection-unresolved","exit":3
+    stderr demo.jobs::send.case is unresolved (binding-drift): make the case's own binding and the relate rules that bind it agree
+
+case suite-binds-declared-binding-not-derived
+    kind relmap
+    fixture run/base
+    layer run/suite-binds
+    step stub cp variants/declared.kdl map/binds.kdl
+    step stub subst cases/charge.case job no-job
+    run discover --no-evidence
+    exit 3
+    errors RELMAP-EXE092
+    stderr demo.jobs::charge.case is bound by relate "charge.case" of demo.jobs to svc/billing, and fixture-engine derives no binding from its definition at cases/charge.case
+
+case suite-binds-declared-names-nothing
+    kind relmap
+    fixture run/base
+    layer run/suite-binds
+    step stub cp variants/declared.kdl map/binds.kdl
+    step stub subst map/binds.kdl svc/billing svc/gone
+    run vet map
+    exit 1
+    errors RELMAP-TST015
+    stderr suite demo.jobs declares binds "svc/gone", which names no file, directory or input of the repository
+
+case suite-binds-unknown-relation-is-refused
+    kind relmap
+    fixture run/base
+    layer run/suite-binds
+    step stub cp listings/unknown-rel listings/current
+    run discover --no-evidence
+    exit 3
+    errors RELMAP-EXE044
+    stderr a dependency whose `rel` is none of exercises, uses and binds
+
 # A `cases` pattern of a relation, a label or an exclusion that matches
 # no listed case: a case that was renamed must not drop out unseen.
 case suite-engine-cases-patterns-match-nothing

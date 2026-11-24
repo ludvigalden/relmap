@@ -1,0 +1,3 @@
+{"type":"hello","protocol":1,"engine":"fixture-engine","engine_version":"1.0","select":"case","deps":"complete"}
+{"type":"case","id":"send.case","at":{"path":"cases/send.case"},"deps":[{"rel":"drives","path":"svc/mailer"}]}
+{"type":"end","cases":1,"problems":0}

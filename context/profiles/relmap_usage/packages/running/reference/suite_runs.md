@@ -158,6 +158,7 @@ A changed path reaches a case for one of these reasons:
 | ------------ | ------------------------------------------------------------------------------------------------------------------------------------- |
 | `uses`       | matches a path or pattern the case `uses`                                                                                             |
 | `exercises`  | is, or lies in, what the case `exercises`; or lies in a unit from which a unit the case exercises is reached, with the chain in `via` |
+| `binds`      | is, or lies in, what the case `binds`, or lies in a unit from which it is reached, as for `exercises`                                 |
 | `defined-at` | is the file that defines the case, or lies in its definition directory                                                                |
 | `requires`   | matches the `inputs` of a provider the case requires, directly or through `needs`; `via` names the provider                           |
 | `engine`     | lies in a unit the suite's action is attached to, or matches the suite's `engine` patterns: every case of the suite                   |
@@ -207,6 +208,7 @@ it.
 | `not-discovered`      | the suite's discovery failed or was refused; the run's cause is the discovery's own (`discovery-failed`, `protocol-violation`, …)                                            | fixing the discovery                                    |
 | `dangling-dependency` | a case depends on a path that is not there; the case still runs when a source reaches it                                                                                     | fixing the case or what it names                        |
 | `load-problem`        | the engine could not load a file that may hold cases                                                                                                                         | fixing the file                                         |
+| `binding-drift`       | the bindings the map declares for a case are not the ones its engine derives (`RELMAP-EXE092`); the case is not run                                                          | fixing the declaration or the case                      |
 
 The relations of a statically discovered suite are **partial**, as are
 those of an engine that says so in its listing (`deps` `partial` or

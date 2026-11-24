@@ -149,6 +149,9 @@ schema map version="0" {
             field cases String
             field exercises "list<String>"
             field uses "list<String>"
+            // The unit each case is bound to, compared with the binding
+            // its engine derives.
+            field binds "list<String>"
             field requires "list<ProviderName>"
             field tags "list<Name>"
         }
@@ -424,6 +427,13 @@ schema map version="0" {
         field uses {
             from {
                 children uses {
+                    args
+                }
+            }
+        }
+        field binds {
+            from {
+                children binds {
                     args
                 }
             }

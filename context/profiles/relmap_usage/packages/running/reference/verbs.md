@@ -213,7 +213,8 @@ Neither runs anything.
 anything, sorted by suite and id: the cases a suite's static enumerator
 finds in the walked tree, or the listing of its engine where one is
 cached for the inputs as they are, each with where it is defined and
-the relations discovery and the map give it. `source` is `static`,
+the relations discovery and the map give it; `binds [...]` follows
+`uses` where a case is bound to something. `source` is `static`,
 `cache` for an engine's cached listing (the line then also says the
 case's `group`, `covers`, `requires` and `state`), or `coarse` for a
 suite whose engine would say more than the enumerator does; a suite
