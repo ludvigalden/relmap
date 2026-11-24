@@ -35,6 +35,14 @@ repo tern {
         attach "tools/tern"
         run "tester"
     }
+    // only an action on files reads references in its members
+    action units-referencing kind=lint {
+        on units {
+            kinds rust-crate
+        }
+        references "$ref"
+        check "linter"
+    }
     // an outcome tests something
     action bare-outcome kind=lint {
         on repo

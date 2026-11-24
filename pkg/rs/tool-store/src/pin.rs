@@ -169,7 +169,7 @@ fn select_value(text: &str, select: &PinSelect) -> Result<Option<String>, String
             let value: Value = serde_json::from_str(text).map_err(|e| e.to_string())?;
             Ok(scalar(value.pointer(pointer)))
         }
-        PinSelect::Yaml(pointer) => Ok(scalar(yaml(text)?.pointer(pointer))),
+        PinSelect::Yaml(pointer) => yaml(text, pointer),
     }
 }
 
@@ -181,10 +181,10 @@ fn scalar(value: Option<&Value>) -> Option<String> {
     }
 }
 
-/// The first YAML document as a JSON value: mappings by their keys'
-/// text, sequences, scalars as their text. Anchors and aliases are
-/// refused; nesting is bounded.
-fn yaml(text: &str) -> Result<Value, String> {
+/// The scalar the pointer selects in the first document of a YAML
+/// stream that holds it (pnpm's lockfile opens with a document of its
+/// own); later documents are not read. Anchors and aliases are refused.
+fn yaml(text: &str, pointer: &str) -> Result<Option<String>, String> {
     use granit_parser::{Event, Parser, options};
 
     enum Open {
@@ -240,9 +240,15 @@ fn yaml(text: &str) -> Result<Value, String> {
                 };
                 attach(&mut stack, &mut root, value);
             }
-            Event::DocumentEnd if root.is_some() => break,
+            Event::DocumentEnd => {
+                if let Some(found) =
+                    scalar(root.take().as_ref().and_then(|doc| doc.pointer(pointer)))
+                {
+                    return Ok(Some(found));
+                }
+            }
             _ => {}
         }
     }
-    Ok(root.unwrap_or(Value::Null))
+    Ok(scalar(root.as_ref().and_then(|doc| doc.pointer(pointer))))
 }

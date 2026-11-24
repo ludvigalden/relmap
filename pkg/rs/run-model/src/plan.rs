@@ -779,6 +779,83 @@ impl Cx<'_> {
             .any(|file| under(&file.path, path) && patterns.matches(&file.path))
     }
 
+    /// The members of an action on files that read a requested path
+    /// through the action's `references`, each with the requested paths
+    /// it reads.
+    fn reading(
+        &self,
+        action: &Action,
+        all: &BTreeMap<String, Vec<String>>,
+        scope: &Scope,
+    ) -> BTreeMap<String, BTreeSet<String>> {
+        let mut out = BTreeMap::new();
+        if scope.is_whole() {
+            return out;
+        }
+        let Some(pattern) = reference_pattern(action) else {
+            return out;
+        };
+        let mut named = BTreeMap::new();
+        for member in all.values().flatten() {
+            let read = self.referenced(&pattern, member, &mut named);
+            let requested: BTreeSet<String> = scope
+                .paths
+                .iter()
+                .filter(|path| read.iter().any(|file| under(file, path)))
+                .cloned()
+                .collect();
+            if !requested.is_empty() {
+                out.insert(member.clone(), requested);
+            }
+        }
+        out
+    }
+
+    /// The files a member reads through the reference keys `pattern`
+    /// finds, followed from file to file: each relative path a value
+    /// names (before `#`), from the naming file's directory. `named`
+    /// keeps what each file names, across members.
+    fn referenced(
+        &self,
+        pattern: &regex::Regex,
+        member: &str,
+        named: &mut BTreeMap<String, Vec<String>>,
+    ) -> BTreeSet<String> {
+        let mut seen: BTreeSet<String> = BTreeSet::new();
+        let mut queue = vec![member.to_owned()];
+        while let Some(file) = queue.pop() {
+            // Found by text, so a file that does not parse still names
+            // what it references; a named file that is gone (a staged
+            // deletion) is read all the same. URLs name no file here.
+            let targets = named.entry(file.clone()).or_insert_with(|| {
+                let Some(text) = self.index.read(&file) else {
+                    return Vec::new();
+                };
+                pattern
+                    .captures_iter(&text)
+                    .filter_map(|found| {
+                        let value = found
+                            .name("double")
+                            .or_else(|| found.name("single"))
+                            .or_else(|| found.name("plain"))?
+                            .as_str();
+                        let target = value.split('#').next().unwrap_or_default();
+                        if target.is_empty() || target.starts_with('/') || target.contains("://") {
+                            return None;
+                        }
+                        crate::glob::normalize(&join(parent(&file), target))
+                    })
+                    .collect()
+            });
+            for target in targets.iter() {
+                if target != member && seen.insert(target.clone()) {
+                    queue.push(target.clone());
+                }
+            }
+        }
+        seen
+    }
+
     /// The units a request reaches through `--dependents`.
     fn reach(&self, scope: &Scope) -> BTreeSet<String> {
         if scope.is_whole() || !self.req.dependents {
@@ -838,10 +915,17 @@ impl Cx<'_> {
                         None => {}
                     }
                 }
+                // A requested file a member reads through the action's
+                // references selects that member.
+                let reading = self.reading(action, &all, scope);
                 for (group, members) in &all {
                     let picked: Vec<String> = members
                         .iter()
-                        .filter(|path| scope.contains(path) || self.in_reach(&reach, path))
+                        .filter(|path| {
+                            scope.contains(path)
+                                || self.in_reach(&reach, path)
+                                || reading.contains_key(*path)
+                        })
                         .cloned()
                         .collect();
                     for path in &scope.paths {
@@ -852,6 +936,9 @@ impl Cx<'_> {
                     if !picked.is_empty() {
                         out.groups.insert(group.clone(), picked);
                     }
+                }
+                for requested in reading.into_values() {
+                    out.hits.extend(requested);
                 }
                 // A request for one of the action's inputs runs the group
                 // that input belongs to.
@@ -3695,6 +3782,26 @@ pub fn unmet(require: &Require, values: &BTreeMap<String, String>) -> Option<Str
     None
 }
 
+/// What finds the values of an action's `references` keys: the key,
+/// bare or quoted, at the start of a line or after a flow or JSON
+/// delimiter, then its value, quoted or plain. `None` when the action
+/// declares none.
+fn reference_pattern(action: &Action) -> Option<regex::Regex> {
+    if action.references.is_empty() {
+        return None;
+    }
+    let keys: Vec<String> = action
+        .references
+        .iter()
+        .map(|key| regex::escape(key))
+        .collect();
+    regex::Regex::new(&format!(
+        r#"(?m)(?:^|[\s{{\[,])["']?(?:{})["']?\s*:\s*(?:"(?<double>[^"]*)"|'(?<single>[^']*)'|(?<plain>[^\s,\]}}"']+))"#,
+        keys.join("|")
+    ))
+    .ok()
+}
+
 /// A file of a request that nothing checked.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Unchecked {
@@ -3767,6 +3874,21 @@ pub fn unselected_files(decls: &Decls, index: &dyn Index, scope: &Scope) -> Vec<
             On::Repo | On::Commits => {}
         }
     }
+    // A file a member of an action on files reads through the action's
+    // references is checked with that member.
+    let mut read_through: BTreeSet<String> = BTreeSet::new();
+    for (action, globs, except) in &by_file {
+        let Some(pattern) = reference_pattern(action) else {
+            continue;
+        };
+        let mut named = BTreeMap::new();
+        for file in index.files() {
+            if cx.selects_file(action, globs, except, &file.path) && cx.claimed(action, &file.path)
+            {
+                read_through.extend(cx.referenced(&pattern, &file.path, &mut named));
+            }
+        }
+    }
     // A file a check selects but places under no target of its kind is
     // one the plan skips as `no-targets`: that judge never reads it,
     // whatever else does. A test or an opt-in action judges nothing here.
@@ -3799,6 +3921,7 @@ pub fn unselected_files(decls: &Decls, index: &dyn Index, scope: &Scope) -> Vec<
             let untargeted = untargeted(&file.path);
             let unchecked = !untargeted.is_empty()
                 || (!roots.iter().any(|root| under(&file.path, root))
+                    && !read_through.contains(&file.path)
                     && !by_file.iter().any(|(action, globs, except)| {
                         cx.selects_file(action, globs, except, &file.path)
                     }));

@@ -551,6 +551,10 @@ schema map version="0" {
             field tool-needs "list<ToolNeed>"
             field attach "list<Attach>"
             field inputs "list<String>"
+            // Files: the keys whose values name the other files a
+            // member reads (`$ref`); a request for one of them selects
+            // the members that read it.
+            field references "list<String>"
             field outputs "list<String>"
             field labels "list<Name>"
             // The options of the request the action takes.
@@ -1422,6 +1426,13 @@ schema map version="0" {
         field inputs {
             from {
                 children inputs {
+                    args
+                }
+            }
+        }
+        field references {
+            from {
+                children references {
                     args
                 }
             }

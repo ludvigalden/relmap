@@ -876,6 +876,7 @@ fn action(effective: &EffectiveAction, state: State, site: &str) -> Action {
             })
             .collect(),
         inputs: file_patterns(&declared.inputs),
+        references: declared.references.clone(),
         outputs: output_patterns(&declared.outputs),
         labels: declared
             .labels
