@@ -20,8 +20,6 @@ repo relmap {
         disable work-ref.work-id "tests/fixtures/run/libs/ctxmod-work/rec/**" reason="the recordings replay ctxmod's answers, which name work items"
         disable work-ref.store-id "tests/fixtures/run/libs/ctxmod-work/rec/**" reason="the recordings replay ctxmod's answers, which name work items"
         disable work-ref.work-entry "tests/fixtures/run/libs/ctxmod-work/rec/**" reason="the recordings replay ctxmod's answers, which name work items"
-        accept work-ref.work-scheme commit="4ceccb65bae5be30e28012c453e79bcf521a260a" reason="the ctxmod library's comment named the spelling of a work reference, not a reference; the comment no longer does"
-        accept work-ref.work-scheme commit="ca6cb969f55eae6a4fd62a9d6fd217a196c549d6" reason="the work tests reference named the spelling of a work reference, not a reference; the reference no longer does"
         disable tracking-id "tests/fixtures/run/base/scenarios/records/parse-ruff.jsonl" "tests/fixtures/run/base/scenarios/records/parse-sarif.jsonl" "tests/fixtures/run/parsers/replay/ruff-check/stdout" "tests/fixtures/run/parsers/replay/ruff-sarif/stdout" "tests/fixtures/run/libs/python/rec/ruffcheck-findings/ruff/check.--no-fix/stdout" "tests/fixtures/run/libs/python/expect/ruffcheck-findings.jsonl" reason="recorded ruff output names its rule codes, a letter and three digits"
     }
 }
