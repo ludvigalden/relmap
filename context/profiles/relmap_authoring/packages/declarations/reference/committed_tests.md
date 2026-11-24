@@ -33,19 +33,25 @@ work test:
 So a file relmap would run as a work test is one it refuses as a
 committed one, per language, from the same declarations: the test
 classes of the libraries (`*_test.go`, `test_*.py`, a Rust file under a
-`tests/` directory, a JavaScript or TypeScript file named `*.test.*`,
-`*.spec.*` or `*_test.*`, …), which hold test code whatever they
-contain, and the `test-names` of their test actions' `work` blocks,
-which also find tests inside ordinary sources:
+`tests/` or `benches/` directory, a JavaScript or TypeScript file named
+`*.test.*`, `*.spec.*` or `*_test.*` or under a `__tests__/` directory,
+Deno's bare `test.ts` where the deno library is in effect, …), which
+hold test code whatever they contain, and the `test-names` of their
+test actions' `work` blocks, which also find tests inside ordinary
+sources:
 
 - in Rust, a function under `#[test]` or an attribute whose path ends
   in `test` (`#[tokio::test(…)]`, `#[wasm_bindgen_test]`), under
   `#[test_case(…)]`, `#[rstest]` or `#[bench]`, with the attribute above
   it or on its line; and a function or module its `cfg` gates for tests
   (`#[cfg(test)] mod tests`, `cfg(all(test, …))`, an inner
-  `#![cfg(test)]`), a test module counting whatever it holds. A
-  `cfg(not(test))` gates the opposite, and a `cfg_attr(test, …)` only
-  changes an item's attributes: neither is test code;
+  `#![cfg(test)]`, a `const`, `unsafe` or `extern` function too), a test
+  module counting whatever it holds. A
+  `cfg(not(test))` gates the opposite, also around a compound that holds
+  `test` (`cfg(not(all(test, unix)))`), and a `cfg_attr(test, …)` only
+  changes an item's attributes: neither is test code. A gate followed
+  on its line by an item other than a function or module
+  (`#[cfg(test)] use …;`) gates that item, not the function after it;
 - in JavaScript and TypeScript, a `test(`, `it(` or `describe(` call
   with its modifiers (`test.skip`, `it.only`) and tables
   (`test.each([…])(…)`), and `Deno.test`.

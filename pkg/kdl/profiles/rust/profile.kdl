@@ -23,13 +23,16 @@ profile rust layer=ecosystem {
         tags rust code source
         glob "*.rs"
     }
-    // A crate's integration tests: any Rust file under a tests
-    // directory is test code by construction, whatever it holds (a
-    // target of its own, a helper of one).
+    // A crate's integration tests and benchmarks: any Rust file under
+    // a tests or benches directory is test code by construction,
+    // whatever it holds (a target of its own, a helper of one).
     class rust-test {
         tags rust code test
         glob "*.rs" {
             in-dir "tests"
+        }
+        glob "*.rs" {
+            in-dir "benches"
         }
         overrides rust-source
     }

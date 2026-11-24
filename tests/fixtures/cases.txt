@@ -26157,13 +26157,17 @@ case committed-test-staged-content-is-what-is-judged
 # ---- the shapes of test code (committed/base, shapes) ----------------
 #
 # The overlay's shapes/ holds near misses no case may report: a
-# cfg(not(test)) and a cfg_attr(test, ...) item, attributes and calls
-# that only look like a test's, Python and Go files that are no tests,
-# and an excused directory of tests. variants/shapes/ holds the shapes
-# a case copies in: the Rust attribute forms on a fn's line or above
-# it, test modules whatever they hold, the ES calls with their tables
-# and Deno.test, ES files named as tests whatever they hold, and Python
-# and Go tests whose libraries are not in effect.
+# cfg(not(test)) item, also around an all or any holding test, a
+# cfg_attr(test, ...) item, a fn after a gated use on one line,
+# attributes and calls that only look like a test's, an ES source
+# named test.ts where Deno is not in effect, Python and Go files that
+# are no tests, and an excused directory of tests. variants/shapes/
+# holds the shapes a case copies in: the Rust attribute forms on a
+# fn's line or above it, a gated const, unsafe or extern fn, test
+# modules whatever they hold, a benchmark target, the ES calls with
+# their tables and Deno.test, ES files named as tests or under
+# __tests__ whatever they hold, the deno library, and Python and Go
+# tests whose libraries are not in effect.
 
 # The near misses alone are no test code, and no language is unread.
 case committed-test-shapes-near-misses-pass
@@ -26194,6 +26198,7 @@ case committed-test-shapes-found
     step stub cp variants/shapes/rs/wasm_bindgen.rs shapes/rs/src/wasm_bindgen.rs
     step stub cp variants/shapes/rs/bare_module.rs shapes/rs/src/bare_module.rs
     step stub cp variants/shapes/rs/module_decl.rs shapes/rs/src/module_decl.rs
+    step stub cp variants/shapes/rs/qualified_fn.rs shapes/rs/src/qualified_fn.rs
     step stub cp variants/shapes/web/each.test.ts shapes/web/src/each.test.ts
     step stub cp variants/shapes/web/table.ts shapes/web/src/table.ts
     step stub cp variants/shapes/web/callless.test.mjs shapes/web/src/callless.test.mjs
@@ -26206,12 +26211,14 @@ case committed-test-shapes-found
     step stub cp variants/shapes/py/test_x.py shapes/py/test_x.py
     step stub cp variants/shapes/py/conftest.py shapes/py/conftest.py
     step stub cp variants/shapes/go/x_test.go shapes/go/x_test.go
+    step stub cp variants/shapes/rs/benches/speed.rs shapes/rs/benches/speed.rs
+    step stub cp variants/shapes/web/__tests__/sum.ts shapes/web/src/__tests__/sum.ts
     step git init -q -b main
     step git add -A
     step git commit -q -m base
     run check
     exit 1
-    stderr strict, every tracked file: 17 file(s) of test code
+    stderr strict, every tracked file: 20 file(s) of test code
     stderr shapes/rs/src/tokio_args.rs holds committed test code (test polls and 1 more)
     stderr shapes/rs/src/one_line.rs holds committed test code (test one_line and 1 more)
     stderr shapes/rs/src/rstest_case.rs holds committed test code (test cases)
@@ -26220,6 +26227,7 @@ case committed-test-shapes-found
     stderr shapes/rs/src/wasm_bindgen.rs holds committed test code (test in_browser)
     stderr shapes/rs/src/bare_module.rs holds committed test code (test bare)
     stderr shapes/rs/src/module_decl.rs holds committed test code (test declared)
+    stderr shapes/rs/src/qualified_fn.rs holds committed test code (test gated_const and 2 more)
     stderr shapes/web/src/each.test.ts holds committed test code (test n %i)
     stderr shapes/web/src/table.ts holds committed test code (test table $a)
     stderr shapes/web/src/callless.test.mjs holds committed test code (a file of the test class es-test)
@@ -26229,7 +26237,11 @@ case committed-test-shapes-found
     stderr shapes/web/src/deno_function.ts holds committed test code (test byItsFunction)
     stderr shapes/web/src/plain.spec.js holds committed test code (a file of the test class es-test)
     stderr shapes/web/src/plain_test.mts holds committed test code (a file of the test class es-test)
+    stderr shapes/rs/benches/speed.rs holds committed test code (a file of the test class rust-test)
+    stderr shapes/web/src/__tests__/sum.ts holds committed test code (a file of the test class es-test)
     stderr-lacks shapes/rs/src/cfg_not_test.rs holds
+    stderr-lacks shapes/rs/src/cfg_gated_use.rs holds
+    stderr-lacks shapes/web/src/test.ts holds
     stderr-lacks shapes/rs/src/cfg_attr_test.rs holds
     stderr-lacks shapes/rs/src/lookalike_attrs.rs holds
     stderr-lacks shapes/web/src/lookalike.ts holds
@@ -26239,7 +26251,26 @@ case committed-test-shapes-found
     stderr-lacks shapes/allowed/suite/inner.test.ts holds
     stderr committed-tests: unchecked for go: its library is not in effect, so 1 file(s) its test classes would claim are not read (shapes/go/x_test.go); import it, or exclude them
     stderr committed-tests: unchecked for python: its library is not in effect, so 2 file(s) its test classes would claim are not read (shapes/py/conftest.py, shapes/py/test_x.py); import it, or exclude them
-    stderr 17 error(s)
+    stderr 20 error(s)
+
+# Where the deno library is in effect, a source named test.ts is the
+# test file deno test collects, whatever it holds; the near misses
+# stay clean.
+case committed-test-shapes-deno-bare-test-found
+    kind relmap
+    fixture committed/base
+    overlay shapes
+    step stub cp variants/shapes/map/repo.kdl map/repo.kdl
+    step git init -q -b main
+    step git add -A
+    step git commit -q -m base
+    run check
+    exit 1
+    stderr strict, every tracked file: 1 file(s) of test code
+    stderr shapes/web/src/test.ts holds committed test code (a file of the test class deno-test)
+    stderr-lacks shapes/rs/src/cfg_not_test.rs holds
+    stderr-lacks shapes/rs/src/cfg_gated_use.rs holds
+    stderr 1 error(s)
 
 # A tracked link is read as the file it shows, at the link's own path:
 # a link to an excused test file, and one to an excused directory of
