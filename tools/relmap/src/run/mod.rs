@@ -40,7 +40,7 @@ use tool_store::Store;
 use crate::Exit;
 use crate::vet::{self, Mapped};
 
-pub(crate) use commits::{identity_problems, message_problems, pending_ident};
+pub(crate) use commits::{git_ok, identity_problems, message_problems, pending_ident, window_of};
 pub(crate) use discover::{DiscoverFlags, discover};
 pub(crate) use plan::plan;
 pub(crate) use probe::probe;
@@ -200,6 +200,11 @@ pub(crate) struct RunFlags {
     /// origin/HEAD)
     #[arg(long, value_name = "REF")]
     pub(crate) base: Option<String>,
+    /// Have the commits task of check read every commit HEAD reaches,
+    /// its root included: each one's author and committer, and each
+    /// message after the floor, where the map declares one
+    #[arg(long, conflicts_with = "base")]
+    pub(crate) from_root: bool,
     /// List a prominent skip of this reason without withholding the
     /// verdict; repeatable. Only network-denied and credentials-missing:
     /// any other skip leaves what was asked unverified
@@ -235,6 +240,7 @@ impl RunFlags {
                 .unwrap_or(usize::MAX),
             json: self.json,
             base: self.base.clone(),
+            from_root: self.from_root,
             allow_skip: self.allow_skip.clone(),
             env_allow: self.env_allow.clone(),
             ..Options::default()

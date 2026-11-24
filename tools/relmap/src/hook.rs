@@ -28,14 +28,16 @@ pub(crate) enum Which {
     CommitMsg,
     PostRewrite,
     PostMerge,
+    PrePush,
 }
 
 impl Which {
-    const ALL: [Which; 4] = [
+    const ALL: [Which; 5] = [
         Which::PreCommit,
         Which::CommitMsg,
         Which::PostRewrite,
         Which::PostMerge,
+        Which::PrePush,
     ];
 
     fn name(self) -> &'static str {
@@ -44,6 +46,7 @@ impl Which {
             Which::CommitMsg => "commit-msg",
             Which::PostRewrite => "post-rewrite",
             Which::PostMerge => "post-merge",
+            Which::PrePush => "pre-push",
         }
     }
 
@@ -54,6 +57,7 @@ impl Which {
             Which::CommitMsg => COMMIT_MSG,
             Which::PostRewrite => POST_REWRITE,
             Which::PostMerge => POST_MERGE,
+            Which::PrePush => PRE_PUSH,
         }
     }
 }
@@ -187,6 +191,12 @@ const POST_MERGE: &[Duty] = &[
         changelog: true,
     },
 ];
+
+const PRE_PUSH: &[Duty] = &[Duty {
+    name: "identities",
+    run: pushed_identities,
+    changelog: false,
+}];
 
 /// The prefix of a staged change record's path.
 const CHANGES: &str = "changelog/changes/";
@@ -429,6 +439,105 @@ fn author(run: &mut Run) -> Step {
             let at = if local { "map.local" } else { "map" };
             run.refuse(problem.code, &problem.message, at);
         }
+    }
+    Step::Next
+}
+
+/// The pre-push duty: each commit the pushed refs reach that the remote
+/// does not hold, merges included, judged against the committed
+/// identity lists. A deletion pushes nothing; an unreadable map or
+/// history refuses the push.
+fn pushed_identities(run: &mut Run) -> Step {
+    use run_model::commits::{Reach, Role};
+    if !run.root.join("map").is_dir() {
+        return Step::Next;
+    }
+    let Some(declared) = vet::declarations(&run.root) else {
+        eprintln!(
+            "relmap: hook pre-push cannot read the map, so the pushed commits' identities cannot be judged"
+        );
+        return Step::Stop(Exit::Findings);
+    };
+    let authors = run_model::commits::identities(&declared, Role::Author, Reach::History);
+    let committers = run_model::commits::identities(&declared, Role::Committer, Reach::History);
+    if authors.is_empty() && committers.is_empty() {
+        return Step::Next;
+    }
+    let remote = run.args.first().cloned().unwrap_or_default();
+    let mut input = String::new();
+    if let Err(error) = std::io::stdin().read_to_string(&mut input) {
+        eprintln!("relmap: cannot read the pushed refs from stdin: {error}");
+        return Step::Stop(Exit::Findings);
+    }
+    let zero = |sha: &str| !sha.is_empty() && sha.bytes().all(|byte| byte == b'0');
+    let mut revisions: Vec<String> = Vec::new();
+    let mut refs: Vec<String> = Vec::new();
+    for line in input.lines().filter(|line| !line.trim().is_empty()) {
+        let words: Vec<&str> = line.split_whitespace().collect();
+        let [local_ref, local_sha, _remote_ref, remote_sha] = words[..] else {
+            eprintln!("relmap: hook pre-push cannot read the pushed ref line `{line}`");
+            return Step::Stop(Exit::Findings);
+        };
+        if zero(local_sha) {
+            continue;
+        }
+        revisions.push(local_sha.to_owned());
+        refs.push(local_ref.to_owned());
+        if !zero(remote_sha)
+            && crate::run::git_ok(
+                &run.root,
+                &["cat-file", "-e", &format!("{remote_sha}^{{commit}}")],
+            )
+        {
+            revisions.push(format!("^{remote_sha}"));
+        }
+    }
+    if refs.is_empty() {
+        return Step::Next;
+    }
+    let held = format!("--remotes={remote}");
+    if !remote.is_empty() {
+        revisions.push("--not".to_owned());
+        revisions.push(held);
+    }
+    let arguments: Vec<&str> = revisions.iter().map(String::as_str).collect();
+    let Some(read) = crate::run::window_of(&run.root, &arguments) else {
+        eprintln!(
+            "relmap: hook pre-push: git cannot list the commits of {} that {} does not hold",
+            refs.join(", "),
+            if remote.is_empty() {
+                "the remote"
+            } else {
+                &remote
+            }
+        );
+        return Step::Stop(Exit::Findings);
+    };
+    for commit in &read {
+        let short = &commit.sha[..commit.sha.len().min(12)];
+        for (role, list, ident) in [
+            (Role::Author, &authors, &commit.author),
+            (Role::Committer, &committers, &commit.committer),
+        ] {
+            for (_, problem) in
+                run_model::commits::identity_problems(list, role, &format!("{short} was"), ident)
+            {
+                run.refuse(problem.code, &problem.message, "map");
+            }
+        }
+    }
+    eprintln!(
+        "hook pre-push: {} commit(s) of {} that {} does not hold, each author and committer judged",
+        read.len(),
+        refs.join(", "),
+        if remote.is_empty() {
+            "the remote"
+        } else {
+            &remote
+        }
+    );
+    if run.refusals > 0 {
+        return Step::Stop(Exit::Findings);
     }
     Step::Next
 }
@@ -1004,7 +1113,7 @@ pub(crate) enum ChecksDuty {
 fn script(which: Which, duty: ChecksDuty) -> String {
     let args = match which {
         Which::PreCommit => "",
-        Which::CommitMsg | Which::PostRewrite | Which::PostMerge => " \"$@\"",
+        Which::CommitMsg | Which::PostRewrite | Which::PostMerge | Which::PrePush => " \"$@\"",
     };
     let duty = match (which, duty) {
         (Which::PreCommit, ChecksDuty::Asked) => "--checks ",
@@ -1136,7 +1245,7 @@ fn say_reach(foreign: &Foreign, dir: &Path) {
     }
 }
 
-/// `relmap hook install`: the four scripts written into git's hooks
+/// `relmap hook install`: the five scripts written into git's hooks
 /// directory, `core.hooksPath` respected where the repository sets it;
 /// one the global or system configuration sets names hooks shared by
 /// every repository, so the scripts go into the repository's own

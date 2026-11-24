@@ -3252,19 +3252,22 @@ case hook-install-print
     stdout exec relmap hook run commit-msg "$@"
     stdout exec relmap hook run post-rewrite "$@"
     stdout exec relmap hook run post-merge "$@"
+    stdout exec relmap hook run pre-push "$@"
     stdout-lacks installed
 
-# The help names the four hooks install writes, commit-msg among them.
-case hook-help-four
+# The help names the five hooks install writes, commit-msg and pre-push
+# among them.
+case hook-help-five
     kind relmap
     fixture tern
     run hook --help
     exit 0
     errors
-    stdout Run one git hook, or install all four
-    stdout Write the four hook scripts
+    stdout Run one git hook, or install all five
+    stdout Write the five hook scripts
     stdout commit-msg runs the checks on commits
-    stdout-lacks three
+    stdout pre-push judges the identities
+    stdout-lacks four
 
 # On the main history with current version files, a merge hook has
 # nothing to regenerate and writes nothing.
@@ -19829,6 +19832,176 @@ case commits-identities-history
     exit 1
     stderr 2 commit(s) since HEAD~2
     stderr authored as A Fixture <stranger@example.invalid>, which the committed commits block does not name
+# A declared author with a committer no list names fails the same way,
+# the commit named by its sha.
+case commits-identities-history-committer
+    kind relmap
+    fixture gitfiles/base
+    overlay commits-identities
+    step git init -q -b main
+    step git add -f --pathspec-from-file=tracked.txt
+    step git commit -q -m base
+    step relmap files
+    step git add .gitignore .gitattributes
+    step git commit -q -m Initial
+    step env GIT_COMMITTER_NAME=Someone git commit -q --allow-empty -m Later
+    run check --base HEAD~2
+    exit 1
+    stderr error    RELMAP-COMMIT011
+    stderr 2 commit(s) since HEAD~2
+    stderr was committed as Someone <fixture@example.invalid>, which the committed commits block does not name (A Fixture)
+
+# A merge is judged by its identities like any commit; its message, as
+# git writes it, is not.
+case commits-identities-history-merge
+    kind relmap
+    fixture gitfiles/base
+    overlay commits-identities
+    step git init -q -b main
+    step git add -f --pathspec-from-file=tracked.txt
+    step git commit -q -m base
+    step relmap files
+    step git add .gitignore .gitattributes
+    step git commit -q -m Initial
+    step git switch -q -c side
+    step git commit -q --allow-empty -m Side
+    step git switch -q main
+    step env GIT_COMMITTER_NAME=Someone git merge -q --no-ff --no-edit side
+    run check --base HEAD~2
+    exit 1
+    stderr error    RELMAP-COMMIT011
+    stderr 3 commit(s) since HEAD~2, 1 merge(s) judged by identity alone
+    stderr was committed as Someone <fixture@example.invalid>
+
+# --from-root reads every commit HEAD reaches, the first one included,
+# which no window after a base reads.
+case commits-identities-from-root
+    kind relmap
+    fixture gitfiles/base
+    overlay commits-identities
+    step git init -q -b main
+    step git add -f --pathspec-from-file=tracked.txt
+    step env GIT_AUTHOR_EMAIL=stranger@example.invalid git commit -q -m base
+    step relmap files
+    step git add .gitignore .gitattributes
+    step git commit -q -m Initial
+    run check --only commits --from-root
+    exit 1
+    stderr error    RELMAP-COMMIT005
+    stderr 2 commit(s) from the root
+    stderr was authored as A Fixture <stranger@example.invalid>
+case commits-identities-from-root-declared
+    kind relmap
+    fixture gitfiles/base
+    overlay commits-identities
+    step git init -q -b main
+    step git add -f --pathspec-from-file=tracked.txt
+    step git commit -q -m base
+    step relmap files
+    step git add .gitignore .gitattributes
+    step git commit -q -m Initial
+    run check --only commits --from-root
+    exit 0
+    errors
+    stderr 2 commit(s) from the root
+case commits-identities-from-root-not-with-base
+    kind relmap
+    fixture gitfiles/base
+    overlay commits-identities
+    run check --only commits --from-root --base HEAD
+    exit 2
+    stderr cannot be used with
+
+# A window git cannot read withholds the verdict, never passes.
+case commits-identities-window-unreadable
+    kind relmap
+    fixture gitfiles/base
+    overlay commits-identities
+    step git init -q -b main
+    step git add -f --pathspec-from-file=tracked.txt
+    step git commit -q -m base
+    run check --only commits --base no-such-ref
+    exit 3
+    stderr not checked: git cannot read the commits of no-such-ref..HEAD
+
+# The pre-push hook judges each commit the pushed refs reach that the
+# remote does not hold. The planted commits are made before the hooks
+# are installed, as pre-commit would refuse them.
+case commits-identities-push-author
+    kind program
+    fixture gitfiles/base
+    overlay commits-identities
+    step git init -q -b main
+    step git add -f --pathspec-from-file=tracked.txt
+    step git commit -q -m base
+    step git init -q --bare remote.git
+    step git remote add origin remote.git
+    step git push -q origin main
+    step git commit -q --allow-empty -m Declared
+    step env GIT_AUTHOR_EMAIL=stranger@example.invalid git commit -q --allow-empty -m Later
+    step relmap hook install
+    run git push -q origin main
+    exit 1
+    stderr error[RELMAP-COMMIT005]
+    stderr was authored as A Fixture <stranger@example.invalid>, which the committed commits block does not name
+    stderr hook pre-push: 2 commit(s) of refs/heads/main that origin does not hold
+    stdout hook pre-push: refused
+case commits-identities-push-committer
+    kind program
+    fixture gitfiles/base
+    overlay commits-identities
+    step git init -q -b main
+    step git add -f --pathspec-from-file=tracked.txt
+    step git commit -q -m base
+    step git init -q --bare remote.git
+    step git remote add origin remote.git
+    step git push -q origin main
+    step env GIT_COMMITTER_NAME=Someone git commit -q --allow-empty -m Later
+    step relmap hook install
+    run git push -q origin main
+    exit 1
+    stderr error[RELMAP-COMMIT011]
+    stderr was committed as Someone <fixture@example.invalid>
+    stdout hook pre-push: refused
+case commits-identities-push-declared
+    kind program
+    fixture gitfiles/base
+    overlay commits-identities
+    step git init -q -b main
+    step git add -f --pathspec-from-file=tracked.txt
+    step git commit -q -m base
+    step git init -q --bare remote.git
+    step git remote add origin remote.git
+    step git push -q origin main
+    step git commit -q --allow-empty -m Later
+    step relmap hook install
+    run git push -q origin main
+    exit 0
+    stderr hook pre-push: 1 commit(s) of refs/heads/main that origin does not hold
+    stderr-lacks RELMAP-COMMIT
+# A commit the remote already holds, on a ref only the remote has, is
+# the remote's: a push that does not carry it passes.
+case commits-identities-push-remote-held
+    kind program
+    fixture gitfiles/base
+    overlay commits-identities
+    step git init -q -b main
+    step git add -f --pathspec-from-file=tracked.txt
+    step git commit -q -m base
+    step git init -q --bare remote.git
+    step git remote add origin remote.git
+    step git push -q origin main
+    step git switch -q -c side
+    step env GIT_AUTHOR_EMAIL=stranger@example.invalid git commit -q --allow-empty -m Side
+    step git push -q origin side
+    step git switch -q main
+    step git branch -q -D side
+    step git commit -q --allow-empty -m Later
+    step relmap hook install
+    run git push -q origin main
+    exit 0
+    stderr hook pre-push: 1 commit(s) of refs/heads/main that origin does not hold
+    stderr-lacks RELMAP-COMMIT
 
 # The commit-msg hook reads the message with the scan's patterns, as the
 # history reads a commit's; a disable for some paths excuses nothing in

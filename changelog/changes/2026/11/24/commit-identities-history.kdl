@@ -1,0 +1,9 @@
+change commit-identities-history {
+    summary "Judge commit identities in merges, pushes and the whole history"
+    category added
+    impact public
+    touches "context" "pkg/rs/run-exec" "tools/relmap"
+    commit "3c3ebf30ed4cd261425ae90736fcbe872c9a3c05"
+    detail "The commits task of relmap check judges the author and committer of every commit of its window against the committed lists, merges included; a merge's message stays unjudged. A window git cannot read, such as a --base that names nothing, withholds the verdict (exit 3, incomplete) where it passed with no commit read. relmap check --from-root reads every commit HEAD reaches, its root included, and the floor then bounds the messages alone; it is refused beside --base. relmap hook install writes a fifth hook, pre-push, which judges the author and committer of every commit the pushed refs reach that the remote does not hold (what its remote-tracking refs reach, and each pushed ref's commit there), merges included, and refuses the push on any identity the committed lists do not name, or when the map or the history cannot be read. The task's row says how many merges it judged by identity alone, or that it read from the root."
+    migration "relmap hook install now writes a pre-push hook as well, which does nothing where the committed map declares no author or committer list; a shared core.hooksPath without a pre-push hook draws RELMAP-HOOK008 for it. A history with merges made by an identity the lists do not name now fails the commits task."
+}
