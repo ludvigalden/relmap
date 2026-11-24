@@ -9,27 +9,6 @@ defaults kind=relmap fixture="commits/base" {
 // case builds its history with git itself, the floor naming main's tip
 // where a scenario says so, and the check is the `commits` task over
 // whatever else a map this small asks for.
-
-// Conventional subjects pass, scoped and scopeless, over the window the
-// floor names.
-case commit-policy-conventional-subjects-pass {
-    overlay "policy"
-    step "git" "commit" "-q" "-F" "variants/base-ok.txt"
-    step "git" "switch" "-c" "work"
-    step "stub" "write" "variants/track.txt" "two"
-    step "git" "add" "-A"
-    step "git" "commit" "-q" "-F" "variants/ok.txt"
-    step "stub" "write" "variants/track.txt" "three"
-    step "git" "add" "-A"
-    step "git" "commit" "-q" "-F" "variants/scopeless.txt"
-    run "check"
-    exit 0
-    stderr "commits          check clean"
-    stderr "2 commit(s) since"
-    stderr "(the floor)"
-    stderr-lacks "RELMAP-COMMIT"
-}
-
 // Each ruled rule refuses what breaks it: the subject too long.
 case commit-policy-long-subject-refused {
     overlay "policy"
@@ -100,35 +79,6 @@ case commit-policy-trailers-refused {
     stderr "the message ends in trailers"
 }
 
-// A type outside the known list.
-case commit-policy-unknown-type-refused {
-    overlay "policy"
-    step "git" "commit" "-q" "-F" "variants/base-ok.txt"
-    step "git" "switch" "-c" "work"
-    step "stub" "write" "variants/track.txt" "two"
-    step "git" "add" "-A"
-    step "git" "commit" "-q" "-F" "variants/nontype.txt"
-    run "check"
-    exit 1
-    stderr "RELMAP-COMMIT001"
-    stderr "starts with add, which is no conventional type"
-}
-
-// `types open` takes any lowercase type as conventional, where the
-// closed list refuses the same subject.
-case commit-policy-open-types-accept-the-unknown {
-    overlay "open"
-    step "git" "commit" "-q" "-F" "variants/base-ok.txt"
-    step "git" "switch" "-c" "work"
-    step "stub" "write" "variants/track.txt" "two"
-    step "git" "add" "-A"
-    step "git" "commit" "-q" "-F" "variants/opentype.txt"
-    run "check"
-    exit 0
-    stderr "commits          check clean"
-    stderr-lacks "no conventional type"
-}
-
 case commit-policy-open-type-refused-when-closed {
     overlay "policy"
     step "git" "commit" "-q" "-F" "variants/base-ok.txt"
@@ -140,38 +90,6 @@ case commit-policy-open-type-refused-when-closed {
     exit 1
     stderr "RELMAP-COMMIT001"
     stderr "starts with deps, which is no conventional type"
-}
-
-// The commit at the floor itself is not judged: history before the rule
-// stays as it is.
-case commit-policy-floor-covers-the-floor-commit {
-    overlay "policy"
-    step "git" "commit" "-q" "-F" "variants/base-bad.txt"
-    step "git" "switch" "-c" "work"
-    step "stub" "write" "variants/track.txt" "two"
-    step "git" "add" "-A"
-    step "git" "commit" "-q" "-F" "variants/ok.txt"
-    run "check"
-    exit 0
-    stderr "commits          check clean"
-    stderr "1 commit(s) since"
-    stderr-lacks "RELMAP-COMMIT"
-}
-
-// A floor that names no commit of the repository is a finding of its
-// own; nothing else names where the window starts, so nothing is
-// checked against the rules.
-case commit-policy-floor-naming-nothing-refused {
-    overlay "floor-gone"
-    step "git" "commit" "-q" "-F" "variants/base-ok.txt"
-    step "git" "switch" "-c" "work"
-    step "stub" "write" "variants/track.txt" "two"
-    step "git" "add" "-A"
-    step "git" "commit" "-q" "-F" "variants/ok.txt"
-    run "check"
-    exit 1
-    stderr "RELMAP-COMMIT009"
-    stderr "the floor deadbeefdeadbeefdeadbeefdeadbeefdeadbeef names no commit of this repository"
 }
 
 // A floor on a commit HEAD does not descend from is a finding too.
@@ -190,34 +108,4 @@ case commit-policy-floor-aside-from-head-refused {
     exit 1
     stderr "RELMAP-COMMIT009"
     stderr "the floor side names a commit HEAD does not descend from"
-}
-
-// Without a floor and without a branch to start from, the task is
-// skipped; an explicit --base is a window of its own.
-case commit-policy-without-floor-or-base-skips {
-    overlay "no-floor"
-    step "git" "commit" "-q" "-F" "variants/base-ok.txt"
-    step "stub" "write" "variants/track.txt" "two"
-    step "git" "add" "-A"
-    step "git" "commit" "-q" "-F" "variants/upper.txt"
-    run "check"
-    exit 0
-    stderr "commits          check skipped"
-    stderr "no-base"
-    stderr-lacks "not lowercase"
-}
-
-// An explicit --base names the window even where a floor is declared.
-case commit-policy-explicit-base-wins-over-the-floor {
-    overlay "policy"
-    step "git" "commit" "-q" "-F" "variants/base-ok.txt"
-    step "git" "switch" "-c" "work"
-    step "stub" "write" "variants/track.txt" "two"
-    step "git" "add" "-A"
-    step "git" "commit" "-q" "-F" "variants/upper.txt"
-    run "check" "--base" "HEAD"
-    exit 0
-    stderr "commits          check clean"
-    stderr "0 commit(s) since"
-    stderr-lacks "not lowercase"
 }

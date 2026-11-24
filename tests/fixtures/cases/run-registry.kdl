@@ -3,43 +3,6 @@ defaults fixture="run/base"
 // ==== end built-in run libraries ====
 
 // ==== registry: versions, pins and version parts ====
-
-// `pin "latest"` resolves through `versions git`: pre-releases are
-// left out, and with `require-asset` a tag whose download is missing is
-// passed over for the newest one that has it. The lock records the pin,
-// what it resolved to and the tag as published.
-case registry-versions-latest kind=relmap {
-    layer "registry/versions"
-    step "stub" "write" ".ft-version" "latest"
-    step "git" "init" "-q" "upstream"
-    step "git" "-C" "upstream" "commit" "-q" "--allow-empty" "-m" "one"
-    step "git" "-C" "upstream" "tag" "v1.2.0"
-    step "git" "-C" "upstream" "tag" "v1.3.0"
-    step "git" "-C" "upstream" "tag" "v2.0.0"
-    step "git" "-C" "upstream" "tag" "v2.1.0-rc.1"
-    step "git" "-C" "upstream" "tag" "v2.2.0"
-    run "tools" "install" "demo.ft"
-    exit 0
-    stdout "tool demo.ft ok version 2.0.0"
-    stderr "pin latest from .ft-version resolved to 2.0.0"
-    file-holds "map.local/tools.lock.kdl" #"pin="latest""#
-    file-holds "map.local/tools.lock.kdl" #"listed="2.0.0" raw="v2.0.0""#
-}
-
-// A range pin resolves to the newest version it allows.
-case registry-versions-range kind=relmap {
-    layer "registry/versions"
-    step "stub" "write" ".ft-version" "^1.2"
-    step "git" "init" "-q" "upstream"
-    step "git" "-C" "upstream" "commit" "-q" "--allow-empty" "-m" "one"
-    step "git" "-C" "upstream" "tag" "v1.2.0"
-    step "git" "-C" "upstream" "tag" "v1.3.0"
-    step "git" "-C" "upstream" "tag" "v2.0.0"
-    run "tools" "install" "demo.ft"
-    exit 0
-    stdout "tool demo.ft ok version 1.3.0"
-}
-
 // A resolved pin is reused from the lock until --refresh, even when
 // a newer version is published; `tools outdated` says it is behind.
 case registry-versions-locked kind=relmap {
@@ -73,60 +36,6 @@ case registry-versions-outdated-asset kind=relmap {
     stdout-lacks "behind"
 }
 
-case registry-versions-refresh kind=relmap {
-    layer "registry/versions"
-    step "stub" "write" ".ft-version" "latest"
-    step "git" "init" "-q" "upstream"
-    step "git" "-C" "upstream" "commit" "-q" "--allow-empty" "-m" "one"
-    step "git" "-C" "upstream" "tag" "v1.2.0"
-    step "relmap" "tools" "install" "demo.ft"
-    step "git" "-C" "upstream" "tag" "v1.3.0"
-    run "tools" "install" "--refresh" "demo.ft"
-    exit 0
-    stdout "tool demo.ft ok version 1.3.0"
-}
-
-// `tools versions` lists newest first, the tag as published beside.
-case registry-tools-versions kind=relmap {
-    layer "registry/versions"
-    step "stub" "write" ".ft-version" "latest"
-    step "git" "init" "-q" "upstream"
-    step "git" "-C" "upstream" "commit" "-q" "--allow-empty" "-m" "one"
-    step "git" "-C" "upstream" "tag" "v1.2.0"
-    step "git" "-C" "upstream" "tag" "v1.10.0"
-    step "git" "-C" "upstream" "tag" "v1.10.1-rc.2"
-    step "git" "-C" "upstream" "tag" "not-a-version"
-    run "tools" "versions" "demo.ft" "--pre"
-    exit 0
-    stdout "1.10.1-rc.2 raw v1.10.1-rc.2 pre"
-    stdout "1.10.0 raw v1.10.0"
-    stdout "1.2.0 raw v1.2.0"
-    stdout-lacks "not-a-version"
-}
-
-// Offline, a pin the lock does not record falls back to the
-// library's default version where the pin allows it.
-case registry-versions-offline-default kind=relmap {
-    layer "registry/versions"
-    step "stub" "write" ".ft-version" "1.2.0"
-    step "relmap" "tools" "install" "demo.ft"
-    step "stub" "write" ".ft-version" "latest"
-    run "tools" "install" "--offline" "demo.ft"
-    exit 0
-    stdout "tool demo.ft ok version 1.2.0"
-}
-
-// Offline with nothing recorded and a pin the default does not
-// satisfy, nothing is listed.
-case registry-versions-offline-refused kind=relmap {
-    layer "registry/versions"
-    step "stub" "write" ".ft-version" "^2"
-    run "tools" "install" "--offline" "demo.ft"
-    exit 3
-    errors "RELMAP-TOOL004"
-    stderr "offline, and the lock records no version for the pin ^2"
-}
-
 // No listed version satisfies the pin.
 case registry-versions-none kind=relmap {
     layer "registry/versions"
@@ -140,55 +49,6 @@ case registry-versions-none kind=relmap {
     stderr "no listed version satisfies the pin ^9"
 }
 
-// `versions json`: records filtered by `where`, the version read by
-// the tag expression, a named version by `alias`.
-case registry-versions-json-alias kind=relmap {
-    layer "registry/versions-json"
-    step "stub" "subst" "map/tools.kdl" "PIN" "lts"
-    run "tools" "install" "demo.fj"
-    exit 0
-    stdout "tool demo.fj ok version 22.1.0"
-}
-
-case registry-versions-json-list kind=relmap {
-    layer "registry/versions-json"
-    step "stub" "subst" "map/tools.kdl" "PIN" "lts"
-    run "tools" "versions" "demo.fj" "--pre"
-    exit 0
-    stdout "23.0.0 raw v23.0.0"
-    stdout "22.1.0 raw v22.1.0 alias lts"
-    stdout "21.0.0-rc.1 raw v21.0.0-rc.1 pre"
-    stdout "20.5.0 raw v20.5.0"
-    stdout-lacks "19.0.0"
-}
-
-// `versions json … keys=#true`: an index keyed by version. Each key
-// is a version (a key that is none, such as `master`, is passed over),
-// its value the record `where` reads; the digest comes from the same
-// index by a JSON path naming the version.
-case registry-versions-json-keys kind=relmap {
-    layer "registry/versions-json-keys"
-    step "stub" "subst" "map/tools.kdl" "PIN" "latest"
-    step "stub" "subst" "map/tools.kdl" "METHOD" "json"
-    run "tools" "install" "demo.fk"
-    exit 0
-    stdout "tool demo.fk ok version 0.15.2"
-    file-holds "map.local/tools.lock.kdl" #"pin="latest""#
-    file-holds "map.local/tools.lock.kdl" #"listed="0.15.2""#
-}
-
-case registry-versions-json-keys-list kind=relmap {
-    layer "registry/versions-json-keys"
-    step "stub" "subst" "map/tools.kdl" "PIN" "latest"
-    step "stub" "subst" "map/tools.kdl" "METHOD" "json"
-    run "tools" "versions" "demo.fk"
-    exit 0
-    stdout "0.15.2"
-    stdout "0.14.1"
-    stdout-lacks "0.13.0"
-    stdout-lacks "master"
-}
-
 // `keys=` is read by json alone (as is where).
 case registry-versions-keys-not-json kind=relmap {
     layer "registry/versions-json-keys"
@@ -200,116 +60,9 @@ case registry-versions-keys-not-json kind=relmap {
     stderr "gives versions git keys=, which only json reads"
 }
 
-// `alias-path=` is read by json alone.
-case registry-versions-alias-path-not-json kind=relmap {
-    layer "registry/versions-npm"
-    step "stub" "subst" "map/tools.kdl" "PIN" "latest"
-    step "stub" "subst" "map/tools.kdl" "METHOD" "git"
-    run "vet" "map"
-    exit 1
-    stderr "gives versions git alias-path=, which only json reads"
-}
-
-// `versions npm`, which named one registry in the engine, is gone: a
-// registry is a JSON document like any other.
-case registry-versions-npm-gone kind=relmap {
-    layer "registry/versions-npm"
-    step "stub" "subst" "map/tools.kdl" "PIN" "latest"
-    step "stub" "subst" "map/tools.kdl" "METHOD" "npm"
-    run "vet" "map"
-    exit 1
-    stderr #"versions.method expects a member of VersionMethod, found string "npm""#
-}
-
-// An npm registry package through `versions json`: its versions
-// are the keys of `versions`, its dist-tags (`alias-path`) are aliases (a
-// pre-release one too), and the registry's integrity checks the download
-// (sha512, SRI form).
-case registry-versions-npm kind=relmap {
-    layer "registry/versions-npm"
-    step "stub" "subst" "map/tools.kdl" "METHOD" "json"
-    step "stub" "subst" "map/tools.kdl" "PIN" "next"
-    run "tools" "install" "demo.fn"
-    exit 0
-    stdout "tool demo.fn ok version 2.0.0-beta.1"
-    file-holds "map.local/tools.lock.kdl" #"digest="sha512:"#
-    file-holds "map.local/tools.lock.kdl" "origin=upstream"
-}
-
-case registry-versions-npm-mismatch kind=relmap {
-    layer "registry/versions-npm"
-    step "stub" "subst" "map/tools.kdl" "METHOD" "json"
-    step "stub" "subst" "map/tools.kdl" "PIN" "1.2.0"
-    run "tools" "install" "demo.fn"
-    exit 3
-    errors "RELMAP-TOOL006"
-}
-
-// A range needs versions to be resolved against.
-case registry-vet-range-without-versions kind=relmap {
-    layer "registry/template"
-    step "stub" "subst" "map/tools.kdl" "\"1.0.0\"" "\"^1\""
-    run "vet" "map"
-    exit 1
-    errors "RELMAP-RUN021" "RELMAP-RUN021" "RELMAP-RUN021"
-    stderr "tool demo.ta pins a range of versions and declares no versions to resolve it against"
-}
-
-// A JSON value captured by `match`, and ranges read with range=#true
-// (a bare major means every version of it).
-case registry-pins-from-files kind=relmap {
-    layer "registry/pins"
-    step "git" "init" "-q" "upstream"
-    step "git" "-C" "upstream" "commit" "-q" "--allow-empty" "-m" "one"
-    step "git" "-C" "upstream" "tag" "1.2.0"
-    step "git" "-C" "upstream" "tag" "1.2.7"
-    step "git" "-C" "upstream" "tag" "1.3.0"
-    step "git" "-C" "upstream" "tag" "2.0.0"
-    run "tools" "install" "demo.fa" "demo.fb" "demo.fc"
-    exit 0
-    stdout "tool demo.fa ok version 1.3.0"
-    stdout "tool demo.fb ok version 1.2.7"
-    stdout "tool demo.fc ok version 1.3.0"
-}
-
-// A version's parts and the tag as published name the download.
-case registry-version-parts kind=relmap {
-    layer "registry/lookup"
-    step "git" "init" "-q" "upstream"
-    step "git" "-C" "upstream" "commit" "-q" "--allow-empty" "-m" "one"
-    step "git" "-C" "upstream" "tag" "release-1.4.2"
-    run "tools" "install" "demo.tc"
-    exit 0
-    stdout "tool demo.tc ok version 1.4.2"
-    file-holds "map.local/tools.lock.kdl" #"raw="release-1.4.2""#
-}
-
 // ---- end registry: versions, pins and version parts ----
 
 // ==== registry: archives, platforms and digests ====
-
-// The tar step tells xz by its content; strip-prefix unpacks a directory
-// of the archive named with placeholders; a bin is made executable.
-case registry-unpack-xz-strip-prefix kind=relmap {
-    layer "registry/unpack"
-    step "mkdir" "-p" "dist"
-    step "tar" "-cJf" "dist/tx-1.0.0.tar.xz" "-C" "payload" "tx-1.0.0"
-    run "tools" "install" "demo.tx"
-    exit 0
-    stdout "tool demo.tx ok version 1.0.0"
-}
-
-// `unpack auto` reads a zip by its name; a bin found by pattern
-// gets a link of its name.
-case registry-unpack-auto-glob kind=relmap {
-    layer "registry/unpack"
-    step "mkdir" "-p" "dist"
-    step "zip" "-qr" "dist/tz-1.0.0.zip" "zpayload"
-    run "tools" "install" "demo.tz"
-    exit 0
-    stdout "tool demo.tz ok version 1.0.0"
-}
-
 // A pattern that matches more than one file installs nothing.
 case registry-unpack-glob-ambiguous kind=relmap {
     layer "registry/unpack"
@@ -321,48 +74,6 @@ case registry-unpack-glob-ambiguous kind=relmap {
     stderr "2 files match `zpayload/tz-1.0.0/bin/*`"
 }
 
-// A macOS package is expanded by pkgutil; where there is none, the
-// install fails and says so.
-case registry-unpack-pkg-needs-pkgutil kind=relmap {
-    layer "registry/unpack"
-    path-without "pkgutil"
-    run "tools" "install" "demo.tp"
-    exit 3
-    errors "RELMAP-TOOL008"
-    stderr "pkgutil is not on PATH"
-}
-
-// One URL per system, the triple and C library spelt per platform,
-// the host's distribution read from its os-release.
-case registry-platform-spellings kind=relmap {
-    layer "registry/platform"
-    env "RELMAP_OS_RELEASE" "%tree%/etc/os-release"
-    run "tools" "install" "demo.tq"
-    exit 0
-    stdout "tool demo.tq ok version 1.0.0"
-    file-holds "map.local/tools.lock.kdl" #"/fixture10/tq""#
-}
-
-// A digest read from a list by the file's name, from a column, from
-// a JSON index by a version key holding dots; one that differs installs
-// nothing.
-case registry-checksums kind=relmap {
-    layer "registry/checksums"
-    run "tools" "install" "demo.tka" "demo.tkb" "demo.tkc"
-    exit 0
-    stdout "tool demo.tka ok"
-    stdout "tool demo.tkb ok"
-    stdout "tool demo.tkc ok"
-    file-holds "map.local/tools.lock.kdl" "origin=upstream"
-}
-
-case registry-checksums-mismatch kind=relmap {
-    layer "registry/checksums"
-    run "tools" "install" "demo.tkd"
-    exit 3
-    errors "RELMAP-TOOL006"
-}
-
 // A signature is checked by the host's minisign; with none on PATH
 // the install is refused, never skipped silently.
 case registry-signature-verifier-missing kind=relmap {
@@ -372,27 +83,6 @@ case registry-signature-verifier-missing kind=relmap {
     exit 3
     errors "RELMAP-TOOL016"
     stderr "minisign is not on PATH"
-}
-
-case registry-signature-verified kind=relmap {
-    layer "registry/signature"
-    step "stub" "cp" "verifiers/minisign" "%case%/bin/minisign"
-    step "stub" "chmod" "755" "%case%/bin/minisign"
-    run "tools" "install" "demo.ts"
-    exit 0
-    stdout "tool demo.ts ok version 1.0.0"
-    file-holds "map.local/tools.lock.kdl" "origin=signed"
-}
-
-// The checker may be a tool the recipe requires: the store provides
-// it, and none on the host's PATH is needed.
-case registry-signature-verifier-required kind=relmap {
-    layer "registry/signature"
-    path-without "minisign"
-    run "tools" "install" "demo.tr"
-    exit 0
-    stdout "tool demo.tr ok version 1.0.0"
-    file-holds "map.local/tools.lock.kdl" "origin=signed"
 }
 
 case registry-signature-rejected kind=relmap {
@@ -408,47 +98,6 @@ case registry-signature-rejected kind=relmap {
 // ---- end registry: archives, platforms and digests ----
 
 // ==== registry: lookups, conditional recipes and templates ====
-
-// A JSON lookup gives the digest; a text lookup a build number for
-// the URL. Both are recorded in the lock.
-case registry-resolve kind=relmap {
-    layer "registry/lookup"
-    run "tools" "install" "demo.tr" "demo.tt"
-    exit 0
-    stdout "tool demo.tr ok version 2.1.0"
-    stdout "tool demo.tt ok version 3.0.0"
-    file-holds "map.local/tools.lock.kdl" #"value "build" "20260115""#
-    file-holds "map.local/tools.lock.kdl" #"value "sha""#
-}
-
-// Providers are tried in order; one whose condition fails is passed
-// over.
-case registry-when-new kind=relmap {
-    layer "registry/lookup"
-    step "stub" "subst" "map/tools.kdl" "PIN" "2.0.0"
-    run "tools" "install" "demo.tw"
-    exit 0
-    stdout "tool demo.tw ok version 2.0.0"
-}
-
-case registry-when-old kind=relmap {
-    layer "registry/lookup"
-    step "stub" "subst" "map/tools.kdl" "PIN" "1.5.0"
-    run "tools" "install" "demo.tw"
-    exit 0
-    stdout "tool demo.tw ok version 1.5.0"
-}
-
-// A template's steps filled by a tool's arguments, and a script
-// run by another tool through a launcher.
-case registry-template-and-launcher kind=relmap {
-    layer "registry/template"
-    run "tools" "install" "demo.ta" "demo.scripted"
-    exit 0
-    stdout "tool demo.ta ok version 1.0.0"
-    stdout "tool demo.scripted ok version 1.0.0"
-}
-
 case registry-template-args kind=relmap {
     layer "registry/template-bad"
     run "vet" "map"
@@ -470,41 +119,6 @@ case registry-licence-refused kind=relmap {
     stderr "accept-licence demo.tl"
 }
 
-case registry-licence-accepted kind=relmap {
-    layer "registry/licence"
-    step "stub" "subst" "map/tools.kdl" "demo.tsz" "demo.tl"
-    run "tools" "install" "demo.tl"
-    exit 0
-    stdout "tool demo.tl ok version 1.0.0"
-}
-
-// A declared size is shown by `tools list`.
-case registry-size-listed kind=relmap {
-    layer "registry/licence"
-    run "tools" "list"
-    exit 0
-    stdout "tool demo.tsz pin 1.0.0 from declared version - provenance - used no size 2KB"
-}
-
-// `store gc --max-size` removes the least recently used entries,
-// never one the local lock here records.
-case registry-gc-max-size-keeps-locked kind=relmap {
-    layer "registry/licence"
-    step "relmap" "tools" "install" "demo.tsz"
-    run "store" "gc" "--max-size" "1B"
-    exit 0
-    stdout "store: removed=0"
-}
-
-case registry-gc-max-size kind=relmap {
-    layer "registry/licence"
-    step "relmap" "tools" "install" "demo.tsz"
-    step "stub" "rm" "map.local/tools.lock.kdl"
-    run "store" "gc" "--max-size" "1B"
-    exit 0
-    stdout "store: removed=1"
-}
-
 // ---- end registry: licences, sizes and the store ----
 
 // ==== registry: tasks that need the network, commits, outputs, places ====
@@ -516,84 +130,6 @@ case registry-network-denied kind=relmap {
     exit 3
     errors "RELMAP-EXE023" "RELMAP-EXE023"
     stderr "network-denied"
-}
-
-case registry-network-allowed-skip kind=relmap {
-    layer "registry/network"
-    run "check" "--offline" "--allow-skip" "network-denied"
-    exit 0
-    stderr-lacks "RELMAP-EXE023"
-    stderr "network-denied"
-}
-
-// Each commit of the range is one task, its message in a file.
-case registry-commits kind=relmap {
-    layer "registry/commits"
-    step "git" "init" "-q" "-b" "main"
-    step "git" "add" "-A"
-    step "git" "commit" "-q" "-m" "base"
-    step "git" "tag" "base"
-    step "stub" "append" "src/a.txt" "b"
-    step "git" "commit" "-qam" "feat:fine"
-    step "stub" "append" "src/a.txt" "c"
-    step "git" "commit" "-qam" "wip-later"
-    run "check" "--base" "base" "--json"
-    exit 1
-    stdout "\"message\":\"wip-later\""
-    stdout "\"id\":\"demo.messages@.#1\",\"action\":\"demo.messages\",\"form\":\"check\",\"status\":\"clean\""
-}
-
-// With no base and no upstream the action is listed as skipped.
-case registry-commits-no-base kind=relmap {
-    layer "registry/commits"
-    step "git" "init" "-q" "-b" "main"
-    step "git" "add" "-A"
-    step "git" "commit" "-q" "-m" "base"
-    run "check" "--json"
-    stdout "\"reason\":\"no-base\""
-}
-
-// The commit-msg hook checks the message being committed.
-case registry-commit-msg-hook kind=relmap {
-    layer "registry/commits"
-    step "git" "init" "-q" "-b" "main"
-    run "hook" "run" "commit-msg" "msg-wip.txt"
-    exit 1
-    stdout "hook commit-msg: refused"
-}
-
-case registry-commit-msg-hook-clean kind=relmap {
-    layer "registry/commits"
-    step "git" "init" "-q" "-b" "main"
-    run "hook" "run" "commit-msg" "msg-good.txt"
-    exit 0
-    stdout "hook commit-msg: ok"
-}
-
-case registry-hook-install-commit-msg kind=relmap {
-    layer "registry/commits"
-    step "git" "init" "-q" "-b" "main"
-    run "hook" "install" "--print"
-    exit 0
-    stdout "# commit-msg"
-    stdout #"exec relmap hook run commit-msg "$@""#
-}
-
-// A variable read with `*` holds every value: the generator gets
-// one argument per value and its outputs one pattern per value, compared
-// in a scratch copy.
-case registry-multivar-drift kind=relmap {
-    layer "registry/multivar"
-    run "check"
-    exit 1
-    stderr "gen/b/all.txt"
-}
-
-case registry-multivar-plan kind=relmap {
-    layer "registry/multivar"
-    run "plan" "check" "--json" "--only" "demo.outs"
-    exit 0
-    stdout "\"argv\":[\"stub\",\"echo\",\"gen/a\",\"gen/b\"]"
 }
 
 // ---- end registry: tasks that need the network, commits, outputs, places ----
@@ -628,70 +164,6 @@ case registry-run-by-tool-ambiguous kind=relmap {
     stderr "demo.other is a tool that several actions run (demo.other-a, demo.other-b); name one"
 }
 
-// Two lookups in a row: the package for the version (the record a filter
-// selects), then that package's record, which names the file and its
-// digest.
-case registry-resolve-chained kind=relmap {
-    layer "registry/shapes"
-    run "tools" "install" "demo.tf"
-    exit 0
-    stdout "tool demo.tf ok version 21.0.9"
-    file-holds "map.local/tools.lock.kdl" #"value "id" "a1b2""#
-}
-
-case registry-resolve-chained-mismatch kind=relmap {
-    layer "registry/shapes"
-    step "stub" "subst" "dist/tf-21.0.9.bin" "21.0.9" "21.0.8"
-    run "tools" "install" "demo.tf"
-    exit 3
-    errors "RELMAP-TOOL006"
-}
-
-// A SHA-512 read from a release index through filters on the version and
-// the platform's file name.
-case registry-sha512-json-filters kind=relmap {
-    layer "registry/shapes"
-    run "tools" "install" "demo.td"
-    exit 0
-    stdout "tool demo.td ok version 10.0.404"
-    file-holds "map.local/tools.lock.kdl" #"digest="sha512:"#
-}
-
-case registry-sha512-json-filters-mismatch kind=relmap {
-    layer "registry/shapes"
-    step "stub" "subst" "dist/td-linux-x64.bin" "10.0.404" "10.0.405"
-    run "tools" "install" "demo.td"
-    exit 3
-    errors "RELMAP-TOOL006"
-}
-
-// The digest of a version-keyed index, by a JSON path whose first key is
-// the version itself (dots and all): a changed download is refused.
-case registry-versions-json-keys-mismatch kind=relmap {
-    layer "registry/versions-json-keys"
-    step "stub" "subst" "map/tools.kdl" "PIN" "0.15.2"
-    step "stub" "subst" "map/tools.kdl" "METHOD" "json"
-    step "stub" "subst" "dist/0.15.2/fk" "0.15.2" "0.15.3"
-    run "tools" "install" "demo.fk"
-    exit 3
-    errors "RELMAP-TOOL006"
-}
-
-// A name the listing neither knows as an alias nor as latest or stable
-// (a channel such as nightly) is not resolved against the listed
-// versions: it is installed as written, as for a tool that lists
-// nothing.
-case registry-eco-versions-channel kind=relmap {
-    layer "registry/versions-channel"
-    step "stub" "write" ".ft-version" "nightly"
-    step "git" "init" "-q" "upstream"
-    step "git" "-C" "upstream" "commit" "-q" "--allow-empty" "-m" "one"
-    step "git" "-C" "upstream" "tag" "v1.2.0"
-    run "tools" "install" "demo.ft"
-    exit 0
-    stdout "tool demo.ft ok version nightly"
-}
-
 // A form's program that is an executable of the action's own tool runs
 // the executable that tool resolved to, though a tool it needs puts
 // another of that name earlier on the task's PATH.
@@ -707,52 +179,12 @@ case registry-eco-own-executable kind=relmap {
     stdout-lacks "bundled"
 }
 
-// A host that holds the tool but not an executable `provide host` also
-// names, or holds one that does not run, is passed over for the recipe.
-case registry-eco-host-names-fall-through kind=relmap {
-    layer "registry/host-names"
-    env "STUB_TOOLS" "%tree%/rec"
-    step "stub" "link" "%case%/bin" "hn"
-    step "stub" "cp" "shims/hn-extra" "%case%/bin/hn-extra"
-    step "chmod" "+x" "%case%/bin/hn-extra"
-    run "tools" "install" "demo.hn"
-    exit 0
-    stdout "tool demo.hn ok version 1.0.0 provenance store:"
-    stderr "hn-extra does not run"
-}
-
-// Where every named executable runs, the host provides the tool.
-case registry-eco-host-names-host kind=relmap {
-    layer "registry/host-names"
-    env "STUB_TOOLS" "%tree%/rec"
-    step "stub" "link" "%case%/bin" "hn"
-    step "stub" "cp" "shims/hn-extra-ok" "%case%/bin/hn-extra"
-    step "chmod" "+x" "%case%/bin/hn-extra"
-    run "tools" "install" "demo.hn"
-    exit 0
-    stdout "tool demo.hn ok version 1.0.0 provenance host:"
-}
-
 // `provide env` names one variable, and only a variable.
 case registry-eco-provide-env-name kind=relmap {
     layer "registry/provide-env-bad"
     run "vet" "map"
     exit 1
     errors "RELMAP-RUN018"
-}
-
-// With no local lock, doctor reports a host tool as had, not as missing
-// from a frozen lock.
-case registry-eco-doctor-no-lock kind=relmap {
-    layer "registry/host-names"
-    env "STUB_TOOLS" "%tree%/rec"
-    step "stub" "link" "%case%/bin" "hn"
-    step "stub" "cp" "shims/hn-extra-ok" "%case%/bin/hn-extra"
-    step "chmod" "+x" "%case%/bin/hn-extra"
-    run "tools" "doctor"
-    exit 0
-    stdout "tool demo.hn ok version 1.0.0 provenance host:"
-    stdout-lacks "frozen lock"
 }
 
 // `when="cpu FEATURE"` holds where the host CPU's flags name the
@@ -764,22 +196,6 @@ case registry-eco-cpu-feature kind=relmap {
     run "run" "demo.tc-run"
     exit 0
     stdout "tc 1.0.0 avx2"
-}
-
-case registry-eco-cpu-feature-missing kind=relmap {
-    layer "registry/cpu"
-    env "RELMAP_CPUINFO" "%tree%/dist/cpuinfo-old.txt"
-    run "run" "demo.tc-run"
-    exit 0
-    stdout "tc 1.0.0 baseline"
-}
-
-// vet reads cpu and negated conditions as conditions.
-case registry-eco-cpu-condition-vet kind=relmap {
-    layer "registry/cpu"
-    run "vet" "map"
-    exit 0
-    errors
 }
 
 // An interactive action asked for where there is no terminal is refused
@@ -803,25 +219,6 @@ case run-interactive-refused-json kind=relmap {
     stderr "does not run under --json"
 }
 
-// check, fix and test never select an interactive action: it is a run
-// action, run only by name.
-case run-interactive-not-selected kind=relmap {
-    layer "registry/interactive"
-    run "check" "--json"
-    exit 0
-    stdout "demo.plain"
-    stdout-lacks "demo.session"
-}
-
-// A run action reads relmap's standard input where it is piped.
-case run-stdin-piped kind=program {
-    layer "registry/stdin"
-    run "sh" "feed.sh"
-    exit 0
-    stdout "piped-input"
-    stdout "end-of-input"
-}
-
 // Where relmap's standard input is no terminal and nothing is piped (the
 // harness's is /dev/null), the task reads it as it is: end of input at
 // once, never a stop.
@@ -836,83 +233,12 @@ case run-stdin-null kind=relmap {
 // ==== infrastructure libraries ====
 
 // ---- run: scratch, configuration directories, group outputs, JSON entries ----
-
-// A task's TMPDIR is short whatever the task is named: tools put unix
-// sockets there (plugin handshakes), whose paths hold 104 to 108 bytes.
-case registry-tmpdir-short kind=relmap {
-    layer "registry/tmpdir"
-    run "check"
-    exit 0
-}
-
-// A configuration may be a directory: the files below one are selected,
-// grouped at the directory that holds it.
-case registry-config-directory kind=relmap {
-    layer "registry/config-dir"
-    run "check" "--only" "demo.dirconf" "--json"
-    exit 0
-    stdout "\"id\":\"demo.dirconf@sub\""
-    stdout "\"argv\":[\"stub\",\"echo\",\".tooldir\",\"x.txt\"]"
-    stdout-lacks "top.txt"
-}
-
-// A signature checked against a keyring a built-in library embeds
-// ($relmap/PATH), and a digest read from a SHA-512 sums list.
-case registry-library-keyring kind=relmap {
-    layer "registry/library-digests"
-    step "stub" "cp" "verifiers/gpg" "%case%/bin/gpg"
-    step "stub" "chmod" "755" "%case%/bin/gpg"
-    run "tools" "install" "demo.te"
-    exit 0
-    stdout "tool demo.te ok version 1.0.0"
-    file-holds "map.local/tools.lock.kdl" "origin=signed"
-}
-
-case registry-sha512-list kind=relmap {
-    layer "registry/library-digests"
-    run "tools" "install" "demo.t5"
-    exit 0
-    stdout "tool demo.t5 ok version 1.0.0"
-    file-holds "map.local/tools.lock.kdl" #"digest="sha512:"#
-}
-
-// Outputs relative to the task's group (`./PATTERN`): each directory's
-// generator writes the gen/ beside it, which is generated for every
-// other action; a write into another group's outputs is an escape.
-case registry-outputs-group-fix kind=relmap {
-    layer "registry/outputs-group"
-    run "fix" "--only" "demo.gen"
-    exit 0
-    file-holds "a/gen/out.dat" "alpha"
-    file-holds "b/gen/out.dat" "beta"
-}
-
-case registry-outputs-group-check kind=relmap {
-    layer "registry/outputs-group"
-    run "check" "--only" "demo.gen" "--json"
-    exit 1
-    stdout "\"id\":\"demo.gen@a\""
-    stdout "a/gen/out.dat"
-}
-
 case registry-outputs-group-escape kind=relmap {
     layer "registry/outputs-group"
     run "fix" "--only" "demo.stray"
     exit 3
     errors "RELMAP-EXE012" "RELMAP-EXE012"
     file-holds "a/gen/out.dat" "stale"
-}
-
-// JSON records taken from an object's entries: each entry a record
-// {key, value}, one per element of an array value; at the document or at
-// a path.
-case registry-json-entries kind=relmap {
-    layer "registry/json-entries"
-    run "check" "--only" "demo.keyed" "--only" "demo.nested" "--json"
-    exit 1
-    stdout "\"rule\":\"E1\",\"severity\":\"warn\",\"message\":\"first\",\"detail\":null,\"path\":\"src/a.txt\",\"line\":1"
-    stdout "\"rule\":\"E2\",\"severity\":\"warn\",\"message\":\"second\",\"detail\":null,\"path\":\"src/a.txt\",\"line\":3"
-    stdout "\"message\":\"one problem\",\"detail\":null,\"path\":\"src/b.txt\""
 }
 
 case registry-json-entries-and-records kind=relmap {

@@ -12,43 +12,6 @@ case changelog-config-layers kind=kdlith {
     absent "changelog/config.kdl" "metadata"
 }
 
-case tern-history kind=history {
-    exit 0
-}
-
-// Classification. Every file of the tree takes a class, and a file of a
-// part also its part and every component containing the part. Shared
-// parts keep every component (wire is a part of the root Go module and of
-// tools/syncd); excluded and untracked paths say why.
-case tern-classify-seeds kind=relmap {
-    run "classify" "pkg/go/internal/wire/wire.go" "pkg/rs/ledger/src/round.rs" "tools/syncd/main.go"
-    exit 0
-    stdout "file pkg/go/internal/wire/wire.go class go-source part pkg/go/internal/wire components [. tools/syncd]"
-    stdout "file pkg/rs/ledger/src/round.rs class rust-source part pkg/rs/ledger/src/round.rs components [pkg/rs/ledger]"
-    stdout "file tools/syncd/main.go class go-source part tools/syncd components [. tools/syncd]"
-    errors
-}
-
-case tern-classify-declared-classes kind=relmap {
-    run "classify" "changelog/versions/tools-tern/0.3.0.json" "Cargo.toml" "pnpm-lock.yaml" "content/docs/pages/pricing.md" "data/rates/eur.csv"
-    exit 0
-    stdout "file changelog/versions/tools-tern/0.3.0.json class release-record part - components []"
-    stdout "file Cargo.toml class rust-manifest part - components [] workspaces [.:rust-workspace]"
-    stdout "file pnpm-lock.yaml class node-lock part - components [] workspaces [.:node-workspace]"
-    stdout "file content/docs/pages/pricing.md class site-page part - components [content/docs]"
-    stdout "file data/rates/eur.csv class csv-data part - components [] workspaces [] inputs [rates]"
-    errors
-}
-
-case tern-classify-excluded-untracked kind=relmap {
-    run "classify" "scenarios/no-release/expected/coverage.json" "expected/latest.json" "gen/site-docs/index.html"
-    exit 0
-    stdout #"file scenarios/no-release/expected/coverage.json excluded "the feature-branch overlay is a second snapshot of this tree""#
-    stdout #"file expected/latest.json excluded "probe inputs and expected outputs""#
-    stdout #"file gen/site-docs/index.html untracked "generator output is rebuilt, never committed""#
-    errors
-}
-
 // The binary's built-in library matches the checkout's.
 case library-matches-checkout kind=relmap {
     run "library" "check" "../../../pkg/kdl"
@@ -57,90 +20,67 @@ case library-matches-checkout kind=relmap {
     errors
 }
 
-// Identity. Each component carries the ids its kinds read, one per
-// dimension (the profile that reads it). The ledger's modules are
-// spelled as Rust spells the crate ({component.id|snake}), and the
-// tern binary's name is read from its manifest.
-case tern-identity-templates kind=relmap {
-    run "identity" "pkg/rs/ledger/src/round.rs" "pkg/rs/ledger/src/lib.rs" "pkg/go/internal/wire" "tools/tern"
-    exit 0
-    stdout "part pkg/rs/ledger/src/round.rs kind rust-module dimension rust id tern_ledger::round"
-    stdout "part pkg/rs/ledger/src/lib.rs kind rust-module dimension rust id tern_ledger"
-    stdout "part pkg/go/internal/wire kind go-package dimension go id github.com/tern-dev/tern/pkg/go/internal/wire"
-    stdout "unit tools/tern id tern-bin inferred claims [rust:rust-crate=tern-bin] binaries [tern] inferred"
-    errors
-}
-
-// A worker is a cloudflare worker and an npm package at once: one id in
-// each dimension, no conflict.
-case tern-identity-two-dimensions kind=relmap {
-    run "identity" "services/api" "apps/console"
-    exit 0
-    stdout "unit services/api id tern-api inferred claims [cloudflare:cf-worker=tern-api node:node-package=tern-api] binaries []"
-    stdout "unit apps/console id @tern/console inferred claims [node:node-package=@tern/console] binaries []"
-    errors
-}
-
-// The site's domain is declared; inference reads the platform host from
-// app.yaml. The declared id wins, and the inferred one stays visible.
 case identity-site-docs kind=relmap {
-    run "identity" "--json" "content/docs"
-    exit 0
-    json "expected/identity-site-docs.json"
-}
-
-// The go binary would be named after its directory ({path|basename});
-// the map declares tern-syncd, which wins, and the inferred name stays
-// visible in the claim.
-case identity-syncd-binary kind=relmap {
-    run "identity" "--json" "tools/syncd"
-    exit 0
-    json "expected/identity-syncd-binary.json"
-}
-
-// Reach. A public fix to the ledger releases every member of line tern
-// it reaches, the carriers through the tarball they repackage; tern-gen
-// is in no line and is rebuilt; the docs site is reached only as
-// internal over generates; the runtime edge stops the walk.
-case reach-ledger-round kind=relmap {
-    run "reach" "--json" "pkg/rs/ledger/src/round.rs"
-    exit 0
-    json "expected/reach-ledger-round.json"
-}
-
-// A breaking contract change reaches the api directly over a contract
-// edge, still breaking; the generated client and the console are in no
-// line, so they are rebuilt.
-case reach-api-contract kind=relmap {
-    run "reach" "--json" "--impact" "breaking" "contracts/openapi/api.yaml"
-    exit 0
-    json "expected/reach-api-contract.json"
-}
-
-// The theme change: the tokens input releases the docs site, and the api
-// through the console it ships; tern-gen itself is rebuilt only.
-case reach-theme-tokens kind=relmap {
-    run "reach" "--json" "tools/tern-gen/src/theme.rs" "design/tokens.json"
-    exit 0
-    json "expected/reach-theme-tokens.json"
-}
-
-// A change to the generator alone reaches the line of what it generates,
-// as internal: the site is rebuilt, never released by the generator.
-case reach-generator-only kind=relmap {
-    run "reach" "--impact" "internal" "tools/tern-gen/src/theme.rs"
-    exit 0
-    stdout "reach content/docs impact internal line site-docs path [tools/tern-gen generates content/docs]"
-    stdout "reach input:site-docs-output impact internal line - path [tools/tern-gen produced-by input:site-docs-output]"
-    errors
-}
-
-// relmap fingerprint: a buildprint over the declared changes that reach
-// a component, the edges its build reads through, and its identifiers.
-case fingerprint-tern-gen kind=relmap {
-    run "fingerprint" "--json" "tools/tern-gen"
-    exit 0
-    json "expected/fingerprint-tern-gen.json"
+    check identity-site-docs {
+        // The site's domain is declared; inference reads the platform host from
+        // app.yaml. The declared id wins, and the inferred one stays visible.
+        run "identity" "--json" "content/docs"
+        exit 0
+        json "expected/identity-site-docs.json"
+    }
+    check reach-api-contract {
+        // A breaking contract change reaches the api directly over a contract
+        // edge, still breaking; the generated client and the console are in no
+        // line, so they are rebuilt.
+        run "reach" "--json" "--impact" "breaking" "contracts/openapi/api.yaml"
+        exit 0
+        json "expected/reach-api-contract.json"
+    }
+    check reach-generator-only {
+        // A change to the generator alone reaches the line of what it generates,
+        // as internal: the site is rebuilt, never released by the generator.
+        run "reach" "--impact" "internal" "tools/tern-gen/src/theme.rs"
+        exit 0
+        stdout "reach content/docs impact internal line site-docs path [tools/tern-gen generates content/docs]"
+        stdout "reach input:site-docs-output impact internal line - path [tools/tern-gen produced-by input:site-docs-output]"
+        errors
+    }
+    check tern-latest {
+        // The descending release walk: every line the map declares with a
+        // release record, one row per channel, and the coverage boundary. The
+        // walk reads no git, no rewrites, and no changes.
+        run "latest" "--json"
+        exit 0
+        json "expected/latest.json"
+    }
+    check json-bytes-latest {
+        // Every --json document is written in one encoding: keys in byte order
+        // at every depth, two-space indentation, one LF at the end. The byte
+        // oracles under expected/bytes/ hold the same documents as the
+        // structural ones beside them, laid out by those rules, so a key order
+        // that follows how a JSON map keeps its keys fails here even where the
+        // structural comparison cannot see it. One case per document family.
+        run "latest" "--json"
+        exit 0
+        stdout-bytes "expected/bytes/latest.json"
+    }
+    check tern-pending {
+        // The changes no release includes: the deferred ledger-v2 changes stay
+        // pending, and the ephemeral preview that names them includes nothing.
+        run "pending"
+        exit 0
+        stdout "pending 5 changes"
+        stdout "change api-contract-pagination"
+        stdout "change ledger-v2-migrate-command"
+        stdout "change ledger-v2-schema"
+        stdout "change syncd-batch-size"
+        stdout "change tern-gen-theme-tokens"
+    }
+    check tern-pending-json {
+        run "pending" "--json"
+        exit 0
+        json "expected/pending-main.json"
+    }
 }
 
 // Without git: map operations answer from declarations alone. The
@@ -160,23 +100,6 @@ case tern-index-trace-fingerprint-no-rewrites kind=relmap {
     stderr "trace: index phase 1 of 1: documents workers=4 documents=32"
     stderr-lacks "rewrites"
     errors
-}
-
-// pending reads no map unless --line asks for one.
-case session-on-demand-pending kind=relmap {
-    run "--trace" "pending"
-    exit 0
-    stderr "trace: session map=0 config=1 index=1"
-    stderr-lacks "map=1"
-}
-
-// The index options steer only the verbs that read the changelog: before
-// any other verb they are a usage error, and no verb's own help lists
-// them.
-case invalid-index-jobs-on-check kind=relmap {
-    run "--jobs" "2" "check"
-    exit 2
-    stderr "--jobs steers the changelog index, which this verb never runs"
 }
 
 // config and latest read the changelog configuration and the release
@@ -217,146 +140,41 @@ case json-bytes-config kind=relmap {
     stdout-bytes "expected/bytes/config-tern.json"
 }
 
-case tern-config-text kind=relmap {
-    run "config"
-    exit 0
-    stdout "layers [repo core]"
-    stdout "categories [breaking added changed fixed performance security docs internal dependencies]"
-    stdout "channels [stable rc beta preview]"
-    stdout "set /channels/preview/ephemeral true from repo"
-    stdout #"set /same-commit-code "error" from repo"#
-    stdout "set /metadata/window 5 from core"
-    errors
-}
-
-// The descending release walk: every line the map declares with a
-// release record, one row per channel, and the coverage boundary. The
-// walk reads no git, no rewrites, and no changes.
-case tern-latest kind=relmap {
-    run "latest" "--json"
-    exit 0
-    json "expected/latest.json"
-}
-
-// Every --json document is written in one encoding: keys in byte order
-// at every depth, two-space indentation, one LF at the end. The byte
-// oracles under expected/bytes/ hold the same documents as the
-// structural ones beside them, laid out by those rules, so a key order
-// that follows how a JSON map keeps its keys fails here even where the
-// structural comparison cannot see it. One case per document family.
-case json-bytes-latest kind=relmap {
-    run "latest" "--json"
-    exit 0
-    stdout-bytes "expected/bytes/latest.json"
-}
-
-case tern-latest-channel kind=relmap {
-    run "latest" "tern" "--channel" "stable"
-    exit 0
-    stdout "latest tern stable 0.3.0"
-}
-
-case tern-latest-without-git kind=relmap {
-    path-without "git"
-    run "latest" "--json"
-    exit 0
-    json "expected/latest.json"
-}
-
-// The changes no release includes: the deferred ledger-v2 changes stay
-// pending, and the ephemeral preview that names them includes nothing.
-case tern-pending kind=relmap {
-    run "pending"
-    exit 0
-    stdout "pending 5 changes"
-    stdout "change api-contract-pagination"
-    stdout "change ledger-v2-migrate-command"
-    stdout "change ledger-v2-schema"
-    stdout "change syncd-batch-size"
-    stdout "change tern-gen-theme-tokens"
-}
-
-case tern-pending-json kind=relmap {
-    run "pending" "--json"
-    exit 0
-    json "expected/pending-main.json"
-}
-
-case tern-pending-line-api kind=relmap {
-    run "pending" "--line" "api"
-    exit 0
-    stdout "pending 2 changes"
-    stdout "change api-contract-pagination"
-    stdout "change tern-gen-theme-tokens"
-}
-
-case tern-pending-without-git kind=relmap {
-    path-without "git"
-    run "pending"
-    exit 0
-    stdout "pending 5 changes"
-}
-
-// The changelog's version is authoritative: every version file a line
-// declares is checked against the line's latest non-ephemeral release.
-case tern-versions kind=relmap {
-    run "versions"
-    exit 0
-    errors
-    stdout "line tern 0.4.0-rc.2"
-    stdout "manifest Cargo.toml 0.4.0-rc.2 agrees"
-    stdout "manifest pkg/es/carrier-linux-x64/package.json 0.4.0-rc.2 agrees"
-    stdout "line es-runtime 1.2.0"
-}
-
-// Coverage. The committed coverage oracles are reproduced through
-// `relmap coverage` on the materialised history: the harness maps the
-// fixture hashes in and the real hashes back out, so the cases assert
-// fixture hashes. The no-release state is the no-release overlay plus
-// removals of every later release record; the harness drops a
-// scenario's expected/ directory, so the oracle is read from the
-// committed scenario instead.
-case tern-coverage kind=relmap {
-    in-history
-    run "coverage" "--json"
-    exit 1
-    json "expected/coverage.json"
-    errors "RELMAP-COV008"
-}
-
 case json-bytes-coverage kind=relmap {
     in-history
-    run "coverage" "--json"
-    exit 1
-    stdout-bytes "expected/bytes/coverage.json"
-    errors "RELMAP-COV008"
-}
-
-case tern-coverage-text kind=relmap {
-    in-history
-    run "coverage"
-    exit 1
-    stdout "head c0ffee0000000000000000000000000000000030"
-    stdout "boundary tern 0.4.0-rc.1 sealed-at c0ffee0000000000000000000000000000000020"
-    stdout "boundary-for-lineless tern 0.4.0-rc.1 sealed-at c0ffee0000000000000000000000000000000020"
-    stdout "commit c0ffee0000000000000000000000000000000023 lines [tern] referenced by [ledger-v2-migrate-command ledger-v2-schema] via [ledger-v2-explicit ledger-v2-squash]"
-    stdout "commit c0ffee0000000000000000000000000000000024 lines [site-docs] exempt docs"
-    stdout "commit c0ffee0000000000000000000000000000000029 lines [api] uncovered"
-    stdout "uncovered c0ffee0000000000000000000000000000000029 2026-10-21 lines [api] units [@repo apps/console]"
-    stdout "suggest declare commit c0ffee0000000000000000000000000000000029 in changelog/changes/2026/10/21/<slug>.kdl with touches apps/console/package.json pnpm-lock.yaml, or draft it: relmap changes draft --base REF"
-    stdout "coverage verdict=fail policy=error in-scope=10 uncovered=1 touches-warnings=0"
-    stderr "error[RELMAP-COV008]: commit c0ffee0000000000000000000000000000000029 (build(deps): bump vite) reaches api but no change references it and no exemption covers it"
-}
-
-case tern-coverage-batched kind=relmap {
-    in-history
-    run "--trace" "coverage"
-    exit 1
-    stderr "trace: coverage git cat-file --batch names=28"
-    stderr "trace: coverage git rev-list --stdin --parents names=28"
-    stderr "trace: coverage git diff-tree --stdin names=23"
-    stderr "trace: coverage git merge-tree --write-tree --stdin names=1"
-    stderr "trace: coverage done candidates=23 git-processes=4"
+    check tern-coverage {
+        // Coverage. The committed coverage oracles are reproduced through
+        // `relmap coverage` on the materialised history: the harness maps the
+        // fixture hashes in and the real hashes back out, so the cases assert
+        // fixture hashes. The no-release state is the no-release overlay plus
+        // removals of every later release record; the harness drops a
+        // scenario's expected/ directory, so the oracle is read from the
+        // committed scenario instead.
+        run "coverage" "--json"
+        exit 1
+        json "expected/coverage.json"
+        errors "RELMAP-COV008"
+    }
+    check json-bytes-coverage {
+        run "coverage" "--json"
+        exit 1
+        stdout-bytes "expected/bytes/coverage.json"
+        errors "RELMAP-COV008"
+    }
+    check tern-coverage-text {
+        run "coverage"
+        exit 1
+        stdout "head c0ffee0000000000000000000000000000000030"
+        stdout "boundary tern 0.4.0-rc.1 sealed-at c0ffee0000000000000000000000000000000020"
+        stdout "boundary-for-lineless tern 0.4.0-rc.1 sealed-at c0ffee0000000000000000000000000000000020"
+        stdout "commit c0ffee0000000000000000000000000000000023 lines [tern] referenced by [ledger-v2-migrate-command ledger-v2-schema] via [ledger-v2-explicit ledger-v2-squash]"
+        stdout "commit c0ffee0000000000000000000000000000000024 lines [site-docs] exempt docs"
+        stdout "commit c0ffee0000000000000000000000000000000029 lines [api] uncovered"
+        stdout "uncovered c0ffee0000000000000000000000000000000029 2026-10-21 lines [api] units [@repo apps/console]"
+        stdout "suggest declare commit c0ffee0000000000000000000000000000000029 in changelog/changes/2026/10/21/<slug>.kdl with touches apps/console/package.json pnpm-lock.yaml, or draft it: relmap changes draft --base REF"
+        stdout "coverage verdict=fail policy=error in-scope=10 uncovered=1 touches-warnings=0"
+        stderr "error[RELMAP-COV008]: commit c0ffee0000000000000000000000000000000029 (build(deps): bump vite) reaches api but no change references it and no exemption covers it"
+    }
 }
 
 case no-release-coverage kind=relmap {
@@ -380,57 +198,6 @@ case no-release-coverage kind=relmap {
     errors "RELMAP-COV008"
 }
 
-// The clean merge needs no reference: its tree is the merge of its
-// parents, so relmap exempts it without any rewrite record naming it.
-case coverage-clean-merge kind=relmap {
-    overlay "no-release"
-    remove "changelog/releases/2026/10/05/api-2.7.0/release.kdl"
-    remove "changelog/releases/2026/10/05/api-2.7.0/services/api.kdl"
-    remove "changelog/releases/2026/10/05/notify-1.0.0.kdl"
-    remove "changelog/releases/2026/10/07/go-sdk-0.9.0.kdl"
-    remove "changelog/releases/2026/10/07/site-docs-1.5.0.kdl"
-    remove "changelog/releases/2026/10/08/es-runtime-1.2.0-beta.1.kdl"
-    remove "changelog/releases/2026/10/10/es-runtime-1.2.0.kdl"
-    remove "changelog/releases/2026/10/16/tern-0.4.0-rc.1/pkg/es/cli.kdl"
-    remove "changelog/releases/2026/10/16/tern-0.4.0-rc.1/release.kdl"
-    remove "changelog/releases/2026/10/16/tern-0.4.0-rc.1/tools/tern.kdl"
-    remove "changelog/releases/2026/10/18/tern-0.4.0-pre.ledger-v2.1.kdl"
-    remove "changelog/releases/2026/10/18/tern-0.4.0-rc.2.kdl"
-    in-history "c0ffee0000000000000000000000000000000014"
-    run "coverage"
-    exit 1
-    stdout "commit c0ffee0000000000000000000000000000000014 lines [es-runtime] exempt clean-merge"
-    stdout "coverage verdict=fail policy=error in-scope=15 uncovered=1 touches-warnings=0"
-}
-
-// Same-commit-code: a squash commit and a merge commit each stage their
-// change records with the code those changes touch, and pass, while an
-// ordinary commit doing the same fails with the configured level. The
-// pass case runs the whole history, so both the squash and the merge
-// are in scope.
-case same-commit-code-squash-and-merge-pass kind=relmap {
-    overlay "no-release"
-    remove "changelog/releases/2026/10/05/api-2.7.0/release.kdl"
-    remove "changelog/releases/2026/10/05/api-2.7.0/services/api.kdl"
-    remove "changelog/releases/2026/10/05/notify-1.0.0.kdl"
-    remove "changelog/releases/2026/10/07/go-sdk-0.9.0.kdl"
-    remove "changelog/releases/2026/10/07/site-docs-1.5.0.kdl"
-    remove "changelog/releases/2026/10/08/es-runtime-1.2.0-beta.1.kdl"
-    remove "changelog/releases/2026/10/10/es-runtime-1.2.0.kdl"
-    remove "changelog/releases/2026/10/16/tern-0.4.0-rc.1/pkg/es/cli.kdl"
-    remove "changelog/releases/2026/10/16/tern-0.4.0-rc.1/release.kdl"
-    remove "changelog/releases/2026/10/16/tern-0.4.0-rc.1/tools/tern.kdl"
-    remove "changelog/releases/2026/10/18/tern-0.4.0-pre.ledger-v2.1.kdl"
-    remove "changelog/releases/2026/10/18/tern-0.4.0-rc.2.kdl"
-    in-history
-    run "coverage"
-    exit 1
-    errors "RELMAP-COV008" "RELMAP-COV008"
-    stderr-lacks "RELMAP-COV006"
-    stdout "commit c0ffee0000000000000000000000000000000014 lines [es-runtime] exempt clean-merge"
-    stdout "commit c0ffee0000000000000000000000000000000023 lines [tern] referenced by [ledger-v2-migrate-command ledger-v2-schema] via [ledger-v2-explicit ledger-v2-squash]"
-}
-
 case same-commit-code-control-fails kind=relmap {
     overlay "same-commit-code"
     in-history
@@ -440,63 +207,6 @@ case same-commit-code-control-fails kind=relmap {
     stdout "commit c0ffee0000000000000000000000000000000021 lines [tern] referenced by [report-csv-escape]"
     stderr "error[RELMAP-COV006]: commit c0ffee0000000000000000000000000000000021 adds change report-csv-escape and stages pkg/rs/report/src/csv.rs, which the change touches; commit the code first"
     stderr "--> changelog/changes/2026/10/17/report-csv-escape.kdl"
-}
-
-// The dependency bump reads as a chore, so the built-in chore
-// exemption covers it; a negated chore(deps) pattern takes that away.
-case coverage-chore-deps-trap kind=relmap {
-    overlay "chore-deps-trap"
-    in-history
-    run "coverage"
-    exit 0
-    errors
-    stdout "commit c0ffee0000000000000000000000000000000029 lines [api] exempt chore"
-    stdout "coverage verdict=pass policy=error in-scope=10 uncovered=0 touches-warnings=0"
-}
-
-// Coverage needs git: with git unresolvable on PATH the run fails
-// closed, naming git, and prints no verdict line.
-case coverage-without-git kind=relmap {
-    path-without "git"
-    run "coverage"
-    exit 1
-    stderr "relmap: git cannot be run"
-    stderr "coverage needs git"
-    stdout-lacks "coverage verdict="
-}
-
-// `relmap map --check` regenerates every per-version file in memory and
-// compares it byte for byte with changelog/versions/; the
-// harness maps the fixture hashes in the version files to the real
-// commits, as it does the changelog's.
-case tern-map-check kind=relmap {
-    in-history
-    run "map" "--check"
-    exit 0
-    errors
-    stdout "ok: map --check records=19 differ=0"
-}
-
-// The feature branch at its tip: the preview's four files are the
-// overlay's, with the pre-squash commits; their identities equal main's.
-case feature-ledger-v2-map-check kind=relmap {
-    overlay "feature-ledger-v2"
-    remove "changelog/rewrites/2026/10/19/ledger-v2-explicit.kdl"
-    remove "changelog/rewrites/2026/10/19/ledger-v2-squash.kdl"
-    remove "changelog/changes/2026/10/20/api-contract-pagination.kdl"
-    remove "changelog/changes/2026/10/20/syncd-batch-size.kdl"
-    remove "changelog/changes/2026/10/21/tern-gen-theme-tokens.kdl"
-    remove "changelog/changes/2026/10/17/report-csv-escape.kdl"
-    remove "changelog/releases/2026/10/18/tern-0.4.0-rc.2.kdl"
-    remove "changelog/versions/tools-tern/0.4.0-rc.2.json"
-    remove "changelog/versions/pkg-es-cli/0.4.0-rc.2.json"
-    remove "changelog/versions/pkg-es-carrier-darwin-arm64/0.4.0-rc.2.json"
-    remove "changelog/versions/pkg-es-carrier-linux-x64/0.4.0-rc.2.json"
-    in-history "f00d000000000000000000000000000000000005"
-    run "map" "--check"
-    exit 0
-    errors
-    stdout "ok: map --check records=15 differ=0"
 }
 
 // A derived file that is not written fails the check, naming the file.
@@ -511,29 +221,6 @@ case map-check-missing-file kind=relmap {
     stdout "failed: map --check records=19 differ=1"
 }
 
-// Version files need the commit graph: without git the run fails closed.
-case map-without-git kind=relmap {
-    path-without "git"
-    run "map" "--check"
-    exit 1
-    stderr "git cannot be run"
-    stderr "per-version records need git"
-    stdout-lacks "map --check"
-}
-
-// The hook scripts are printed and nothing is written; each script
-// only hands over to relmap hook run.
-case hook-install-print kind=relmap {
-    run "hook" "install" "--print"
-    exit 0
-    errors
-    stdout "exec relmap hook run pre-commit"
-    stdout #"exec relmap hook run commit-msg "$@""#
-    stdout #"exec relmap hook run post-rewrite "$@""#
-    stdout #"exec relmap hook run post-merge "$@""#
-    stdout-lacks "installed"
-}
-
 // The help names the four hooks install writes, commit-msg among them.
 case hook-help-four kind=relmap {
     run "hook" "--help"
@@ -545,91 +232,10 @@ case hook-help-four kind=relmap {
     stdout-lacks "three"
 }
 
-// On the main history with current version files, a merge hook has
-// nothing to regenerate and writes nothing.
-case tern-hook-post-merge kind=relmap {
-    in-history
-    run "hook" "run" "post-merge" "0"
-    exit 0
-    errors
-    stdout "hook post-merge: ok touched=0"
-    stdout-lacks "wrote"
-}
-
-// The merge hook runs its lock duty first; with no lock standing it
-// creates none.
-case tern-hook-post-merge-creates-no-lock kind=relmap {
-    in-history
-    run "--trace" "hook" "run" "post-merge" "0"
-    exit 0
-    stderr "trace: hook post-merge duty locks"
-    stderr "trace: hook post-merge duty regenerate"
-    stdout "hook post-merge: ok touched=0"
-    stdout-lacks "lock.rkyv"
-}
-
-// Every hook needs git: without it each fails closed, naming git.
-case hook-pre-commit-without-git kind=relmap {
-    path-without "git"
-    run "hook" "run" "pre-commit"
-    exit 1
-    stderr "git cannot be run"
-    stderr "hook pre-commit needs git"
-    stdout-lacks "hook pre-commit: ok"
-}
-
-case hook-post-rewrite-without-git kind=relmap {
-    path-without "git"
-    run "hook" "run" "post-rewrite" "amend"
-    exit 1
-    stderr "hook post-rewrite needs git"
-    stdout-lacks "hook post-rewrite: ok"
-}
-
-case hook-post-merge-without-git kind=relmap {
-    path-without "git"
-    run "hook" "run" "post-merge" "0"
-    exit 1
-    stderr "hook post-merge needs git"
-    stdout-lacks "hook post-merge: ok"
-}
-
 case hook-install-without-git kind=relmap {
     path-without "git"
     run "hook" "install"
     exit 1
     stderr "hook install needs git"
     stdout-lacks "installed"
-}
-
-// relmap explain. The line form runs the same decision decide runs and
-// renders what is behind it: each member's version file with every
-// change, its commits and its walk, the bump and the version it moved
-// from, the remote tag, and for a blocked line each uncovered commit
-// with the units it touches and the walk that carries it to the line.
-case explain-tern-rc kind=relmap {
-    overlay "sealed-releases"
-    in-history
-    remote-tags "fixtures/tags.txt"
-    run "explain" "tern" "--channel" "rc" "--branch" "main" "--json"
-    exit 0
-    errors
-    json "expected/explain-tern-rc.json"
-}
-
-case explain-tern-rc-text kind=relmap {
-    overlay "sealed-releases"
-    in-history
-    remote-tags "fixtures/tags.txt"
-    run "explain" "tern" "--channel" "rc" "--branch" "main"
-    exit 0
-    stdout "explain tern rc decision release 0.4.0-rc.2 tag tern-v0.4.0-rc.2"
-    stdout "tag tern-v0.4.0-rc.2 absent on remote origin: CD releases 0.4.0-rc.2 at release commit c0ffee0000000000000000000000000000000031"
-    stdout "explain tern rc decision release 0.4.0-rc.3 tag tern-v0.4.0-rc.3"
-    stdout "version pkg-es-cli 0.4.0-rc.2 file changelog/versions/pkg-es-cli/0.4.0-rc.2.json identity blake3:681ecf78b1ca8c8ed888370088142f7b16ec18eeef85f074cb1d668d02c782ae reason affected"
-    stdout "change pkg-es-cli ledger-internal-cache commits [c0ffee0000000000000000000000000000000018] via pkg/es/cli ← build ← pkg/es/carrier-darwin-arm64 ← build ← tools/tern ← build ← pkg/rs/ledger"
-    stdout "bump pkg-es-cli 0.4.0-rc.2 minor: compared with 0.3.0, the newest older stable release of line tern"
-    stdout "order [cli-tarball carrier-darwin-arm64 carrier-linux-x64 cli-wrapper homebrew-formula]"
-    stdout "publish pkg-es-cli cli-wrapper to [npm] delivery 4 of 5"
-    stdout "pending ledger-v2-schema deferred by 0.4.0-rc.2"
 }

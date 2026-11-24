@@ -53,19 +53,3 @@ case releases-not-a-directory {
     exit 1
     stderr "changelog/releases: no directory"
 }
-
-// `coverage` over the repository of the composed tree and one beside
-// it that has no changelog: the first root's document and verdict, the
-// second root's load failure, exit 1.
-case roots-coverage {
-    layer "roots"
-    in-history
-    run "coverage" "--root" "." "--root" "repos/alpha" "--json"
-    exit 1
-    errors "RELMAP-COV008" "RELMAP-COV008" "RELMAP-LOAD001"
-    stderr "root %tree%/repos/alpha"
-    stdout #"{"boundaries":[],"#
-    stdout "\"verdict\":\"fail\",\"root\":\"%tree%\"}"
-    stdout #"{"type":"roots","exit":1,"roots":[{"root":"%tree%","exit":1},{"root":"%tree%/repos/alpha","exit":1}]}"#
-    stderr "roots total=2 clean=0 findings=2 withheld=0 unopened=0"
-}

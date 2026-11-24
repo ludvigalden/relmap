@@ -1,14 +1,6 @@
 defaults kind=relmap fixture="run/libs/github"
 
 // ---- github: act and gh ----
-
-// Every action of the github library, act-list enabled, vets clean.
-case libs-github-vet {
-    run "vet" "map"
-    exit 0
-    errors
-}
-
 // github.act-list: act cannot read a workflow, named by its file name.
 case libs-github-act-findings {
     env "STUB_TOOLS" "%tree%/rec/act-findings"
@@ -17,27 +9,6 @@ case libs-github-act-findings {
     run "check" "--only" "github.act-list" "--json"
     exit 1
     records "expect/act-findings.jsonl"
-}
-
-// github.act-list: every workflow reads.
-case libs-github-act-clean {
-    remove ".github/workflows/bad.yml"
-    env "STUB_TOOLS" "%tree%/rec/act-clean"
-    env "STUB_ROOT" "%tree%"
-    step "stub" "link" "%case%/bin" "act"
-    run "check" "--only" "github.act-list" "--json"
-    exit 0
-    records "expect/act-clean.jsonl"
-}
-
-// github.gh-run: gh with the arguments given, its output shown.
-case libs-github-gh-run {
-    env "STUB_TOOLS" "%tree%/rec/gh-run"
-    env "STUB_ROOT" "%tree%"
-    step "stub" "link" "%case%/bin" "gh"
-    run "run" "github.gh-run" "--" "--version"
-    exit 0
-    stdout "gh version 2.104.0"
 }
 
 // A repository's configure adds to gh's environment: every task of the

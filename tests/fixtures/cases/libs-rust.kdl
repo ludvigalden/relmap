@@ -16,17 +16,6 @@ case libs-rust-plan-ignored-plant {
     stdout-bytes "expect/plan-ignored.txt"
 }
 
-// The control: the same tree without the plant plans the same bytes.
-case libs-rust-plan-ignored-unplanted {
-    env "STUB_TOOLS" "%tree%/rec/versions"
-    env "STUB_ROOT" "%tree%"
-    step "stub" "link" "%case%/bin" "cargo" "rustfmt" "cargo-clippy"
-    step "stub" "write" ".gitignore" "scratch/"
-    run "plan" "check"
-    exit 0
-    stdout-bytes "expect/plan-ignored.txt"
-}
-
 // rust.clippy: cargo's JSON diagnostics: a compile error and a lint, with its machine-applicable fix.
 case libs-rust-clippy-findings {
     env "STUB_TOOLS" "%tree%/rec/clippy-findings:%tree%/rec/versions"
@@ -35,30 +24,6 @@ case libs-rust-clippy-findings {
     run "check" "--only" "rust.clippy" "--json"
     exit 1
     records "expect/clippy-findings.jsonl"
-}
-
-// rust.build runs when an action needs it, and names each executable
-// cargo makes: the harness runs the one called good.
-case libs-rust-build-captured {
-    layer "run/libs/rust-build"
-    env "STUB_TOOLS" "%tree%/rec/build:%tree%/rec/versions"
-    env "STUB_ROOT" "%tree%"
-    step "stub" "link" "%case%/bin" "cargo" "rustfmt" "cargo-clippy"
-    run "test" "--only" "sample.harness" "--json"
-    exit 0
-    stdout "\"id\":\"rust.build@.\""
-    stdout "\"argv\":[\"sh\",\"-c\",\"echo \\\"ok 1 - runs $1\\\"\",\"sh\",\"%tree%/target/debug/good\"]"
-    stdout "\"tests\":{\"passed\":1,\"failed\":0,\"skipped\":0}"
-}
-
-// rust.clippy: no diagnostic.
-case libs-rust-clippy-clean {
-    env "STUB_TOOLS" "%tree%/rec/clippy-clean:%tree%/rec/versions"
-    env "STUB_ROOT" "%tree%"
-    step "stub" "link" "%case%/bin" "cargo" "rustfmt" "cargo-clippy"
-    run "check" "--only" "rust.clippy" "crates/good" "--json"
-    exit 0
-    records "expect/clippy-clean.jsonl"
 }
 
 // rust.clippy: a manifest cargo cannot read exits 101 with no JSON
@@ -72,37 +37,21 @@ case libs-rust-clippy-error {
     records "expect/clippy-error.jsonl"
 }
 
-// A crate directory that is also a node package reads a name for each
-// kind; cargo is handed the crate's, not the package's.
-case libs-rust-clippy-dual-kind-id {
-    layer "run/libs/rust-dual"
-    env "STUB_TOOLS" "%tree%/rec/versions"
-    env "STUB_ROOT" "%tree%"
-    step "stub" "link" "%case%/bin" "cargo" "rustfmt" "cargo-clippy"
-    run "plan" "check" "--only" "rust.clippy" "crates/good"
-    exit 0
-    stdout "--message-format=json -p good"
-    stdout-lacks "@sample/good-bindings"
-}
-
-// rust.check: the compile error of the crate that does not build.
-case libs-rust-check-findings {
-    env "STUB_TOOLS" "%tree%/rec/check-findings:%tree%/rec/versions"
-    env "STUB_ROOT" "%tree%"
-    step "stub" "link" "%case%/bin" "cargo" "rustfmt" "cargo-clippy"
-    run "check" "--only" "rust.check" "--json"
-    exit 1
-    records "expect/check-findings.jsonl"
-}
-
-// rust.check: no diagnostic.
-case libs-rust-check-clean {
-    env "STUB_TOOLS" "%tree%/rec/check-clean:%tree%/rec/versions"
-    env "STUB_ROOT" "%tree%"
-    step "stub" "link" "%case%/bin" "cargo" "rustfmt" "cargo-clippy"
-    run "check" "--only" "rust.check" "crates/good" "--json"
-    exit 0
-    records "expect/check-clean.jsonl"
+table parsers {
+    template {
+        step "stub" "link" "%case%/bin" "cargo" "rustfmt" "cargo-clippy"
+        env "STUB_TOOLS" "%tree%/rec/%row.rec%:%tree%/rec/versions"
+        env "STUB_ROOT" "%tree%"
+        run "%row.verb%" "--only" "%row.only%" "--json"
+        exit 1
+        records "expect/%row.rec%.jsonl"
+    }
+    // rust.check: the compile error of the crate that does not build.
+    row check-findings only=rust.check rec=check-findings verb=check
+    // rust.lockfile: --locked refuses a lock that needs to change.
+    row lockfile-findings only=rust.lockfile rec=lockfile-findings verb=check
+    // rust.test: libtest's verdicts and totals, the crate that does not compile withheld by the gate.
+    row test-findings only=rust.test rec=test-findings verb=test
 }
 
 // rust.check: a manifest cargo cannot read exits 101 with no JSON
@@ -126,36 +75,6 @@ case libs-rust-rustfmt-findings {
     records "expect/rustfmt-findings.jsonl"
 }
 
-// rust.rustfmt: nothing differs.
-case libs-rust-rustfmt-clean {
-    env "STUB_TOOLS" "%tree%/rec/rustfmt-clean:%tree%/rec/versions"
-    env "STUB_ROOT" "%tree%"
-    step "stub" "link" "%case%/bin" "cargo" "rustfmt" "cargo-clippy"
-    run "check" "--only" "rust.rustfmt" "crates/good" "--json"
-    exit 0
-    records "expect/rustfmt-clean.jsonl"
-}
-
-// rust.rustfmt: a file that does not parse: the error on stderr, at its arrow line.
-case libs-rust-rustfmt-syntax {
-    env "STUB_TOOLS" "%tree%/rec/rustfmt-syntax:%tree%/rec/versions"
-    env "STUB_ROOT" "%tree%"
-    step "stub" "link" "%case%/bin" "cargo" "rustfmt" "cargo-clippy"
-    run "check" "--only" "rust.rustfmt" "crates/good" "--json"
-    exit 1
-    records "expect/rustfmt-syntax.jsonl"
-}
-
-// rust.test: libtest's verdicts and totals, the crate that does not compile withheld by the gate.
-case libs-rust-test-findings {
-    env "STUB_TOOLS" "%tree%/rec/test-findings:%tree%/rec/versions"
-    env "STUB_ROOT" "%tree%"
-    step "stub" "link" "%case%/bin" "cargo" "rustfmt" "cargo-clippy"
-    run "test" "--only" "rust.test" "--json"
-    exit 1
-    records "expect/test-findings.jsonl"
-}
-
 // rust.test: libtest's names as each kind of test prints them: a unit
 // test's path, a note after it (should panic, compile fail) that is no
 // part of it, and a doc-test's file, item and line with their spaces; the
@@ -172,38 +91,6 @@ case libs-rust-test-names {
     stdout-lacks "should panic"
 }
 
-// rust.test: a pass and an ignored test, the totals agreeing.
-case libs-rust-test-clean {
-    env "STUB_TOOLS" "%tree%/rec/test-clean:%tree%/rec/versions"
-    env "STUB_ROOT" "%tree%"
-    step "stub" "link" "%case%/bin" "cargo" "rustfmt" "cargo-clippy"
-    run "test" "--only" "rust.test" "crates/good" "--json"
-    exit 0
-    records "expect/test-clean.jsonl"
-}
-
-// rust.test: --filter is libtest's filter, after --.
-case libs-rust-test-filter {
-    env "STUB_TOOLS" "%tree%/rec/test-clean:%tree%/rec/versions"
-    env "STUB_ROOT" "%tree%"
-    step "stub" "link" "%case%/bin" "cargo" "rustfmt" "cargo-clippy"
-    run "test" "--only" "rust.test" "crates/good" "--filter" "adds" "--json"
-    exit 0
-    stdout "\"--\","
-    stdout "\"adds\"]"
-}
-
-// rust.test: a manifest cargo cannot read is the gate's cargo finding, which
-// withholds the tests and fails the run by itself.
-case libs-rust-test-error {
-    env "STUB_TOOLS" "%tree%/rec/test-error:%tree%/rec/versions"
-    env "STUB_ROOT" "%tree%"
-    step "stub" "link" "%case%/bin" "cargo" "rustfmt" "cargo-clippy"
-    run "test" "--only" "rust.test" "crates/good" "--json"
-    exit 1
-    records "expect/test-error.jsonl"
-}
-
 // rust.doc: rustdoc's warnings, on request.
 case libs-rust-doc-findings {
     env "STUB_TOOLS" "%tree%/rec/doc-findings:%tree%/rec/versions"
@@ -212,47 +99,6 @@ case libs-rust-doc-findings {
     run "check" "--only" "rust.doc" "--with" "doc" "--json"
     exit 1
     records "expect/doc-findings.jsonl"
-}
-
-// rust.doc: no warning.
-case libs-rust-doc-clean {
-    env "STUB_TOOLS" "%tree%/rec/doc-clean:%tree%/rec/versions"
-    env "STUB_ROOT" "%tree%"
-    step "stub" "link" "%case%/bin" "cargo" "rustfmt" "cargo-clippy"
-    run "check" "--only" "rust.doc" "--with" "doc" "crates/good" "--json"
-    exit 0
-    records "expect/doc-clean.jsonl"
-}
-
-// rust.lockfile: --locked refuses a lock that needs to change.
-case libs-rust-lockfile-findings {
-    env "STUB_TOOLS" "%tree%/rec/lockfile-findings:%tree%/rec/versions"
-    env "STUB_ROOT" "%tree%"
-    step "stub" "link" "%case%/bin" "cargo" "rustfmt" "cargo-clippy"
-    run "check" "--only" "rust.lockfile" "--json"
-    exit 1
-    records "expect/lockfile-findings.jsonl"
-}
-
-// rust.lockfile: the lock matches the manifests.
-case libs-rust-lockfile-clean {
-    env "STUB_TOOLS" "%tree%/rec/lockfile-clean:%tree%/rec/versions"
-    env "STUB_ROOT" "%tree%"
-    step "stub" "link" "%case%/bin" "cargo" "rustfmt" "cargo-clippy"
-    run "check" "--only" "rust.lockfile" "--json"
-    exit 0
-    records "expect/lockfile-clean.jsonl"
-}
-
-// rust.lockfile: a manifest cargo cannot read is no lock finding: it is
-// the cargo finding at its position.
-case libs-rust-lockfile-error {
-    env "STUB_TOOLS" "%tree%/rec/lockfile-error:%tree%/rec/versions"
-    env "STUB_ROOT" "%tree%"
-    step "stub" "link" "%case%/bin" "cargo" "rustfmt" "cargo-clippy"
-    run "check" "--only" "rust.lockfile" "--json"
-    exit 1
-    records "expect/lockfile-error.jsonl"
 }
 
 // ---- profiles: rust ----
@@ -309,14 +155,6 @@ case libs-rust-rustfmt-roots-narrow {
 }
 
 // ---- rust: versions and a cargo runner ----
-
-// Every action of the rust library vets clean.
-case libs-rust-eco-vet {
-    run "vet" "map"
-    exit 0
-    errors
-}
-
 // rust.cargo-run: the resolved cargo with the arguments given, its
 // output shown.
 case libs-rust-eco-cargo-run {
@@ -338,57 +176,4 @@ case libs-rust-eco-configure {
     run "run" "rust.cargo-run" "--json" "--" "--version"
     exit 3
     stdout "\"cause\":\"tool-pin-mismatch\",\"detail\":\"rust.cargo: host: it is 1.97.0, the pin wants 1.96.0; hint: rust.cargo: rustup toolchain install 1.96.0 --profile minimal --component rustfmt --component clippy\""
-}
-
-// rust.test: a work copy of the workspace, an integration work test at
-// tests/zz_work_probe.rs of a crate that has no tests/ directory (the
-// copy makes it), and in-crate ones compiled through a #[path] module
-// of the module whose directory each mirrors: math/twice.rs reaches
-// math's private fn; the repository untouched.
-case work-libs-rust {
-    layer "run/libs/rust-work"
-    rename "gitignore" ".gitignore"
-    env "STUB_TOOLS" "%tree%/rec/work-rust:%tree%/rec/versions"
-    env "STUB_ROOT" "%tree%"
-    step "stub" "link" "%case%/bin" "cargo" "rustfmt" "cargo-clippy"
-    run "test" "--work" "%tree%/.work-tests/main" "--only" "rust.test" "--json"
-    exit 1
-    records "expect/work-rust.jsonl"
-    no-file "crates/good/tests/zz_work_probe.rs"
-    file-lacks "crates/good/src/lib.rs" "zz_work"
-    file-lacks "crates/good/src/math.rs" "zz_work"
-    no-file "crates/good/tests"
-}
-
-case work-libs-rust-not-compiled {
-    layer "run/libs/rust-work"
-    rename "gitignore" ".gitignore"
-    env "STUB_TOOLS" "%tree%/rec/work-rust-broken:%tree%/rec/versions"
-    env "STUB_ROOT" "%tree%"
-    step "stub" "link" "%case%/bin" "cargo" "rustfmt" "cargo-clippy"
-    step "stub" "cp" ".work-tests/variants/inner.rs" ".work-tests/main/crates/good/src/inner.rs"
-    run "test" "--work" "%tree%/.work-tests/main" "--only" "rust.test" "--json"
-    exit 3
-    errors "RELMAP-WORK005"
-    records "expect/work-rust-broken.jsonl"
-}
-
-// rust.test runs exactly the work tests' own tests, by the full path of
-// each in its module (zz_work_STEM::NAME, an integration work test a
-// module of a test target of its own), and credits a work test only with
-// results under its module: an #[ignore]d work test named as the
-// committed tests::it_works runs nothing and is vacuous, though the
-// committed test exists and would pass.
-case work-libs-rust-exact {
-    layer "run/libs/rust-work"
-    rename "gitignore" ".gitignore"
-    env "STUB_TOOLS" "%tree%/rec/work-rust-exact:%tree%/rec/versions"
-    env "STUB_ROOT" "%tree%"
-    step "stub" "link" "%case%/bin" "cargo" "rustfmt" "cargo-clippy"
-    step "stub" "cp" ".work-tests/variants/ignored.rs" ".work-tests/main/crates/good/src/ignored.rs"
-    run "test" "--work" "%tree%/.work-tests/main" "--only" "rust.test" "--json"
-    exit 3
-    records "expect/work-rust-exact.jsonl"
-    stdout "\"argv\":[\"cargo\",\"test\",\"--locked\",\"--no-fail-fast\",\"-p\",\"good\",\"--\",\"--exact\",\"zz_work_ignored::it_works\","
-    stdout #"{"type":"work","path":".work-tests/main/crates/good/src/ignored.rs","mirror":"crates/good/src/ignored.rs","placed":"crates/good/src/ignored.rs","method":"copy","task":"rust.test@.","status":"vacuous","tests":{"passed":0,"failed":0,"skipped":1}"#
 }

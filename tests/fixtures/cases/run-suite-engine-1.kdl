@@ -22,222 +22,6 @@ case suite-engine-plan-and-list-start-no-discovery kind=relmap {
     no-file "spawned.txt"
 }
 
-// `relmap discover` runs the engine's listing, checks it and caches it:
-// the cases, their relations and tags are then known to the verbs that
-// run nothing, which say the listing is the cached one.
-case suite-engine-discover-lists-the-cases kind=relmap {
-    run "discover" "--json" "--no-evidence"
-    exit 0
-    errors
-    stderr "suite demo.scenarios  discovered 3 (engine)  discovery: fresh key=blake3:"
-    stdout "\"discovery\":{\"mode\":\"engine\",\"source\":\"engine\",\"how\":\"fresh\",\"key\":\"blake3:"
-    stdout "\"engine\":\"fixture-engine\",\"engine_version\":\"1.0\",\"deps\":\"complete\"},\"counts\":{\"discovered\":3,\"unresolved\":0,\"problems\":0}"
-    stdout #"{"type":"summary","verb":"discover","suites":1,"discovered":1,"cached":0,"state":"complete","cause":null,"exit":0,"map_local":[],"run_id":null,"evidence":"none"}"#
-    file-holds "spawned.txt" "run 1"
-}
-
-case suite-engine-list-cases-reads-the-cache kind=relmap {
-    step "relmap" "discover" "--no-evidence"
-    run "list" "cases"
-    exit 0
-    errors
-    stdout "case demo.scenarios::a/one.case at cases/a/one.case source cache exercises [] uses [worlds/one.yaml] tags [sign-in] group a covers [REQ-1] requires [demo.stack] state []"
-    stdout "case demo.scenarios::a/two.case at cases/a/two.case source cache exercises [] uses [worlds/two.yaml] tags [] group a covers [] requires [demo.stack] state [values=none]"
-    stdout "case demo.scenarios::b/three.case at cases/b/three.case source cache exercises [] uses [] tags [billing] group b covers [REQ-2] requires [demo.stack] state []"
-    file-lacks "spawned.txt" "run 2"
-}
-
-case suite-engine-plan-reads-the-cache kind=relmap {
-    step "relmap" "discover" "--no-evidence"
-    run "plan" "test" "--paths-from" "changes/world-one.tsv" "--json"
-    exit 0
-    errors
-    stdout "\"discovery\":{\"mode\":\"engine\",\"source\":\"cache\",\"key\":\"blake3:"
-    stdout #"{"type":"selection","suite":"demo.scenarios","case":"a/one.case","state":"selected","origin":"committed","reasons":[{"kind":"uses","path":"worlds/one.yaml","change":"M","via":["world"]}]}"#
-    stdout "\"counts\":{\"discovered\":3,\"selected\":1,\"unaffected\":2,\"excluded\":0,\"unresolved\":0}"
-    file-lacks "spawned.txt" "run 2"
-}
-
-// The discovery is told which protocol versions relmap reads, and what
-// it prints to stderr is kept in the run's evidence.
-case suite-engine-discovery-stderr-is-kept kind=program {
-    run "sh" "tools/discover-evidence.sh" "%case%/ev"
-    exit 0
-    stdout "exit 0"
-    stdout "stderr: listed for protocols 1"
-    stdout "stdout lines: 5"
-}
-
-// A second discovery of the same inputs starts nothing, and a file that
-// was touched and not changed is the same input.
-case suite-engine-cache-hit-starts-nothing kind=relmap {
-    step "relmap" "discover" "--no-evidence"
-    step "touch" "cases/a/one.case" "listing/current" "tools/list.sh"
-    run "discover" "--json" "--no-evidence"
-    exit 0
-    errors
-    stderr "suite demo.scenarios  discovered 3 (cache)  discovery: cached key=blake3:"
-    stdout "\"source\":\"cache\",\"how\":\"cached\""
-    stdout "\"cached\":1,\"state\":\"complete\""
-    file-lacks "spawned.txt" "run 2"
-}
-
-// The key covers the content of every input, the suite's declaration
-// and the program that lists: a change of one byte of any of them runs
-// the discovery again.
-case suite-engine-cache-miss-on-input-content kind=relmap {
-    step "relmap" "discover" "--no-evidence"
-    step "stub" "append" "cases/a/one.case" "x"
-    run "discover" "--no-evidence"
-    exit 0
-    errors
-    stderr "discovery: fresh key=blake3:"
-    file-holds "spawned.txt" "run 2"
-}
-
-case suite-engine-cache-miss-on-input-added kind=relmap {
-    step "relmap" "discover" "--no-evidence"
-    step "stub" "write" "cases/b/note.txt" "a" "file" "beside" "the" "cases"
-    run "discover" "--no-evidence"
-    exit 0
-    stderr "discovery: fresh key=blake3:"
-    file-holds "spawned.txt" "run 2"
-}
-
-case suite-engine-cache-miss-on-declaration kind=relmap {
-    step "relmap" "discover" "--no-evidence"
-    step "stub" "subst" "map/engine.kdl" "20s" "30s"
-    run "discover" "--no-evidence"
-    exit 0
-    stderr "discovery: fresh key=blake3:"
-    file-holds "spawned.txt" "run 2"
-}
-
-case suite-engine-cache-miss-on-program kind=relmap {
-    step "relmap" "discover" "--no-evidence"
-    step "stub" "append" "tools/list.sh" "true"
-    run "discover" "--no-evidence"
-    exit 0
-    stderr "discovery: fresh key=blake3:"
-    file-holds "spawned.txt" "run 2"
-}
-
-// An entry that no longer reads is discarded and the discovery run
-// again, with a note.
-case suite-engine-damaged-cache-entry-is-rebuilt kind=relmap {
-    step "relmap" "discover" "--no-evidence"
-    step "sh" "tools/damage-cache.sh" "%case%"
-    run "discover" "--no-evidence"
-    exit 0
-    errors
-    stderr "note: the cached discovery of demo.scenarios did not read: it was discarded and the discovery run again"
-    stderr "discovery: fresh key=blake3:"
-    file-holds "spawned.txt" "run 2"
-}
-
-// A damaged entry is nothing a plan reads: the suite is not discovered,
-// and nothing is started to mend it.
-case suite-engine-damaged-cache-entry-is-not-planned-from kind=relmap {
-    step "relmap" "discover" "--no-evidence"
-    step "sh" "tools/damage-cache.sh" "%case%"
-    run "list" "cases"
-    exit 0
-    stdout "suite demo.scenarios not-discovered"
-    file-lacks "spawned.txt" "run 2"
-}
-
-// What a listing must be. Each stream below breaks the protocol in one
-// way; the suite is then not discovered and the discovery cannot vouch.
-case suite-engine-listing-without-hello kind=relmap {
-    step "stub" "cp" "listings/no-hello" "listing/current"
-    run "discover" "--json" "--no-evidence"
-    exit 3
-    errors "RELMAP-EXE044"
-    stderr "discovery of demo.scenarios: record 1 is not the `hello` a discovery starts with"
-    stderr "suite demo.scenarios  discovered 0 (not-discovered)"
-    stdout "\"state\":\"withheld\",\"cause\":\"protocol-violation\",\"exit\":3"
-}
-
-case suite-engine-listing-of-another-protocol kind=relmap {
-    step "stub" "cp" "listings/protocol-two" "listing/current"
-    run "discover" "--no-evidence"
-    exit 3
-    errors "RELMAP-EXE044"
-    stderr "record 1 speaks protocol 2; this relmap reads protocol 1"
-}
-
-case suite-engine-listing-line-not-json kind=relmap {
-    step "stub" "cp" "listings/not-json" "listing/current"
-    run "discover" "--no-evidence"
-    exit 3
-    errors "RELMAP-EXE044"
-    stderr "record 3 is no JSON object"
-}
-
-case suite-engine-listing-unknown-record-type kind=relmap {
-    step "stub" "cp" "listings/unknown-type" "listing/current"
-    run "discover" "--no-evidence"
-    exit 3
-    errors "RELMAP-EXE044"
-    stderr "record 3 is of the type remark, which protocol 1 does not know"
-}
-
-case suite-engine-listing-without-end kind=relmap {
-    step "stub" "cp" "listings/no-end" "listing/current"
-    run "discover" "--no-evidence"
-    exit 3
-    errors "RELMAP-EXE044"
-    stderr "discovery of demo.scenarios ended without an `end` record"
-}
-
-case suite-engine-listing-end-miscounts kind=relmap {
-    step "stub" "cp" "listings/end-miscounted" "listing/current"
-    run "discover" "--no-evidence"
-    exit 3
-    errors "RELMAP-EXE044"
-    stderr "record 5 counts 2 case(s) and 0 problem(s), and the stream holds 3 and 0"
-}
-
-case suite-engine-listing-select-differs-from-declaration kind=relmap {
-    step "stub" "cp" "listings/selects-by-group" "listing/current"
-    run "discover" "--no-evidence"
-    exit 3
-    errors "RELMAP-EXE044"
-    stderr "says the engine selects by group, and demo.scenarios declares select case"
-}
-
-case suite-engine-listing-id-with-newline kind=relmap {
-    step "stub" "cp" "listings/id-newline" "listing/current"
-    run "discover" "--no-evidence"
-    exit 3
-    errors "RELMAP-EXE044"
-    stderr "which is no case id: it holds a control character"
-}
-
-case suite-engine-listing-id-too-long kind=relmap {
-    step "stub" "cp" "listings/id-long" "listing/current"
-    run "discover" "--no-evidence"
-    exit 3
-    errors "RELMAP-EXE044"
-    stderr "which is no case id: it is longer than 512 bytes"
-}
-
-case suite-engine-listing-id-with-leading-space kind=relmap {
-    step "stub" "cp" "listings/id-leading-space" "listing/current"
-    run "discover" "--no-evidence"
-    exit 3
-    errors "RELMAP-EXE044"
-    stderr "which is no case id: it starts or ends with whitespace"
-}
-
-case suite-engine-listing-id-starting-with-dash kind=relmap {
-    step "stub" "cp" "listings/id-dash" "listing/current"
-    run "discover" "--no-evidence"
-    exit 3
-    errors "RELMAP-EXE044"
-    stderr #"names "-one", which is no case id: it starts with `-`"#
-}
-
 case suite-engine-listing-duplicate-id kind=relmap {
     step "stub" "cp" "listings/duplicate" "listing/current"
     run "discover" "--no-evidence"
@@ -264,35 +48,6 @@ case suite-engine-case-defined-outside-the-inputs kind=relmap {
     stderr "lists cases defined in files its `inputs` do not name, so a change there would not be seen: b/three.case at cases/b/three.case"
 }
 
-// A discovery that exits with a failure, or outlives its limit, failed.
-case suite-engine-discovery-exits-with-failure kind=relmap {
-    step "stub" "write" "listing/exit" "1"
-    run "discover" "--json" "--no-evidence"
-    exit 3
-    errors "RELMAP-EXE040"
-    stderr "discovery of demo.scenarios exited 1: listed for protocols 1"
-    stdout "\"state\":\"withheld\",\"cause\":\"discovery-failed\",\"exit\":3"
-}
-
-case suite-engine-discovery-times-out kind=relmap {
-    step "stub" "subst" "map/engine.kdl" "20s" "1s"
-    step "stub" "write" "listing/sleep" "30"
-    run "discover" "--no-evidence"
-    exit 3
-    errors "RELMAP-EXE040"
-    stderr "discovery of demo.scenarios was killed after 1s, its time limit"
-}
-
-// A failed discovery is not cached: the next one runs again.
-case suite-engine-failed-discovery-is-not-cached kind=relmap {
-    step "stub" "cp" "listings/no-end" "listing/current"
-    try "relmap" "discover" "--no-evidence"
-    run "discover" "--no-evidence"
-    exit 3
-    errors "RELMAP-EXE044"
-    file-holds "spawned.txt" "run 2"
-}
-
 // What a listing says of single cases. The case is undecided; the
 // others stand.
 case suite-engine-dependency-outside-the-scope kind=relmap {
@@ -310,14 +65,6 @@ case suite-engine-dependency-on-a-missing-path kind=relmap {
     exit 3
     errors "RELMAP-EXE047"
     stderr "demo.scenarios::a/one.case uses worlds/gone.yaml, which names nothing in the repository"
-}
-
-case suite-engine-undeclared-tag kind=relmap {
-    step "stub" "cp" "listings/undeclared-tag" "listing/current"
-    run "discover" "--no-evidence"
-    exit 3
-    errors "RELMAP-EXE048"
-    stderr "demo.scenarios::a/one.case names tag nope, which nothing declares"
 }
 
 case suite-engine-undeclared-provider kind=relmap {
@@ -348,17 +95,6 @@ case suite-engine-load-problem-is-partial-discovery kind=relmap {
     stdout "\"state\":\"withheld\",\"cause\":\"discovery-load\",\"exit\":3"
 }
 
-case suite-engine-load-problem-withholds-the-run kind=relmap {
-    step "stub" "cp" "listings/load-problem" "listing/current"
-    step "stub" "cp" "recordings/group-a" "records/current"
-    run "test" "--json" "--no-evidence"
-    exit 3
-    errors "RELMAP-EXE050" "RELMAP-EXE051"
-    stdout "\"cases\":{\"dispatched\":2,\"widened\":0,\"passed\":2,\"failed\":0,\"errored\":0,\"skipped\":0,\"not_run\":0}"
-    stdout "\"why\":\"load-problem\""
-    stdout "\"state\":\"withheld\",\"cause\":\"selection-unresolved\",\"exit\":3"
-}
-
 // A dangling dependency does not keep the case from running: it runs,
 // what it names is reported, and the run cannot vouch.
 case suite-engine-dangling-case-runs-and-withholds kind=relmap {
@@ -368,35 +104,6 @@ case suite-engine-dangling-case-runs-and-withholds kind=relmap {
     errors "RELMAP-EXE047" "RELMAP-EXE051"
     stdout "\"case\":\"a/one.case\",\"batch\":\"demo.scenarios@.\",\"selected\":true,\"status\":\"passed\""
     stdout "\"state\":\"withheld\",\"cause\":\"selection-unresolved\",\"exit\":3"
-}
-
-// Ids are the engine's: a space, `::`, brackets, a percent sign and a
-// slash go to the engine as one argument each, come back in its records
-// and are named with --case, unchanged.
-case suite-engine-odd-ids-round-trip kind=program {
-    step "stub" "cp" "listings/odd-ids" "listing/current"
-    step "stub" "cp" "recordings/odd-ids" "records/current"
-    run "sh" "tools/odd-ids.sh"
-    exit 0
-    stdout "exit 0"
-    stdout "two words"
-    stdout "mod::test::name"
-    stdout "param[x]"
-    stdout "100%"
-    stdout "dir/sub/leaf"
-    stdout "\"case\":\"two words\",\"batch\":\"demo.scenarios@.\",\"selected\":true,\"status\":\"passed\""
-}
-
-// A suite with both kinds of discovery: the engine must list exactly
-// the ids relmap enumerates. One id more and one less on each side
-// leave the suite not discovered, both named.
-case suite-engine-hybrid-id-sets-agree kind=relmap {
-    step "stub" "cp" "variants/hybrid.kdl" "map/engine.kdl"
-    run "discover" "--json" "--no-evidence"
-    exit 0
-    errors
-    stdout "\"discovery\":{\"mode\":\"hybrid\",\"source\":\"engine\",\"how\":\"fresh\""
-    stdout "\"counts\":{\"discovered\":3,\"unresolved\":0,\"problems\":0}"
 }
 
 case suite-engine-hybrid-id-sets-differ kind=relmap {
@@ -433,46 +140,6 @@ case suite-engine-coarse-suite-scope-change-is-unresolved kind=relmap {
     no-file "spawned.txt"
 }
 
-case suite-engine-coarse-suite-runs-whole-where-allowed kind=relmap {
-    step "stub" "cp" "variants/hybrid.kdl" "map/engine.kdl"
-    step "stub" "subst" "map/engine.kdl" "deny" "allow"
-    run "plan" "test" "--paths-from" "changes/world-one.tsv" "--json"
-    exit 0
-    errors
-    stderr "suite demo.scenarios  discovered 3 (coarse)  selected 3  unaffected 0  excluded 0  unresolved 0  whole-suite: scope"
-    stdout "\"case\":\"b/three.case\",\"state\":\"selected\",\"origin\":\"committed\",\"reasons\":[{\"kind\":\"scope\",\"path\":null,\"change\":null,\"via\":[]}]"
-    no-file "spawned.txt"
-}
-
-// Once discovered, the same change selects the one case that uses the
-// file: the engine says it reports every dependency.
-case suite-engine-discovered-suite-selects-by-dependency kind=relmap {
-    step "stub" "cp" "variants/hybrid.kdl" "map/engine.kdl"
-    step "stub" "cp" "recordings/only-one" "records/current"
-    run "test" "--paths-from" "changes/world-one.tsv" "--json" "--no-evidence"
-    exit 0
-    errors
-    stdout "\"deps\":\"complete\""
-    stdout "\"counts\":{\"discovered\":3,\"selected\":1,\"unaffected\":2,\"excluded\":0,\"unresolved\":0,\"dispatched\":1,\"started\":0,\"completed\":1,\"not_run\":0}"
-    file-holds "handed.txt" "a/one.case"
-    file-lacks "handed.txt" "a/two.case"
-}
-
-// An engine that says its dependencies are partial leaves a changed
-// path no case names undecided, as a static enumerator does.
-case suite-engine-partial-knowledge-leaves-scope-only kind=relmap {
-    step "stub" "cp" "variants/hybrid.kdl" "map/engine.kdl"
-    step "stub" "cp" "listings/partial" "listing/current"
-    step "stub" "cp" "recordings/only-one" "records/current"
-    run "test" "--paths-from" "changes/world-one.tsv" "--json" "--no-evidence"
-    exit 3
-    errors "RELMAP-EXE051"
-    stdout "\"deps\":\"partial\""
-    stdout "\"case\":\"a/one.case\",\"batch\":\"demo.scenarios@.\",\"selected\":true,\"status\":\"passed\""
-    stdout "\"subject\":\"worlds/one.yaml\",\"state\":\"unresolved\",\"why\":\"scope-only\""
-    stderr "promise the path with `complete` in the suite"
-}
-
 // Relations the map declares for cases whose engine reports every
 // dependency: one the engine reports itself is redundant, one it does
 // not report is drift. Both are findings of the discovery; --fail-on
@@ -487,21 +154,6 @@ case suite-engine-declared-relation-drift kind=relmap {
     stderr #"info[RELMAP-EXE091]: relate "a/one.case" of demo.scenarios declares uses "worlds/one.yaml", which fixture-engine reports itself for every case it matches"#
     stdout #"{"type":"finding","suite":"demo.scenarios","rule":"relation-drift","code":"RELMAP-EXE090","severity":"warn","#
     stdout "\"state\":\"complete\",\"cause\":null,\"exit\":1"
-}
-
-case suite-engine-drift-fails-at-warn kind=relmap {
-    step "stub" "cp" "variants/relations.kdl" "map/engine.kdl"
-    run "discover" "--fail-on" "warn" "--no-evidence"
-    exit 1
-    errors
-}
-
-case suite-engine-drift-passes-below-error kind=relmap {
-    step "stub" "cp" "variants/relations.kdl" "map/engine.kdl"
-    run "discover" "--fail-on" "error" "--no-evidence"
-    exit 0
-    errors
-    stderr "warning[RELMAP-EXE090]"
 }
 
 case suite-engine-drift-does-not-fail-a-test-run kind=relmap {
@@ -533,41 +185,4 @@ case suite-engine-discover-unknown-suite kind=relmap {
     errors "RELMAP-REQ008"
     stdout "\"cause\":\"usage\",\"exit\":2"
     no-file "spawned.txt"
-}
-
-// --verify runs each discovery twice and reads nothing from the cache:
-// an engine that lists differently the second time is not
-// deterministic, and nothing of it is cached.
-case suite-engine-verify-catches-a-changing-listing kind=relmap {
-    step "stub" "cp" "listings/second-differs" "listing/second"
-    run "discover" "--verify" "--json" "--no-evidence"
-    exit 3
-    errors "RELMAP-EXE043"
-    stderr "two runs of the discovery of demo.scenarios over the same tree gave different records: a/two.case is described differently"
-    stdout "\"cause\":\"discovery-disagreement\",\"exit\":3"
-    file-holds "spawned.txt" "run 2"
-}
-
-case suite-engine-verify-passes-a-steady-listing kind=relmap {
-    step "relmap" "discover" "--no-evidence"
-    run "discover" "--verify" "--no-evidence"
-    exit 0
-    errors
-    stderr "discovery: fresh key=blake3:"
-    file-holds "spawned.txt" "run 3"
-}
-
-// A discovery lists; one that writes a tracked file is caught as any
-// run that changes the tree is.
-case suite-engine-discovery-writes-a-tracked-file kind=relmap {
-    rename "gitignore" ".gitignore"
-    step "stub" "write" "listing/writes" "cases/a/one.case"
-    step "git" "init" "-q" "-b" "main"
-    step "git" "add" "-A"
-    step "git" "commit" "-q" "-m" "base"
-    run "discover" "--json" "--no-evidence"
-    exit 3
-    errors "RELMAP-EXE071"
-    stderr "the run changed the work tree: cases/a/one.case"
-    stdout "\"cause\":\"tree-modified\",\"exit\":3"
 }

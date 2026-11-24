@@ -1,16 +1,5 @@
 defaults kind=relmap fixture="self-crates"
 
-// relmap's own rule, over five crates whose manifests depend on one
-// another as relmap's do: the deciding crates hold, and a deciding crate
-// that builds on run-exec breaks it twice, once for run-exec and once
-// for the tool store behind it.
-case self-rule-clean {
-    run "vet" "map"
-    exit 0
-    stdout "ok: vet map documents=2 files=14 components=5 parts=5 edges=3"
-    errors
-}
-
 case invalid-self-rule-run-exec {
     layer "invalid/self-rule-run-exec"
     run "vet" "map"

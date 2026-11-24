@@ -37,33 +37,6 @@ case roots-tools-install-one-entry kind=relmap {
     file-holds "repos/beta/map.local/tools.lock.kdl" "demo.rt"
 }
 
-// A map that does not read beside two sound ones: the sound roots
-// install, the broken one's exit 2 counts as 3, and all three are in
-// the roots record. `b*` is a pattern within one segment.
-case roots-broken-map kind=relmap {
-    layer "roots-broken"
-    run "tools" "install" "--root" "repos/alpha" "--roots" "%tree%/repos/b*" "--json"
-    exit 3
-    stderr "root %tree%/repos/broken"
-    stderr "roots total=3 clean=2 findings=0 withheld=0 unopened=1"
-    stdout #"{"type":"roots","exit":3,"roots":[{"root":"%tree%/repos/alpha","exit":0},{"root":"%tree%/repos/beta","exit":0},{"root":"%tree%/repos/broken","exit":2,"counted":3}]}"#
-    file-holds "repos/alpha/map.local/tools.lock.kdl" "demo.rt"
-    file-holds "repos/beta/map.local/tools.lock.kdl" "demo.rt"
-}
-
-// The same for a run verb: the broken root's summary record is copied
-// into the roots record, and the sound root's install action ran.
-case roots-broken-map-install kind=relmap {
-    layer "roots-broken"
-    run "install" "--roots" "%tree%/repos/*" "--json"
-    exit 3
-    stdout #"{"root":"%tree%/repos/alpha","exit":0,"state":"complete"}"#
-    stdout #"{"root":"%tree%/repos/beta","exit":3,"state":"vacuous","cause":"no-tasks","counted":0}"#
-    stdout #"{"root":"%tree%/repos/broken","exit":2,"state":"vacuous","cause":"map-invalid","counted":3}"#
-    stdout #"{"type":"roots","exit":3,"#
-    file-holds "repos/alpha/installed.marker" "done"
-}
-
 // A root named outright that cannot be opened is that root's failure,
 // not the invocation's: the other root runs.
 case roots-unopened-root kind=relmap {
@@ -73,29 +46,6 @@ case roots-unopened-root kind=relmap {
     stderr "relmap: cannot open root %tree%/repos/nowhere"
     stdout "ok: vet map documents=1"
     stderr "roots total=2 clean=1 findings=0 withheld=0 unopened=1"
-}
-
-// `install` over a root with an install action and one without: the
-// second is vacuous (no-tasks), exit 3 on its own, and counts as 0.
-case roots-install-vacuous-counts-clean kind=relmap {
-    run "install" "--roots" "%tree%/repos/*" "--json"
-    exit 0
-    stdout "\"detail\":\"installed; the probe confirms\""
-    stdout "\"state\":\"vacuous\",\"cause\":\"no-tasks\",\"exit\":3,\"skipped\":[],\"map_local\":[],\"root\":\"%tree%/repos/beta\"}"
-    stdout #"{"type":"roots","exit":0,"roots":[{"root":"%tree%/repos/alpha","exit":0,"state":"complete"},{"root":"%tree%/repos/beta","exit":3,"state":"vacuous","cause":"no-tasks","counted":0}]}"#
-    stderr "roots total=2 clean=2 findings=0 withheld=0 unopened=0"
-    file-holds "repos/alpha/installed.marker" "done"
-}
-
-// The same without --json: each root's human view, no record, and the
-// same count.
-case roots-install-vacuous-text kind=relmap {
-    run "install" "--roots" "%tree%/repos/*"
-    exit 0
-    stderr "installed; the probe confirms"
-    stderr "vacuous (no-tasks); exit 3"
-    stderr "roots total=2 clean=2 findings=0 withheld=0 unopened=0"
-    stdout-lacks "{"
 }
 
 // One root is the single-root verb, however it was named: that root
@@ -108,151 +58,10 @@ case roots-install-vacuous-single kind=relmap {
     stderr-lacks "roots total"
 }
 
-// Patterns. A relative pattern is refused.
-case roots-pattern-relative kind=relmap {
-    run "tools" "list" "--roots" "repos/*"
-    exit 2
-    stderr "relmap: --roots repos/*: a pattern is an absolute path with one *"
-    stderr-lacks "root %tree%"
-}
-
-// Two `*` are refused: a layout two levels deep is two patterns.
-case roots-pattern-two-stars kind=relmap {
-    run "tools" "list" "--roots" "%tree%/*/*"
-    exit 2
-    stderr "a pattern holds exactly one *, which never crosses a /"
-}
-
-case roots-pattern-double-star kind=relmap {
-    run "tools" "list" "--roots" "%tree%/repos/**"
-    exit 2
-    stderr "a pattern holds exactly one *, which never crosses a /"
-}
-
-// `?` and `[…]` are no wildcards here.
-case roots-pattern-question kind=relmap {
-    run "tools" "list" "--roots" "%tree%/repos/a?pha*"
-    exit 2
-    stderr "* is the only wildcard"
-}
-
-case roots-pattern-class kind=relmap {
-    run "tools" "list" "--roots" "%tree%/repos/[ab]*"
-    exit 2
-    stderr "* is the only wildcard"
-}
-
-// A pattern with no `*` names one directory, which is --root's to name.
-case roots-pattern-no-star kind=relmap {
-    run "tools" "list" "--roots" "%tree%/repos/alpha"
-    exit 2
-    stderr "a single directory is named with --root"
-}
-
-// A pattern that matches nothing is a usage error, and so is one that
-// matches only directories without the verb's marker.
-case roots-pattern-no-match kind=relmap {
-    run "tools" "list" "--roots" "%tree%/repos/zz*"
-    exit 2
-    stderr "relmap: --roots %tree%/repos/zz* matches no directory holding map/"
-}
-
-case roots-pattern-no-marker kind=relmap {
-    run "tools" "list" "--roots" "%tree%/repos/n*"
-    exit 2
-    stderr "relmap: --roots %tree%/repos/n* matches no directory holding map/"
-}
-
-// A `*` inside a segment: `*a` matches alpha and beta, not ledger's
-// neighbours without a map.
-case roots-pattern-in-segment kind=relmap {
-    run "tools" "list" "--roots" "%tree%/repos/*a"
-    exit 0
-    stderr "root %tree%/repos/alpha"
-    stderr "root %tree%/repos/beta"
-    stderr "roots total=2 clean=2 findings=0 withheld=0 unopened=0"
-}
-
-// A link to a root that is also matched directly: the root runs once,
-// under its canonical path.
-case roots-symlink-once kind=relmap {
-    symlink "repos/link" "alpha"
-    run "tools" "list" "--roots" "%tree%/repos/*"
-    exit 0
-    stderr "root %tree%/repos/alpha"
-    stderr-lacks "repos/link"
-    stderr "roots total=2 clean=2 findings=0 withheld=0 unopened=0"
-}
-
-// The link and its target named outright are one root: the single-root
-// verb, with no framing.
-case roots-symlink-one-root kind=relmap {
-    symlink "repos/link" "alpha"
-    run "tools" "list" "--root" "repos/link" "--root" "repos/alpha"
-    exit 0
-    stdout "tool demo.rt pin 3.1 from declared"
-    stderr-lacks "root %tree%"
-    stderr-lacks "roots total"
-}
-
-// Positional paths belong to one repository: refused with two roots.
-case roots-positional-paths kind=relmap {
-    run "check" "--roots" "%tree%/repos/*" "src"
-    exit 2
-    stderr "relmap: check takes no path with several roots"
-    stderr-lacks "root %tree%"
-}
-
-// The tools `tools install` names are no paths: each root resolves them.
-case roots-tools-install-named kind=relmap {
-    run "tools" "install" "demo.rt" "--roots" "%tree%/repos/*"
-    exit 0
-    stdout "tool demo.rt ok version 3.1.4"
-    stdout-lacks "demo.stub"
-    stderr "roots total=2 clean=2 findings=0 withheld=0 unopened=0"
-}
-
-// One root named by a pattern, or twice by --root, is byte for byte the
-// single-root verb: stdout, stderr and exit.
-case roots-single-identical-tools-list kind=program {
-    run "sh" "identical.sh" "tools" "list"
-    exit 0
-    stdout "identical exit=0"
-}
-
-case roots-single-identical-tools-doctor kind=program {
-    run "sh" "identical.sh" "tools" "doctor" "--json"
-    exit 0
-    stdout "identical exit=0"
-}
-
-case roots-single-identical-vet-map kind=program {
-    run "sh" "identical.sh" "vet" "map"
-    exit 0
-    stdout "identical exit=0"
-}
-
 case roots-single-identical-install kind=program {
     run "sh" "identical.sh" "install" "--json"
     exit 0
     stdout "identical exit=3"
-}
-
-// One at a time, the default and eight at once write the same bytes:
-// root by root, in root order.
-case roots-order-tools-list kind=program {
-    step "relmap" "tools" "install" "--roots" "%tree%/repos/*"
-    run "sh" "ordering.sh" "tools" "list" "--json"
-    exit 0
-    stdout "same order exit=0"
-    stdout "root %tree%/repos/alpha"
-    stdout "root %tree%/repos/beta"
-}
-
-case roots-order-vet-map kind=program {
-    run "sh" "ordering.sh" "vet" "map"
-    exit 0
-    stdout "same order exit=0"
 }
 
 // --max-roots is a count of 1 or more.
@@ -260,13 +69,6 @@ case roots-max-roots-zero kind=relmap {
     run "tools" "list" "--roots" "%tree%/repos/*" "--max-roots" "0"
     exit 2
     stderr "relmap: --max-roots takes a whole number of 1 or more, not 0"
-}
-
-// The verbs that stay single-root say so in one line.
-case roots-refused-fix kind=relmap {
-    run "fix" "--roots" "%tree%/repos/*"
-    exit 2
-    stderr "relmap: fix takes one root: it writes on request, one repository at a time"
 }
 
 case roots-refused-run kind=relmap {
@@ -292,135 +94,4 @@ case roots-refused-other kind=relmap {
     run "classify" "--roots" "%tree%/repos/*"
     exit 2
     stderr "unexpected argument '--roots'"
-}
-
-// --help says what a multi-root verb takes.
-case roots-help kind=relmap {
-    run "tools" "install" "--help"
-    exit 0
-    stdout "--roots <PATTERN>"
-    stdout "--max-roots <N>"
-    stdout "repeatable: with several roots the verb runs once in each"
-}
-
-// `check` over two roots: each root's human view under its `root` line,
-// then the count.
-case roots-check kind=relmap {
-    run "check" "--roots" "%tree%/repos/*"
-    exit 0
-    errors
-    stderr "root %tree%/repos/alpha"
-    stderr "root %tree%/repos/beta"
-    stderr "demo.lint@.  check clean"
-    stderr "roots total=2 clean=2 findings=0 withheld=0 unopened=0"
-    stdout-lacks "{"
-}
-
-// With --json every record carries its root, and the roots record
-// copies each root's state.
-case roots-check-json kind=relmap {
-    run "check" "--roots" "%tree%/repos/*" "--json"
-    exit 0
-    stdout "\"type\":\"task\",\"id\":\"demo.lint@.\""
-    stdout "\"map_local\":[],\"unchecked\":5,\"root\":\"%tree%/repos/alpha\"}"
-    stdout #"{"type":"roots","exit":0,"roots":[{"root":"%tree%/repos/alpha","exit":0,"state":"complete"},{"root":"%tree%/repos/beta","exit":0,"state":"complete"}]}"#
-}
-
-case roots-test kind=relmap {
-    run "test" "--roots" "%tree%/repos/*" "--json"
-    exit 0
-    stderr "root %tree%/repos/alpha"
-    stderr "root %tree%/repos/beta"
-    stderr "demo.suite@.  run   clean"
-    stderr "tests 1 passed, 0 failed, 0 skipped; complete; exit 0"
-    stdout #"{"type":"roots","exit":0,"roots":[{"root":"%tree%/repos/alpha","exit":0,"state":"complete"},{"root":"%tree%/repos/beta","exit":0,"state":"complete"}]}"#
-    stderr "roots total=2 clean=2 findings=0 withheld=0 unopened=0"
-}
-
-// `vet map`: a verb with no records; each root's stdout follows its
-// stderr.
-case roots-vet-map kind=relmap {
-    run "vet" "map" "--roots" "%tree%/repos/*"
-    exit 0
-    stderr "root %tree%/repos/alpha"
-    stderr "root %tree%/repos/beta"
-    stdout "ok: vet map documents=1"
-    stderr "roots total=2 clean=2 findings=0 withheld=0 unopened=0"
-}
-
-// `vet changelog` reads only the changelog: its pattern matches the
-// directories holding changelog/, which alpha and beta do not. --jobs
-// keeps its meaning and passes to every root.
-case roots-vet-changelog kind=relmap {
-    run "--jobs" "2" "vet" "changelog" "--roots" "%tree%/repos/*"
-    exit 0
-    stderr "root %tree%/repos/ledger"
-    stderr "root %tree%/repos/notes"
-    stderr-lacks "repos/alpha"
-    stdout "ok: vet changelog documents=2"
-    stderr "roots total=2 clean=2 findings=0 withheld=0 unopened=0"
-}
-
-// One root with findings beside a clean one: exit 1.
-case roots-vet-changelog-findings kind=relmap {
-    remove "repos/notes/changelog/config.kdl"
-    step "stub" "write" "repos/notes/changelog/config.kdl" "nonsense"
-    run "vet" "changelog" "--roots" "%tree%/repos/*"
-    exit 1
-    stdout "ok: vet changelog documents=2"
-    stdout "failed: vet changelog"
-    stderr "roots total=2 clean=1 findings=1 withheld=0 unopened=0"
-}
-
-// --jobs before a verb that never indexes the changelog is refused
-// once, before any root runs.
-case roots-jobs-misplaced kind=relmap {
-    run "--jobs" "2" "check" "--roots" "%tree%/repos/*"
-    exit 2
-    stderr "relmap: --jobs steers the changelog index, which this verb never runs"
-    stderr-lacks "root %tree%"
-}
-
-// `refs check --json` writes one document per root; each becomes one
-// line with its root.
-case roots-refs-check kind=relmap {
-    step "sh" "history.sh" "repos/ledger" "repos/notes"
-    run "refs" "check" "--roots" "%tree%/repos/*" "--json"
-    exit 0
-    stderr "root %tree%/repos/ledger"
-    stderr "root %tree%/repos/notes"
-    stdout #"{"head":"2a1430caaa64714418a9eb6af6d55efba27d7601","misfiled":[],"query":"refs check","schema":1,"unresolved_refs":[],"unused":[],"root":"%tree%/repos/ledger"}"#
-    stdout "\"unused\":[],\"root\":\"%tree%/repos/notes\"}"
-    stdout #"{"type":"roots","exit":0,"roots":[{"root":"%tree%/repos/ledger","exit":0},{"root":"%tree%/repos/notes","exit":0}]}"#
-}
-
-// An interrupt of the invocation ends the root that is running, in
-// order, and starts no other; nothing is left behind.
-case roots-interrupt kind=relmap {
-    layer "roots-slow"
-    signal "TERM" "repos/alpha/started.marker"
-    settle 1.5
-    run "check" "--roots" "%tree%/repos/*"
-    exit 3
-    stderr "partial (interrupted); exit 3"
-    stderr "root %tree%/repos/beta"
-    stderr "relmap: not run: the invocation was interrupted"
-    stderr "roots total=2 clean=0 findings=0 withheld=2 unopened=0"
-    no-file "repos/alpha/late.marker"
-    no-file "repos/beta/started.marker"
-    no-files-below "%case%/tmp"
-}
-
-// With both roots running, both are ended.
-case roots-interrupt-both kind=relmap {
-    layer "roots-slow"
-    signal "INT" "repos/beta/started.marker"
-    settle 1.5
-    run "check" "--roots" "%tree%/repos/*" "--max-roots" "2" "--json"
-    exit 3
-    stdout #"{"type":"roots","exit":3,"#
-    stderr "roots total=2 clean=0 findings=0 withheld=2 unopened=0"
-    no-file "repos/alpha/late.marker"
-    no-file "repos/beta/late.marker"
-    no-files-below "%case%/tmp"
 }

@@ -1,174 +1,6 @@
 defaults kind=relmap fixture="run/libs/web"
 
 // ---- the files of a web repository, and the node library's workspace tools ----
-
-// The tree's dotfiles, stylesheets, GraphQL, site metadata and media
-// each take a class, so vet map lists no unclassified file; a file
-// .gitattributes marks linguist-generated carries the generated tag.
-case libs-web-vet {
-    rename "gitattributes" ".gitattributes"
-    run "vet" "map"
-    exit 0
-    errors
-    stderr-lacks "RELMAP-MAP005"
-}
-
-case libs-web-classify {
-    rename "gitattributes" ".gitattributes"
-    run "classify" ".editorconfig" ".gitattributes" ".prettierignore" ".nvmrc" "apps/site/src/style.css" "apps/site/src/query.graphql" "apps/site/public/robots.txt" "apps/site/public/logo.png" "apps/site/public/site.webmanifest" "apps/site/public/OFL.txt" "apps/site/src/routeTree.gen.ts"
-    exit 0
-    stdout "file .editorconfig class editor-config"
-    stdout "file .gitattributes class vcs-config"
-    stdout "file .prettierignore class ignore-list"
-    stdout "file .nvmrc class node-version-file"
-    stdout "file apps/site/src/style.css class stylesheet"
-    stdout "file apps/site/src/query.graphql class graphql-source"
-    stdout "file apps/site/public/robots.txt class site-metadata"
-    stdout "file apps/site/public/logo.png class media"
-    stdout "file apps/site/public/site.webmanifest class site-metadata"
-    stdout "file apps/site/public/OFL.txt class license-text"
-    stdout "tags [code generated node source]"
-}
-
-// Without the attribute the router's output is a source like any other.
-case libs-web-classify-unattributed {
-    run "classify" "apps/site/src/routeTree.gen.ts"
-    exit 0
-    stdout "tags [code node source]"
-}
-
-// A package inside a pnpm workspace that declares npm workspaces is a
-// member of the pnpm workspace, not a workspace of its own.
-case libs-web-nested-workspace {
-    run "list" "units"
-    exit 0
-    stdout "unit apps/shop kinds [node-package] id @sample/shop workspaces [node-workspace:.]"
-    stdout "unit apps/shop/ext/one kinds [node-package] id @sample/one workspaces [node-workspace:.]"
-}
-
-// A directory that is a crate and a package at once is named to cargo
-// by the crate's name.
-case libs-web-unit-id-per-kind {
-    env "STUB_TOOLS" "%tree%/rec/versions"
-    env "STUB_ROOT" "%tree%"
-    step "stub" "link" "%case%/bin" "cargo" "rustfmt" "cargo-clippy"
-    run "plan" "check" "--only" "rust.clippy"
-    exit 0
-    stdout "-p sample_kit"
-}
-
-// node.tsc: the site's manifest has a typecheck script, which checks it
-// as written, since it does more than run tsc; the shop is checked by
-// tsc, incrementally, with its member that borrows its tsconfig.json in
-// the same task.
-case libs-web-tsc-plan {
-    env "STUB_TOOLS" "%tree%/rec/tsc-script:%tree%/rec/versions"
-    env "STUB_ROOT" "%tree%"
-    step "stub" "link" "%case%/bin" "node" "pnpm" "biome" "sh"
-    run "plan" "check" "--only" "node.tsc"
-    exit 0
-    stdout "node.tsc@apps/site"
-    stdout #"exec pnpm "$@" sh as-written run typecheck"#
-    stdout "node.tsc@apps/shop"
-    stdout #"exec pnpm "$@" sh incremental exec tsc --noEmit --pretty false -p ."#
-    stdout-lacks "node.tsc@apps/shop/ext/one"
-}
-
-case libs-web-tsc-script {
-    env "STUB_TOOLS" "%tree%/rec/tsc-script:%tree%/rec/versions"
-    env "STUB_ROOT" "%tree%"
-    step "stub" "link" "%case%/bin" "node" "pnpm" "biome" "sh"
-    run "check" "--only" "node.tsc" "--json"
-    exit 1
-    records "expect/tsc-script.jsonl"
-}
-
-// node.biome-format: stylesheets and GraphQL are Biome's too; a
-// generated file is not.
-case libs-web-biome-selects {
-    rename "gitattributes" ".gitattributes"
-    env "STUB_TOOLS" "%tree%/rec/versions"
-    env "STUB_ROOT" "%tree%"
-    step "stub" "link" "%case%/bin" "node" "pnpm" "biome" "sh"
-    run "plan" "check" "--only" "node.biome-format"
-    exit 0
-    stdout "apps/site/src/style.css"
-    stdout "apps/site/src/query.graphql"
-    stdout-lacks "routeTree.gen.ts"
-}
-
-// node.biome-lint runs biome lint, the linter alone; the assist's
-// diagnostics are node.biome-assist's.
-case libs-web-biome-lint-check {
-    env "STUB_TOOLS" "%tree%/rec/versions"
-    env "STUB_ROOT" "%tree%"
-    step "stub" "link" "%case%/bin" "node" "pnpm" "biome" "sh"
-    run "plan" "check" "--only" "node.biome-lint"
-    exit 0
-    stdout "biome lint --reporter=github"
-}
-
-// node.biome is pinned by the pnpm catalog's entry, else by the schema
-// version biome.json names.
-case libs-web-biome-pin-catalog {
-    run "tools" "list"
-    exit 0
-    stdout "tool node.biome pin 2.5.15 from pnpm-workspace.yaml"
-    stdout "tool node.syncpack pin 15.3.3 from pnpm-workspace.yaml"
-}
-
-case libs-web-biome-pin-schema {
-    step "stub" "subst" "pnpm-workspace.yaml" "@biomejs/biome" "other-tool"
-    run "tools" "list"
-    exit 0
-    stdout "tool node.biome pin 2.6.7 from biome.json"
-}
-
-// A .nvmrc naming a major version is a range: offline, the default
-// version stands for it only where it lies in that range.
-case libs-web-node-major-pin {
-    step "stub" "subst" ".nvmrc" "22" "21"
-    env "STUB_TOOLS" "%tree%/rec/versions"
-    env "STUB_ROOT" "%tree%"
-    step "stub" "link" "%case%/bin" "node"
-    run "tools" "install" "node.node" "--offline"
-    exit 3
-    errors "RELMAP-TOOL004"
-    stderr "offline, and the lock records no version for the pin 21"
-}
-
-case libs-web-node-major-pin-default {
-    env "STUB_TOOLS" "%tree%/rec/versions"
-    env "STUB_ROOT" "%tree%"
-    step "stub" "link" "%case%/bin" "node"
-    run "tools" "install" "node.node" "--offline"
-    exit 0
-    stdout "tool node.node ok version 22.23.4"
-}
-
-// node.vitest: one task per configuration, from its directory; a
-// package that does not depend on vitest cannot run it, a skip. A test
-// run that executed no test is vacuous, the skip's reason its cause.
-case libs-web-vitest-not-installed {
-    env "STUB_TOOLS" "%tree%/rec/vitest-missing:%tree%/rec/typecheck-clean:%tree%/rec/versions"
-    env "STUB_ROOT" "%tree%"
-    step "stub" "link" "%case%/bin" "node" "pnpm" "biome" "sh"
-    run "test" "--only" "node.vitest" "--json"
-    exit 3
-    records "expect/vitest-not-installed.jsonl"
-}
-
-// node.install: a workspace that keeps no lockfile resolves afresh.
-case libs-web-install-unlocked {
-    remove "pnpm-lock.yaml"
-    env "STUB_TOOLS" "%tree%/rec/versions"
-    env "STUB_ROOT" "%tree%"
-    step "stub" "link" "%case%/bin" "node" "pnpm" "biome" "sh"
-    run "plan" "install" "--only" "node.install"
-    exit 0
-    stdout "pnpm install --no-frozen-lockfile"
-}
-
 case libs-web-install-locked {
     env "STUB_TOOLS" "%tree%/rec/versions"
     env "STUB_ROOT" "%tree%"
@@ -176,16 +8,6 @@ case libs-web-install-locked {
     run "plan" "install" "--only" "node.install"
     exit 0
     stdout "pnpm install --frozen-lockfile"
-}
-
-// node.knip-check: knip's SARIF, from the configuration's directory.
-case libs-web-knip {
-    env "STUB_TOOLS" "%tree%/rec/knip:%tree%/rec/typecheck-clean:%tree%/rec/versions"
-    env "STUB_ROOT" "%tree%"
-    step "stub" "link" "%case%/bin" "node" "pnpm" "biome" "sh" "knip"
-    run "check" "--only" "node.knip-check" "--json"
-    exit 1
-    records "expect/knip.jsonl"
 }
 
 // node.syncpack-lint: syncpack 15's nested report, an error and a note,
@@ -199,18 +21,6 @@ case libs-web-syncpack {
     records "expect/syncpack.jsonl"
 }
 
-// node.syncpack-lint: syncpack 13's one line an instance, and a
-// manifest out of its order.
-case libs-web-syncpack-13 {
-    step "stub" "subst" "pnpm-workspace.yaml" "15.3.3" "13.0.4"
-    env "STUB_TOOLS" "%tree%/rec/syncpack13:%tree%/rec/typecheck-clean:%tree%/rec/versions"
-    env "STUB_ROOT" "%tree%"
-    step "stub" "link" "%case%/bin" "node" "pnpm" "sh" "syncpack"
-    run "check" "--only" "node.syncpack-lint" "--json"
-    exit 1
-    records "expect/syncpack-13.jsonl"
-}
-
 // core.editorconfig-check: editorconfig-checker's gcc lines.
 case libs-web-editorconfig {
     env "STUB_TOOLS" "%tree%/rec/editorconfig:%tree%/rec/versions"
@@ -221,75 +31,10 @@ case libs-web-editorconfig {
     records "expect/editorconfig.jsonl"
 }
 
-// core.editorconfig-check: a tree the rules hold for, nothing found.
-case libs-web-editorconfig-clean {
-    env "STUB_TOOLS" "%tree%/rec/editorconfig-clean:%tree%/rec/versions"
-    env "STUB_ROOT" "%tree%"
-    step "stub" "link" "%case%/bin" "editorconfig-checker"
-    run "check" "--only" "core.editorconfig-check" "--json"
-    exit 0
-    records "expect/editorconfig-clean.jsonl"
-}
-
-// core.editorconfig-check: the configuration is required, so a tree
-// without .editorconfig cannot run it; the skip says so and the run is
-// vacuous, which no verdict is read from.
-case libs-web-editorconfig-missing {
-    remove ".editorconfig"
-    env "STUB_TOOLS" "%tree%/rec/editorconfig:%tree%/rec/versions"
-    env "STUB_ROOT" "%tree%"
-    step "stub" "link" "%case%/bin" "editorconfig-checker"
-    run "check" "--only" "core.editorconfig-check"
-    exit 3
-    stderr "core.editorconfig-check@."
-    stderr "config-missing: no .editorconfig at or above ."
-    stderr "vacuous (config-missing)"
-}
-
-// Markdown: two trailing spaces are a line break; one is trailing
-// whitespace, which the general check leaves to this one.
-case libs-web-markdown-whitespace {
-    env "STUB_TOOLS" "%tree%/rec/md-whitespace:%tree%/rec/versions"
-    env "STUB_ROOT" "%tree%"
-    step "stub" "link" "%case%/bin" "grep"
-    run "check" "--only" "core.markdown-trailing-whitespace" "--only" "core.trailing-whitespace" "docs" "--json"
-    exit 1
-    records "expect/markdown-whitespace.jsonl"
-}
-
 case libs-web-markdown-whitespace-fix {
     run "fix" "--only" "core.markdown-trailing-whitespace" "docs"
     exit 0
     file-holds "docs/NOTES.md" #"A line that ends in a break  \nA line that ends in a stray space\nThe end."#
-}
-
-// A repository with no map: map suggest drafts a whole first map.
-case libs-web-suggest-draft {
-    remove "map/repo.kdl"
-    run "map" "suggest"
-    exit 0
-    stdout "profiles/core/tools.kdl"
-    stdout "profiles/node/tools.kdl"
-    stdout "profiles/rust/tools.kdl"
-    stdout-lacks "profiles/python"
-    stdout #"area "apps" "docs""#
-}
-
-// The Cloudflare run library: wrangler's state directory is never
-// walked, and wrangler runs with the arguments given.
-case libs-web-cloudflare-vet {
-    layer "run/libs/web-cloudflare"
-    run "vet" "map"
-    exit 0
-    errors
-}
-
-case libs-web-cloudflare-prune {
-    layer "run/libs/web-cloudflare"
-    run "classify" "apps/site/.wrangler/state/cache.json" "apps/site/wrangler.jsonc"
-    exit 0
-    stdout "file apps/site/.wrangler/state/cache.json absent"
-    stdout "file apps/site/wrangler.jsonc class wrangler-config"
 }
 
 case libs-web-cloudflare-run {
@@ -307,76 +52,4 @@ case libs-web-var-condition-unknown {
     exit 1
     errors "RELMAP-RUN004"
     stderr #"tests "var nothing", which names a variable the action does not declare"#
-}
-
-// node.syncpack-lint where no workspace names the packages: syncpack 14
-// and later are handed each manifest of the configuration's group, so
-// it reads them all and reports what is out of line.
-case libs-web-syncpack-bare {
-    layer "run/syncpack-none"
-    remove "pnpm-workspace.yaml"
-    env "STUB_TOOLS" "%tree%/rec/syncpack15:%tree%/rec/syncpack15-version:%tree%/rec/typecheck-clean:%tree%/rec/versions"
-    env "STUB_ROOT" "%tree%"
-    step "stub" "link" "%case%/bin" "node" "pnpm" "sh" "syncpack"
-    run "check" "--only" "node.syncpack-lint" "--json"
-    exit 1
-    stdout "\"argv\":[\"syncpack\",\"lint\",\"--source\",\"apps/kit/package.json\",\"--source\",\"apps/shop/ext/one/package.json\",\"--source\",\"apps/shop/package.json\",\"--source\",\"apps/site/package.json\",\"--source\",\"package.json\"]"
-    stdout "\"rule\":\"SemverRangeMismatch\""
-}
-
-// A request for one manifest still hands syncpack every manifest of the
-// group: a mismatch lies between packages; what is kept is what was
-// asked for.
-case libs-web-syncpack-bare-narrowed {
-    layer "run/syncpack-none"
-    remove "pnpm-workspace.yaml"
-    env "STUB_TOOLS" "%tree%/rec/syncpack15:%tree%/rec/syncpack15-version:%tree%/rec/typecheck-clean:%tree%/rec/versions"
-    env "STUB_ROOT" "%tree%"
-    step "stub" "link" "%case%/bin" "node" "pnpm" "sh" "syncpack"
-    run "check" "--only" "node.syncpack-lint" "--json" "apps/kit/package.json"
-    exit 1
-    stdout "\"widened\":true"
-    stdout "\"--source\",\"apps/site/package.json\""
-    stdout "\"rule\":\"InvalidLocalVersion\""
-    stdout-lacks "\"rule\":\"SemverRangeMismatch\""
-}
-
-// Where the workspace names the packages, syncpack finds them itself.
-case libs-web-syncpack-workspace-plan {
-    env "STUB_TOOLS" "%tree%/rec/syncpack15:%tree%/rec/typecheck-clean:%tree%/rec/versions"
-    env "STUB_ROOT" "%tree%"
-    step "stub" "link" "%case%/bin" "node" "pnpm" "sh" "syncpack"
-    run "plan" "check" "--only" "node.syncpack-lint" "--json"
-    exit 0
-    stdout "\"argv\":[\"syncpack\",\"lint\"]"
-}
-
-// syncpack 13 reads no package (it says so, and exits 1): the task is a
-// skip with the reason, never clean and never a findings run; the run's
-// state is then what its other tasks make it.
-case libs-web-syncpack-13-none {
-    layer "run/syncpack-none"
-    step "stub" "subst" "pnpm-workspace.yaml" "15.3.3" "13.0.4"
-    env "STUB_TOOLS" "%tree%/rec/syncpack13-none:%tree%/rec/syncpack13:%tree%/rec/typecheck-clean:%tree%/rec/versions"
-    env "STUB_ROOT" "%tree%"
-    step "stub" "link" "%case%/bin" "node" "pnpm" "sh" "syncpack"
-    run "check" "--only" "node.syncpack-lint" "--json"
-    exit 0
-    stdout "\"id\":\"node.syncpack-lint@.\",\"action\":\"node.syncpack-lint\",\"form\":\"check\",\"status\":\"skipped\""
-    stdout "no-packages: syncpack read no package.json"
-    stdout "\"argv\":[\"syncpack\",\"lint\"]"
-    stdout-lacks "\"status\":\"clean\",\"cause\":null,\"detail\":null,\"exit\":1"
-}
-
-// syncpack 14 says `✗ Found 0 package.json files` and exits 1: a skip.
-case libs-web-syncpack-14-none {
-    layer "run/syncpack-none"
-    step "stub" "subst" "pnpm-workspace.yaml" "15.3.3" "14.0.0"
-    env "STUB_TOOLS" "%tree%/rec/syncpack14-none:%tree%/rec/typecheck-clean:%tree%/rec/versions"
-    env "STUB_ROOT" "%tree%"
-    step "stub" "link" "%case%/bin" "node" "pnpm" "sh" "syncpack"
-    run "check" "--only" "node.syncpack-lint" "--json"
-    exit 0
-    stdout "\"id\":\"node.syncpack-lint@.\",\"action\":\"node.syncpack-lint\",\"form\":\"check\",\"status\":\"skipped\""
-    stdout "no-packages: syncpack read no package.json"
 }

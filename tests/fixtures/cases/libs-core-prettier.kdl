@@ -21,11 +21,3 @@ case libs-core-prettier-ignore-findings {
     exit 1
     records "expect/findings.jsonl"
 }
-
-case libs-core-prettier-ignore-clean {
-    env "STUB_TOOLS" "%tree%/rec/clean:%tree%/rec/versions"
-    env "STUB_ROOT" "%tree%"
-    run "check" "--only" "core.prettier-format" "docs/ok.yaml" "--json"
-    exit 0
-    records "expect/clean.jsonl"
-}

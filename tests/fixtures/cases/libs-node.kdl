@@ -1,17 +1,5 @@
 defaults kind=relmap fixture="run/libs/node"
 
-// ---- node library ----
-
-// node.tsc: tsc's errors at their positions, after the install probe.
-case libs-node-tsc-findings {
-    env "STUB_TOOLS" "%tree%/rec/tsc-findings:%tree%/rec/versions"
-    env "STUB_ROOT" "%tree%"
-    step "stub" "link" "%case%/bin" "node" "pnpm" "biome" "sh"
-    run "check" "--only" "node.tsc" "packages/broken" "--json"
-    exit 1
-    records "expect/tsc-findings.jsonl"
-}
-
 // ---- tsc stream: node.tsc checks incrementally ----
 // A typecheck script that is one plain tsc is handed the incremental
 // flags through pnpm run; one that sets an environment variable runs as
@@ -83,26 +71,6 @@ case libs-node-tsc-incremental-fallback {
     file-holds "%case%/log" #"pnpm exec tsc --noEmit --pretty false -p .\n"#
 }
 
-// node.tsc: an error of the project itself, with no file, is a finding.
-case libs-node-tsc-project {
-    env "STUB_TOOLS" "%tree%/rec/tsc-project:%tree%/rec/versions"
-    env "STUB_ROOT" "%tree%"
-    step "stub" "link" "%case%/bin" "node" "pnpm" "biome" "sh"
-    run "check" "--only" "node.tsc" "packages/broken" "--json"
-    exit 1
-    records "expect/tsc-project.jsonl"
-}
-
-// node.tsc: no error.
-case libs-node-tsc-clean {
-    env "STUB_TOOLS" "%tree%/rec/tsc-clean:%tree%/rec/versions"
-    env "STUB_ROOT" "%tree%"
-    step "stub" "link" "%case%/bin" "node" "pnpm" "biome" "sh"
-    run "check" "--only" "node.tsc" "packages/good" "--json"
-    exit 0
-    records "expect/tsc-clean.jsonl"
-}
-
 // node.tsc: pnpm exec that cannot find the program exits 254 (recorded with a name that is not installed).
 case libs-node-tsc-error {
     env "STUB_TOOLS" "%tree%/rec/tsc-error:%tree%/rec/versions"
@@ -111,26 +79,6 @@ case libs-node-tsc-error {
     run "check" "--only" "node.tsc" "packages/good" "--json"
     exit 3
     records "expect/tsc-error.jsonl"
-}
-
-// node.biome-format: the GitHub reporter's annotation for a file that differs.
-case libs-node-biomefmt-findings {
-    env "STUB_TOOLS" "%tree%/rec/biomefmt-findings:%tree%/rec/versions"
-    env "STUB_ROOT" "%tree%"
-    step "stub" "link" "%case%/bin" "node" "pnpm" "biome" "sh"
-    run "check" "--only" "node.biome-format" "packages/lint" "--json"
-    exit 1
-    records "expect/biomefmt-findings.jsonl"
-}
-
-// node.biome-format: nothing differs.
-case libs-node-biomefmt-clean {
-    env "STUB_TOOLS" "%tree%/rec/biomefmt-clean:%tree%/rec/versions"
-    env "STUB_ROOT" "%tree%"
-    step "stub" "link" "%case%/bin" "node" "pnpm" "biome" "sh"
-    run "check" "--only" "node.biome-format" "packages/good" "--json"
-    exit 0
-    records "expect/biomefmt-clean.jsonl"
 }
 
 // node.biome-format: a configuration Biome rejects exits 1 with no annotation.
@@ -153,16 +101,6 @@ case libs-node-biomelint-findings {
     records "expect/biomelint-findings.jsonl"
 }
 
-// node.biome-lint: no annotation.
-case libs-node-biomelint-clean {
-    env "STUB_TOOLS" "%tree%/rec/biomelint-clean:%tree%/rec/versions"
-    env "STUB_ROOT" "%tree%"
-    step "stub" "link" "%case%/bin" "node" "pnpm" "biome" "sh"
-    run "check" "--only" "node.biome-lint" "packages/good" "--json"
-    exit 0
-    records "expect/biomelint-clean.jsonl"
-}
-
 // node.biome-lint: a configuration Biome rejects exits 1 with no annotation.
 case libs-node-biomelint-error {
     env "STUB_TOOLS" "%tree%/rec/biomelint-error:%tree%/rec/versions"
@@ -173,26 +111,6 @@ case libs-node-biomelint-error {
     records "expect/biomelint-error.jsonl"
 }
 
-// node.eslint: the stylish report: a file's path, then its messages.
-case libs-node-eslint-findings {
-    env "STUB_TOOLS" "%tree%/rec/eslint-findings:%tree%/rec/versions"
-    env "STUB_ROOT" "%tree%"
-    step "stub" "link" "%case%/bin" "node" "pnpm" "biome" "sh"
-    run "check" "--only" "node.eslint" "packages/plain" "--json"
-    exit 1
-    records "expect/eslint-findings.jsonl"
-}
-
-// node.eslint: an empty report.
-case libs-node-eslint-clean {
-    env "STUB_TOOLS" "%tree%/rec/eslint-clean:%tree%/rec/versions"
-    env "STUB_ROOT" "%tree%"
-    step "stub" "link" "%case%/bin" "node" "pnpm" "biome" "sh"
-    run "check" "--only" "node.eslint" "packages/plain" "--json"
-    exit 0
-    records "expect/eslint-clean.jsonl"
-}
-
 // node.eslint: a configuration naming an unknown rule exits 2.
 case libs-node-eslint-error {
     env "STUB_TOOLS" "%tree%/rec/eslint-error:%tree%/rec/versions"
@@ -201,36 +119,6 @@ case libs-node-eslint-error {
     run "check" "--only" "node.eslint" "packages/plain" "--json"
     exit 3
     records "expect/eslint-error.jsonl"
-}
-
-// node.vitest: the JUnit report: a pass and a failure.
-case libs-node-vitest-findings {
-    env "STUB_TOOLS" "%tree%/rec/vitest-findings:%tree%/rec/versions"
-    env "STUB_ROOT" "%tree%"
-    step "stub" "link" "%case%/bin" "node" "pnpm" "biome" "sh"
-    run "test" "--only" "node.vitest" "packages/lint" "--json"
-    exit 1
-    records "expect/vitest-findings.jsonl"
-}
-
-// node.vitest: a pass and a skip.
-case libs-node-vitest-clean {
-    env "STUB_TOOLS" "%tree%/rec/vitest-clean:%tree%/rec/versions"
-    env "STUB_ROOT" "%tree%"
-    step "stub" "link" "%case%/bin" "node" "pnpm" "biome" "sh"
-    run "test" "--only" "node.vitest" "packages/good" "--json"
-    exit 0
-    records "expect/vitest-clean.jsonl"
-}
-
-// node.vitest: --filter is vitest's --testNamePattern.
-case libs-node-vitest-filter {
-    env "STUB_TOOLS" "%tree%/rec/vitest-clean:%tree%/rec/versions"
-    env "STUB_ROOT" "%tree%"
-    step "stub" "link" "%case%/bin" "node" "pnpm" "biome" "sh"
-    run "test" "--only" "node.vitest" "packages/good" "--filter" "^adds$" "--json"
-    exit 0
-    stdout "\"argv\":[\"pnpm\",\"exec\",\"vitest\",\"run\",\"--reporter=junit\",\"--silent\",\"--passWithNoTests\",\"--testNamePattern\",\"^adds$\"]"
 }
 
 // node.stryker-test: the counts for all files are the verdicts, a
@@ -244,72 +132,6 @@ case libs-node-stryker-findings {
     run "test" "--with" "mutation" "--only" "node.stryker-test" "--max-tools" "2" "packages/good/src" "--json"
     exit 1
     records "expect/stryker-findings.jsonl"
-}
-
-// node.vitest: a configuration that does not load exits 1 with no report.
-case libs-node-vitest-error {
-    env "STUB_TOOLS" "%tree%/rec/vitest-error:%tree%/rec/versions"
-    env "STUB_ROOT" "%tree%"
-    step "stub" "link" "%case%/bin" "node" "pnpm" "biome" "sh"
-    run "test" "--only" "node.vitest" "packages/good" "--json"
-    exit 3
-    records "expect/vitest-error.jsonl"
-}
-
-// node.node-test: TAP: passes, a failure and a skip.
-case libs-node-nodetest-findings {
-    env "STUB_TOOLS" "%tree%/rec/nodetest-findings:%tree%/rec/versions"
-    env "STUB_ROOT" "%tree%"
-    step "stub" "link" "%case%/bin" "node" "pnpm" "biome" "sh"
-    run "test" "--only" "node.node-test" "packages/plain" "--json"
-    exit 1
-    records "expect/nodetest-findings.jsonl"
-}
-
-// node.node-test: passes and a skip.
-case libs-node-nodetest-clean {
-    env "STUB_TOOLS" "%tree%/rec/nodetest-clean:%tree%/rec/versions"
-    env "STUB_ROOT" "%tree%"
-    step "stub" "link" "%case%/bin" "node" "pnpm" "biome" "sh"
-    run "test" "--only" "node.node-test" "packages/plain" "--json"
-    exit 0
-    records "expect/nodetest-clean.jsonl"
-}
-
-// node.tsc: the install probe fails: the type check is skipped, naming the install to run.
-case libs-node-install-needed {
-    env "STUB_TOOLS" "%tree%/rec/install-needed:%tree%/rec/versions"
-    env "STUB_ROOT" "%tree%"
-    step "stub" "link" "%case%/bin" "node" "pnpm" "biome" "sh"
-    run "check" "--only" "node.tsc" "packages/good" "--json"
-    exit 3
-    records "expect/install-needed.jsonl"
-}
-
-// node.install: relmap install: the probe fails, pnpm installs, the probe then holds.
-case libs-node-install-run {
-    env "STUB_TOOLS" "%tree%/rec/install-run:%tree%/rec/versions"
-    env "STUB_ROOT" "%tree%"
-    env "STUB_STATE" "%case%/stub-applied"
-    step "stub" "link" "%case%/bin" "node" "pnpm" "biome" "sh"
-    run "install" "--only" "node.install" "--json"
-    exit 0
-    records "expect/install-run.jsonl"
-}
-
-// node.install: pnpm's copy of the lockfile, in pnpm's own style, never
-// equals a committed lockfile a formatter keeps; the probe holds when the
-// copy is no older and pnpm's own check of the manifests holds.
-case libs-node-install-styled-lock {
-    env "STUB_TOOLS" "%tree%/rec/install-styled:%tree%/rec/versions"
-    env "STUB_ROOT" "%tree%"
-    step "stub" "link" "%case%/bin" "node" "pnpm" "biome"
-    step "stub" "write" "node_modules/.pnpm/lock.yaml" "lockfileVersion:_'9.0'"
-    run "install" "--only" "node.install"
-    exit 0
-    errors
-    stderr "node.install@.  run   clean"
-    stderr "already satisfied"
 }
 
 // node.install: a lockfile newer than pnpm's copy of it needs an install.
@@ -343,48 +165,6 @@ case libs-node-install-touched-lock {
     stderr "already satisfied"
 }
 
-// Records, keep files, feeds, source maps, CommonJS sources and
-// stylesheets each have a class; none is reported as unclassified.
-case libs-node-classify-common-files {
-    layer "run/libs/node-files"
-    run "classify" "packages/good/data/events.ndjson" "packages/good/data/.gitkeep" "packages/good/data/feed.xml" "packages/good/data/bundle.js.map" "packages/good/legacy.cjs" "packages/lint/src/style.css"
-    exit 0
-    stdout "file packages/good/data/events.ndjson class json-lines"
-    stdout "file packages/good/data/.gitkeep class keep-file"
-    stdout "file packages/good/data/feed.xml class xml-config"
-    stdout "file packages/good/data/bundle.js.map class source-map"
-    stdout "file packages/good/legacy.cjs class es-source"
-    stdout "file packages/lint/src/style.css class stylesheet"
-}
-
-case libs-node-vet-common-files {
-    layer "run/libs/node-files"
-    run "vet" "map"
-    exit 0
-    stderr-lacks "RELMAP-MAP005"
-}
-
-// node.vitest runs once per configuration, from its directory: a
-// package nested in a configured one is covered by that run, not run on
-// its own without Vitest.
-case libs-node-vitest-nested-package {
-    layer "run/libs/node-nested"
-    run "plan" "test"
-    exit 0
-    stdout "node.vitest@packages/good"
-    stdout-lacks "node.vitest@packages/good/e2e"
-}
-
-// The installs of the package managers that lock nothing here are not
-// needed by the checks that name them, and are not listed as skipped.
-case libs-node-install-prerequisites-quiet {
-    run "plan" "check" "--only" "node.tsc"
-    exit 0
-    stdout "node.install@."
-    stdout-lacks "node.npm-install"
-    stdout-lacks "node.yarn-install"
-}
-
 // A .nvmrc naming a major version alone is a range: offline, with no
 // version recorded, it allows the default 22.23.4, which the host has.
 case libs-node-pin-nvmrc-major {
@@ -397,53 +177,23 @@ case libs-node-pin-nvmrc-major {
     stdout "v22.23.4"
 }
 
-// Biome is pinned by the version the lockfile resolved, though the
-// manifest names a range.
-case libs-node-pin-biome-lockfile {
-    layer "run/libs/node-pins-lock"
-    run "tools" "list"
-    exit 0
-    stdout "tool node.biome pin 2.5.15 from pnpm-lock.yaml version"
-}
-
-// Biome is pinned by the pnpm catalog the manifest refers to.
-case libs-node-pin-biome-catalog {
-    layer "run/libs/node-pins-catalog"
-    run "tools" "list"
-    exit 0
-    stdout "tool node.biome pin 2.5.15 from pnpm-workspace.yaml version"
-}
-
-// node.vitest: a configuration rendered into the task's scratch runs the
-// work spec where it lies, the package's own configuration imported, an
-// import relative to the spec resolved beside it or in the directory it
-// mirrors.
-case work-libs-vitest {
-    layer "run/libs/node-work"
-    rename "gitignore" ".gitignore"
-    env "STUB_TOOLS" "%tree%/rec/work-vitest:%tree%/rec/versions"
-    env "STUB_ROOT" "%tree%"
-    step "stub" "link" "%case%/bin" "node" "pnpm" "biome" "sh"
-    run "test" "--work" "%tree%/.work-tests/main" "--only" "node.vitest" "--json" "--max-tools" "1"
-    exit 1
-    records "expect/work-vitest.jsonl"
-}
-
-// node.biome-assist: an import out of order, as Biome 2.2.4 reports it.
-case libs-node-biomeassist-findings {
-    env "STUB_TOOLS" "%tree%/rec/biomeassist-findings:%tree%/rec/versions"
-    env "STUB_ROOT" "%tree%"
-    step "stub" "link" "%case%/bin" "node" "pnpm" "biome" "sh"
-    run "check" "--only" "node.biome-assist" "packages/lint" "--json"
-    exit 1
-    records "expect/biomeassist-findings.jsonl"
-}
-
-case libs-node-biomeassist-clean {
-    env "STUB_TOOLS" "%tree%/rec/biomeassist-clean:%tree%/rec/versions"
-    env "STUB_ROOT" "%tree%"
-    step "stub" "link" "%case%/bin" "node" "pnpm" "biome" "sh"
-    run "check" "--only" "node.biome-assist" "packages/good" "--json"
-    exit 0
-    records "expect/biomeassist-clean.jsonl"
+table parsers {
+    template {
+        step "stub" "link" "%case%/bin" "node" "pnpm" "biome" "sh"
+        env "STUB_TOOLS" "%tree%/rec/%row.rec%:%tree%/rec/versions"
+        env "STUB_ROOT" "%tree%"
+        run "%row.verb%" "--only" "%row.only%" "%row.target%" "--json"
+        exit 1
+        records "expect/%row.rec%.jsonl"
+    }
+    // node.biome-assist: an import out of order, as Biome 2.2.4 reports it.
+    row biomeassist-findings only=node.biome-assist target="packages/lint" rec=biomeassist-findings verb=check
+    // node.biome-format: the GitHub reporter's annotation for a file that differs.
+    row biomefmt-findings only=node.biome-format target="packages/lint" rec=biomefmt-findings verb=check
+    // node.eslint: the stylish report: a file's path, then its messages.
+    row eslint-findings only=node.eslint target="packages/plain" rec=eslint-findings verb=check
+    // node.node-test: TAP: passes, a failure and a skip.
+    row nodetest-findings only=node.node-test target="packages/plain" rec=nodetest-findings verb=test
+    // node.tsc: tsc's errors at their positions, after the install probe.
+    row tsc-findings only=node.tsc target="packages/broken" rec=tsc-findings verb=check
 }

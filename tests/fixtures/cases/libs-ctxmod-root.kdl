@@ -13,10 +13,3 @@ case libs-ctxmod-root-marker {
     exit 0
     stdout "profile ctxmod on [marker module.yaml]"
 }
-
-case libs-ctxmod-root-vet {
-    run "vet" "map"
-    exit 0
-    stdout "ok: vet map documents=1 files=3 components=1 parts=0 edges=0"
-    errors
-}

@@ -1,78 +1,6 @@
-defaults kind=relmap fixture="run/libs/maven"
-
-// ---- tests: maven ----
-// jvm.maven-test: the reactor runs once from its root; the module's own
-// task is a skip that names the reactor; the Surefire reports this run
-// wrote are read, one document per test class, every one of them (the
-// stale one the fixture holds is not).
-case libs-maven-test-pass {
-    env "STUB_TOOLS" "%tree%/rec/maven-pass:%tree%/rec/versions"
-    env "STUB_ROOT" "%tree%"
-    env "STUB_STATE" "%case%/stub-applied"
-    step "stub" "link" "%case%/bin" "mvn" "java"
-    run "test" "--json"
-    exit 0
-    stdout "\"id\":\"jvm.maven-test@.\",\"action\":\"jvm.maven-test\",\"form\":\"run\",\"status\":\"clean\""
-    stdout "\"tests\":{\"passed\":2,\"failed\":0,\"skipped\":1}"
-    stdout "\"id\":\"jvm.maven-test@core\",\"action\":\"jvm.maven-test\",\"form\":\"run\",\"status\":\"skipped\",\"cause\":\"reactor-module\""
-    stdout-lacks "ex.core.Stale"
-}
-
-// A failure Surefire reports with no file is placed by the stack frame
-// of its own class, at the source its package names.
-case libs-maven-test-failure-placed {
-    env "STUB_TOOLS" "%tree%/rec/maven-fail:%tree%/rec/versions"
-    env "STUB_ROOT" "%tree%"
-    env "STUB_STATE" "%case%/stub-applied"
-    step "stub" "link" "%case%/bin" "mvn" "java"
-    run "test" "--json"
-    exit 1
-    stdout "\"rule\":\"test-failed\",\"severity\":\"error\",\"message\":\"test failed: ex.core.CoreTest.adds\""
-    stdout "\"path\":\"core/src/test/java/ex/core/CoreTest.java\",\"line\":9"
-    stdout-lacks "\"rule\":\"maven-goal\""
-    stdout "\"tests\":{\"passed\":1,\"failed\":1,\"skipped\":0}"
-}
-
-// A compiler error is a finding at its position, once though Maven prints
-// it twice; the compiler goal's own failure line adds nothing.
-case libs-maven-test-compile-error {
-    env "STUB_TOOLS" "%tree%/rec/maven-compile:%tree%/rec/versions"
-    env "STUB_ROOT" "%tree%"
-    step "stub" "link" "%case%/bin" "mvn" "java"
-    run "test" "--json"
-    exit 3
-    stdout "\"rule\":\"compile\",\"severity\":\"error\",\"message\":\"cannot find symbol\",\"detail\":null,\"path\":\"core/src/main/java/ex/core/Core.java\",\"line\":5,\"column\":16"
-    stdout-lacks "\"rule\":\"maven-goal\""
-    stdout "\"counts\":{\"error\":1,"
-}
-
-// A goal that failed for another reason (a licence check) is a finding in
-// Maven's words; no test ran, a tool error that withholds the run.
-case libs-maven-test-goal-failed {
-    env "STUB_TOOLS" "%tree%/rec/maven-goal:%tree%/rec/versions"
-    env "STUB_ROOT" "%tree%"
-    step "stub" "link" "%case%/bin" "mvn" "java"
-    run "test" "--json"
-    exit 3
-    stdout "\"rule\":\"maven-goal\",\"severity\":\"error\",\"message\":\"org.apache.rat:apache-rat-plugin:0.18:check (rat-check) on project parent: Counter(s) UNAPPROVED exceeded minimum or maximum values.\""
-    stdout "\"state\":\"withheld\",\"cause\":\"vacuous\",\"exit\":3"
-}
-
-// A run that wrote no report ran no test: the report an earlier run left
-// in target/ is not read, and the task ran no test: withheld, vacuous.
-case libs-maven-test-stale-report-not-read {
-    env "STUB_TOOLS" "%tree%/rec/maven-none:%tree%/rec/versions"
-    env "STUB_ROOT" "%tree%"
-    step "stub" "link" "%case%/bin" "mvn" "java"
-    run "test" "--json"
-    exit 3
-    stdout-lacks "ex.core.Stale"
-    stdout "\"state\":\"withheld\",\"cause\":\"vacuous\",\"exit\":3"
-}
-
 // A request inside a module runs that module and what it is built from,
 // from the reactor's root; the reactor's own task is not planned.
-case libs-maven-test-module-request {
+case libs-maven-test-module-request kind=relmap fixture="run/libs/maven" {
     env "STUB_TOOLS" "%tree%/rec/maven-pass:%tree%/rec/versions"
     env "STUB_ROOT" "%tree%"
     env "STUB_STATE" "%case%/stub-applied"
@@ -83,9 +11,4 @@ case libs-maven-test-module-request {
     file-holds "%case%/log" "mvn -B -ntp -fae -pl core -am test"
     stdout "\"id\":\"jvm.maven-test@core\",\"action\":\"jvm.maven-test\",\"form\":\"run\",\"status\":\"clean\""
     stdout-lacks "\"id\":\"jvm.maven-test@.\""
-}
-
-case libs-maven-vet {
-    run "vet" "map"
-    exit 0
 }

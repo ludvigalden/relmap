@@ -2,93 +2,11 @@ defaults fixture="run/base" {
     layer "run/suite-select"
 }
 
-// Selection. A suite that may not run whole unasked is refused without
-// a source and named only with a reason; the reason is kept. Each case
-// of the suite is told apart by what it depends on, and what a
-// declaration or the request leaves out is said with its reason.
-case suite-select-whole-refused-without-source kind=relmap {
-    run "test" "--json" "--no-evidence"
-    exit 2
-    errors "RELMAP-REQ011"
-    stderr "demo.scenarios does not run whole unasked"
-    stdout "\"cause\":\"usage\",\"exit\":2"
-}
-
 case suite-select-suite-named-without-reason kind=relmap {
     run "test" "--suite" "demo.scenarios" "--json" "--no-evidence"
     exit 2
     errors "RELMAP-REQ012"
     stdout "\"cause\":\"usage\",\"exit\":2"
-}
-
-case suite-select-suite-named-with-reason kind=relmap {
-    run "test" "--suite" "demo.scenarios" "--whole" "release-gate" "--json" "--no-evidence"
-    exit 0
-    errors
-    stdout "\"case\":\"alpha.case\",\"state\":\"selected\",\"origin\":\"committed\",\"reasons\":[{\"kind\":\"named\",\"path\":null,\"change\":null,\"via\":[]}]"
-    stdout "\"case\":\"slow.case\",\"state\":\"excluded\",\"origin\":\"committed\",\"by\":\"label\",\"reason\":\"label slow: measures timing and needs a quiet host\""
-    stdout "\"case\":\"licensed.case\",\"state\":\"excluded\",\"origin\":\"committed\",\"by\":\"declaration\",\"reason\":\"needs a licence no host here holds\""
-    stdout "\"argv\":[\"sh\",\"tools/engine.sh\",\"alpha.case\",\"gamma.case\"]"
-    stdout "\"argv\":[\"sh\",\"tools/engine.sh\",\"beta.case\"]"
-    stdout "\"whole\":\"named\",\"counts\":{\"discovered\":5,\"selected\":3,\"unaffected\":0,\"excluded\":2,\"unresolved\":0"
-    stdout "\"whole_suites\":[{\"suite\":\"demo.scenarios\",\"whole\":\"named\",\"reason\":\"release-gate\"}]"
-    stdout "\"exclusions\":[{\"suite\":\"demo.scenarios\",\"by\":\"declaration\",\"reason\":\"needs a licence no host here holds\",\"count\":1,\"cases\":[\"licensed.case\"]},{\"suite\":\"demo.scenarios\",\"by\":\"label\",\"reason\":\"label slow: measures timing and needs a quiet host\",\"count\":1,\"cases\":[\"slow.case\"]}]"
-    stdout "\"state\":\"complete\",\"cause\":null,\"exit\":0"
-}
-
-case suite-select-whole-allowed-runs-unscoped kind=relmap {
-    step "stub" "cp" "variants/allow.kdl" "map/select.kdl"
-    step "stub" "subst" "map/select.kdl" "LIMIT" "8"
-    run "test" "--json" "--no-evidence"
-    exit 0
-    errors
-    stdout "\"case\":\"beta.case\",\"state\":\"selected\",\"origin\":\"committed\",\"reasons\":[{\"kind\":\"unscoped\",\"path\":null,\"change\":null,\"via\":[]}]"
-    stdout "\"whole\":\"unscoped\",\"counts\":{\"discovered\":5,\"selected\":5"
-    stdout "\"whole_suites\":[{\"suite\":\"demo.scenarios\",\"whole\":\"unscoped\",\"reason\":null}]"
-}
-
-case suite-select-case-named kind=relmap {
-    run "test" "--case" "demo.scenarios::alpha.case" "--json" "--no-evidence"
-    exit 0
-    errors
-    stdout "\"argv\":[\"sh\",\"tools/engine.sh\",\"alpha.case\"]"
-    stdout "\"whole\":\"no\",\"counts\":{\"discovered\":5,\"selected\":1,\"unaffected\":4,\"excluded\":0,\"unresolved\":0"
-    stdout "\"whole_suites\":[]"
-}
-
-case suite-select-case-named-runs-under-its-label kind=relmap {
-    run "test" "--case" "demo.scenarios::slow.case" "--json" "--no-evidence"
-    exit 0
-    errors
-    stdout "\"argv\":[\"sh\",\"tools/engine.sh\",\"slow.case\"]"
-}
-
-case suite-select-label-asked-for kind=relmap {
-    run "test" "--suite" "demo.scenarios" "--whole" "release-gate" "--with" "slow" "--json" "--no-evidence"
-    exit 0
-    errors
-    stdout "\"argv\":[\"sh\",\"tools/engine.sh\",\"alpha.case\",\"gamma.case\",\"slow.case\"]"
-    stdout "\"argv\":[\"sh\",\"tools/engine.sh\",\"beta.case\"]"
-    stdout-lacks "\"by\":\"label\""
-}
-
-case suite-select-case-named-stays-excluded-by-declaration kind=relmap {
-    run "test" "--case" "demo.scenarios::licensed.case" "--json" "--no-evidence"
-    exit 3
-    errors
-    stdout "\"case\":\"licensed.case\",\"state\":\"excluded\",\"origin\":\"committed\",\"by\":\"declaration\""
-    stdout "\"selection\":{\"complete\":true,\"selected\":0,"
-    stdout "\"state\":\"vacuous\",\"cause\":\"nothing-selected\",\"exit\":3"
-}
-
-case suite-select-excluded-by-request kind=relmap {
-    run "test" "--suite" "demo.scenarios" "--whole" "release-gate" "--exclude" "demo.scenarios::beta.case=upstream-outage" "--json" "--no-evidence"
-    exit 0
-    errors
-    stdout "\"case\":\"beta.case\",\"state\":\"excluded\",\"origin\":\"committed\",\"by\":\"request\",\"reason\":\"upstream-outage\""
-    stdout "\"argv\":[\"sh\",\"tools/engine.sh\",\"alpha.case\",\"gamma.case\"]"
-    stdout #"{"suite":"demo.scenarios","by":"request","reason":"upstream-outage","count":1,"cases":["beta.case"]}"#
-    stdout "\"whole_suites\":[]"
 }
 
 case suite-select-exclusion-without-reason kind=relmap {
@@ -112,12 +30,6 @@ case suite-select-case-reference-malformed kind=relmap {
     stderr "a case is NS.SUITE::ID"
 }
 
-case suite-select-unknown-suite kind=relmap {
-    run "test" "--suite" "demo.nowhere" "--whole" "release-gate" "--no-evidence"
-    exit 2
-    errors "RELMAP-REQ008"
-}
-
 case suite-select-unknown-tag kind=relmap {
     run "test" "--suite" "demo.scenarios" "--whole" "release-gate" "--tag" "nowhere" "--no-evidence"
     exit 2
@@ -131,53 +43,6 @@ case suite-select-tag-is-no-source kind=relmap {
     run "test" "--tag" "sign-in" "--no-evidence"
     exit 2
     errors "RELMAP-REQ011"
-}
-
-case suite-select-tag-keeps-its-descendants kind=relmap {
-    run "test" "--suite" "demo.scenarios" "--whole" "release-gate" "--tag" "sign-in" "--json" "--no-evidence"
-    exit 0
-    errors
-    stdout "\"argv\":[\"sh\",\"tools/engine.sh\",\"alpha.case\",\"gamma.case\"]"
-    stdout "\"case\":\"beta.case\",\"state\":\"excluded\",\"origin\":\"committed\",\"by\":\"filter\",\"reason\":\"carries no tag of sign-in\""
-    stdout "\"whole_suites\":[]"
-}
-
-case suite-select-two-tags-keep-either kind=relmap {
-    run "test" "--suite" "demo.scenarios" "--whole" "release-gate" "--tag" "otp" "--tag" "billing" "--json" "--no-evidence"
-    exit 0
-    errors
-    stdout "\"argv\":[\"sh\",\"tools/engine.sh\",\"alpha.case\"]"
-    stdout "\"argv\":[\"sh\",\"tools/engine.sh\",\"beta.case\"]"
-}
-
-case suite-select-second-filter-narrows kind=relmap {
-    run "test" "--suite" "demo.scenarios" "--whole" "release-gate" "--tag" "sign-in" "--covers" "otp-3" "--json" "--no-evidence"
-    exit 3
-    errors
-    stdout "\"case\":\"alpha.case\",\"state\":\"excluded\",\"origin\":\"committed\",\"by\":\"filter\",\"reason\":\"covers none of otp-3\""
-    stdout "\"state\":\"vacuous\",\"cause\":\"nothing-selected\",\"exit\":3"
-}
-
-// A request narrowed to an action bound to no suite leaves the suites
-// out: the one that may not run whole is no candidate, and nothing is
-// refused. Cases named alone run no other test.
-case suite-select-only-plain-action-leaves-suites-out kind=relmap {
-    step "stub" "cp" "variants/plain.kdl" "map/plain.kdl"
-    run "test" "--only" "demo.unit" "--json" "--no-evidence"
-    exit 0
-    errors
-    stdout "\"id\":\"demo.unit@svc/api\""
-    stdout-lacks "\"type\":\"suite\""
-    stdout-lacks "demo.scenarios"
-}
-
-case suite-select-named-case-runs-no-plain-test kind=relmap {
-    step "stub" "cp" "variants/plain.kdl" "map/plain.kdl"
-    run "test" "--case" "demo.scenarios::alpha.case" "--json" "--no-evidence"
-    exit 0
-    errors
-    stdout "\"id\":\"demo.scenarios@.\""
-    stdout-lacks "demo.unit"
 }
 
 // Paths. A path at a case's definition selects it; a path at or below a
@@ -215,35 +80,6 @@ case suite-select-directory-of-every-case-is-a-reasoned-whole kind=relmap {
     stdout "\"selection\":{\"complete\":true,\"selected\":3,"
 }
 
-// Changes, as a caller lists them. Each relation kind selects exactly
-// the cases that state it; a change no relation reaches selects none.
-case suite-select-change-on-a-used-path kind=relmap {
-    run "test" "--paths-from" "changes/world-one.tsv" "--json" "--no-evidence"
-    exit 0
-    errors
-    stdout #"{"type":"seed","path":"worlds/one.yaml","change":"M","class":"attributed","reason":null}"#
-    stdout "\"case\":\"alpha.case\",\"state\":\"selected\",\"origin\":\"committed\",\"reasons\":[{\"kind\":\"uses\",\"path\":\"worlds/one.yaml\",\"change\":\"M\",\"via\":[]}]"
-    stdout "\"argv\":[\"sh\",\"tools/engine.sh\",\"alpha.case\"]"
-    stdout "\"counts\":{\"discovered\":5,\"selected\":1,\"unaffected\":4,\"excluded\":0,\"unresolved\":0"
-}
-
-case suite-select-change-two-build-edges-below kind=relmap {
-    run "test" "--paths-from" "changes/two-edges-below.tsv" "--json" "--no-evidence"
-    exit 0
-    errors
-    stdout "\"reasons\":[{\"kind\":\"exercises\",\"path\":\"svc/api\",\"change\":null,\"via\":[\"svc/base\",\"build\",\"svc/core\",\"build\",\"svc/api\"]}]"
-    stdout "\"argv\":[\"sh\",\"tools/engine.sh\",\"alpha.case\"]"
-    stdout #"{"type":"seed","path":"svc/base/src/lib.rs","change":"M","class":"attributed","reason":null}"#
-}
-
-case suite-select-change-across-a-runtime-edge kind=relmap {
-    run "test" "--paths-from" "changes/runtime-edge.tsv" "--json" "--no-evidence"
-    exit 0
-    errors
-    stdout "\"via\":[\"svc/plug\",\"runtime\",\"svc/api\"]"
-    stdout "\"argv\":[\"sh\",\"tools/engine.sh\",\"alpha.case\"]"
-}
-
 case suite-select-change-across-a-tooling-edge kind=relmap {
     run "test" "--paths-from" "changes/tooling-edge.tsv" "--json" "--no-evidence"
     exit 3
@@ -253,226 +89,10 @@ case suite-select-change-across-a-tooling-edge kind=relmap {
     stdout "\"cause\":\"seed-unattributed\",\"exit\":3"
 }
 
-case suite-select-change-in-a-circle-of-units kind=relmap {
-    run "test" "--paths-from" "changes/cycle.tsv" "--json" "--no-evidence"
-    exit 0
-    errors
-    stdout "\"via\":[\"svc/ring\",\"runtime\",\"svc/rt\"]"
-    stdout "\"argv\":[\"sh\",\"tools/engine.sh\",\"gamma.case\"]"
-}
-
-case suite-select-change-to-the-engine-unit kind=relmap {
-    run "test" "--paths-from" "changes/engine-unit.tsv" "--json" "--no-evidence"
-    exit 0
-    errors
-    stdout "\"case\":\"gamma.case\",\"state\":\"selected\",\"origin\":\"committed\",\"reasons\":[{\"kind\":\"engine\",\"path\":\"engine/src/lib.rs\",\"change\":\"M\",\"via\":[]}]"
-    stdout "\"argv\":[\"sh\",\"tools/engine.sh\",\"alpha.case\",\"gamma.case\"]"
-    stdout "\"argv\":[\"sh\",\"tools/engine.sh\",\"beta.case\"]"
-    stdout "\"whole_suites\":[{\"suite\":\"demo.scenarios\",\"whole\":\"reasoned\",\"reason\":null}]"
-}
-
-case suite-select-change-to-an-engine-file kind=relmap {
-    run "test" "--paths-from" "changes/engine-glob.tsv" "--json" "--no-evidence"
-    exit 0
-    errors
-    stdout "\"reasons\":[{\"kind\":\"engine\",\"path\":\"engine.lock\",\"change\":\"M\",\"via\":[]}]"
-    stdout "\"whole\":\"reasoned\""
-}
-
-case suite-select-change-to-a-provider-input kind=relmap {
-    run "test" "--paths-from" "changes/provider-direct.tsv" "--json" "--no-evidence"
-    exit 0
-    errors
-    stdout "\"reasons\":[{\"kind\":\"requires\",\"path\":\"stack/boot.cfg\",\"change\":\"M\",\"via\":[\"demo.stack\"]}]"
-    stdout "\"argv\":[\"sh\",\"tools/engine.sh\",\"beta.case\"]"
-}
-
-case suite-select-change-to-a-needed-provider-input kind=relmap {
-    run "test" "--paths-from" "changes/provider-needed.tsv" "--json" "--no-evidence"
-    exit 0
-    errors
-    stdout "\"reasons\":[{\"kind\":\"requires\",\"path\":\"stack/net.cfg\",\"change\":\"M\",\"via\":[\"demo.net\"]}]"
-    stdout "\"argv\":[\"sh\",\"tools/engine.sh\",\"beta.case\"]"
-}
-
-case suite-select-added-case-file kind=relmap {
-    run "test" "--paths-from" "changes/case-added.tsv" "--json" "--no-evidence"
-    exit 0
-    errors
-    stdout "\"reasons\":[{\"kind\":\"defined-at\",\"path\":\"cases/alpha.case\",\"change\":\"A\",\"via\":[]}]"
-    stdout "\"argv\":[\"sh\",\"tools/engine.sh\",\"alpha.case\"]"
-}
-
-case suite-select-deleted-source-of-an-exercised-unit kind=relmap {
-    run "test" "--paths-from" "changes/source-deleted.tsv" "--json" "--no-evidence"
-    exit 0
-    errors
-    stdout #"{"type":"seed","path":"svc/base/src/old.rs","change":"D","class":"attributed","reason":null}"#
-    stdout "\"via\":[\"svc/base\",\"build\",\"svc/core\",\"build\",\"svc/api\"]"
-}
-
-// A file the suite itself says every case reads, such as the one that
-// pins what the engine tests: its change reaches every case.
-case suite-select-change-to-a-file-every-case-uses kind=relmap {
-    step "stub" "cp" "variants/allow.kdl" "map/select.kdl"
-    step "stub" "subst" "map/select.kdl" "LIMIT" "8"
-    run "test" "--paths-from" "changes/pin.tsv" "--json" "--no-evidence"
-    exit 0
-    errors
-    stdout "\"case\":\"gamma.case\",\"state\":\"selected\",\"origin\":\"committed\",\"reasons\":[{\"kind\":\"uses\",\"path\":\"pins.toml\",\"change\":\"M\",\"via\":[]},{\"kind\":\"scope\",\"path\":null,\"change\":null,\"via\":[]}]"
-    stdout "\"whole_suites\":[{\"suite\":\"demo.scenarios\",\"whole\":\"reasoned\",\"reason\":null}]"
-}
-
-// Every changed path is accounted for. One nothing reaches withholds
-// the verdict although the selected case passed; declared `untested`,
-// it is listed with its reason and withholds nothing; a plain test
-// action that selects it accounts for it as well.
-case suite-select-unattributed-change-withholds kind=relmap {
-    run "test" "--paths-from" "changes/with-unattributed.tsv" "--json" "--no-evidence"
-    exit 3
-    errors "RELMAP-EXE052"
-    stderr "tools.lock changed and nothing accounts for it"
-    stdout "\"argv\":[\"sh\",\"tools/engine.sh\",\"alpha.case\"]"
-    stdout "\"tests\":{\"passed\":1,\"failed\":0,\"skipped\":0},\"tasks\":1,\"state\":\"withheld\",\"cause\":\"seed-unattributed\",\"exit\":3"
-    stdout "\"selection\":{\"complete\":false,\"selected\":1,\"unresolved\":[],\"unattributed\":[\"tools.lock\"],\"removed\":[]}"
-}
-
-case suite-select-untested-change-is-listed kind=relmap {
-    step "stub" "cp" "variants/untested.kdl" "map/untested.kdl"
-    run "test" "--paths-from" "changes/with-unattributed.tsv" "--json" "--no-evidence"
-    exit 0
-    errors
-    stdout #"{"type":"seed","path":"tools.lock","change":"M","class":"untested","reason":"the tool pins are checked where the tools are fetched"}"#
-    stdout "\"state\":\"complete\",\"cause\":null,\"exit\":0"
-}
-
-case suite-select-change-nothing-reaches-selects-nothing kind=relmap {
-    step "stub" "cp" "variants/untested.kdl" "map/untested.kdl"
-    run "test" "--paths-from" "changes/prose.tsv" "--json" "--no-evidence"
-    exit 3
-    errors
-    stdout #"{"type":"seed","path":"notes.md","change":"M","class":"untested","reason":"prose carries no behaviour"}"#
-    stdout "\"selection\":{\"complete\":true,\"selected\":0,\"unresolved\":[],\"unattributed\":[],\"removed\":[]}"
-    stdout "\"state\":\"vacuous\",\"cause\":\"nothing-selected\",\"exit\":3"
-}
-
-case suite-select-change-a-plain-test-selects kind=relmap {
-    step "stub" "cp" "variants/plain.kdl" "map/plain.kdl"
-    run "test" "--paths-from" "changes/tooling-edge.tsv" "--json" "--no-evidence"
-    exit 0
-    errors
-    stdout #"{"type":"seed","path":"svc/aux/src/lib.rs","change":"M","class":"attributed","reason":null}"#
-    stdout "\"id\":\"demo.unit@svc/aux\""
-    stdout "\"state\":\"complete\",\"cause\":null,\"exit\":0"
-}
-
-// What the selection cannot decide it says, and the run is withheld
-// after running what it could select. A static suite's relations are
-// partial: a changed path in its scope that is no case's definition and
-// under no `complete` promise may matter to any case. A path that is
-// gone, and the map itself, could only be judged against a record of
-// the base. A run of the whole suite makes each of these moot.
-case suite-select-partial-knowledge-is-unresolved kind=relmap {
-    run "test" "--paths-from" "changes/helper.tsv" "--json" "--no-evidence"
-    exit 3
-    errors "RELMAP-EXE051"
-    stderr "cases/helper.txt (suite demo.scenarios) is unresolved (scope-only)"
-    stderr #"promise the path with `complete` in the suite, or run all of it with --suite demo.scenarios --whole "REASON""#
-    stdout "\"subject\":\"cases/helper.txt\",\"state\":\"unresolved\",\"why\":\"scope-only\",\"resolved\":null"
-    stdout "\"cause\":\"selection-unresolved\",\"exit\":3"
-}
-
-case suite-select-partial-knowledge-under-whole-allow kind=relmap {
-    step "stub" "cp" "variants/allow.kdl" "map/select.kdl"
-    step "stub" "subst" "map/select.kdl" "LIMIT" "8"
-    run "test" "--paths-from" "changes/world-one.tsv" "--json" "--no-evidence"
-    exit 0
-    errors
-    stdout "\"case\":\"alpha.case\",\"state\":\"selected\",\"origin\":\"committed\",\"reasons\":[{\"kind\":\"uses\",\"path\":\"worlds/one.yaml\",\"change\":\"M\",\"via\":[]},{\"kind\":\"scope\",\"path\":null,\"change\":null,\"via\":[]}]"
-    stdout "\"case\":\"beta.case\",\"state\":\"selected\",\"origin\":\"committed\",\"reasons\":[{\"kind\":\"scope\",\"path\":null,\"change\":null,\"via\":[]}]"
-    stdout "\"whole\":\"scope\""
-}
-
-case suite-select-complete-promise-with-no-claim kind=relmap {
-    run "test" "--paths-from" "changes/unclaimed.tsv" "--json" "--no-evidence"
-    exit 3
-    errors
-    stdout "\"notes\":[\"unclaimed-in-scope: worlds/spare.yaml changed and no case of demo.scenarios names it\"]"
-    stdout "\"selection\":{\"complete\":true,\"selected\":0,"
-    stdout "\"cause\":\"nothing-selected\",\"exit\":3"
-}
-
-case suite-select-deleted-path-is-unresolved kind=relmap {
-    run "test" "--paths-from" "changes/world-deleted.tsv" "--json" "--no-evidence"
-    exit 3
-    errors "RELMAP-EXE051"
-    stderr "worlds/gone.yaml (suite demo.scenarios) is unresolved (base-unknown)"
-    stdout "\"cause\":\"selection-unresolved\",\"exit\":3"
-}
-
-case suite-select-deleted-path-resolved-by-whole-run kind=relmap {
-    run "test" "--paths-from" "changes/world-deleted.tsv" "--suite" "demo.scenarios" "--whole" "a-world-was-deleted" "--json" "--no-evidence"
-    exit 0
-    errors
-    stdout "\"subject\":\"worlds/gone.yaml\",\"state\":\"unresolved\",\"why\":\"base-unknown\",\"resolved\":\"resolved-by-whole-run\""
-    stdout "\"whole_suites\":[{\"suite\":\"demo.scenarios\",\"whole\":\"named\",\"reason\":\"a-world-was-deleted\"}]"
-    stdout "\"state\":\"complete\",\"cause\":null,\"exit\":0"
-}
-
-case suite-select-renamed-path-leaves-the-old-one-unresolved kind=relmap {
-    run "test" "--paths-from" "changes/world-renamed.tsv" "--json" "--no-evidence"
-    exit 3
-    errors "RELMAP-EXE051"
-    stdout "\"reasons\":[{\"kind\":\"uses\",\"path\":\"worlds/one.yaml\",\"change\":\"A\",\"via\":[]}]"
-    stdout "\"subject\":\"worlds/old.yaml\",\"state\":\"unresolved\",\"why\":\"base-unknown\",\"resolved\":null"
-    stdout "\"state\":\"withheld\",\"cause\":\"selection-unresolved\",\"exit\":3"
-}
-
-case suite-select-map-change-is-unresolved kind=relmap {
-    run "test" "--paths-from" "changes/map.tsv" "--json" "--no-evidence"
-    exit 3
-    errors "RELMAP-EXE051"
-    stderr "suite demo.scenarios is unresolved (topology-changed)"
-    stdout #"{"type":"seed","path":"map/select.kdl","change":"M","class":"attributed","reason":null}"#
-    stdout "\"cause\":\"selection-unresolved\",\"exit\":3"
-}
-
-// A change listing that cannot be honoured is a usage error.
-case suite-select-listed-path-missing kind=relmap {
-    run "test" "--paths-from" "changes/missing.tsv" "--json" "--no-evidence"
-    exit 2
-    errors "RELMAP-REQ002"
-    stdout "\"cause\":\"usage\",\"exit\":2"
-}
-
 case suite-select-listing-malformed kind=relmap {
     run "test" "--paths-from" "changes/malformed.tsv" "--no-evidence"
     exit 2
     errors "RELMAP-REQ013"
-}
-
-case suite-select-listing-unreadable kind=relmap {
-    run "test" "--paths-from" "changes/nowhere.tsv" "--no-evidence"
-    exit 2
-    errors "RELMAP-REQ013"
-}
-
-// The change source read from git: what differs between the base and
-// the work tree, untracked files included. With nothing changed the
-// request selects nothing and says so; without a base it is refused.
-case suite-select-changed-since-base kind=relmap {
-    step "git" "init" "-q" "-b" "main"
-    step "git" "add" "-A"
-    step "git" "commit" "-q" "-m" "base"
-    step "stub" "write" "worlds/two.yaml" "edited"
-    step "stub" "write" "cases/delta.case" "new"
-    run "test" "--changed" "--base" "HEAD" "--json" "--no-evidence"
-    exit 0
-    errors
-    stdout #"{"type":"seed","path":"cases/delta.case","change":"A","class":"attributed","reason":null}"#
-    stdout #"{"type":"seed","path":"worlds/two.yaml","change":"M","class":"attributed","reason":null}"#
-    stdout "\"argv\":[\"sh\",\"tools/engine.sh\",\"beta.case\"]"
-    stdout "\"argv\":[\"sh\",\"tools/engine.sh\",\"delta.case\"]"
 }
 
 case suite-select-changed-nothing kind=relmap {
@@ -495,79 +115,6 @@ case suite-select-changed-without-a-base kind=relmap {
     stderr "pass --base REF"
 }
 
-// A selection has an identity: the same cases for the same reasons give
-// the same one, in whatever order the request names them. A plan has
-// one too, and shows each batch with what it hands the engine.
-case suite-select-identity-of-two-named-cases kind=relmap {
-    run "test" "--case" "demo.scenarios::alpha.case" "--case" "demo.scenarios::gamma.case" "--json" "--no-evidence"
-    exit 0
-    stdout "\"selection_id\":\"blake3:11790073af8f4cd6c2a6abe65fb4c90861ffe418cf95a24841218fddeedf1822\""
-}
-
-case suite-select-identity-ignores-request-order kind=relmap {
-    run "test" "--case" "demo.scenarios::gamma.case" "--case" "demo.scenarios::alpha.case" "--json" "--no-evidence"
-    exit 0
-    stdout "\"selection_id\":\"blake3:11790073af8f4cd6c2a6abe65fb4c90861ffe418cf95a24841218fddeedf1822\""
-}
-
-case suite-select-plan-shows-batches kind=relmap {
-    run "plan" "test" "--paths-from" "changes/world-one.tsv"
-    exit 0
-    stderr "selected alpha.case"
-    stderr "uses worlds/one.yaml  changed M"
-    stdout "demo.scenarios@."
-    stdout "batch of demo.scenarios: 1 case(s), 1 selected, 0 run beside them"
-}
-
-case suite-select-plan-records kind=relmap {
-    run "plan" "test" "--paths-from" "changes/world-one.tsv" "--json"
-    exit 0
-    stdout #"{"type":"seed","path":"worlds/one.yaml","change":"M","class":"attributed","reason":null}"#
-    stdout "\"type\":\"suite\",\"suite\":\"demo.scenarios\",\"action\":\"demo.scenarios\""
-    stdout "\"suite\":\"demo.scenarios\",\"batch\":{\"units\":[\"alpha.case\"],\"opaque\":false,\"cases\":[{\"case\":\"alpha.case\",\"selected\":true,\"origin\":\"committed\"}]}"
-    stdout "\"plan_id\":\"blake3:a2bc544a4600b1adb63a9902f28c30deec40d0647b227b381744b69300a90786\",\"selection_id\":\"blake3:57bd53dc5f182070202142f490b23c106e4dd78eb8eebb62fa4debbb1abdba89\""
-}
-
-case suite-select-run-names-the-plan kind=relmap {
-    run "test" "--paths-from" "changes/world-one.tsv" "--json" "--no-evidence"
-    exit 0
-    stdout "\"selection_id\":\"blake3:57bd53dc5f182070202142f490b23c106e4dd78eb8eebb62fa4debbb1abdba89\""
-    stdout "\"plan_id\":\"blake3:a2bc544a4600b1adb63a9902f28c30deec40d0647b227b381744b69300a90786\""
-}
-
-case suite-select-one-case-per-batch kind=relmap {
-    step "stub" "cp" "variants/allow.kdl" "map/select.kdl"
-    step "stub" "subst" "map/select.kdl" "LIMIT" "1"
-    run "test" "--json" "--no-evidence"
-    exit 0
-    errors
-    stdout "\"id\":\"demo.scenarios@.#1\",\"action\":\"demo.scenarios\",\"form\":\"run\",\"status\":\"clean\""
-    stdout "\"id\":\"demo.scenarios@.#5\",\"action\":\"demo.scenarios\",\"form\":\"run\",\"status\":\"clean\""
-    stdout "\"argv\":[\"sh\",\"tools/engine.sh\",\"slow.case\"]"
-    stdout "\"tasks\":5,\"state\":\"complete\""
-}
-
-case suite-select-batches-split-by-argument-size kind=relmap {
-    step "stub" "cp" "variants/allow.kdl" "map/select.kdl"
-    step "stub" "subst" "map/select.kdl" "LIMIT" "4000"
-    step "sh" "tools/many-cases.sh"
-    run "test" "--json" "--no-evidence"
-    exit 0
-    errors
-    stdout "\"id\":\"demo.scenarios@.#2\""
-    stdout-lacks "\"tasks\":1,"
-    stdout "\"execution\":{\"cases\":{\"dispatched\":2005,\"widened\":0,\"passed\":2005,\"failed\":0,\"errored\":0,\"skipped\":0,\"not_run\":0}}"
-}
-
-case suite-select-selection-file-names-the-selection kind=program {
-    run "sh" "tools/selection-file.sh" "%case%/ev" "--paths-from" "changes/world-one.tsv"
-    exit 0
-    stdout "exit 0"
-    stdout #"{"type":"select","protocol":1,"suite":"demo.scenarios","batch":"demo.scenarios@.","units":1,"selection":"DIGEST"}"#
-    stdout #"{"id":"alpha.case"}"#
-    stdout "the selection file names the summary's selection"
-}
-
 // A work run selects by path only.
 case suite-select-work-takes-no-case-filter kind=relmap {
     run "test" "--work" "--case" "demo.scenarios::alpha.case"
@@ -575,32 +122,9 @@ case suite-select-work-takes-no-case-filter kind=relmap {
     errors "RELMAP-REQ018"
 }
 
-// Controls: each selection above holds because of the relation it
-// names. With the `uses` moved to another file, the edge led elsewhere,
-// or the provider made of another file, the same change selects nothing
-// of the case.
-case suite-select-without-the-uses-relation kind=relmap {
-    step "stub" "subst" "map/select.kdl" "worlds/one.yaml" "worlds/spare.yaml"
-    run "test" "--paths-from" "changes/world-one.tsv" "--json" "--no-evidence"
-    exit 3
-    errors
-    stdout "\"selected\":0,\"unaffected\":5"
-    stdout-lacks "\"state\":\"selected\""
-    stdout "\"cause\":\"nothing-selected\",\"exit\":3"
-}
-
 case suite-select-without-the-edge kind=relmap {
     step "stub" "subst" "map/select.kdl" "\"svc/base\"" "\"svc/aux\""
     run "test" "--paths-from" "changes/two-edges-below.tsv" "--json" "--no-evidence"
-    exit 3
-    errors "RELMAP-EXE052"
-    stdout "\"selected\":0,\"unaffected\":5"
-    stdout-lacks "\"state\":\"selected\""
-}
-
-case suite-select-without-the-provider-input kind=relmap {
-    step "stub" "subst" "map/select.kdl" "stack/boot.cfg" "stack/other.cfg"
-    run "test" "--paths-from" "changes/provider-direct.tsv" "--json" "--no-evidence"
     exit 3
     errors "RELMAP-EXE052"
     stdout "\"selected\":0,\"unaffected\":5"

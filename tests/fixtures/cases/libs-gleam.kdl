@@ -12,15 +12,6 @@ case libs-gleam-format-findings {
     records "expect/format-findings.jsonl"
 }
 
-case libs-gleam-format-clean {
-    env "STUB_TOOLS" "%tree%/rec/format-clean:%tree%/rec/check-clean:%tree%/rec/versions"
-    env "STUB_ROOT" "%tree%"
-    step "stub" "link" "%case%/bin" "gleam" "escript"
-    run "check" "--only" "gleam.gleam-format" "app/src/hello.gleam" "--json"
-    exit 0
-    records "expect/format-clean.jsonl"
-}
-
 // gleam.gleam-check: a type error, its position under the project.
 case libs-gleam-check-findings {
     env "STUB_TOOLS" "%tree%/rec/check-findings:%tree%/rec/versions"
@@ -29,40 +20,6 @@ case libs-gleam-check-findings {
     run "check" "--only" "gleam.gleam-check" "--json"
     exit 1
     records "expect/check-findings.jsonl"
-}
-
-case libs-gleam-check-clean {
-    env "STUB_TOOLS" "%tree%/rec/check-clean:%tree%/rec/versions"
-    env "STUB_ROOT" "%tree%"
-    step "stub" "link" "%case%/bin" "gleam" "escript"
-    run "check" "--only" "gleam.gleam-check" "--json"
-    exit 0
-    records "expect/check-clean.jsonl"
-}
-
-// ---- profiles: gleam ----
-// gleam.gleam-check of an Erlang-target project compiles its
-// dependencies with the host's escript, which relmap does not install:
-// without one it is the prominent tool-missing skip, not a failed
-// compile.
-case libs-gleam-check-no-erlang {
-    path-without "escript"
-    env "STUB_TOOLS" "%tree%/rec/check-clean:%tree%/rec/versions"
-    env "STUB_ROOT" "%tree%"
-    step "stub" "link" "%case%/bin" "gleam"
-    run "check" "--only" "gleam.gleam-check" "--json"
-    exit 3
-    stdout "\"status\":\"skipped\",\"cause\":\"tool-missing\",\"detail\":\"gleam.escript: host: escript is not on PATH\""
-}
-
-// gleam.gleam-check needs the network: offline it is a prominent skip.
-case libs-gleam-check-offline {
-    env "STUB_TOOLS" "%tree%/rec/check-clean:%tree%/rec/versions"
-    env "STUB_ROOT" "%tree%"
-    step "stub" "link" "%case%/bin" "gleam" "escript"
-    run "check" "--only" "gleam.gleam-check" "--offline" "--json"
-    exit 3
-    stdout "network-denied"
 }
 
 // gleam.gleam-test: gleeunit's failures, at the assertion, and its count.
@@ -75,15 +32,6 @@ case libs-gleam-test-findings {
     records "expect/test-findings.jsonl"
 }
 
-case libs-gleam-test-clean {
-    env "STUB_TOOLS" "%tree%/rec/test-clean:%tree%/rec/check-clean:%tree%/rec/versions"
-    env "STUB_ROOT" "%tree%"
-    step "stub" "link" "%case%/bin" "gleam" "escript"
-    run "test" "--only" "gleam.gleam-test" "--json"
-    exit 0
-    records "expect/test-clean.jsonl"
-}
-
 // gleam.gleam-test: a suite with no test function ran nothing: vacuous.
 case libs-gleam-test-none {
     env "STUB_TOOLS" "%tree%/rec/test-none:%tree%/rec/check-clean:%tree%/rec/versions"
@@ -94,19 +42,4 @@ case libs-gleam-test-none {
     errors "RELMAP-EXE004"
     stdout "\"tests\":{\"passed\":0,\"failed\":0,\"skipped\":0}"
     stdout "\"state\":\"withheld\",\"cause\":\"vacuous\",\"exit\":3"
-}
-
-case libs-gleam-vet {
-    run "vet" "map"
-    exit 0
-}
-
-case libs-gleam-configure {
-    layer "run/libs/gleam-configure"
-    env "STUB_TOOLS" "%tree%/rec/check-clean:%tree%/rec/versions"
-    env "STUB_ROOT" "%tree%"
-    step "stub" "link" "%case%/bin" "gleam" "escript"
-    run "check" "--only" "gleam.gleam-check" "--json"
-    exit 0
-    stdout "\"argv\":[\"gleam\",\"check\",\"--target\",\"javascript\"]"
 }

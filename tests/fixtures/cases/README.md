@@ -9,17 +9,16 @@ only read. The schema the files are read under is
 harness and makes no stability promise.
 
 ```kdl
-defaults kind=relmap fixture="run/libs/go" {
-    env "STUB_ROOT" "%tree%"
-    step "stub" "link" "%case%/bin" "go"
-}
+defaults kind=relmap fixture="run/libs/go"
 
-// A comment above a case says what it shows.
-case libs-go-vet-findings {
-    env "STUB_TOOLS" "%tree%/rec/vet-findings"
-    run "check" "--only" "go.vet" "--json"
+// go.build: go list records: a compile error at its position, and the package importing it at its directory.
+case libs-go-build-findings {
+    env "STUB_TOOLS" "%tree%/rec/build-findings:%tree%/rec/versions"
+    env "STUB_ROOT" "%tree%"
+    step "stub" "link" "%case%/bin" "go" "gofmt" "gofumpt" "golangci-lint"
+    run "check" "--only" "go.build" "--json"
     exit 1
-    records "expect/vet-findings.jsonl"
+    records "expect/build-findings.jsonl"
 }
 ```
 
@@ -104,8 +103,11 @@ number of `.kdl` files under the family directory of the composed tree.
 ```sh
 relmap-fixtures --relmap R --kdlith K --stub S                 # every group
 relmap-fixtures … libs-go                                      # one group
-relmap-fixtures … libs-go/libs-go-vet-findings                 # one case
-relmap-fixtures … libs-go --only 'libs-go-vet-*'               # some cases of a group
+relmap-fixtures … libs-go/libs-go-build-findings               # one case
+relmap-fixtures … libs-go/parsers/gofmt-findings               # one table row
+relmap-fixtures … tern-refs/shallow-refs-check                 # one scenario
+relmap-fixtures … tern-refs/shallow-refs-check/shallow-refs-check-json   # one of its checks
+relmap-fixtures … libs-go --only 'libs-go-build-*'              # some cases of a group
 relmap-fixtures --list --names                                 # every case
 ```
 

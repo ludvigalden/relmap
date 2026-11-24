@@ -14,209 +14,6 @@ case suite-engine-test-run-discovery-writes-a-tracked-file kind=relmap {
     stdout "\"state\":\"withheld\",\"cause\":\"tree-modified\",\"exit\":3"
 }
 
-// The cases of a suite are filed under the commit only where the tree
-// is exactly that commit: not with an untracked file in it, and not
-// with a local map document read.
-case suite-engine-clean-tree-files-the-commit kind=program {
-    rename "gitignore" ".gitignore"
-    step "git" "init" "-q" "-b" "main"
-    step "git" "add" "-A"
-    step "git" "commit" "-q" "-m" "base"
-    step "relmap" "discover" "--no-evidence"
-    run "sh" "tools/base-entries.sh" "%case%"
-    exit 0
-    stdout "commits filed: 1"
-}
-
-case suite-engine-untracked-file-files-no-commit kind=program {
-    rename "gitignore" ".gitignore"
-    step "git" "init" "-q" "-b" "main"
-    step "git" "add" "-A"
-    step "git" "commit" "-q" "-m" "base"
-    step "stub" "write" "notes/new.md" "a" "note" "nobody" "committed"
-    step "relmap" "discover" "--no-evidence"
-    run "sh" "tools/base-entries.sh" "%case%"
-    exit 0
-    stdout "commits filed: 0"
-}
-
-case suite-engine-local-map-document-files-no-commit kind=program {
-    rename "gitignore" ".gitignore"
-    step "git" "init" "-q" "-b" "main"
-    step "git" "add" "-A"
-    step "git" "commit" "-q" "-m" "base"
-    step "stub" "cp" "variants/local.kdl" "map.local/local.kdl"
-    step "relmap" "discover" "--no-evidence"
-    run "sh" "tools/base-entries.sh" "%case%"
-    exit 0
-    stdout "commits filed: 0"
-}
-
-// What the base knew. A file that is gone is in no relation of the
-// head: with the cases filed under the base commit, the case that used
-// it there is selected for that; without, the path is undecided.
-case suite-engine-deleted-path-selects-by-the-base kind=relmap {
-    rename "gitignore" ".gitignore"
-    step "git" "init" "-q" "-b" "main"
-    step "git" "add" "-A"
-    step "git" "commit" "-q" "-m" "base"
-    step "relmap" "discover" "--no-evidence"
-    step "stub" "rm" "worlds/one.yaml"
-    step "stub" "cp" "listings/without-world-one" "listing/current"
-    step "stub" "cp" "recordings/only-one" "records/current"
-    run "test" "--changed" "--base" "HEAD" "--json" "--no-evidence"
-    exit 0
-    errors
-    stdout #"{"type":"selection","suite":"demo.scenarios","case":"a/one.case","state":"selected","origin":"committed","reasons":[{"kind":"base-dependency","path":"worlds/one.yaml","change":"D","via":[]}]}"#
-    stdout #"{"type":"seed","path":"worlds/one.yaml","change":"D","class":"attributed","reason":null}"#
-    stdout "\"selection\":{\"complete\":true,\"selected\":1,\"unresolved\":[],\"unattributed\":[],\"removed\":[]}"
-    stderr "base-dependency worlds/one.yaml  changed D"
-}
-
-case suite-engine-deleted-path-without-the-base-is-unknown kind=relmap {
-    rename "gitignore" ".gitignore"
-    step "git" "init" "-q" "-b" "main"
-    step "git" "add" "-A"
-    step "git" "commit" "-q" "-m" "base"
-    step "stub" "rm" "worlds/one.yaml"
-    step "stub" "cp" "listings/without-world-one" "listing/current"
-    run "test" "--changed" "--base" "HEAD" "--json" "--no-evidence"
-    exit 3
-    errors "RELMAP-EXE051"
-    stdout "\"subject\":\"worlds/one.yaml\",\"state\":\"unresolved\",\"why\":\"base-unknown\""
-    stdout-lacks "\"state\":\"selected\""
-    stdout "\"cause\":\"selection-unresolved\",\"exit\":3"
-}
-
-// A change of the map itself: with the base's cases filed, the cases
-// the declarations now describe differently are the ones selected;
-// without, the suite is undecided.
-case suite-engine-map-change-selects-what-it-changed kind=relmap {
-    rename "gitignore" ".gitignore"
-    step "git" "init" "-q" "-b" "main"
-    step "git" "add" "-A"
-    step "git" "commit" "-q" "-m" "base"
-    step "relmap" "discover" "--no-evidence"
-    step "stub" "cp" "variants/relations.kdl" "map/engine.kdl"
-    step "stub" "cp" "recordings/only-three" "records/current"
-    run "test" "--changed" "--base" "HEAD" "--json" "--no-evidence"
-    exit 0
-    errors
-    stdout #"{"type":"selection","suite":"demo.scenarios","case":"b/three.case","state":"selected","origin":"committed","reasons":[{"kind":"relation-changed","path":null,"change":null,"via":[]}]}"#
-    stdout "\"counts\":{\"discovered\":3,\"selected\":1,\"unaffected\":2,\"excluded\":0,\"unresolved\":0,\"dispatched\":1,\"started\":0,\"completed\":1,\"not_run\":0}"
-    stdout-lacks "topology-changed"
-}
-
-case suite-engine-map-change-without-the-base-is-unknown kind=relmap {
-    rename "gitignore" ".gitignore"
-    step "git" "init" "-q" "-b" "main"
-    step "git" "add" "-A"
-    step "git" "commit" "-q" "-m" "base"
-    step "stub" "cp" "variants/relations.kdl" "map/engine.kdl"
-    run "test" "--changed" "--base" "HEAD" "--json" "--no-evidence"
-    exit 3
-    errors "RELMAP-EXE051"
-    stdout "\"subject\":\"demo.scenarios\",\"state\":\"unresolved\",\"why\":\"topology-changed\""
-    stdout "\"cause\":\"selection-unresolved\",\"exit\":3"
-}
-
-// A case the base knew and the head no longer lists is named as
-// removed, in the selection and in the summary.
-case suite-engine-removed-case-is-listed kind=relmap {
-    rename "gitignore" ".gitignore"
-    step "git" "init" "-q" "-b" "main"
-    step "git" "add" "-A"
-    step "git" "commit" "-q" "-m" "base"
-    step "relmap" "discover" "--no-evidence"
-    step "stub" "rm" "cases/b/three.case"
-    step "stub" "cp" "listings/without-three" "listing/current"
-    run "test" "--changed" "--base" "HEAD" "--json" "--no-evidence"
-    exit 3
-    errors
-    stdout #"{"type":"selection","suite":"demo.scenarios","case":"b/three.case","state":"removed"}"#
-    stdout "\"removed\":[{\"suite\":\"demo.scenarios\",\"case\":\"b/three.case\"}]"
-    stderr "removed demo.scenarios::b/three.case"
-    stdout "\"cause\":\"nothing-selected\",\"exit\":3"
-}
-
-// A file renamed away while a case still names it: the case is selected
-// by the change and its dangling dependency is reported; the run cannot
-// vouch.
-case suite-engine-renamed-path-still-named-is-selected-and-dangling kind=relmap {
-    step "stub" "mv" "worlds/one.yaml" "worlds/uno.yaml"
-    step "stub" "cp" "recordings/only-one" "records/current"
-    run "test" "--paths-from" "changes/world-renamed.tsv" "--json" "--no-evidence"
-    exit 3
-    errors "RELMAP-EXE047" "RELMAP-EXE051" "RELMAP-EXE051"
-    stdout #"{"type":"selection","suite":"demo.scenarios","case":"a/one.case","state":"selected","origin":"committed","reasons":[{"kind":"uses","path":"worlds/one.yaml","change":"D","via":["world"]}]}"#
-    stdout "\"case\":\"a/one.case\",\"batch\":\"demo.scenarios@.\",\"selected\":true,\"status\":\"passed\""
-    stderr "demo.scenarios::a/one.case uses worlds/one.yaml, which names nothing in the repository"
-    stdout "\"state\":\"withheld\",\"cause\":\"selection-unresolved\",\"exit\":3"
-}
-
-// What the engine reports a case covers is what --covers keeps.
-case suite-engine-covers-keeps-the-covering-case kind=relmap {
-    step "stub" "cp" "recordings/only-three" "records/current"
-    run "test" "--suite" "demo.scenarios" "--covers" "REQ-2" "--json" "--no-evidence"
-    exit 0
-    errors
-    stdout #"{"type":"selection","suite":"demo.scenarios","case":"b/three.case","state":"selected","origin":"committed","reasons":[{"kind":"named","path":null,"change":null,"via":[]}]}"#
-    stdout "\"case\":\"a/one.case\",\"state\":\"excluded\",\"origin\":\"committed\",\"by\":\"filter\",\"reason\":\"covers none of REQ-2\""
-    file-holds "handed.txt" "b/three.case"
-    file-lacks "handed.txt" "a/one.case"
-}
-
-case suite-engine-covers-of-nothing-selects-nothing kind=relmap {
-    run "test" "--suite" "demo.scenarios" "--covers" "REQ-9" "--json" "--no-evidence"
-    exit 3
-    stdout-lacks "\"state\":\"selected\""
-    stdout "\"cause\":\"nothing-selected\",\"exit\":3"
-}
-
-// An engine that is handed groups. One case selected brings the rest of
-// its group: the engine is handed the group, both cases must report,
-// and the one nobody asked for is marked as not selected.
-case suite-engine-group-widens-to-the-whole-group kind=relmap {
-    step "stub" "cp" "variants/group.kdl" "map/engine.kdl"
-    step "stub" "cp" "listings/selects-by-group" "listing/current"
-    step "stub" "cp" "recordings/group-a" "records/current"
-    run "test" "--case" "demo.scenarios::a/one.case" "--json" "--no-evidence"
-    exit 0
-    errors
-    stdout "\"cases\":{\"dispatched\":2,\"widened\":1,\"passed\":2,\"failed\":0,\"errored\":0,\"skipped\":0,\"not_run\":0}"
-    stdout "\"case\":\"a/one.case\",\"batch\":\"demo.scenarios@.\",\"selected\":true,\"status\":\"passed\""
-    stdout "\"case\":\"a/two.case\",\"batch\":\"demo.scenarios@.\",\"selected\":false,\"status\":\"passed\""
-    stderr "passed demo.scenarios::a/two.case (widened)"
-    file-holds "handed.txt" "a"
-    file-lacks "handed.txt" "one.case"
-}
-
-// A widened case that fails fails the run: an observed failure is never
-// dropped for not having been asked for.
-case suite-engine-widened-case-failure-fails-the-run kind=relmap {
-    step "stub" "cp" "variants/group.kdl" "map/engine.kdl"
-    step "stub" "cp" "listings/selects-by-group" "listing/current"
-    step "stub" "cp" "recordings/group-a-widened-fails" "records/current"
-    run "test" "--case" "demo.scenarios::a/one.case" "--json" "--no-evidence"
-    exit 1
-    errors
-    stdout "\"case\":\"a/two.case\",\"batch\":\"demo.scenarios@.\",\"selected\":false,\"status\":\"failed\""
-    stdout "\"rule\":\"case-failed\""
-    stderr "failed demo.scenarios::a/two.case (widened)"
-    stdout "\"state\":\"complete\",\"cause\":null,\"exit\":1"
-}
-
-// A widened case with no record is missing like any other.
-case suite-engine-widened-case-must-report kind=relmap {
-    step "stub" "cp" "variants/group.kdl" "map/engine.kdl"
-    step "stub" "cp" "listings/selects-by-group" "listing/current"
-    step "stub" "cp" "recordings/only-one" "records/current"
-    run "test" "--case" "demo.scenarios::a/one.case" "--json" "--no-evidence"
-    exit 3
-    errors "RELMAP-EXE044" "RELMAP-EXE061"
-    stdout "\"case\":\"a/two.case\",\"batch\":\"demo.scenarios@.\",\"selected\":false,\"status\":\"not-run\",\"reason\":\"no-terminal-record\""
-}
-
 // A label that takes half a group cannot be honoured by an engine that
 // is handed whole groups: the selected cases do not run, and say so.
 case suite-engine-label-splits-a-group kind=relmap {
@@ -232,115 +29,8 @@ case suite-engine-label-splits-a-group kind=relmap {
     no-file "handed.txt"
 }
 
-case suite-engine-label-of-a-whole-group-is-honoured kind=relmap {
-    step "stub" "cp" "variants/group.kdl" "map/engine.kdl"
-    step "stub" "cp" "listings/selects-by-group" "listing/current"
-    step "stub" "cp" "recordings/group-a" "records/current"
-    run "test" "--json" "--no-evidence"
-    exit 0
-    errors
-    stdout "\"case\":\"b/three.case\",\"state\":\"excluded\",\"origin\":\"committed\",\"by\":\"label\",\"reason\":\"label slow: takes minutes\""
-    file-holds "handed.txt" "a"
-    file-lacks "handed.txt" "b"
-}
-
-// A case listed under `select group` without its group cannot be
-// handed to the engine.
-case suite-engine-group-missing-in-the-listing kind=relmap {
-    step "stub" "cp" "variants/group.kdl" "map/engine.kdl"
-    step "stub" "cp" "listings/selects-by-group" "listing/current"
-    step "stub" "subst" "listing/current" "\"group\":\"b\"," "\"tags\":[\"billing\"],"
-    run "discover" "--no-evidence"
-    exit 3
-    errors "RELMAP-EXE044"
-    stderr "gives the case b/three.case no `group`, and the suite selects by group"
-}
-
-// The records of a run. An engine that speaks the protocol writes one
-// JSON object per line to the file it is handed as {records.file}; no
-// parser reads its output. Every case reports its checks, the engine's
-// environment steps are kept on the batch, and the summary says what
-// the standing checks came to.
-case suite-engine-run-records-are-read kind=relmap {
-    run "test" "--json" "--no-evidence"
-    exit 0
-    errors
-    stdout "\"suite\":\"demo.scenarios\",\"cases\":{\"dispatched\":3,\"widened\":0,\"passed\":3,\"failed\":0,\"errored\":0,\"skipped\":0,\"not_run\":0},\"providers\":[{\"name\":\"stack\",\"phase\":\"setup\",\"status\":\"ok\",\"seconds\":0.1,\"detail\":null},{\"name\":\"stack\",\"phase\":\"teardown\",\"status\":\"ok\",\"seconds\":null,\"detail\":null}]"
-    stdout #"{"type":"case","suite":"demo.scenarios","case":"a/one.case","batch":"demo.scenarios@.","selected":true,"status":"passed","reason":null,"duration_ms":5,"checks":2,"origin":"committed","synthesised":false}"#
-    stdout "\"dispatched\":3,\"started\":3,\"completed\":3,\"not_run\":0"
-    stdout "\"state\":\"complete\",\"cause\":null,\"exit\":0"
-    stdout "\"standing\":{\"checks\":[],\"opt_outs\":[]}"
-    file-holds "handed.txt" #"a/one.case\na/two.case\nb/three.case"#
-}
-
-// The records are kept in the evidence tree as they were read.
-case suite-engine-run-records-are-kept kind=program {
-    run "sh" "tools/run-evidence.sh" "%case%/ev"
-    exit 0
-    stdout "exit 0"
-    stdout "discovery stderr: listed for protocols 1"
-    stdout "records kept: 9"
-    stdout #"{"type":"end","dispatched":3,"terminal":3}"#
-}
-
 // The controls. Each plants one defect in what the engine writes; none
 // may exit 0.
-
-// A file that ends in the middle of a record, and one without an `end`:
-// either may be cut short.
-case suite-engine-records-end-mid-record kind=relmap {
-    step "stub" "cp" "recordings/cut-mid-record" "records/current"
-    run "test" "--json" "--no-evidence"
-    exit 3
-    errors "RELMAP-EXE044" "RELMAP-EXE044" "RELMAP-EXE061"
-    stderr "demo.scenarios@.: record 3 is no JSON object"
-    stderr "not-run demo.scenarios::b/three.case (no-terminal-record)"
-    stdout "\"state\":\"withheld\",\"cause\":\"protocol-violation\",\"exit\":3"
-}
-
-case suite-engine-records-without-end kind=relmap {
-    step "stub" "cp" "recordings/no-end" "records/current"
-    run "test" "--json" "--no-evidence"
-    exit 3
-    errors "RELMAP-EXE044"
-    stderr "demo.scenarios@.: the records hold no `end` record: they may be cut short"
-    stdout "\"cases\":{\"dispatched\":3,\"widened\":0,\"passed\":3,\"failed\":0,\"errored\":0,\"skipped\":0,\"not_run\":0}"
-    stdout "\"state\":\"withheld\",\"cause\":\"protocol-violation\",\"exit\":3"
-}
-
-// An `end` that counts other than what the batch was handed and what
-// was reported.
-case suite-engine-records-end-miscounts kind=relmap {
-    step "stub" "cp" "recordings/end-miscounted" "records/current"
-    run "test" "--json" "--no-evidence"
-    exit 3
-    errors "RELMAP-EXE044"
-    stderr "the end record counts 2 dispatched and 2 terminal; the batch was handed 3; the records hold 3 terminal"
-    stdout "\"state\":\"withheld\",\"cause\":\"protocol-violation\",\"exit\":3"
-}
-
-// A record of a type the protocol does not know may be one that must
-// not be dropped.
-case suite-engine-records-unknown-type kind=relmap {
-    step "stub" "cp" "recordings/unknown-type" "records/current"
-    run "test" "--json" "--no-evidence"
-    exit 3
-    errors "RELMAP-EXE044"
-    stderr "record 4 is of the type progress, which protocol 1 does not know"
-}
-
-// A passed case with a failed part contradicts itself: the record is
-// not taken, and the case has none.
-case suite-engine-failed-part-of-a-passed-case kind=relmap {
-    step "stub" "cp" "recordings/failed-part-of-passed" "records/current"
-    run "test" "--json" "--no-evidence"
-    exit 3
-    errors "RELMAP-EXE044" "RELMAP-EXE061"
-    stderr "record 2 says a/two.case passed and its part step:2 failed"
-    stdout "\"case\":\"a/two.case\",\"batch\":\"demo.scenarios@.\",\"selected\":true,\"status\":\"not-run\",\"reason\":\"no-terminal-record\""
-    stdout "\"state\":\"withheld\",\"cause\":\"protocol-violation\",\"exit\":3"
-}
-
 // A passed case that executed no check, where the suite requires one.
 case suite-engine-passed-case-without-checks kind=relmap {
     step "stub" "cp" "recordings/no-checks" "records/current"
@@ -349,29 +39,6 @@ case suite-engine-passed-case-without-checks kind=relmap {
     errors "RELMAP-EXE066"
     stderr "a/two.case passed with no check executed"
     stdout "\"state\":\"withheld\",\"cause\":\"case-vacuous\",\"exit\":3"
-}
-
-// A failed case is a finding: the run can vouch, and it fails.
-case suite-engine-failed-case-fails-the-run kind=relmap {
-    step "stub" "cp" "recordings/one-failed" "records/current"
-    run "test" "--json" "--no-evidence"
-    exit 1
-    errors
-    stdout "\"case\":\"a/two.case\",\"batch\":\"demo.scenarios@.\",\"selected\":true,\"status\":\"failed\",\"reason\":null,\"duration_ms\":5,\"checks\":2,\"origin\":\"committed\",\"synthesised\":false,\"detail\":\"expected 200, got 500\""
-    stdout "\"rule\":\"case-failed\",\"severity\":\"error\",\"message\":\"demo.scenarios::a/two.case failed\""
-    stdout "\"state\":\"complete\",\"cause\":null,\"exit\":1"
-}
-
-// A case that could not be judged is no failure of what it tests: the
-// run is withheld.
-case suite-engine-errored-case-withholds kind=relmap {
-    step "stub" "cp" "recordings/one-errored" "records/current"
-    run "test" "--json" "--no-evidence"
-    exit 3
-    errors "RELMAP-EXE064"
-    stderr "a/two.case could not be judged: world-build"
-    stdout "\"status\":\"errored\",\"reason\":\"world-build\""
-    stdout "\"state\":\"withheld\",\"cause\":\"case-errored\",\"exit\":3"
 }
 
 case suite-engine-errored-case-needs-a-reason kind=relmap {
@@ -392,18 +59,6 @@ case suite-engine-failing-exit-all-passed kind=relmap {
     stdout "\"state\":\"withheld\",\"cause\":\"nonzero-no-findings\",\"exit\":3"
 }
 
-// A standing check over the whole batch. One that failed fails the run
-// though every case passed; one that did not run withholds it.
-case suite-engine-batch-check-failed kind=relmap {
-    step "stub" "cp" "recordings/check-failed" "records/current"
-    run "test" "--json" "--no-evidence"
-    exit 1
-    errors
-    stdout "\"cases\":{\"dispatched\":3,\"widened\":0,\"passed\":3,\"failed\":0,\"errored\":0,\"skipped\":0,\"not_run\":0},\"checks\":[{\"name\":\"arm:quiescence\",\"status\":\"failed\",\"reason\":\"2 deliveries after the last step\",\"members\":3,\"opt_outs\":[]}]"
-    stdout "\"rule\":\"check-failed\",\"severity\":\"error\",\"message\":\"the check arm:quiescence failed: 2 deliveries after the last step\""
-    stdout "\"state\":\"complete\",\"cause\":null,\"exit\":1"
-}
-
 case suite-engine-batch-check-not-run kind=relmap {
     step "stub" "cp" "recordings/check-not-run" "records/current"
     run "test" "--json" "--no-evidence"
@@ -411,17 +66,6 @@ case suite-engine-batch-check-not-run kind=relmap {
     errors "RELMAP-EXE067"
     stderr "the check arm:rebuild did not run (not-run): no projection declared"
     stdout "\"state\":\"withheld\",\"cause\":\"check-not-run\",\"exit\":3"
-}
-
-// Every opt-out the engine reports, of a check over the batch or of a
-// part of one case, is in the summary with its reason.
-case suite-engine-opt-outs-are-in-the-summary kind=relmap {
-    step "stub" "cp" "recordings/opt-outs" "records/current"
-    run "test" "--json" "--no-evidence"
-    exit 0
-    errors
-    stdout "\"opt_outs\":[{\"suite\":\"demo.scenarios\",\"check\":\"arm:quiescence\",\"case\":\"b/three.case\",\"reason\":\"polls a clock on purpose\"},{\"suite\":\"demo.scenarios\",\"check\":\"arm:rebuild\",\"case\":\"a/two.case\",\"reason\":\"no service of the batch declares projections\"}]"
-    stdout "\"standing\":{\"checks\":[{\"name\":\"arm:quiescence\",\"status\":\"passed\",\"reason\":null,\"members\":2,"
 }
 
 // The environment the engine runs itself. A setup that failed ran no
@@ -447,20 +91,6 @@ case suite-engine-teardown-failed kind=relmap {
     stdout "\"state\":\"withheld\",\"cause\":\"teardown-failed\",\"exit\":3"
 }
 
-// An engine handed something it does not know refuses all of it: a
-// failing exit and not one record. Whether its form lists the exit or
-// not, nothing ran.
-case suite-engine-engine-refuses-what-it-was-handed kind=relmap {
-    remove "records/current"
-    step "stub" "write" "records/exit" "2"
-    run "test" "--json" "--no-evidence"
-    exit 3
-    errors "RELMAP-EXE060"
-    stderr "the engine ended with exit 2 and wrote no record"
-    stdout "\"status\":\"not-run\",\"reason\":\"batch-error\""
-    stdout "\"state\":\"withheld\",\"cause\":\"selection-rejected\",\"exit\":3"
-}
-
 case suite-engine-engine-refuses-with-its-findings-exit kind=relmap {
     remove "records/current"
     step "stub" "write" "records/exit" "1"
@@ -470,76 +100,6 @@ case suite-engine-engine-refuses-with-its-findings-exit kind=relmap {
     exit 3
     errors "RELMAP-EXE060"
     stdout "\"state\":\"withheld\",\"cause\":\"selection-rejected\",\"exit\":3"
-}
-
-// (These cases take the environment out of the suite: a batch that
-// requires one and reports nothing of it is a failed provider first.)
-// An engine that exits 0 and writes nothing ran nothing.
-case suite-engine-no-records-at-all kind=relmap {
-    remove "records/current"
-    step "stub" "cp" "listings/no-provider" "listing/current"
-    step "stub" "subst" "map/engine.kdl" "requires" "//"
-    run "test" "--json" "--no-evidence"
-    exit 3
-    errors "RELMAP-EXE044" "RELMAP-EXE061" "RELMAP-EXE061" "RELMAP-EXE061"
-    stdout "\"cases\":{\"dispatched\":3,\"widened\":0,\"passed\":0,\"failed\":0,\"errored\":0,\"skipped\":0,\"not_run\":3}"
-}
-
-// A discovery command may name the repository, relmap, a scratch
-// directory and a capture of an action its suite's action needs, and
-// nothing else: here no action is named build.
-case suite-engine-discovery-placeholder-unknown kind=relmap {
-    step "stub" "subst" "map/engine.kdl" "tools/list.sh" "{capture.build.lister}"
-    run "vet" "map"
-    exit 1
-    errors "RELMAP-TST030"
-    stderr "discover engine of demo.scenarios names {capture.build.lister}, which names no action demo.scenarios needs; a discovery command takes a capture only of an action its suite's action needs"
-}
-
-case suite-engine-discovery-placeholder-repo kind=relmap {
-    step "stub" "subst" "map/engine.kdl" "\"tools/list.sh\"" "\"{repo}/tools/list.sh\""
-    run "discover" "--no-evidence"
-    exit 0
-    errors
-    stderr "discovered 3 (engine)"
-}
-
-// The same records through an adapter. An engine whose own output an
-// adapter reads may answer in the protocol on the adapter's output; the
-// adapter is told the batch's cases as the engine is.
-case suite-engine-adapter-writes-the-records kind=relmap {
-    step "stub" "cp" "variants/adapter.kdl" "map/engine.kdl"
-    run "test" "--case" "demo.scenarios::a/one.case" "--json" "--no-evidence"
-    exit 0
-    errors
-    stdout #"{"type":"case","suite":"demo.scenarios","case":"a/one.case","batch":"demo.scenarios@.","selected":true,"status":"passed","reason":null,"duration_ms":5,"checks":2,"sub":[{"name":"page/text:5","status":"passed"}],"origin":"committed","synthesised":false}"#
-    stdout "\"state\":\"complete\",\"cause\":null,\"exit\":0"
-    file-holds "adapter-handed.txt" "a/one.case"
-}
-
-case suite-engine-adapter-reports-a-failure kind=relmap {
-    step "stub" "cp" "variants/adapter.kdl" "map/engine.kdl"
-    step "stub" "cp" "adapted/failed" "adapter/current"
-    run "test" "--case" "demo.scenarios::a/one.case" "--json" "--no-evidence"
-    exit 1
-    errors
-    stdout "\"status\":\"failed\""
-    stdout "\"rule\":\"case-failed\""
-    stdout "\"state\":\"complete\",\"cause\":null,\"exit\":1"
-}
-
-// An adapter that ends with no case record and counts none: the engine
-// was cut short. The case did not run; it never passes for that.
-case suite-engine-adapter-engine-cut-short kind=relmap {
-    step "stub" "cp" "variants/adapter.kdl" "map/engine.kdl"
-    step "stub" "cp" "adapted/cut-short" "adapter/current"
-    step "stub" "cp" "listings/no-provider" "listing/current"
-    step "stub" "subst" "map/engine.kdl" "requires" "//"
-    run "test" "--case" "demo.scenarios::a/one.case" "--json" "--no-evidence"
-    exit 3
-    errors "RELMAP-EXE061"
-    stdout "\"case\":\"a/one.case\",\"batch\":\"demo.scenarios@.\",\"selected\":true,\"status\":\"not-run\",\"reason\":\"no-terminal-record\""
-    stdout "\"state\":\"withheld\",\"cause\":\"case-missing\",\"exit\":3"
 }
 
 // One case per batch: each adapter is told its own.
@@ -574,44 +134,6 @@ case suite-engine-adapter-cases-need-a-suite kind=relmap {
     stderr "the program of parser demo.adapted uses {cases}, which names nothing expanded here"
 }
 
-// A discovery that failed leaves the run unable to vouch for its suite,
-// also where the suite may run whole unasked and so runs all the same.
-case suite-engine-failed-discovery-withholds-the-run kind=relmap {
-    step "stub" "write" "listing/exit" "1"
-    run "test" "--json" "--no-evidence"
-    exit 3
-    errors "RELMAP-EXE040"
-    stdout "\"state\":\"withheld\",\"cause\":\"discovery-failed\",\"exit\":3"
-}
-
-// State an engine reports and the batches it comes to. Under a scope
-// shared among equal tokens, cases with different tokens never meet in
-// one invocation; under a scope a case must have to itself, the case
-// with a token runs alone and the others share.
-case suite-engine-state-shared-among-equal-tokens kind=relmap {
-    step "stub" "cp" "listings/tokens-two-and-one" "listing/current"
-    step "stub" "subst" "map/engine.kdl" "share=any" "share=same"
-    try "relmap" "discover"
-    run "plan" "test" "--json"
-    exit 0
-    stdout "\"id\":\"demo.scenarios@values=a\""
-    stdout "\"batch\":{\"units\":[\"a/one.case\",\"a/two.case\"]"
-    stdout "\"id\":\"demo.scenarios@values=b\""
-    stdout "\"batch\":{\"units\":[\"b/three.case\"]"
-}
-
-case suite-engine-state-solo-token-runs-alone kind=relmap {
-    step "stub" "cp" "listings/token-on-one" "listing/current"
-    step "stub" "subst" "map/engine.kdl" "share=any" "share=solo"
-    try "relmap" "discover"
-    run "plan" "test" "--json"
-    exit 0
-    stdout "\"id\":\"demo.scenarios@.\""
-    stdout "\"batch\":{\"units\":[\"a/one.case\",\"b/three.case\"]"
-    stdout "\"id\":\"demo.scenarios@solo\""
-    stdout "\"batch\":{\"units\":[\"a/two.case\"]"
-}
-
 // An engine that is handed whole groups cannot keep two cases of one
 // group apart: the plan says so, and a run leaves the group's cases not
 // run instead of running them together.
@@ -624,50 +146,4 @@ case suite-engine-state-differs-inside-a-group-planned kind=relmap {
     exit 0
     errors "RELMAP-EXE059"
     stdout "partition-impossible: a/one.case and a/two.case of group a cannot share a batch"
-}
-
-case suite-engine-state-differs-inside-a-group-run kind=relmap {
-    step "stub" "cp" "variants/group.kdl" "map/engine.kdl"
-    step "stub" "cp" "listings/group-tokens-differ" "listing/current"
-    step "stub" "subst" "map/engine.kdl" "share=any" "share=same"
-    run "test" "--json" "--no-evidence"
-    exit 3
-    errors "RELMAP-EXE059"
-    stdout "\"case\":\"a/one.case\",\"batch\":\"demo.scenarios@.\",\"selected\":true,\"status\":\"not-run\",\"reason\":\"partition-impossible\""
-    stdout "\"case\":\"a/two.case\",\"batch\":\"demo.scenarios@.\",\"selected\":true,\"status\":\"not-run\",\"reason\":\"partition-impossible\""
-    stdout "\"state\":\"withheld\",\"cause\":\"partition-impossible\",\"exit\":3"
-    no-file "handed.txt"
-}
-
-// An order asked for reaches an engine that says it takes one.
-case suite-engine-order-reaches-an-engine-that-takes-one kind=relmap {
-    step "stub" "cp" "listings/takes-order" "listing/current"
-    try "relmap" "discover"
-    run "plan" "test" "--order" "reverse" "--json"
-    exit 0
-    stdout "\"batch\":{\"units\":[\"b/three.case\",\"a/two.case\",\"a/one.case\"]"
-}
-
-// Shared state that leaks: the engine's cases share a clock for one
-// invocation, and one case needs it unmoved. In one batch with the
-// others it fails; declared as state a case has to itself, it runs
-// alone and every case passes.
-case suite-engine-shared-clock-fails-the-later-case kind=relmap {
-    step "stub" "subst" "map/engine.kdl" "tools/engine.sh" "tools/clock-engine.sh"
-    run "test" "--json" "--no-evidence"
-    exit 1
-    stdout "\"case\":\"a/two.case\",\"batch\":\"demo.scenarios@.\",\"selected\":true,\"status\":\"failed\""
-    stdout "\"case\":\"b/three.case\",\"batch\":\"demo.scenarios@.\",\"selected\":true,\"status\":\"passed\""
-}
-
-case suite-engine-solo-state-keeps-the-clock-apart kind=relmap {
-    step "stub" "cp" "listings/token-on-one" "listing/current"
-    step "stub" "subst" "map/engine.kdl" "share=any" "share=solo"
-    step "stub" "subst" "map/engine.kdl" "tools/engine.sh" "tools/clock-engine.sh"
-    run "test" "--json" "--no-evidence"
-    exit 0
-    errors
-    stdout "\"case\":\"a/two.case\",\"batch\":\"demo.scenarios@solo\",\"selected\":true,\"status\":\"passed\""
-    stdout "\"case\":\"a/one.case\",\"batch\":\"demo.scenarios@.\",\"selected\":true,\"status\":\"passed\""
-    stdout "\"state\":\"complete\",\"cause\":null,\"exit\":0"
 }

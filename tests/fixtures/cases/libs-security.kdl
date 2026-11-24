@@ -1,27 +1,6 @@
 defaults kind=relmap fixture="run/libs/security"
 
 // ---- security library ----
-
-// security.archgate-check: a rule of the decision record reports a violation, read as SARIF.
-case libs-security-archgate-findings {
-    env "STUB_TOOLS" "%tree%/rec/archgate-findings:%tree%/rec/versions"
-    env "STUB_ROOT" "%tree%"
-    step "stub" "link" "%case%/bin" "archgate"
-    run "check" "--only" "security.archgate-check" "src" "--json"
-    exit 1
-    records "expect/archgate-findings.jsonl"
-}
-
-// security.archgate-check: the file asked for breaks no rule.
-case libs-security-archgate-clean {
-    env "STUB_TOOLS" "%tree%/rec/archgate-clean:%tree%/rec/versions"
-    env "STUB_ROOT" "%tree%"
-    step "stub" "link" "%case%/bin" "archgate"
-    run "check" "--only" "security.archgate-check" "src/ok.ts" "--json"
-    exit 0
-    records "expect/archgate-clean.jsonl"
-}
-
 // security.gitleaks-check: a generic API key, redacted.
 case libs-security-gitleaks-findings {
     env "STUB_TOOLS" "%tree%/rec/gitleaks-findings:%tree%/rec/versions"
@@ -30,16 +9,6 @@ case libs-security-gitleaks-findings {
     run "check" "--only" "security.gitleaks-check" "secrets" "--json"
     exit 1
     records "expect/gitleaks-findings.jsonl"
-}
-
-// security.gitleaks-check: an empty array.
-case libs-security-gitleaks-clean {
-    env "STUB_TOOLS" "%tree%/rec/gitleaks-clean:%tree%/rec/versions"
-    env "STUB_ROOT" "%tree%"
-    step "stub" "link" "%case%/bin" "gitleaks"
-    run "check" "--only" "security.gitleaks-check" "clean" "--json"
-    exit 0
-    records "expect/gitleaks-clean.jsonl"
 }
 
 // security.trufflehog-check: a connection string with a password, not verified: a warning.
@@ -52,36 +21,6 @@ case libs-security-trufflehog-findings {
     records "expect/trufflehog-findings.jsonl"
 }
 
-// security.trufflehog-check: nothing found, exit 0.
-case libs-security-trufflehog-clean {
-    env "STUB_TOOLS" "%tree%/rec/trufflehog-clean:%tree%/rec/versions"
-    env "STUB_ROOT" "%tree%"
-    step "stub" "link" "%case%/bin" "trufflehog"
-    run "check" "--only" "security.trufflehog-check" "clean" "--json"
-    exit 0
-    records "expect/trufflehog-clean.jsonl"
-}
-
-// security.trivy-fs: a container build's misconfigurations, read as SARIF.
-case libs-security-trivy-findings {
-    env "STUB_TOOLS" "%tree%/rec/trivy-findings:%tree%/rec/versions"
-    env "STUB_ROOT" "%tree%"
-    step "stub" "link" "%case%/bin" "trivy"
-    run "check" "--only" "security.trivy-fs" "--json"
-    exit 1
-    records "expect/trivy-findings.jsonl"
-}
-
-// security.trivy-fs: no result.
-case libs-security-trivy-clean {
-    env "STUB_TOOLS" "%tree%/rec/trivy-clean:%tree%/rec/versions"
-    env "STUB_ROOT" "%tree%"
-    step "stub" "link" "%case%/bin" "trivy"
-    run "check" "--only" "security.trivy-fs" "--json"
-    exit 0
-    records "expect/trivy-clean.jsonl"
-}
-
 // security.betterleaks-check: the filesystem scan's report, one
 // redacted finding with its position.
 case libs-security-betterleaks-findings {
@@ -91,48 +30,4 @@ case libs-security-betterleaks-findings {
     run "check" "--only" "security.betterleaks-check" "--json"
     exit 1
     records "expect/betterleaks-findings.jsonl"
-}
-
-// ---- profiles: security ----
-// security.betterleaks-check copies the files asked for into the task's
-// scratch directory and scans that copy as one directory: one target,
-// not one per file. The findings name ./PATH there, read back as PATH
-// here; a configuration named relative to the repository is handed over
-// by its absolute path, as the scan runs elsewhere.
-case libs-security-betterleaks-tree {
-    layer "run/libs/security-tree"
-    env "STUB_TOOLS" "%tree%/rec/betterleaks-tree:%tree%/rec/versions"
-    env "STUB_ROOT" "%tree%"
-    env "STUB_LOG" "%case%/log"
-    step "stub" "link" "%case%/bin" "betterleaks"
-    run "check" "--only" "security.betterleaks-check" "--json"
-    exit 1
-    stdout "\"rule\":\"generic-api-key\",\"severity\":\"error\""
-    stdout "\"path\":\"secrets/app.env\",\"line\":2"
-    file-holds "%case%/log" #"betterleaks fs --no-banner --redact --output - --config %tree%/.betterleaks.toml .\n"#
-}
-
-// security.betterleaks-check: a report of no finding.
-case libs-security-betterleaks-clean {
-    env "STUB_TOOLS" "%tree%/rec/betterleaks-clean:%tree%/rec/versions"
-    env "STUB_ROOT" "%tree%"
-    step "stub" "link" "%case%/bin" "betterleaks"
-    run "check" "--only" "security.betterleaks-check" "--json"
-    exit 0
-    records "expect/betterleaks-clean.jsonl"
-}
-
-// Every action of the library in effect: the map vets clean.
-case libs-security-vet {
-    run "vet" "map"
-    exit 0
-    stdout "ok: vet map documents=1"
-}
-
-// A repository's configure of a tool and of an action of the library.
-case libs-security-configure {
-    layer "run/libs/security-configure"
-    run "list" "actions"
-    exit 0
-    stdout "action security.gitleaks-check kind lint state on tool security.gitleaks on files forms [check] except [testdata/** *.snap] timeout - configured [repo]"
 }

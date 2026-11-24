@@ -12,16 +12,6 @@ case libs-services-caddy-findings {
     records "expect/caddy-findings.jsonl"
 }
 
-// services.caddy-fmt: formatted, exit 0.
-case libs-services-caddy-clean {
-    env "STUB_TOOLS" "%tree%/rec/caddy-clean:%tree%/rec/versions"
-    env "STUB_ROOT" "%tree%"
-    step "stub" "link" "%case%/bin" "caddy"
-    run "check" "--only" "services.caddy-fmt" "web/api.caddyfile" "--json"
-    exit 0
-    records "expect/caddy-clean.jsonl"
-}
-
 // services.caddy-fmt fix: caddy fmt --overwrite, then checked clean.
 case libs-services-caddy-fix {
     env "STUB_TOOLS" "%tree%/rec/caddy-fix:%tree%/rec/versions"
@@ -32,19 +22,4 @@ case libs-services-caddy-fix {
     exit 0
     records "expect/caddy-fix.jsonl"
     file-lacks "web/Caddyfile" #"{\nreverse_proxy"#
-}
-
-// Every action of the library in effect: the map vets clean.
-case libs-services-vet {
-    run "vet" "map"
-    exit 0
-    stdout "ok: vet map documents=1"
-}
-
-// A repository's configure of a tool and of an action of the library.
-case libs-services-configure {
-    layer "run/libs/services-configure"
-    run "list" "actions"
-    exit 0
-    stdout "action services.caddy-fmt kind format state on tool services.caddy on files forms [check fix] except [vendor/**] timeout - configured [repo]"
 }

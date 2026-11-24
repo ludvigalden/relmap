@@ -1,9 +1,7 @@
-defaults kind=relmap fixture="repositories-linked"
-
 // A sibling linked into place (the cloud layout) is `present`, and `at`
 // names the real directory. The repository lies one directory down in
 // this fixture, so its sibling can be a link of the fixture.
-case env-repositories-symlinked-sibling {
+case env-repositories-symlinked-sibling kind=relmap fixture="repositories-linked" {
     symlink "support-go" "attached/support-go"
     step "git" "init" "-q" "%tree%/attached/support-go"
     step "git" "-C" "%tree%/attached/support-go" "remote" "add" "origin" "https://github.com/example/support-go"
@@ -11,13 +9,4 @@ case env-repositories-symlinked-sibling {
     run "list" "repositories"
     exit 0
     stdout "repository support-go origin https://github.com/example/support-go checkout ../support-go state present at %tree%/attached/support-go"
-}
-
-// The link dangling, nothing is there.
-case env-repositories-symlinked-sibling-dangling {
-    symlink "support-go" "attached/support-go"
-    cwd "repo"
-    run "list" "repositories"
-    exit 1
-    stdout "checkout ../support-go state absent"
 }

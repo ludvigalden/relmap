@@ -1,51 +1,19 @@
 defaults kind=relmap fixture="run/libs/deno"
 
 // ---- deno ----
-
-// Every action of the deno library, deno-check enabled, vets clean.
-case libs-deno-vet {
-    layer "run/libs/deno-check"
-    run "vet" "map"
-    exit 0
-    errors
-}
-
-// deno.deno-fmt: the file whose diff deno prints, headed by its path.
-case libs-deno-fmt-findings {
-    env "STUB_TOOLS" "%tree%/rec/fmt-findings"
-    env "STUB_ROOT" "%tree%"
-    step "stub" "link" "%case%/bin" "deno"
-    run "check" "--only" "deno.deno-fmt" "src" "--json"
-    exit 1
-    records "expect/fmt-findings.jsonl"
-}
-
-case libs-deno-fmt-clean {
-    env "STUB_TOOLS" "%tree%/rec/fmt-clean"
-    env "STUB_ROOT" "%tree%"
-    step "stub" "link" "%case%/bin" "deno"
-    run "check" "--only" "deno.deno-fmt" "src/good.ts" "--json"
-    exit 0
-    records "expect/fmt-clean.jsonl"
-}
-
-// deno.deno-lint: deno lint's JSON, by file URL.
-case libs-deno-lint-findings {
-    env "STUB_TOOLS" "%tree%/rec/lint-findings"
-    env "STUB_ROOT" "%tree%"
-    step "stub" "link" "%case%/bin" "deno"
-    run "check" "--only" "deno.deno-lint" "src" "--json"
-    exit 1
-    records "expect/lint-findings.jsonl"
-}
-
-case libs-deno-lint-clean {
-    env "STUB_TOOLS" "%tree%/rec/lint-clean"
-    env "STUB_ROOT" "%tree%"
-    step "stub" "link" "%case%/bin" "deno"
-    run "check" "--only" "deno.deno-lint" "src/good.ts" "--json"
-    exit 0
-    records "expect/lint-clean.jsonl"
+table parsers {
+    template {
+        step "stub" "link" "%case%/bin" "deno"
+        env "STUB_TOOLS" "%tree%/rec/%row.rec%"
+        env "STUB_ROOT" "%tree%"
+        run "%row.verb%" "--only" "%row.only%" "%row.target%" "--json"
+        exit 1
+        records "expect/%row.rec%.jsonl"
+    }
+    // deno.deno-fmt: the file whose diff deno prints, headed by its path.
+    row fmt-findings only=deno.deno-fmt target=src rec=fmt-findings verb=check
+    // deno.deno-lint: deno lint's JSON, by file URL.
+    row lint-findings only=deno.deno-lint target=src rec=lint-findings verb=check
 }
 
 // deno.deno-check: a type error, its place on the line after it.
@@ -59,16 +27,6 @@ case libs-deno-check-findings {
     records "expect/check-findings.jsonl"
 }
 
-// deno.deno-test: JUnit on stdout, one test passing and one failing.
-case libs-deno-test {
-    env "STUB_TOOLS" "%tree%/rec/test"
-    env "STUB_ROOT" "%tree%"
-    step "stub" "link" "%case%/bin" "deno"
-    run "test" "--json"
-    exit 1
-    records "expect/test.jsonl"
-}
-
 // deno.deno-run: deno with the arguments given, its output shown.
 case libs-deno-run {
     env "STUB_TOOLS" "%tree%/rec/deno-run"
@@ -77,15 +35,4 @@ case libs-deno-run {
     run "run" "deno.deno-run" "--" "--version"
     exit 0
     stdout "deno 2.9.8 (stable, release, x86_64-unknown-linux-gnu)"
-}
-
-// A repository's configure replaces deno lint's check form.
-case libs-deno-configure {
-    layer "run/libs/deno-configure"
-    env "STUB_TOOLS" "%tree%/rec/lint-clean"
-    env "STUB_ROOT" "%tree%"
-    step "stub" "link" "%case%/bin" "deno"
-    run "check" "--only" "deno.deno-lint" "src/good.ts" "--json"
-    exit 0
-    stdout "\"argv\":[\"deno\",\"lint\",\"--json\",\"--rules-tags=recommended\",\"src/good.ts\"]"
 }

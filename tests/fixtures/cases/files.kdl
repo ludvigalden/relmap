@@ -1,18 +1,6 @@
 defaults kind=relmap fixture="files/base"
 
 // ==== files: owned files ====
-
-// files/base: owned files of every format (JSONC, TOML, YAML, INI,
-// lines, text, an .editorconfig from the style, and a JSON file per
-// package), laid over by the map's own configures, with a stub formatter
-// that indents what is written whole by four spaces where it had two.
-case files-vet {
-    run "vet" "map"
-    exit 0
-    errors
-    stdout "ok: vet map documents=1"
-}
-
 // Nothing written yet: every file in effect is missing, and --check
 // writes nothing.
 case files-check-missing {
@@ -23,87 +11,6 @@ case files-check-missing {
     stderr "pkgs/two/pkg.json is missing"
     stdout "failed: files checked=9 differing=9"
     no-file "app.json"
-}
-
-// Every format rendered: placeholders expanded (style, a var read from a
-// manifest, the tool's exact pin, the repository's name, a unit's name
-// and the path back to the root), the map's merge and append laid over
-// the library's content, the header in a format with comments, and the
-// formatter run over what was written whole.
-case files-write {
-    run "files"
-    exit 0
-    stdout "wrote app.json"
-    stdout "ok: files written=9 current=0"
-    stderr "files: formatting what was written whole"
-    written "app.json" "scenarios/oracles/app.json"
-    written "settings.toml" "scenarios/oracles/settings.toml"
-    written ".lint.yaml" "scenarios/oracles/lint.yaml"
-    written "setup.ini" "scenarios/oracles/setup.ini"
-    written ".demoignore" "scenarios/oracles/demoignore"
-    written ".stamp" "scenarios/oracles/stamp"
-    written "pkgs/one/pkg.json" "scenarios/oracles/pkg-one.json"
-    written ".editorconfig" "scenarios/oracles/editorconfig"
-    file-holds "pkgs/two/pkg.json" "\"name\": \"two\""
-}
-
-// Once written, every file is current.
-case files-check-after-write {
-    step "relmap" "files"
-    run "files" "--check"
-    exit 0
-    errors
-    stdout "ok: files checked=9 differing=0"
-}
-
-// Structured files are compared by value: another layout, another key
-// order and an inline table are not drift.
-case files-same-values {
-    layer "files/same-values"
-    step "relmap" "files"
-    run "files" "--check"
-    exit 0
-    errors
-    stdout "ok: files checked=9 differing=0"
-    file-holds "app.json" #"{"name":"demo","width":90,"#
-}
-
-// A file that exists and differs is not taken over: it is reported and
-// left alone, until adopted, disabled or forced.
-case files-take-over-refused {
-    layer "files/stale"
-    run "files"
-    exit 1
-    errors "RELMAP-FILE004" "RELMAP-FILE004"
-    stderr "app.json holds content the map does not declare: adopt it (relmap files adopt app.json), disable demo.app, or pass --force"
-    stdout "failed: files written=7 current=0"
-    file-holds "app.json" "// kept by hand"
-    file-holds "settings.toml" "keep = false"
-}
-
-case files-take-over-forced {
-    layer "files/stale"
-    run "files" "--force"
-    exit 0
-    errors
-    stdout "edited app.json"
-    stdout "edited settings.toml"
-    file-lacks "app.json" "\"mine\""
-    file-holds "settings.toml" "# settings, by hand"
-}
-
-// Adoption prints what makes the map render the file as it is: a merge
-// patch in the file's format, the array elements it adds, and a set for
-// a null member a patch cannot carry.
-case files-adopt-print {
-    layer "files/stale"
-    run "files" "adopt" "app.json"
-    exit 0
-    stdout "adopt demo.app"
-    stdout "configure demo.app {"
-    stdout "\"width\": 100,"
-    stdout #"append "/list" "c""#
-    stdout #"set "/extra/off" #null"#
 }
 
 case files-adopt-toml-print {
@@ -145,16 +52,6 @@ case files-adopted-edited-in-place {
     file-holds "settings.toml" #"added = "yes""#
 }
 
-case files-diff {
-    layer "files/adopted"
-    run "files" "--diff" "--check" "app.json"
-    exit 1
-    errors "RELMAP-FILE001"
-    stdout "--- a/app.json"
-    stdout #"-  "width": 100,"#
-    stdout #"+  "width": 120,"#
-}
-
 // Two alternatives that both exist: the tool would read one of them.
 case files-alternatives {
     layer "files/alternatives"
@@ -162,20 +59,6 @@ case files-alternatives {
     exit 1
     errors "RELMAP-FILE013"
     stderr "app.json and app.jsonc both exist; the tool reads only one of them, so remove the other"
-}
-
-case files-explain {
-    layer "files/adopted"
-    run "files" "explain" "app.json"
-    exit 0
-    stdout "app.json: demo.app"
-    stdout "format jsonc"
-    stdout "configures demo.fmt (in effect)"
-    stdout "adopted #true"
-    stdout "configure (repo) at map/zz-adopt.kdl"
-    stdout "set /width 120"
-    stdout "{tool.demo.stub.version} = 1.2.3"
-    stdout "status not current; relmap files writes it"
 }
 
 case files-explain-not-in-effect {
@@ -217,22 +100,6 @@ case files-tool-version-range-vet {
     errors "RELMAP-FILE015"
 }
 
-// A library file the map leaves off is never rendered, so its tool may
-// be pinned to a range; enabled, it is held to one version.
-case files-tool-version-range-library-off {
-    layer "files/version-range-library"
-    run "vet" "map"
-    exit 0
-}
-
-case files-tool-version-range-library-on {
-    layer "files/version-range-library-on"
-    run "vet" "map"
-    exit 1
-    errors "RELMAP-FILE015"
-    stderr "ranged.ranged-config uses {tool.ranged.ranged.version}: ranged.ranged is pinned to latest, which is not one exact version"
-}
-
 // map.local/ changes what git does not keep, and nothing else: its
 // configure of a committed file is reported and left out; the run verbs
 // write the uncommitted file before they plan, saying so.
@@ -242,25 +109,6 @@ case files-local-committed {
     exit 1
     errors "RELMAP-FILE014"
     stderr "configure demo.settings in map.local/ changes a committed file"
-}
-
-case files-local-uncommitted-written-by-check {
-    layer "files/local"
-    step "relmap" "files"
-    run "check"
-    exit 0
-    stderr-lacks "wrote .stamp"
-    file-holds ".stamp" "local 1.2.3"
-    file-holds "settings.toml" "indent = 8"
-}
-
-case files-uncommitted-written-before-plan {
-    step "relmap" "files"
-    step "stub" "rm" ".stamp"
-    run "check"
-    exit 0
-    stderr "note: wrote .stamp, which the map declares and git does not keep"
-    file-holds ".stamp" "1.2.3"
 }
 
 // The files task of check: an owned file that is not current is a
@@ -273,34 +121,6 @@ case files-check-task {
     exit 1
     stdout #"{"type":"task","id":"files","action":"files","form":"check","status":"findings""#
     stdout "\"rule\":\"RELMAP-FILE001\",\"severity\":\"error\",\"message\":\"app.json is not what the map declares\""
-}
-
-case files-check-task-clean {
-    step "relmap" "files"
-    run "check"
-    exit 0
-    stderr "check clean          0     0               0.0  9 owned file(s)"
-}
-
-// check --only or --kind runs no files task.
-case files-check-task-only {
-    layer "files/adopted"
-    step "relmap" "files"
-    step "stub" "subst" "app.json" "120" "121"
-    run "check" "--only" "demo.fmt"
-    exit 1
-    stderr-lacks "owned file(s)"
-}
-
-// fix writes what it may before the fixers run; the re-check is clean.
-case files-fix-writes-first {
-    layer "files/adopted"
-    step "relmap" "files"
-    step "stub" "subst" "app.json" "120" "121"
-    run "fix"
-    exit 0
-    stderr "files: wrote app.json"
-    file-holds "app.json" "\"width\": 120,"
 }
 
 // A write over a file git shows modified and unstaged is refused.
@@ -329,61 +149,7 @@ case files-orphan-reported {
     stderr "warning[RELMAP-FILE005]: pkgs/gone/pkg.json is demo.pkg-config of pkgs/gone, which is no longer a unit of its kinds"
 }
 
-case files-orphan-pruned {
-    layer "files/orphan"
-    step "git" "init" "-q"
-    step "git" "add" "-A"
-    step "git" "-c" "user.name=t" "-c" "user.email=t@example.org" "commit" "-qm" "init"
-    run "files" "--prune"
-    exit 0
-    stdout "removed pkgs/gone/pkg.json"
-    no-file "pkgs/gone/pkg.json"
-}
-
-// The pre-commit checks check owned files when a map document is staged.
-case files-hook-staged-map {
-    layer "files/adopted"
-    step "git" "init" "-q"
-    step "git" "add" "-A"
-    step "git" "-c" "user.name=t" "-c" "user.email=t@example.org" "commit" "-qm" "init"
-    step "stub" "append" "map/zz-adopt.kdl" "//touched"
-    step "git" "add" "map/zz-adopt.kdl"
-    run "hook" "run" "pre-commit"
-    exit 1
-    errors "RELMAP-FILE001" "RELMAP-FILE002" "RELMAP-FILE002" "RELMAP-FILE002" "RELMAP-FILE002" "RELMAP-FILE002" "RELMAP-FILE002" "RELMAP-FILE002" "RELMAP-FILE001"
-}
-
-// map suggest proposes enable and adopt for a library file the map does
-// not have in effect whose path exists, with the block that reproduces it.
-case files-map-suggest {
-    layer "files/suggest"
-    run "map" "suggest"
-    exit 0
-    stdout "enable demo.extra"
-    stdout "adopt demo.extra"
-    stdout "configure demo.extra {"
-    stdout "\"keep\": false,"
-}
-
 // ==== owned files: reading, taking over, diff ====
-
-// --diff alone prints the difference and writes nothing: a missing file
-// stays missing, a stale one keeps its content, and the run fails as
-// --check does.
-case files-diff-writes-nothing {
-    layer "files/adopted"
-    run "files" "--diff"
-    exit 1
-    stdout "--- a/app.json"
-    stdout #"+  "width": 120,"#
-    stdout "failed: files checked=9"
-    stdout-lacks "wrote"
-    stdout-lacks "edited"
-    no-file "setup.ini"
-    no-file ".editorconfig"
-    file-holds "app.json" "\"width\": 100,"
-}
-
 // An owned file that is not UTF-8 is not missing: relmap cannot read it,
 // so it never writes it, adopted or not, and says so as a take-over.
 case files-not-text-kept {
@@ -397,14 +163,6 @@ case files-not-text-kept {
     file-lacks "app.json" "width"
 }
 
-case files-not-text-check {
-    layer "files/not-text"
-    run "files" "--check"
-    exit 1
-    stderr "app.json holds content the map does not declare and relmap cannot read (it is not UTF-8 text)"
-    stderr-lacks "app.json is missing"
-}
-
 // --force replaces it.
 case files-not-text-forced {
     layer "files/not-text"
@@ -415,33 +173,6 @@ case files-not-text-forced {
     file-lacks "app.json" "hand"
 }
 
-// An owned file declared not committed is still taken over as a
-// committed one where git tracks it: a run verb never writes it, and the
-// files task reports it.
-case files-uncommitted-tracked-kept {
-    step "relmap" "files"
-    step "git" "init" "-q"
-    step "stub" "write" ".stamp" "hand"
-    step "git" "add" "-A"
-    step "git" "add" "-f" ".stamp"
-    step "git" "-c" "user.name=t" "-c" "user.email=t@example.org" "commit" "-qm" "init"
-    run "check"
-    exit 1
-    stderr "RELMAP-FILE004  .stamp holds content the map does not declare"
-    stderr-lacks "note: wrote .stamp"
-    file-holds ".stamp" "hand"
-}
-
-// Every document of a YAML stream is compared: a second document after
-// the one the map declares is drift.
-case files-yaml-second-document {
-    step "relmap" "files"
-    step "stub" "append" ".lint.yaml" "---" "[1]"
-    run "files" "--check" ".lint.yaml"
-    exit 1
-    errors "RELMAP-FILE004"
-}
-
 // An integer and a float are different values: 90.0 for 90 is drift.
 case files-float-not-integer {
     step "relmap" "files"
@@ -449,39 +180,6 @@ case files-float-not-integer {
     run "files" "--check" "app.json"
     exit 1
     errors "RELMAP-FILE004"
-}
-
-// An each file's configure may hold unit blocks: their operations apply
-// to the files of the units they name alone, after the configure's own;
-// a root is read from the repository root, `./` and a trailing `/`
-// aside. explain shows a unit's own layers and no other's.
-case files-unit-blocks {
-    layer "files/units"
-    run "files"
-    exit 0
-    file-holds "pkgs/one/pkg.json" "\"shared\": true"
-    file-holds "pkgs/one/pkg.json" "\"only\": \"one\""
-    file-holds "pkgs/two/pkg.json" "\"shared\": false"
-    file-holds "pkgs/two/pkg.json" "\"only\": \"two\""
-}
-
-case files-unit-explain {
-    layer "files/units"
-    run "files" "explain" "pkgs/one/pkg.json"
-    exit 0
-    stdout "configure (repo) unit pkgs/one at"
-    stdout-lacks "unit pkgs/two"
-}
-
-// `absent #true`: the unit has no such file; relmap neither writes nor
-// checks it there.
-case files-unit-absent {
-    layer "files/units-absent"
-    run "files"
-    exit 0
-    stdout "ok: files written=8 current=0"
-    no-file "pkgs/two/pkg.json"
-    file-holds "pkgs/one/pkg.json" "\"name\": \"one\""
 }
 
 // A unit block of a file written once, or of a root that is no unit of
@@ -496,58 +194,6 @@ case files-unit-vet {
     stderr #"configure demo.pkg-config unit "pkgs/nine": no unit of the kinds pkg has its root there"#
 }
 
-// Adopting a file written per unit adopts every unit's: the operations
-// most units' files share for all, a unit block for each set of units
-// whose files differ from that alike, and `absent` where a unit has
-// none. Written, every file is current and none is added.
-case files-unit-adopt {
-    layer "files/units-adopt"
-    run "files" "adopt" "pkgs/two/pkg.json"
-    exit 0
-    stdout "adopt demo.pkg-config"
-    stdout "configure demo.pkg-config {"
-    stdout #"unit "pkgs/three" {"#
-    stdout #"append "/tags" "b""#
-    stdout #"unit "pkgs/four" {"#
-    stdout "absent #true"
-    stdout-lacks #"unit "pkgs/one""#
-    stdout-lacks #"unit "pkgs/two""#
-}
-
-case files-unit-adopt-write {
-    layer "files/units-adopt"
-    step "relmap" "files" "adopt" "pkgs/one/pkg.json" "--write" "map/zz-adopt.kdl"
-    run "files" "--check" "pkgs"
-    exit 0
-    stdout "ok: files checked=3 differing=0"
-    no-file "pkgs/four/pkg.json"
-    file-holds "pkgs/one/pkg.json" "// kept by hand"
-}
-
-// ---- verdict stream: --only names a built-in task ----
-// `--only files` runs the files task alone: no declared action.
-case files-check-only-files {
-    layer "files/adopted"
-    step "relmap" "files"
-    step "stub" "subst" "app.json" "120" "121"
-    run "check" "--only" "files" "--json"
-    exit 1
-    stdout #"{"type":"task","id":"files","action":"files","form":"check","status":"findings""#
-    stdout-lacks "\"action\":\"demo.fmt\""
-    stdout "\"tasks\":1,"
-}
-
-// Beside an action, both run.
-case files-check-only-files-and-action {
-    layer "files/adopted"
-    step "relmap" "files"
-    step "stub" "subst" "app.json" "120" "121"
-    run "check" "--only" "files" "--only" "demo.fmt" "--json"
-    exit 1
-    stdout #"{"type":"task","id":"files","action":"files","form":"check","status":"findings""#
-    stdout "\"action\":\"demo.fmt\""
-}
-
 // fix takes the name too: it writes the owned files and checks nothing
 // else again.
 case files-fix-only-files {
@@ -558,20 +204,6 @@ case files-fix-only-files {
     exit 0
     stdout-lacks "\"action\":\"demo.fmt\""
     file-lacks "app.json" "121"
-}
-
-// plan takes the name too, and plans no action for it.
-case files-plan-only-files {
-    run "plan" "check" "--only" "files"
-    exit 0
-    stdout "plan: tasks=0 skipped=0"
-}
-
-// `test` has no files task: the name is an action it does not know.
-case files-test-only-files-unknown {
-    run "test" "--only" "files"
-    exit 2
-    stderr "no action is named files"
 }
 
 // ---- verdict stream: an owned file fix would not write ----

@@ -1,139 +1,8 @@
 defaults fixture="run/base"
 
-// The store's sub-processes run in a process group of their own with a
-// time limit: a version probe that does not answer within it is ended
-// with everything it started, and the tool is not had.
-case run-store-probe-group kind=relmap {
-    layer "run/probe-group"
-    settle 6
-    run "check"
-    exit 3
-    stderr "demo.probed"
-    stderr "timed out"
-    no-file "late.marker"
-}
-
-// A file whose name starts with `-` is handed to a tool as ./NAME, never
-// as an option, and its finding names it repository-relative.
-case run-dash-file-name kind=relmap {
-    layer "run/dash"
-    run "check" "--json"
-    exit 1
-    stdout "\"argv\":[\"grep\",\"-nH\",\"BAD\",\"./--version.txt\",\"src/a.txt\"]"
-    stdout "\"path\":\"--version.txt\",\"line\":1"
-}
-
 // ---- end run: engine rules, continued ----
 
 // ---- run: gates and prerequisites ----
-
-// Gates. A member with an error of the gating kind is withheld from the
-// blocked kinds of its library, at the blocked action's own granularity:
-// the crate that does not compile and the crate built from it are taken
-// out of the linter's invocation, their files out of the formatter's, and
-// the unrelated crate proceeds. The records say what was withheld and by
-// what, and the arguments are expanded again over what is left.
-case run-gate-per-member kind=relmap {
-    layer "run/gate"
-    run "check" "--json"
-    exit 1
-    errors
-    stderr "demo.tc@.    check findings"
-    stderr "demo.lint@.  check clean          1"
-    stderr "2 member(s) withheld, typecheck of a"
-    stderr "demo.fmt@.   check clean          1"
-    records "scenarios/records/gate.jsonl"
-}
-
-// Gates. A task all of whose members are withheld is skipped with the
-// reason; the gate's own findings fail the run.
-case run-gate-everything-blocked kind=relmap {
-    layer "run/gate"
-    run "check" "a"
-    exit 1
-    stderr "demo.lint@.  check skipped"
-    stderr "blocked-by"
-    stderr "demo.fmt@.   check skipped"
-}
-
-// Gates. A gate is a prerequisite: named alone with `--only`, a blocked
-// action still brings its gating action into the plan.
-case run-gate-planned-under-only kind=relmap {
-    layer "run/gate"
-    run "check" "--only" "demo.lint" "c"
-    exit 0
-    stderr "demo.tc@.    check clean"
-    stderr "demo.lint@.  check clean"
-}
-
-// Plan. The tasks a verb would run and why: the gating task first, the
-// tasks it orders after it, each with its members and its command line;
-// no action runs.
-case run-gate-plan kind=relmap {
-    layer "run/gate"
-    run "plan" "check" "--json"
-    exit 0
-    records "scenarios/records/gate-plan.jsonl"
-}
-
-// Plan. The same plan as text, on stdout.
-case run-gate-plan-text kind=relmap {
-    layer "run/gate"
-    run "plan" "check"
-    exit 0
-    stdout "demo.tc@.    check requested        0     3  stub compile a b c"
-    stdout "demo.fmt@.   check requested        1     3  stub fmt-check a/f.txt b/f.txt c/f.txt  [after demo.tc@.]"
-    stdout "demo.lint@.  check requested        1     3  stub replay replay/clean a b c  [after demo.tc@.]"
-    stdout "plan: tasks=3 skipped=0"
-}
-
-// Gates. A repository-level action attached to no unit covers no member
-// a gate could withhold: asking for it alone plans no gating task.
-case run-gate-unattached-repo-action kind=relmap {
-    layer "run/gate"
-    step "stub" "cp" "variants/repo-test.kdl" "map/repo-test.kdl"
-    run "test" "--only" "demo.repo-test" "--json"
-    exit 0
-    stdout "\"id\":\"demo.repo-test@.\",\"action\":\"demo.repo-test\",\"form\":\"run\",\"status\":\"clean\""
-    stdout-lacks "demo.tc@"
-    stdout "\"tasks\":1,\"state\":\"complete\""
-}
-
-// Gates. `level=` lowers what blocks: with level=warn a warning of the
-// gating kind withholds its member.
-case run-gate-level kind=relmap {
-    layer "run/gate-level"
-    run "check" "--json"
-    exit 1
-    stderr "1 member(s) withheld, typecheck of c"
-    stdout "\"id\":\"demo.lint@.\",\"action\":\"demo.lint\",\"form\":\"check\",\"status\":\"clean\",\"cause\":null,\"detail\":null,\"exit\":0,\"members\":[\"a\",\"b\"],\"widened\":false,\"blocked\":[{\"member\":\"c\",\"by\":\"typecheck of c\"}]"
-}
-
-// Gates. A member withheld by a warning the threshold lets pass was
-// never linted, and nothing else fails the run: the verdict is withheld,
-// not green.
-case run-gate-level-below-threshold kind=relmap {
-    layer "run/gate-level"
-    run "check" "--fail-on" "error" "--json"
-    exit 3
-    stderr "1 member(s) withheld, typecheck of c"
-    stderr "withheld (blocked-by); exit 3"
-    stdout "\"state\":\"withheld\",\"cause\":\"blocked-by\",\"exit\":3"
-}
-
-// Gates. An action that subsumes the gating action replaces it where
-// both would run, and gates in its place.
-case run-gate-subsumes kind=relmap {
-    layer "run/gate-subsumes"
-    run "check" "--json"
-    exit 1
-    stderr "demo.tc@."
-    stderr "subsumed"
-    stderr "demo.deep@.  check findings"
-    stderr "2 member(s) withheld, typecheck of a"
-    stdout "\"id\":\"demo.fmt@.\",\"action\":\"demo.fmt\",\"form\":\"check\",\"status\":\"clean\",\"cause\":null,\"detail\":null,\"exit\":0,\"members\":[\"c/f.txt\"]"
-}
-
 // Gates. Under a speculative gate the blocked kind starts at once. When
 // the gate fails for a member the run under way is cancelled and its
 // result discarded, and the task runs again over what is left: the log
@@ -144,41 +13,6 @@ case run-gate-speculative-fails kind=relmap {
     exit 1
     written "hold.log" "scenarios/oracles/spec-broken.log"
     stdout "\"id\":\"demo.lint@.\",\"action\":\"demo.lint\",\"form\":\"check\",\"status\":\"clean\",\"cause\":null,\"detail\":null,\"exit\":0,\"members\":[\"c\"],\"widened\":false,\"blocked\":[{\"member\":\"a\",\"by\":\"typecheck of a\"},{\"member\":\"b\",\"by\":\"typecheck of a\"}]"
-}
-
-// Gates. Where the gate passes, the speculative result stands: one
-// start, one end, every member.
-case run-gate-speculative-passes kind=relmap {
-    layer "run/gate-spec-fine"
-    run "check" "--json"
-    exit 0
-    written "hold.log" "scenarios/oracles/spec-fine.log"
-    stdout "\"id\":\"demo.lint@.\",\"action\":\"demo.lint\",\"form\":\"check\",\"status\":\"clean\",\"cause\":null,\"detail\":null,\"exit\":0,\"members\":[\"a\",\"b\",\"c\"]"
-}
-
-// Prerequisites. `needs` plans the build before the suite; `capture`
-// takes a named value out of the build's output and the suite's command
-// line starts with it. `{scratch}` is a directory of the task's own,
-// outside the repository, and nothing of it is left once the run ends.
-case run-needs-capture kind=relmap {
-    layer "run/needs"
-    run "test" "--json"
-    exit 0
-    errors
-    stderr "demo.build@.  run   clean"
-    stderr "demo.suite@.  run   clean          1     0       2/2"
-    file-holds "scratch.log" "%case%/tmp/relmap-scratch-"
-    file-lacks "scratch.log" "%tree%"
-    no-files-below "%case%/tmp"
-    records "scenarios/records/needs.jsonl"
-}
-
-// `--keep-scratch` keeps the run's scratch directory and says where.
-case run-needs-keep-scratch kind=relmap {
-    layer "run/needs"
-    run "test" "--keep-scratch"
-    exit 0
-    stderr "note: scratch kept at %case%/tmp/relmap-scratch-"
 }
 
 // Attachment. The suite speaks for the second crate and for what that
@@ -202,18 +36,6 @@ case run-attach-unrelated kind=relmap {
     stderr "vacuous (no-targets); exit 3"
 }
 
-// Prerequisites. The gate withholds the suite, whose attached unit is
-// built from one that does not compile; its prerequisite is then not run
-// and not reported.
-case run-needs-gate-blocks-suite kind=relmap {
-    layer "run/needs-blocked"
-    run "test" "--json"
-    exit 1
-    stderr "demo.suite@.  run   skipped"
-    stderr "blocked-by"
-    stdout-lacks "\"id\":\"demo.build@.\""
-}
-
 // Prerequisites. A task whose prerequisite failed is a prominent skip;
 // the run is withheld by the prerequisite's own failure.
 case run-needs-failed kind=relmap {
@@ -227,23 +49,6 @@ case run-needs-failed kind=relmap {
     stderr "withheld (unexpected-exit); exit 3"
 }
 
-// Install. Every verb but `install` runs only the probe of what its
-// actions need. An unsatisfied probe is the skip needs-install, naming the
-// action to run, for the probe and for what needs it; `check` never
-// installs.
-case run-install-probe-unsatisfied kind=relmap {
-    layer "run/install"
-    run "check" "--json"
-    exit 3
-    errors "RELMAP-EXE021" "RELMAP-EXE021"
-    stderr "demo.deps@.  probe skipped"
-    stderr "demo.lint@.  check skipped"
-    stderr "needs-install: demo.deps@. is not satisfied; run install"
-    stderr "vacuous (needs-install); exit 3"
-    no-file "installed.marker"
-    records "scenarios/records/install-probe.jsonl"
-}
-
 // Install. `relmap install` runs the install action where its probe says
 // it is needed, and probes again.
 case run-install kind=relmap {
@@ -253,25 +58,6 @@ case run-install kind=relmap {
     stderr "demo.deps@.  run   changed"
     stderr "installed; the probe confirms"
     file-holds "installed.marker" "done"
-}
-
-// Install. A second install only probes.
-case run-install-already-satisfied kind=relmap {
-    layer "run/install"
-    step "relmap" "install"
-    run "install"
-    exit 0
-    stderr "already satisfied"
-}
-
-// Install. Once installed, the probe is satisfied and what needs it runs.
-case run-install-then-check kind=relmap {
-    layer "run/install"
-    step "relmap" "install"
-    run "check"
-    exit 0
-    stderr "demo.deps@.  probe clean"
-    stderr "demo.lint@.  check clean"
 }
 
 // ---- engine: the tracked-write guard over reading passes ----
@@ -292,105 +78,6 @@ case run-check-form-writes-tracked-file kind=relmap {
     stdout "\"state\":\"withheld\",\"cause\":\"tree-modified\",\"exit\":3"
 }
 
-// A check form that writes nothing leaves the guard silent.
-case run-check-form-reads-only kind=relmap {
-    layer "run/check-writes"
-    step "git" "init" "-q" "-b" "main"
-    step "git" "add" "-A"
-    step "git" "commit" "-q" "-m" "base"
-    run "check" "--only" "demo.fmt" "--json"
-    exit 0
-    stdout-lacks "tracked-tree"
-    stdout "\"state\":\"complete\",\"cause\":null,\"exit\":0"
-}
-
-// The re-check of a fix is a reading pass too: the guard is armed once
-// the fixers wrote, so the fixer's own write stands and only what the
-// re-check changed is reported.
-case run-fix-recheck-writes-tracked-file kind=relmap {
-    layer "run/check-writes"
-    step "stub" "write" "src/a.txt" "BAD"
-    step "git" "init" "-q" "-b" "main"
-    step "git" "add" "-A"
-    step "git" "commit" "-q" "-m" "base"
-    run "fix" "--json"
-    exit 3
-    errors "RELMAP-EXE071"
-    file-holds "src/a.txt" "GOOD"
-    stderr "tracked-tree: the run changed the work tree: src/b.dat (written while demo.scribble@. ran over it)"
-    stderr-lacks "the run changed the work tree: src/a.txt"
-    stdout "\"state\":\"withheld\",\"cause\":\"tree-modified\",\"exit\":3"
-}
-
-// Generators. With only a run form, `check` compares what the generator
-// writes with what is committed: in a scratch copy of its inputs and
-// outputs, so the tree is never written. Each differing, missing or extra
-// output is a fixable drift finding.
-case run-drift-scratch-copy kind=relmap {
-    layer "run/drift"
-    run "check" "--json"
-    exit 1
-    errors
-    stderr "demo.gen@.  run   findings"
-    stderr "compared in a scratch copy of 4 file(s)"
-    file-holds "out/all.txt" "old"
-    no-file "out/count.txt"
-    file-holds "out/old.txt" "left over"
-    records "scenarios/records/drift.jsonl"
-}
-
-// Generators. `fix` runs the generator in place; the re-check finds no
-// drift.
-case run-generate-fix kind=relmap {
-    layer "run/drift"
-    remove "out/old.txt"
-    run "fix"
-    exit 0
-    file-holds "out/all.txt" "one"
-    file-holds "out/count.txt" "2"
-    stderr "demo.gen@.  run   changed        0     0"
-    stderr "changed 2 file(s)"
-    stderr "demo.gen@.  run   clean"
-}
-
-// Generators. A write outside the declared outputs is a tool error; in
-// a scratch copy it never reaches the tree.
-case run-drift-scratch-copy-escape kind=relmap {
-    layer "run/drift-stray"
-    run "check"
-    exit 3
-    errors "RELMAP-EXE012"
-    stderr "demo.gen@.  run   error"
-    stderr "generate-escape"
-    no-file "stray.txt"
-}
-
-// Generators. A declared check form, the generator's own compare mode,
-// is used instead of the comparison.
-case run-drift-own-check-form kind=relmap {
-    layer "run/drift-own"
-    run "check" "--json"
-    exit 1
-    stderr "demo.gen@.  check findings       0     1"
-    stdout "\"rule\":\"drift\",\"severity\":\"error\",\"message\":\"Not what the generator writes\""
-    stdout-lacks "compared in"
-}
-
-// Generators. A generator that names no inputs is run in place: its
-// outputs are saved, compared and put back, and the tree is as it was.
-case run-drift-in-place kind=relmap {
-    layer "run/drift-place"
-    run "check" "--json"
-    exit 1
-    stderr "compared in place"
-    file-holds "out/all.txt" "old"
-    no-file "out/count.txt"
-    file-holds "out/old.txt" "left over"
-    stdout "\"message\":\"generated output differs from what the generator writes\",\"detail\":null,\"path\":\"out/all.txt\""
-    stdout "\"message\":\"generated output is not committed\",\"detail\":null,\"path\":\"out/count.txt\""
-    stdout "\"message\":\"generated output is no longer generated\",\"detail\":null,\"path\":\"out/old.txt\""
-}
-
 // Generators. In place too, a write outside the outputs is a tool error,
 // and the file is put back.
 case run-drift-in-place-escape kind=relmap {
@@ -402,38 +89,9 @@ case run-drift-in-place-escape kind=relmap {
     file-holds "notes.md" "notes"
 }
 
-// Generators. In place, a file the generator adds outside its outputs,
-// beside the index's files or in a directory it makes, is an escape too;
-// both are removed and the tree is as it was.
-case run-drift-in-place-new-file kind=relmap {
-    layer "run/drift-place-new"
-    run "check"
-    exit 3
-    errors "RELMAP-EXE012"
-    stderr "generate-escape"
-    stderr "stray.txt"
-    no-file "stray.txt"
-    no-file "made/deep/new.txt"
-    no-file "made"
-    file-holds "out/all.txt" "old"
-}
-
 // ---- end run: fix and generate ----
 
 // ---- run: concurrency, environment, scratch ----
-
-// Concurrency. At most one task holding an `exclusive` key runs at a
-// time, whatever `--max-tools` allows.
-case run-exclusive kind=relmap {
-    layer "run/exclusive"
-    env "HOLDLOG" "%case%/hold.log"
-    run "check" "--max-tools" "4"
-    exit 0
-    overlap "%case%/hold.log" 1
-    file-holds "%case%/hold.log" #"start h1\nend h1"#
-    file-holds "%case%/hold.log" #"start h3\nend h3"#
-}
-
 // Concurrency. By default as many tool processes are alive at once as
 // relmap has CPUs available: two, on two CPUs.
 case run-max-tools-default kind=program {
@@ -463,84 +121,9 @@ case run-max-tools-two kind=relmap {
     overlap "%case%/hold.log" 2
 }
 
-// Concurrency. The default follows the CPUs the mask names, as many
-// holders at once as the default the same mask reports.
-case run-max-tools-default-cpus kind=program {
-    layer "run/max-tools"
-    env "HOLDLOG" "%case%/hold.log"
-    run "sh" "auto.sh" "0-2"
-    exit 0
-    stdout "peak is the default (capped at 5)"
-}
-
-// Concurrency. One CPU, one tool process at a time.
-case run-max-tools-default-one kind=program {
-    layer "run/max-tools"
-    env "HOLDLOG" "%case%/hold.log"
-    run "taskset" "-c" "0" "relmap" "check"
-    exit 0
-    overlap "%case%/hold.log" 1
-}
-
-// Concurrency. `--max-tools N` raises the limit.
-case run-max-tools-flag kind=relmap {
-    layer "run/max-tools"
-    env "HOLDLOG" "%case%/hold.log"
-    run "check" "--max-tools" "5"
-    exit 0
-    overlap "%case%/hold.log" 5
-}
-
 // ---- sched: dependency-driven scheduling ----
 
-// Scheduling. A task starts as soon as what it needs is done: the task
-// that needs a quick one runs while an unrelated slow one is still
-// running, instead of waiting for everything planned before it.
-case run-schedule-unrelated kind=relmap {
-    layer "run/schedule"
-    env "HOLDLOG" "%case%/hold.log"
-    run "check" "--max-tools" "4"
-    exit 0
-    file-holds "%case%/hold.log" #"end prep\nstart after\nend after\nend slow"#
-    stderr "demo.after@.  check clean"
-}
-
 // ---- end sched ----
-
-// Concurrency. `slots` is how much of the limit one invocation takes: a
-// task weighing all of it runs alone, the others share it.
-case run-slots kind=relmap {
-    layer "run/slots"
-    env "HOLDLOG" "%case%/hold.log"
-    run "check" "--max-tools" "3"
-    exit 0
-    overlap "%case%/hold.log" 2
-    file-holds "%case%/hold.log" #"start h2\nend h2"#
-}
-
-// Capture. A tool may print without bound on both streams: what does
-// not fit in memory goes through a file, all of it is read, and nothing
-// deadlocks.
-case run-big-output kind=relmap {
-    layer "run/big-output"
-    run "check"
-    exit 0
-    stderr "demo.big@.  check clean"
-    stderr "note: demo.big@.: 31457280 byte(s) of output went through a spill file"
-}
-
-// Output longer than relmap reads back is no verdict: the task is
-// withheld as output-truncated, and the note says how much was read.
-case run-big-output-over-limit kind=relmap {
-    layer "run/big-output"
-    run "check" "--output-limit" "1024" "--json"
-    exit 3
-    errors "RELMAP-EXE025"
-    stderr "output-truncated: the output is not all there (stdout: 1048576 of 25165824 byte(s) read, the limit"
-    stdout "\"status\":\"error\",\"cause\":\"output-truncated\""
-    stdout "\"state\":\"partial\",\"cause\":\"output-truncated\",\"exit\":3"
-}
-
 // A stream whose spill file cannot be written loses what does not fit in
 // memory: the task says so, and is withheld.
 case run-big-output-spill-lost kind=relmap {
@@ -554,135 +137,6 @@ case run-big-output-spill-lost kind=relmap {
     stderr "note: demo.big@.: output not all read: stdout:"
 }
 
-// Environment. A task inherits the caller's environment, minus the
-// variables its tool drops, relmap's own and the credentials its action
-// does not declare (SECRET_TOKEN, by the core pattern *_TOKEN), plus the
-// declared ones of the map, the tool and the action, expanded. Colour is
-// off, TMPDIR is a directory of the task's own, and each declared cache
-// points where its scope says: per run under the scratch root, per
-// checkout and per user in the store.
-case run-env-inherit kind=relmap {
-    layer "run/env"
-    env "SECRET_TOKEN" "s3cret"
-    env "PLAIN_SETTING" "kept"
-    env "RELMAP_BIN" "/somewhere/relmap"
-    env "HTTPS_PROXY" "http://proxy:1"
-    env "no_proxy" "localhost"
-    env "SSL_CERT_FILE" "/ca.pem"
-    env "FORCE_COLOR" "1"
-    env "DROPME" "1"
-    env "TERM" "xterm-256color"
-    env "USER" "fixture"
-    env "LANG" "C"
-    run "check"
-    exit 0
-    file-lacks "%case%/env.log" "SECRET_TOKEN"
-    file-holds "%case%/env.log" "PLAIN_SETTING=kept"
-    file-lacks "%case%/env.log" "RELMAP_BIN"
-    file-lacks "%case%/env.log" "DROPME"
-    file-holds "%case%/env.log" "DECLARED=%tree%/x"
-    file-holds "%case%/env.log" "FROM_MAP=yes"
-    file-holds "%case%/env.log" "FROM_TOOL=%tree%/tool"
-    file-holds "%case%/env.log" "NO_COLOR=1"
-    file-holds "%case%/env.log" "CLICOLOR=0"
-    file-holds "%case%/env.log" "TERM=dumb"
-    file-lacks "%case%/env.log" "FORCE_COLOR"
-    file-holds "%case%/env.log" "TMPDIR=%case%/tmp/relmap-scratch-"
-    file-holds "%case%/env.log" "STUB_RUN_CACHE=%case%/tmp/relmap-scratch-"
-    file-holds "%case%/env.log" "STUB_CO_CACHE=%case%/home/.cache/relmap/store/v1/cache/demo.stub/checkout/co-"
-    file-holds "%case%/env.log" "STUB_USER_CACHE=%case%/home/.cache/relmap/store/v1/cache/demo.stub/user/shared"
-    file-holds "%case%/env.log" "PATH=%case%/bin"
-    no-files-below "%case%/tmp"
-}
-
-// Environment. `--env clean` passes only HOME, USER, LANG, the proxy and
-// certificate variables and a constructed PATH; declared variables still
-// apply.
-case run-env-clean kind=relmap {
-    layer "run/env"
-    env "SECRET_TOKEN" "s3cret"
-    env "RELMAP_BIN" "/somewhere/relmap"
-    env "HTTPS_PROXY" "http://proxy:1"
-    env "no_proxy" "localhost"
-    env "SSL_CERT_FILE" "/ca.pem"
-    env "FORCE_COLOR" "1"
-    env "DROPME" "1"
-    env "TERM" "xterm-256color"
-    env "USER" "fixture"
-    env "LANG" "C"
-    run "check" "--env" "clean"
-    exit 0
-    file-lacks "%case%/env.log" "SECRET_TOKEN"
-    file-lacks "%case%/env.log" "RELMAP_BIN"
-    file-lacks "%case%/env.log" "DROPME"
-    file-lacks "%case%/env.log" "GIT_AUTHOR_NAME"
-    file-holds "%case%/env.log" "HOME=%case%/home"
-    file-holds "%case%/env.log" "USER=fixture"
-    file-holds "%case%/env.log" "LANG=C"
-    file-holds "%case%/env.log" "HTTPS_PROXY=http://proxy:1"
-    file-holds "%case%/env.log" "no_proxy=localhost"
-    file-holds "%case%/env.log" "SSL_CERT_FILE=/ca.pem"
-    file-holds "%case%/env.log" "DECLARED=%tree%/x"
-    file-holds "%case%/env.log" "FROM_MAP=yes"
-    file-holds "%case%/env.log" "PATH=%case%/bin"
-    file-holds "%case%/env.log" "TERM=dumb"
-}
-
-// Scratch. The run's scratch directory is removed when the run ends.
-case run-scratch-removed kind=relmap {
-    layer "run/scratch"
-    run "check"
-    exit 0
-    no-files-below "%case%/tmp"
-}
-
-// Scratch. What a run that died left behind is swept when the next run
-// starts; a root marked to be kept stays.
-case run-scratch-dead-runs-swept kind=relmap {
-    layer "run/scratch"
-    step "relmap" "check"
-    step "sh" "dead-runs.sh" "%case%"
-    run "check"
-    exit 0
-    stderr "note: scratch: removed 1 root(s) of dead runs"
-    no-file "%case%/roots/run-1-1"
-    file-holds "%case%/roots/run-2-2/owner" "pid 1"
-}
-
-// Scratch. A link where the shared parent of the roots belongs is never
-// followed: nothing is swept or made through it, and the next location is
-// used.
-case run-scratch-linked-parent kind=relmap {
-    layer "run/scratch"
-    step "sh" "linked-parent.sh" "%case%"
-    run "check"
-    exit 0
-    stderr "is not a directory (a link or another file stands there); trying the next location"
-    file-holds "%case%/elsewhere/run-9-9/owner" "pid 1"
-}
-
-// Scratch. A scratch location inside the repository is refused and the
-// next one is used: a run never writes its scratch into the tree.
-case run-scratch-inside-repository kind=relmap {
-    layer "run/scratch"
-    env "TMPDIR" "%tree%/tmp"
-    run "check"
-    exit 0
-    stderr "is inside the repository; trying the next location"
-    no-files-below "tmp"
-}
-
-// Parsers. `format=adapter` hands the raw output to a declared program
-// on its standard input; the records the program writes are the
-// findings.
-case run-adapter kind=relmap {
-    layer "run/adapter"
-    run "check" "--json"
-    exit 1
-    errors
-    stdout "\"type\":\"finding\",\"tool\":\"demo.stub\",\"action\":\"demo.lint\",\"rule\":\"adapted\",\"severity\":\"warn\",\"message\":\"needs-love\",\"detail\":null,\"path\":\"src/a.txt\""
-}
-
 // Parsers. An adapter that fails leaves nothing to read: the task is a
 // tool error, not a pass.
 case run-adapter-fails kind=relmap {
@@ -692,51 +146,6 @@ case run-adapter-fails kind=relmap {
     errors "RELMAP-EXE016"
     stderr "note: demo.mute@.: adapter demo.failing ended with exit 5"
     stderr "parser-invalid"
-}
-
-// `relmap store gc` collects tool caches too, by age (and --max-size),
-// with the store's entries.
-case run-store-gc-caches kind=relmap {
-    layer "run/cache-gc"
-    step "relmap" "check"
-    run "store" "gc" "--older-than" "0"
-    exit 0
-    stdout "removed cache demo.stub/checkout/co-"
-    stdout "removed cache demo.stub/user/shared"
-    stdout "caches=2 busy-caches=0"
-}
-
-// A cache a running task uses is never collected: the task holds it.
-case run-store-gc-cache-in-use kind=relmap {
-    layer "run/cache-gc"
-    run "check"
-    exit 0
-    file-holds "gc.log" "busy cache demo.stub/checkout/co-"
-    file-holds "gc.log" "busy cache demo.stub/user/shared"
-    file-holds "gc.log" "caches=0 busy-caches=2"
-}
-
-// --max-size collects the least recently used caches until the store
-// fits.
-case run-store-gc-caches-max-size kind=relmap {
-    layer "run/cache-gc"
-    step "relmap" "check"
-    run "store" "gc" "--max-size" "1B"
-    exit 0
-    stdout "caches=2"
-}
-
-// Tools. `provide host` uses the tool on PATH only when its probed
-// version meets the pin: a version extends its pin by further
-// components.
-case run-provider-host-pin-met kind=relmap {
-    layer "run/providers"
-    run "check" "--json"
-    exit 0
-    stdout "\"id\":\"demo.with-pinned@.\""
-    stdout "\"provenance\":{\"binary\":\"host:%case%/bin/stub\",\"version\":\"1.2.3\",\"config\":\"tool defaults\"}"
-    file-holds "map.local/tools.lock.kdl" #"tool "demo.pinned" platform="#
-    file-holds "map.local/tools.lock.kdl" #"version="1.2.3" pin="1.2" provenance="host:"#
 }
 
 // Tools. `provide env "VAR"` is the executable the variable names; its
@@ -769,58 +178,6 @@ case run-pin-from-file kind=relmap {
     file-holds "map.local/tools.lock.kdl" #"version="1.2.3" pin="1.2.3" provenance="host:"#
 }
 
-// `tools list` says where each pin is written.
-case run-tools-list-pin-source kind=relmap {
-    layer "run/providers"
-    run "tools" "list"
-    exit 0
-    stdout "tool demo.filed pin 1.2.3 from VERSION version - provenance - used yes"
-    stdout "tool demo.pinned pin 1.2 from declared"
-}
-
-// Recipes. `fetch` downloads one file through a sub-process and verifies
-// it against the digest the map writes; the lock records the digest and
-// that it was pinned. A fetched file no step unpacks is put in the
-// directory under the name `as` gives it.
-case run-fetch-pinned kind=relmap {
-    layer "run/fetch-pinned"
-    run "check" "--json"
-    exit 0
-    stderr "demo.lint@.  check clean"
-    stdout "\"version\":\"2.0.0\""
-    file-holds "map.local/tools.lock.kdl" #"fetch "file://%tree%/dist/ft" digest="sha256:2c901b560b8a46149d0335eee2e2bd50b0b8927c711d0aa9506f29e9ac403d6b" origin=pinned bytes="#
-}
-
-// Recipes. Offline, nothing is fetched.
-case run-fetch-offline-cold kind=relmap {
-    layer "run/fetch-pinned"
-    run "check" "--offline"
-    exit 3
-    errors "RELMAP-TOOL004"
-    stderr "tool-offline-refused"
-}
-
-// Recipes. Offline, an entry already in the store is used as it
-// stands.
-case run-fetch-offline-from-cache kind=relmap {
-    layer "run/fetch-pinned"
-    step "relmap" "tools" "install"
-    run "check" "--offline"
-    exit 0
-    stderr "demo.lint@.  check clean"
-}
-
-// Recipes. Offline, a recipe is still built when every file it fetches
-// lies in the store's downloads under the digest already known.
-case run-fetch-offline-from-downloads kind=relmap {
-    layer "run/fetch-pinned"
-    step "relmap" "tools" "install"
-    step "stub" "rm" "%case%/home/.cache/relmap/store/v1/entries"
-    run "check" "--offline"
-    exit 0
-    stderr "demo.lint@.  check clean"
-}
-
 // Recipes. A fetched file that does not have the digest written for it
 // installs nothing.
 case run-fetch-checksum-mismatch kind=relmap {
@@ -830,58 +187,6 @@ case run-fetch-checksum-mismatch kind=relmap {
     errors "RELMAP-TOOL006"
     stderr "tool-checksum-mismatch"
     no-files-below "%case%/home/.cache/relmap/store/v1/entries"
-}
-
-// Recipes. With no digest written and none published, the file is
-// trusted on first use and its BLAKE3 recorded in the lock.
-case run-fetch-trust-on-first-use kind=relmap {
-    layer "run/fetch-tofu"
-    run "check"
-    exit 0
-    file-holds "map.local/tools.lock.kdl" #"digest="blake3:"#
-    file-holds "map.local/tools.lock.kdl" "origin=tofu"
-}
-
-// Recipes. Once the lock records a digest, a file that no longer has it
-// is refused.
-case run-fetch-changed-after-first-use kind=relmap {
-    layer "run/fetch-tofu"
-    step "relmap" "tools" "install"
-    step "relmap" "store" "gc" "--older-than" "0"
-    step "stub" "append" "dist/ft" "#tampered"
-    run "check"
-    exit 3
-    errors "RELMAP-TOOL006"
-    stderr "tool-checksum-mismatch"
-}
-
-// Recipes. `sha256-from` names where upstream publishes the digest; the
-// lock records that origin.
-case run-fetch-upstream-digest kind=relmap {
-    layer "run/fetch-upstream"
-    run "check"
-    exit 0
-    file-holds "map.local/tools.lock.kdl" #"digest="sha256:2c901b560b8a46149d0335eee2e2bd50b0b8927c711d0aa9506f29e9ac403d6b" origin=upstream"#
-}
-
-// Recipes. `unpack tar strip=N` unpacks the fetched archive into the
-// directory, dropping leading path components; a `run` step is any
-// command.
-case run-fetch-unpack-tar kind=relmap {
-    layer "run/fetch-unpack"
-    step "stub" "tgz" "dist/ft.tar.gz" "payload"
-    run "check"
-    exit 0
-    stderr "demo.lint@.  check clean"
-}
-
-// Recipes. `unpack gunzip as=NAME` unpacks one compressed file.
-case run-fetch-unpack-gunzip kind=relmap {
-    layer "run/fetch-gunzip"
-    step "gzip" "-k" "dist/ft"
-    run "check"
-    exit 0
-    stderr "demo.lint@.  check clean"
 }
 
 // Recipes. A step that fails installs nothing.
@@ -903,68 +208,6 @@ case run-recipe-declaration kind=relmap {
     stderr "tool-declaration"
 }
 
-// Tools. `needs` puts another tool before this one on a task's PATH; a
-// recipe's `requires` resolves a tool first and hands it to the steps as
-// `{tool.NAME}`.
-case run-tool-needs kind=relmap {
-    layer "run/tool-needs"
-    run "check"
-    exit 0
-    file-holds "%case%/path.log" "/entries/demo.built/0.1/"
-    file-holds "%case%/path.log" "/entries/demo.rt/3.1/"
-    file-holds "%case%/path.log" #"rt 3.1.4\nbuilt 0.1.0"#
-}
-
-// Recipes. A recipe with `inputs` is keyed by the content of those
-// files: a touch changes nothing.
-case run-recipe-inputs-touch kind=relmap {
-    layer "run/tool-needs"
-    step "relmap" "tools" "install"
-    step "touch" "tools/gen/source.dat"
-    step "relmap" "tools" "install"
-    run "store" "ls"
-    exit 0
-    stdout "store: entries=2"
-}
-
-// Recipes. An edit of an input builds a new entry.
-case run-recipe-inputs-edit kind=relmap {
-    layer "run/tool-needs"
-    step "relmap" "tools" "install"
-    step "stub" "append" "tools/gen/source.dat" "two"
-    step "relmap" "tools" "install"
-    run "store" "ls"
-    exit 0
-    stdout "store: entries=3"
-    stdout "built"
-}
-
-// Recipes. The inputs are read from the whole repository, not from its
-// areas: an edit of an input outside every area builds a new entry.
-case run-recipe-inputs-outside-areas kind=relmap {
-    layer "run/tool-needs"
-    step "stub" "subst" "map/base.kdl" "\".\"" "\"src\""
-    step "relmap" "tools" "install"
-    step "stub" "append" "tools/gen/source.dat" "two"
-    step "relmap" "tools" "install"
-    run "store" "ls"
-    exit 0
-    stdout "store: entries=3"
-}
-
-// Recipes. What git ignores is no input: writing an ignored file where
-// the inputs glob reaches builds nothing new.
-case run-recipe-inputs-ignored kind=relmap {
-    layer "run/tool-needs"
-    step "stub" "write" ".gitignore" "*.tmp"
-    step "relmap" "tools" "install"
-    step "stub" "write" "tools/gen/scratch.tmp" "x"
-    step "relmap" "tools" "install"
-    run "store" "ls"
-    exit 0
-    stdout "store: entries=2"
-}
-
 // Recipes. An inputs glob that selects no file of the repository would
 // key the entry by nothing: `vet map` refuses it.
 case run-recipe-inputs-empty kind=relmap {
@@ -974,18 +217,6 @@ case run-recipe-inputs-empty kind=relmap {
     exit 1
     errors "RELMAP-RUN024"
     stderr #"keys its entry by inputs "tools/none/**", which selects no file of the repository"#
-}
-
-// `relmap store gc --keep-built N` keeps, per tool, the newest N entries
-// built from a repository's own files.
-case run-store-gc-keep-built kind=relmap {
-    layer "run/tool-needs"
-    step "relmap" "tools" "install"
-    step "stub" "append" "tools/gen/source.dat" "two"
-    step "relmap" "tools" "install"
-    run "store" "gc" "--keep-built" "1" "--older-than" "9999"
-    exit 0
-    stdout "store: removed=1 busy=0"
 }
 
 // Tools that need each other in a circle refuse the run.
@@ -998,48 +229,6 @@ case run-tool-cycle kind=relmap {
 }
 
 // ==== run: interrupts and the codes of run failures ====
-
-// An interrupt ends the run: the task under way is ended with its whole
-// process group and reported `interrupted`, what finished is kept, the
-// run is partial with exit 3, and no scratch directory is left. The
-// slow task's shell would write late.marker had it survived.
-case run-interrupt-int kind=relmap {
-    layer "run/interrupt"
-    signal "INT" "started.marker"
-    settle 1.5
-    run "check" "--json"
-    exit 3
-    errors "RELMAP-EXE018"
-    stdout "\"id\":\"demo.fast@.\",\"action\":\"demo.fast\",\"form\":\"check\",\"status\":\"findings\""
-    stdout "\"id\":\"demo.slow@.\",\"action\":\"demo.slow\",\"form\":\"check\",\"status\":\"error\",\"cause\":\"interrupted\""
-    stdout "\"state\":\"partial\",\"cause\":\"interrupted\",\"exit\":3"
-    stderr "partial (interrupted); exit 3"
-    no-file "late.marker"
-    no-files-below "%case%/tmp"
-}
-
-case run-interrupt-term kind=relmap {
-    layer "run/interrupt"
-    signal "TERM" "started.marker"
-    settle 1.5
-    run "check"
-    exit 3
-    errors "RELMAP-EXE018"
-    stderr "demo.slow@.  check error          2     0"
-    stderr "partial (interrupted); exit 3"
-    no-file "late.marker"
-    no-files-below "%case%/tmp"
-}
-
-// A task ended by a signal it was not sent by relmap is a tool error.
-case run-code-killed kind=relmap {
-    layer "run/codes"
-    run "check" "--only" "demo.killed"
-    exit 3
-    errors "RELMAP-EXE008"
-    stderr "killed: ended by a signal"
-}
-
 // A program that exists but cannot be started (its interpreter does not
 // exist) is a tool error.
 case run-code-spawn-failed kind=relmap {

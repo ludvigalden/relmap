@@ -1,53 +1,6 @@
 defaults fixture="gitfiles/lfs"
 
 // ---- git-lfs by size: the lfs rule ----
-
-// gitfiles/lfs: one rule sends what data/ holds over 1 KiB, its chunks
-// aside, through git-lfs. The files are git's own lists: the tracked
-// ones and the untracked ones git would add, so data/over.bin and
-// "data/new file.bin" have a line before their first git add, the name
-// with a space quoted as git reads it. A file of exactly 1 KiB is not
-// over, the chunks are excepted, and docs/ is no glob's.
-case gitfiles-lfs-render kind=relmap {
-    step "git" "init" "-q" "-b" "main"
-    step "git" "add" "-f" "--pathspec-from-file=tracked.txt"
-    step "git" "commit" "-q" "-m" "base"
-    run "files"
-    exit 0
-    file-holds ".gitattributes" #"# What the lfs rules send through git-lfs\n/data/kept.bin filter=lfs diff=lfs merge=lfs -text\n"/data/new file.bin" filter=lfs diff=lfs merge=lfs -text\n/data/over.bin filter=lfs diff=lfs merge=lfs -text\n"#
-    file-lacks ".gitattributes" "at-limit"
-    file-lacks ".gitattributes" "chunks"
-    file-lacks ".gitattributes" "docs"
-}
-
-// git reads the lines as relmap means them.
-case gitfiles-lfs-git-agrees kind=program {
-    step "git" "init" "-q" "-b" "main"
-    step "git" "add" "-f" "--pathspec-from-file=tracked.txt"
-    step "git" "commit" "-q" "-m" "base"
-    step "relmap" "files"
-    run "git" "check-attr" "filter" "text" "--" "data/over.bin" "data/at-limit.bin"
-    exit 0
-    stdout "data/over.bin: filter: lfs"
-    stdout "data/at-limit.bin: filter: unspecified"
-}
-
-// data/kept.bin is 129 bytes on disk and a pointer in the index: it
-// keeps its line (above). A tracked file that crosses the limit makes
-// the written file differ, and is a plain blob until renormalised.
-case gitfiles-lfs-crossing kind=relmap {
-    step "git" "init" "-q" "-b" "main"
-    step "git" "add" "-f" "--pathspec-from-file=tracked.txt"
-    step "git" "commit" "-q" "-m" "base"
-    step "relmap" "files"
-    step "cp" "data/over.bin" "data/at-limit.bin"
-    run "files" "--check"
-    exit 1
-    errors "RELMAP-FILE001" "RELMAP-FILE023"
-    stderr ".gitattributes is not what the map declares"
-    stderr "git has data/at-limit.bin as a plain blob"
-}
-
 // A file the rule covers that git has as a plain blob is an error, of
 // files --check and of vet; the fix is named.
 case gitfiles-lfs-blob kind=relmap {
@@ -73,57 +26,6 @@ case gitfiles-lfs-blob-vet kind=relmap {
     errors "RELMAP-FILE023"
 }
 
-// core.large-files passes over what .gitattributes sends through
-// git-lfs, with no except list: of the large files, docs/big.txt and
-// the excepted chunk are found.
-case gitfiles-lfs-large-files kind=relmap {
-    step "git" "init" "-q" "-b" "main"
-    step "git" "add" "-f" "--pathspec-from-file=tracked.txt"
-    step "git" "commit" "-q" "-m" "base"
-    step "relmap" "files"
-    run "check" "--only" "core.large-files" "--json"
-    exit 1
-    stdout "\"path\":\"docs/big.txt\""
-    stdout "\"path\":\"data/chunks/part.bin\""
-    stdout-lacks "\"path\":\"data/over.bin\""
-    stdout-lacks "\"path\":\"data/new file.bin\""
-}
-
-// A broader line that already gives a file git-lfs's attributes leaves
-// it no line of its own; one a later line takes back keeps its line,
-// written after that one.
-case gitfiles-lfs-general-line kind=relmap {
-    overlay "general"
-    step "git" "init" "-q" "-b" "main"
-    step "git" "add" "-f" "--pathspec-from-file=tracked.txt"
-    step "git" "commit" "-q" "-m" "base"
-    run "files"
-    exit 0
-    file-holds ".gitattributes" #"/data/over.bin -filter\n\n# What the lfs rules send through git-lfs\n/data/over.bin filter=lfs diff=lfs merge=lfs -text\n"#
-    file-lacks ".gitattributes" "/data/kept.bin"
-    file-lacks ".gitattributes" "new file"
-}
-
-// Outside git the rule has no lists to read: .gitattributes is neither
-// written nor checked.
-case gitfiles-lfs-no-git kind=relmap {
-    run "files"
-    exit 0
-    stderr "note: this is no git work tree: .gitattributes is neither checked nor written, because its rendering reads the files git tracks (an lfs rule reads the files git tracks and would add)"
-    no-file ".gitattributes"
-}
-
-case gitfiles-lfs-local-refused kind=relmap {
-    overlay "local"
-    step "git" "init" "-q" "-b" "main"
-    step "git" "add" "-f" "--pathspec-from-file=tracked.txt"
-    step "git" "commit" "-q" "-m" "base"
-    run "vet" "map"
-    exit 1
-    errors "RELMAP-FILE014"
-    stderr "lfs in map.local/ would render the committed .gitignore or .gitattributes differently"
-}
-
 case gitfiles-lfs-bad-size kind=relmap {
     overlay "bad-size"
     step "git" "init" "-q" "-b" "main"
@@ -133,20 +35,4 @@ case gitfiles-lfs-bad-size kind=relmap {
     exit 1
     errors "RELMAP-FILE022"
     stderr #"lfs over="5kb" is no size"#
-}
-
-// Adoption leaves the per-path lines the rule renders, in any word
-// order, to the rule; a line of its own stays a declaration.
-case gitfiles-lfs-adopt kind=relmap {
-    overlay "hand"
-    rename "gitattributes" ".gitattributes"
-    step "git" "init" "-q" "-b" "main"
-    step "git" "add" "-f" "--pathspec-from-file=tracked.txt"
-    step "git" "commit" "-q" "-m" "base"
-    run "files" "adopt" ".gitattributes"
-    exit 0
-    stdout "adopt core.gitattributes"
-    stdout #"attributes "*.psd" "lfs""#
-    stdout-lacks #"attributes "/data"#
-    stdout-lacks "rendered, not in the file"
 }

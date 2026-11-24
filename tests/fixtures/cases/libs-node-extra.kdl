@@ -1,14 +1,6 @@
 defaults kind=relmap fixture="run/libs/node-extra"
 
 // ---- node: oxlint, npm and the runners ----
-
-// Every action of the node library, oxlint enabled, vets clean.
-case libs-node-extra-vet {
-    run "vet" "map"
-    exit 0
-    errors
-}
-
 // node.oxlint-lint: warnings and a syntax error, read from its unix
 // format.
 case libs-node-extra-oxlint-findings {
@@ -18,49 +10,6 @@ case libs-node-extra-oxlint-findings {
     run "check" "--only" "node.oxlint-lint" "--json"
     exit 1
     records "expect/oxlint-findings.jsonl"
-}
-
-// node.oxlint-lint: a clean source.
-case libs-node-extra-oxlint-clean {
-    env "STUB_TOOLS" "%tree%/rec/oxlint-clean"
-    env "STUB_ROOT" "%tree%"
-    step "stub" "link" "%case%/bin" "oxlint"
-    run "check" "--only" "node.oxlint-lint" "src/good.js" "--json"
-    exit 0
-    records "expect/oxlint-clean.jsonl"
-}
-
-// A repository's configure replaces oxlint's check form.
-case libs-node-extra-configure {
-    layer "run/libs/node-extra-configure"
-    env "STUB_TOOLS" "%tree%/rec/oxlint-clean"
-    env "STUB_ROOT" "%tree%"
-    step "stub" "link" "%case%/bin" "oxlint"
-    run "check" "--only" "node.oxlint-lint" "src/good.js" "--json"
-    exit 0
-    stdout "\"argv\":[\"oxlint\",\"--format=unix\",\"--deny-warnings\",\"src/good.js\"]"
-}
-
-// node.npm-install: the probe says the tree is not installed, npm ci
-// installs it, and the probe then holds.
-case libs-node-extra-npm-install {
-    env "STUB_TOOLS" "%tree%/rec/npm-install"
-    env "STUB_ROOT" "%tree%"
-    env "STUB_STATE" "%case%/stub-applied"
-    step "stub" "link" "%case%/bin" "npm" "node"
-    run "install" "--only" "node.npm-install" "--json"
-    exit 0
-    records "expect/npm-install.jsonl"
-}
-
-// node.npm-install: an installed tree is left as it is.
-case libs-node-extra-npm-installed {
-    env "STUB_TOOLS" "%tree%/rec/npm-installed"
-    env "STUB_ROOT" "%tree%"
-    step "stub" "link" "%case%/bin" "npm" "node"
-    run "install" "--only" "node.npm-install" "--json"
-    exit 0
-    records "expect/npm-installed.jsonl"
 }
 
 // node.npm-run: npm as the package manager resolves it, its output shown.

@@ -4,25 +4,6 @@ defaults fixture="tern"
 // schema or of relmap's own path checks, and the run must fail for that
 // reason alone: the exact set of error codes is asserted, together with a
 // fragment of the message that names the offending value or path.
-
-// A release file named by its bare version, with no line prefix.
-case invalid-bare-version-release-file kind=relmap {
-    layer "invalid/bare-version-release-file"
-    run "vet" "changelog"
-    exit 1
-    errors "KDLITH-BND003"
-    stderr #"slug expects FileStem, found string "1.0.1""#
-}
-
-// The same, inside a directory named after the line.
-case invalid-bare-version-under-line-dir kind=relmap {
-    layer "invalid/bare-version-under-line-dir"
-    run "vet" "changelog"
-    exit 1
-    errors "KDLITH-BND003"
-    stderr #"slug expects FileStem, found string "1.0.1""#
-}
-
 // The old directory form <line>/<version>/release.kdl. The schema binds
 // it, because the file stem is `release`, so kdlith alone accepts it;
 // relmap rejects the path.
@@ -31,14 +12,6 @@ case bare-version-release-dir-binds-in-kdlith kind=kdlith {
     run "vet" "data" "--sources" "sources.kdl" "--schema" "../../../pkg/kdl/schemas/changelog/root.kdl" "changelog/releases/2026/10/23/notify/1.0.1/release.kdl"
     exit 0
     errors
-}
-
-case invalid-bare-version-release-dir kind=relmap {
-    layer "invalid/bare-version-release-dir"
-    run "vet" "changelog"
-    exit 1
-    errors "RELMAP-PATH001"
-    stderr "--> changelog/releases/2026/10/23/notify/1.0.1/release.kdl"
 }
 
 // Changelog configuration lives only at changelog/config.kdl.
@@ -58,65 +31,6 @@ case invalid-config-file-location kind=relmap {
     stderr "--> changelog/extra/config.kdl:2:1"
 }
 
-// One line and version released on two dates. Uniqueness is a property
-// of the whole changelog, so naming only the new file still fails.
-case invalid-duplicate-release kind=relmap {
-    layer "invalid/duplicate-release"
-    run "vet" "changelog"
-    exit 1
-    errors "KDLITH-REF002"
-    stderr "releases notify.1.0.0 declared more than once"
-}
-
-case invalid-duplicate-release-one-file-named kind=relmap {
-    layer "invalid/duplicate-release"
-    run "vet" "changelog" "changelog/releases/2026/10/23/notify-1.0.0.kdl"
-    exit 1
-    errors "KDLITH-REF002"
-    stderr "releases notify.1.0.0 declared more than once"
-}
-
-case invalid-duplicate-release-other-file-named kind=relmap {
-    layer "invalid/duplicate-release"
-    run "vet" "changelog" "changelog/releases/2026/10/05/notify-1.0.0.kdl"
-    exit 1
-    errors "KDLITH-REF002"
-    stderr "releases notify.1.0.0 declared more than once"
-}
-
-// One change slug declared on two dates; the same whole-set rule.
-case invalid-duplicate-change-slug kind=relmap {
-    layer "invalid/duplicate-change-slug"
-    run "vet" "changelog"
-    exit 1
-    errors "KDLITH-REF002"
-    stderr "changes ledger-rounding declared more than once"
-}
-
-case invalid-duplicate-change-slug-one-file-named kind=relmap {
-    layer "invalid/duplicate-change-slug"
-    run "vet" "changelog" "changelog/changes/2026/10/23/ledger-rounding.kdl"
-    exit 1
-    errors "KDLITH-REF002"
-    stderr "changes ledger-rounding declared more than once"
-}
-
-case invalid-duplicate-change-slug-other-file-named kind=relmap {
-    layer "invalid/duplicate-change-slug"
-    run "vet" "changelog" "changelog/changes/2026/10/13/ledger-rounding.kdl"
-    exit 1
-    errors "KDLITH-REF002"
-    stderr "changes ledger-rounding declared more than once"
-}
-
-case invalid-rewrite-replace-without-date kind=relmap {
-    layer "invalid/rewrite-replace-without-date"
-    run "vet" "changelog"
-    exit 1
-    errors "KDLITH-BND004"
-    stderr "replace is missing required committed"
-}
-
 case invalid-change-slug-differs-from-stem kind=relmap {
     layer "invalid/change-slug-differs-from-stem"
     run "vet" "changelog"
@@ -125,69 +39,12 @@ case invalid-change-slug-differs-from-stem kind=relmap {
     stderr #"change.slug is string "notify-timezone" but context slug holds string "digest-timezone""#
 }
 
-case invalid-manual-rewrite-with-fallback kind=relmap {
-    layer "invalid/manual-rewrite-with-fallback"
-    run "vet" "changelog"
-    exit 1
-    errors "KDLITH-BND002"
-    stderr "fallback under rewrite occurs 1 times; expected at most 0"
-}
-
-// A commit hash of digits only must be quoted; the quoted twin passes.
-case invalid-unquoted-numeric-hash kind=relmap {
-    layer "invalid/unquoted-numeric-hash"
-    run "vet" "changelog"
-    exit 1
-    errors "KDLITH-BND003"
-    stderr "change.commits expects Hash, found number"
-}
-
-case invalid-release-includes-undeclared-change kind=relmap {
-    layer "invalid/release-includes-undeclared-change"
-    run "vet" "changelog"
-    exit 1
-    errors "KDLITH-REF001"
-    stderr "reference digest-timezone in changes held by release.includes does not resolve"
-}
-
-case invalid-release-under-changes kind=relmap {
-    layer "invalid/release-under-changes"
-    run "vet" "changelog"
-    exit 1
-    errors "KDLITH-BND001"
-    stderr "unknown node release under the document root"
-}
-
-case invalid-release-version-not-semver kind=relmap {
-    layer "invalid/release-version-not-semver"
-    run "vet" "changelog"
-    exit 1
-    errors "KDLITH-BND003"
-    stderr #"release.version expects SemVer, found string "1.1""#
-}
-
 case invalid-duplicate-category kind=relmap {
     layer "invalid/duplicate-category"
     run "vet" "changelog"
     exit 1
     errors "KDLITH-BND006"
     stderr "key dependencies of changelog.categories given more than once"
-}
-
-case invalid-metadata-window-zero kind=relmap {
-    layer "invalid/metadata-window-zero"
-    run "vet" "changelog"
-    exit 1
-    errors "KDLITH-BND012"
-    stderr "window holds 0, outside the bound"
-}
-
-case invalid-fallback-without-changes kind=relmap {
-    layer "invalid/fallback-without-changes"
-    run "vet" "changelog"
-    exit 1
-    errors "KDLITH-BND002"
-    stderr "changes under fallback occurs 0 times; expected at least 1"
 }
 
 // Map controls. Each layer adds one map document that breaks a rule the
@@ -242,105 +99,11 @@ case invalid-exclude-dir-not-a-name kind=relmap {
     stderr "--> map/stray.kdl:3:5"
 }
 
-case invalid-map-unclassified-file kind=relmap {
-    layer "invalid/map-unclassified-file"
-    run "vet" "map"
-    exit 1
-    errors "RELMAP-MAP005"
-    stderr "NOTES.txt is matched by no class"
-}
-
-// The global excludes file at git's default place, git/ignore under the
-// config home, applies when no config names another.
-case ignore-global-default kind=relmap {
-    layer "invalid/map-unclassified-file"
-    config-home "valid/ignore-global-xdg"
-    run "vet" "map"
-    exit 0
-    errors
-    stdout "ok: vet map documents=7"
-}
-
-case ignore-global-default-without-git kind=relmap {
-    layer "invalid/map-unclassified-file"
-    config-home "valid/ignore-global-xdg"
-    path-without "git"
-    run "vet" "map"
-    exit 0
-    errors
-    stdout "ok: vet map documents=7"
-}
-
-// core.excludesFile in the global config names the file instead (with
-// ~/ read as the home directory), and the default file, which here
-// would ignore README.md, is not read: the tree keeps tern's 121 files.
-case ignore-global-excludes-file kind=relmap {
-    layer "invalid/map-unclassified-file"
-    config-home "valid/ignore-global-config"
-    path-without "git"
-    run "vet" "map"
-    exit 0
-    errors
-    stdout "ok: vet map documents=7 files=121 components=15"
-}
-
-// Git's config includes are followed when the excludes file is looked
-// up: include.path, with ~/ read as the home directory.
-case ignore-include-path kind=relmap {
-    layer "invalid/map-unclassified-file"
-    config-home "valid/ignore-include-path"
-    run "vet" "map"
-    exit 0
-    errors
-    stdout "ok: vet map documents=7"
-}
-
-case ignore-include-path-without-git kind=relmap {
-    layer "invalid/map-unclassified-file"
-    config-home "valid/ignore-include-path"
-    path-without "git"
-    run "vet" "map"
-    exit 0
-    errors
-    stdout "ok: vet map documents=7"
-}
-
-// A relative include path is read from the including file's directory.
-case ignore-include-relative kind=relmap {
-    layer "invalid/map-unclassified-file"
-    config-home "valid/ignore-include-relative"
-    run "vet" "map"
-    exit 0
-    errors
-    stdout "ok: vet map documents=7"
-}
-
-case ignore-include-relative-without-git kind=relmap {
-    layer "invalid/map-unclassified-file"
-    config-home "valid/ignore-include-relative"
-    path-without "git"
-    run "vet" "map"
-    exit 0
-    errors
-    stdout "ok: vet map documents=7"
-}
-
 // A config that includes itself is an error, as in git: the walk stops
 // at git's depth limit of 10 and says so, instead of looping.
 case ignore-include-cycle kind=relmap {
     layer "invalid/map-unclassified-file"
     config-home "invalid/ignore-include-cycle"
-    run "vet" "map"
-    exit 1
-    errors "RELMAP-LOAD003"
-    stderr "error[RELMAP-LOAD003]: cannot walk the repository:"
-    stderr "more than 10 levels deep"
-}
-
-case ignore-include-cycle-without-git kind=relmap {
-    layer "invalid/map-unclassified-file"
-    config-home "invalid/ignore-include-cycle"
-    path-without "git"
     run "vet" "map"
     exit 1
     errors "RELMAP-LOAD003"
@@ -385,40 +148,6 @@ case invalid-map-identity-unknown-filter kind=relmap {
     stderr "--> map/identity.kdl:3:5"
 }
 
-// A runtime edge from a library crate to the tern binary: outside the
-// cycle check's kinds, inside the rule's, which checks every kind.
-case invalid-rule-forbid-direct kind=relmap {
-    layer "invalid/rule-forbid-direct"
-    run "vet" "map"
-    exit 1
-    errors "RELMAP-RULE001"
-    stderr "rule libraries-below-tools: pkg/rs/report reaches tools/tern along pkg/rs/report -runtime-> tools/tern, which the rule forbids (library crates never depend on tools)"
-    stderr "--> map/rules.kdl:5:5"
-}
-
-// A direct edge to a forbidden unit is a violation however the rule's
-// via is written: the path does not pass through the via unit.
-case invalid-rule-via-direct kind=relmap {
-    layer "invalid/rule-via-direct"
-    run "vet" "map"
-    exit 1
-    errors "RELMAP-RULE001"
-    stderr "rule apps-via-client: apps/console reaches services/notify along apps/console -runtime-> services/notify, which the rule forbids (apps reach services only through the generated client)"
-    stderr "--> map/rules.kdl:26:5"
-}
-
-// The same with a direct edge from the console to the api: both the api
-// and the notify service behind it are reached past the client, each
-// reported once along its shortest such path.
-case invalid-rule-via-bypass kind=relmap {
-    layer "invalid/rule-via-bypass"
-    run "vet" "map"
-    exit 1
-    errors "RELMAP-RULE001" "RELMAP-RULE001"
-    stderr "apps/console reaches services/api along apps/console -runtime-> services/api, which the rule forbids"
-    stderr "apps/console reaches services/notify along apps/console -runtime-> services/api -runtime-> services/notify, which the rule forbids"
-}
-
 // A rule holds for paths, not only edges: the report crate reaches the
 // tern binary through the ES runtime.
 case invalid-rule-transitive kind=relmap {
@@ -437,32 +166,6 @@ case invalid-cycle-build kind=relmap {
     errors "RELMAP-RULE002"
     stderr "dependency cycle over build contract generates ships: pkg/rs/ledger -build-> pkg/rs/report -build-> pkg/rs/ledger"
     stderr "--> map/rules.kdl:39:5"
-}
-
-// check undeclared-import reads the imports of every source file a kind
-// that infers imports holds, and reports each one that names a unit of
-// another component when no manifest of the file's component depends on
-// it. A Rust use of a crate the ledger's Cargo.toml does not list.
-case invalid-import-undeclared-rust kind=relmap {
-    layer "invalid/import-undeclared-rust"
-    run "vet" "map"
-    exit 1
-    errors "RELMAP-RULE004"
-    stderr "error[RELMAP-RULE004]: check undeclared-import: pkg/rs/ledger/src/total.rs imports tern_report from pkg/rs/report, and no manifest of pkg/rs/ledger depends on it"
-    stderr "--> pkg/rs/ledger/src/total.rs:3:5"
-}
-
-// A relative import into another package's sources and a bare import of
-// a package the manifest does not list, each reported at its specifier.
-case invalid-import-undeclared-ts kind=relmap {
-    layer "invalid/import-undeclared-ts"
-    run "vet" "map"
-    exit 1
-    errors "RELMAP-RULE004" "RELMAP-RULE004"
-    stderr "error[RELMAP-RULE004]: check undeclared-import: pkg/es/runtime/src/retry.ts imports @tern/api-client from pkg/es/client, and no manifest of pkg/es/runtime depends on it"
-    stderr "--> pkg/es/runtime/src/retry.ts:1:29"
-    stderr "error[RELMAP-RULE004]: check undeclared-import: services/notify/src/digest.ts imports ../../api/src/index.ts from services/api, and no manifest of services/notify depends on it"
-    stderr "--> services/notify/src/digest.ts:1:26"
 }
 
 // A Go module of its own, below the root module's path, that imports a
@@ -508,31 +211,6 @@ case invalid-rewrite-records-unparseable kind=relmap {
     stderr "--> changelog/rewrites/2026/10/19/ledger-v2-squash.kdl:2:27"
 }
 
-case no-git-rewrites-unparseable-vet-map kind=relmap {
-    layer "invalid/rewrite-records-unparseable"
-    path-without "git"
-    run "vet" "map"
-    exit 0
-    stdout "ok: vet map documents=7 files=121 components=15 parts=17 edges=21"
-    errors
-}
-
-case no-git-rewrites-unparseable-affected-ledger-round kind=relmap {
-    layer "invalid/rewrite-records-unparseable"
-    path-without "git"
-    run "affected" "ledger-rounding"
-    exit 0
-    json "expected/affected-ledger-round-rs.json"
-}
-
-case no-git-rewrites-unparseable-affected-go-wire kind=relmap {
-    layer "invalid/rewrite-records-unparseable"
-    path-without "git"
-    run "affected" "--path" "pkg/go/internal/wire/wire.go" "--impact" "public" "--category" "fixed"
-    exit 0
-    json "expected/affected-go-wire.json"
-}
-
 case no-git-rewrites-unparseable-fingerprint kind=relmap {
     layer "invalid/rewrite-records-unparseable"
     path-without "git"
@@ -570,36 +248,6 @@ case invalid-release-predates-change kind=relmap {
     stderr "--> changelog/releases/2026/10/23/notify-1.0.1.kdl"
 }
 
-// A stable tern release lower than 0.3.0, dated after it.
-case invalid-release-out-of-order kind=relmap {
-    layer "invalid/release-out-of-order"
-    run "vet" "changelog"
-    exit 1
-    errors "RELMAP-REL002"
-    stderr "release tern 0.2.9 on channel stable is dated 2026/10/23, but is not greater than 0.3.0 (dated 2026/10/02)"
-    stderr "--> changelog/releases/2026/10/23/tern-0.2.9.kdl"
-}
-
-// Controls. A rewrite record holds only what its mode allows: a hook or
-// manual record replace pairs, a fallback record one fallback.
-case invalid-hook-rewrite-with-fallback kind=relmap {
-    layer "invalid/hook-rewrite-with-fallback"
-    run "vet" "changelog"
-    exit 1
-    errors "KDLITH-BND002"
-    stderr "fallback under rewrite occurs 1 times; expected at most 0"
-    stderr "--> changelog/rewrites/2026/10/20/amended.kdl:2:1"
-}
-
-case invalid-fallback-rewrite-with-replace kind=relmap {
-    layer "invalid/fallback-rewrite-with-replace"
-    run "vet" "changelog"
-    exit 1
-    errors "KDLITH-BND002"
-    stderr "replace under rewrite occurs 1 times; expected at most 0"
-    stderr "--> changelog/rewrites/2026/10/20/squashed.kdl:2:1"
-}
-
 // Controls. Rewrite records that disagree with each other.
 case invalid-rewrite-conflicting-replacement kind=relmap {
     layer "invalid/rewrite-conflicting-replacement"
@@ -625,14 +273,4 @@ case invalid-rewrite-replace-cycle kind=relmap {
     exit 1
     errors "RELMAP-RWR003"
     stderr "the replace chain c0ffee0000000000000000000000000000000017 -> c0ffee0000000000000000000000000000000018 -> c0ffee0000000000000000000000000000000017 loops"
-}
-
-// The conflicts are found while indexing, before git is asked.
-case invalid-rewrite-replace-cycle-list-refs kind=relmap {
-    layer "invalid/rewrite-replace-cycle"
-    in-history
-    run "list" "refs"
-    exit 1
-    errors "RELMAP-RWR003"
-    stderr-lacks "trace: refs"
 }

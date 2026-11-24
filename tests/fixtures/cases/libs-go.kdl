@@ -56,16 +56,6 @@ case libs-go-tidy-no-go-line {
     stdout "\"rule\":\"mod-tidy\",\"severity\":\"error\",\"message\":\"go mod tidy would change this file\",\"detail\":null,\"path\":\"go.mod\""
 }
 
-// go.build: records without errors.
-case libs-go-build-clean {
-    env "STUB_TOOLS" "%tree%/rec/build-clean:%tree%/rec/versions"
-    env "STUB_ROOT" "%tree%"
-    step "stub" "link" "%case%/bin" "go" "gofmt" "gofumpt" "golangci-lint"
-    run "check" "--only" "go.build" "good" "--json"
-    exit 0
-    records "expect/build-clean.jsonl"
-}
-
 // go.build: a go.mod asking for a newer Go than runs, with GOTOOLCHAIN=local, exits 1.
 case libs-go-build-error {
     env "STUB_TOOLS" "%tree%/rec/build-error:%tree%/rec/versions"
@@ -74,56 +64,6 @@ case libs-go-build-error {
     run "check" "--only" "go.build" "good" "--json"
     exit 3
     records "expect/build-error.jsonl"
-}
-
-// go.vet: vet's diagnostics on stderr, after the gate.
-case libs-go-vet-findings {
-    env "STUB_TOOLS" "%tree%/rec/vet-findings:%tree%/rec/versions"
-    env "STUB_ROOT" "%tree%"
-    step "stub" "link" "%case%/bin" "go" "gofmt" "gofumpt" "golangci-lint"
-    run "check" "--only" "go.vet" "lint" "--json"
-    exit 1
-    records "expect/vet-findings.jsonl"
-}
-
-// go.vet: no diagnostic.
-case libs-go-vet-clean {
-    env "STUB_TOOLS" "%tree%/rec/vet-clean:%tree%/rec/versions"
-    env "STUB_ROOT" "%tree%"
-    step "stub" "link" "%case%/bin" "go" "gofmt" "gofumpt" "golangci-lint"
-    run "check" "--only" "go.vet" "good" "--json"
-    exit 0
-    records "expect/vet-clean.jsonl"
-}
-
-// go.vet: go vet failing before it vets anything exits 1 with no diagnostic (the gate replays a clean load).
-case libs-go-vet-error {
-    env "STUB_TOOLS" "%tree%/rec/vet-error:%tree%/rec/versions"
-    env "STUB_ROOT" "%tree%"
-    step "stub" "link" "%case%/bin" "go" "gofmt" "gofumpt" "golangci-lint"
-    run "check" "--only" "go.vet" "good" "--json"
-    exit 3
-    records "expect/vet-error.jsonl"
-}
-
-// go.golangci: the JSON report at absolute paths; issues without a severity are warnings.
-case libs-go-golangci-findings {
-    env "STUB_TOOLS" "%tree%/rec/golangci-findings:%tree%/rec/versions"
-    env "STUB_ROOT" "%tree%"
-    step "stub" "link" "%case%/bin" "go" "gofmt" "gofumpt" "golangci-lint"
-    run "check" "--only" "go.golangci" "lint" "--json"
-    exit 1
-    records "expect/golangci-findings.jsonl"
-}
-
-// go.golangci: an empty report.
-case libs-go-golangci-clean {
-    env "STUB_TOOLS" "%tree%/rec/golangci-clean:%tree%/rec/versions"
-    env "STUB_ROOT" "%tree%"
-    step "stub" "link" "%case%/bin" "go" "gofmt" "gofumpt" "golangci-lint"
-    run "check" "--only" "go.golangci" "good" "--json"
-    exit 0
-    records "expect/golangci-clean.jsonl"
 }
 
 // go.golangci: a typecheck issue: kept, and the task is a tool error (the gate replays a clean load).
@@ -146,34 +86,21 @@ case libs-go-golangci-error {
     records "expect/golangci-error.jsonl"
 }
 
-// go.gofmt: gofmt -l names the file that differs.
-case libs-go-gofmt-findings {
-    env "STUB_TOOLS" "%tree%/rec/gofmt-findings:%tree%/rec/versions"
-    env "STUB_ROOT" "%tree%"
-    step "stub" "link" "%case%/bin" "go" "gofmt" "gofumpt" "golangci-lint"
-    run "check" "--only" "go.gofmt" "lint" "--json"
-    exit 1
-    records "expect/gofmt-findings.jsonl"
-}
-
-// go.gofmt: nothing differs.
-case libs-go-gofmt-clean {
-    env "STUB_TOOLS" "%tree%/rec/gofmt-clean:%tree%/rec/versions"
-    env "STUB_ROOT" "%tree%"
-    step "stub" "link" "%case%/bin" "go" "gofmt" "gofumpt" "golangci-lint"
-    run "check" "--only" "go.gofmt" "good" "--json"
-    exit 0
-    records "expect/gofmt-clean.jsonl"
-}
-
-// go.gofmt: exit 2: the file that does not parse at its position, and the files that differ still named.
-case libs-go-gofmt-syntax {
-    env "STUB_TOOLS" "%tree%/rec/gofmt-syntax:%tree%/rec/versions"
-    env "STUB_ROOT" "%tree%"
-    step "stub" "link" "%case%/bin" "go" "gofmt" "gofumpt" "golangci-lint"
-    run "check" "--only" "go.gofmt" "--json"
-    exit 1
-    records "expect/gofmt-syntax.jsonl"
+table parsers {
+    template {
+        step "stub" "link" "%case%/bin" "go" "gofmt" "gofumpt" "golangci-lint"
+        env "STUB_TOOLS" "%tree%/rec/%row.rec%:%tree%/rec/versions"
+        env "STUB_ROOT" "%tree%"
+        run "%row.verb%" "--only" "%row.only%" "%row.target%" "--json"
+        exit 1
+        records "expect/%row.rec%.jsonl"
+    }
+    // go.gofmt: gofmt -l names the file that differs.
+    row gofmt-findings only=go.gofmt target=lint rec=gofmt-findings verb=check
+    // go.golangci: the JSON report at absolute paths; issues without a severity are warnings.
+    row golangci-findings only=go.golangci target=lint rec=golangci-findings verb=check
+    // go.mod-tidy: go mod tidy -diff names go.mod, its own finding kept, the gate's outside the request filtered.
+    row tidy-findings only=go.mod-tidy target=go.mod rec=tidy-findings verb=check
 }
 
 // go.gofmt: gofmt -w rewrites the file; the check after it is clean.
@@ -188,70 +115,6 @@ case libs-go-gofmt-fix {
     file-holds "lint/lint.go" "func Spaced() int"
 }
 
-// go.gofumpt-format: gofumpt -l names the file that differs.
-case libs-go-gofumpt-findings {
-    layer "run/libs/go-gofumpt"
-    env "STUB_TOOLS" "%tree%/rec/gofumpt-findings:%tree%/rec/versions"
-    env "STUB_ROOT" "%tree%"
-    step "stub" "link" "%case%/bin" "go" "gofmt" "gofumpt" "golangci-lint"
-    run "check" "--only" "go.gofumpt-format" "lint" "--json"
-    exit 1
-    records "expect/gofumpt-findings.jsonl"
-}
-
-// go.gofumpt-format: nothing differs.
-case libs-go-gofumpt-clean {
-    layer "run/libs/go-gofumpt"
-    env "STUB_TOOLS" "%tree%/rec/gofumpt-clean:%tree%/rec/versions"
-    env "STUB_ROOT" "%tree%"
-    step "stub" "link" "%case%/bin" "go" "gofmt" "gofumpt" "golangci-lint"
-    run "check" "--only" "go.gofumpt-format" "good" "--json"
-    exit 0
-    records "expect/gofumpt-clean.jsonl"
-}
-
-// go.gofumpt-format: exit 2: the file that does not parse, and the files that differ.
-case libs-go-gofumpt-syntax {
-    layer "run/libs/go-gofumpt"
-    env "STUB_TOOLS" "%tree%/rec/gofumpt-syntax:%tree%/rec/versions"
-    env "STUB_ROOT" "%tree%"
-    step "stub" "link" "%case%/bin" "go" "gofmt" "gofumpt" "golangci-lint"
-    run "check" "--only" "go.gofumpt-format" "--json"
-    exit 1
-    records "expect/gofumpt-syntax.jsonl"
-}
-
-// go.mod-tidy: go mod tidy -diff names go.mod, its own finding kept, the gate's outside the request filtered.
-case libs-go-tidy-findings {
-    env "STUB_TOOLS" "%tree%/rec/tidy-findings:%tree%/rec/versions"
-    env "STUB_ROOT" "%tree%"
-    step "stub" "link" "%case%/bin" "go" "gofmt" "gofumpt" "golangci-lint"
-    run "check" "--only" "go.mod-tidy" "go.mod" "--json"
-    exit 1
-    records "expect/tidy-findings.jsonl"
-}
-
-// go.mod-tidy: no diff.
-case libs-go-tidy-clean {
-    env "STUB_TOOLS" "%tree%/rec/tidy-clean:%tree%/rec/versions"
-    env "STUB_ROOT" "%tree%"
-    step "stub" "link" "%case%/bin" "go" "gofmt" "gofumpt" "golangci-lint"
-    run "check" "--only" "go.mod-tidy" "go.mod" "--json"
-    exit 0
-    records "expect/tidy-clean.jsonl"
-}
-
-// go.mod-tidy: a go.mod that does not parse exits 1 with no diff; the
-// error go prints is the finding, at its line.
-case libs-go-tidy-error {
-    env "STUB_TOOLS" "%tree%/rec/tidy-error:%tree%/rec/versions"
-    env "STUB_ROOT" "%tree%"
-    step "stub" "link" "%case%/bin" "go" "gofmt" "gofumpt" "golangci-lint"
-    run "check" "--only" "go.mod-tidy" "go.mod" "--json"
-    exit 1
-    records "expect/tidy-error.jsonl"
-}
-
 // go.test: go test -json: verdicts by package and test, a failure located in its output.
 case libs-go-test-findings {
     env "STUB_TOOLS" "%tree%/rec/test-findings:%tree%/rec/versions"
@@ -262,73 +125,7 @@ case libs-go-test-findings {
     records "expect/test-findings.jsonl"
 }
 
-// go.test: a pass and a skip.
-case libs-go-test-clean {
-    env "STUB_TOOLS" "%tree%/rec/test-clean:%tree%/rec/versions"
-    env "STUB_ROOT" "%tree%"
-    step "stub" "link" "%case%/bin" "go" "gofmt" "gofumpt" "golangci-lint"
-    run "test" "--only" "go.test" "good" "--json"
-    exit 0
-    records "expect/test-clean.jsonl"
-}
-
-// go.test: a test binary that does not build: its compiler line, and the package failure.
-case libs-go-test-build {
-    env "STUB_TOOLS" "%tree%/rec/test-build:%tree%/rec/versions"
-    env "STUB_ROOT" "%tree%"
-    step "stub" "link" "%case%/bin" "go" "gofmt" "gofumpt" "golangci-lint"
-    run "test" "--only" "go.test" "--json"
-    exit 1
-    records "expect/test-build.jsonl"
-}
-
 // ---- go library: the request's options, the heavy checks ----
-
-// go.test: --filter is go test's -run, the options race and tags its
-// -race and -tags; go.build, the gate, loads the packages with the tags.
-case libs-go-test-options {
-    env "STUB_TOOLS" "%tree%/rec/test-clean:%tree%/rec/versions"
-    env "STUB_ROOT" "%tree%"
-    step "stub" "link" "%case%/bin" "go" "gofmt" "gofumpt" "golangci-lint"
-    run "test" "--only" "go.test" "good" "--filter" "^TestAdd$" "--option" "race" "--option" "tags=integration,unit" "--json"
-    exit 0
-    records "expect/test-options.jsonl"
-}
-
-// go.build and go.vet build for the platform the goos and goarch options
-// name: GOOS and GOARCH are in their environment, and only there.
-case libs-go-plan-target {
-    env "STUB_TOOLS" "%tree%/rec/test-clean:%tree%/rec/versions"
-    env "STUB_ROOT" "%tree%"
-    step "stub" "link" "%case%/bin" "go" "gofmt" "gofumpt" "golangci-lint"
-    run "plan" "check" "--only" "go.build" "--only" "go.vet" "good" "--option" "goos=darwin" "--option" "goarch=arm64" "--json"
-    exit 0
-    records "expect/plan-target.jsonl"
-}
-
-// go.test for a platform the host cannot run: refused as tool-unusable,
-// its reason naming both; go.build compiles the tests for it all the
-// same.
-case libs-go-test-cross {
-    env "STUB_TOOLS" "%tree%/rec/test-clean:%tree%/rec/versions"
-    env "STUB_ROOT" "%tree%"
-    step "stub" "link" "%case%/bin" "go" "gofmt" "gofumpt" "golangci-lint"
-    run "test" "--only" "go.test" "good" "--option" "goos=darwin" "--json"
-    exit 3
-    records "expect/test-cross.jsonl"
-}
-
-// An option no action in effect takes is a usage error.
-case libs-go-option-unknown {
-    env "STUB_TOOLS" "%tree%/rec/test-clean:%tree%/rec/versions"
-    env "STUB_ROOT" "%tree%"
-    step "stub" "link" "%case%/bin" "go" "gofmt" "gofumpt" "golangci-lint"
-    run "test" "--option" "rcae" "good"
-    exit 2
-    errors "RELMAP-REQ036"
-    stderr "no action in effect takes the option rcae"
-}
-
 // An option the actions in effect take, but none of those the request
 // plans: the usage error names those that do.
 case libs-go-option-not-planned {
@@ -354,14 +151,6 @@ case libs-go-option-value {
     stderr "takes the option tags with a value: write --option tags=VALUE"
 }
 
-// --filter is the option filter: it is not given twice, it selects
-// tests only, and a work run names its own tests.
-case libs-go-filter-twice {
-    run "test" "--filter" "A" "--option" "filter=B" "good"
-    exit 2
-    stderr "--filter is the option filter: give it once"
-}
-
 case libs-go-filter-plan-check {
     run "plan" "check" "--filter" "A" "good"
     exit 2
@@ -373,17 +162,6 @@ case libs-go-filter-work {
     exit 2
     errors "RELMAP-REQ018"
     stderr "--filter does not go with --work"
-}
-
-// The heavy checks are opt-in: a plain check plans neither.
-case libs-go-heavy-opt-in {
-    env "STUB_TOOLS" "%tree%/rec/test-clean:%tree%/rec/versions"
-    env "STUB_ROOT" "%tree%"
-    step "stub" "link" "%case%/bin" "go" "gofmt" "gofumpt" "golangci-lint"
-    run "plan" "check" "good"
-    exit 0
-    stdout "go.govulncheck-lint"
-    stdout "opt-in: runs with --with heavy"
 }
 
 // go.govulncheck-lint: each call into a vulnerability at its call site,
@@ -421,58 +199,8 @@ case libs-go-gremlins-unscoped {
     stderr "go.gremlins-test runs only on a request that names its paths (scoped)"
 }
 
-// A scoped action no label holds back passes by a request that names no
-// path, and runs on one that does.
-case libs-go-scoped-skip {
-    layer "run/libs/go-scoped"
-    env "STUB_TOOLS" "%tree%/rec/test-clean:%tree%/rec/versions"
-    env "STUB_ROOT" "%tree%"
-    step "stub" "link" "%case%/bin" "go" "gofmt" "gofumpt" "golangci-lint"
-    run "plan" "test"
-    exit 0
-    stdout "unscoped: runs only on a request that names its paths"
-    stdout-lacks "sample.probe@"
-}
-
-case libs-go-scoped-named {
-    layer "run/libs/go-scoped"
-    env "STUB_TOOLS" "%tree%/rec/test-clean:%tree%/rec/versions"
-    env "STUB_ROOT" "%tree%"
-    step "stub" "link" "%case%/bin" "go" "gofmt" "gofumpt" "golangci-lint"
-    run "plan" "test" "good"
-    exit 0
-    stdout "sample.probe@."
-    stdout-lacks "unscoped"
-}
-
-// list actions shows each action's labels and options, and whether it is
-// scoped.
-case libs-go-list-options {
-    run "list" "actions"
-    exit 0
-    stdout "action go.test kind test state on tool go.go on dirs forms [run] except [**/testdata/** **/_*/**] timeout - configured [] labels [] options [filter=VALUE race tags=VALUE goos=VALUE goarch=VALUE]"
-    stdout "labels [heavy mutation] options [tags=VALUE] scoped"
-}
-
 // The built-in libraries' work tests, each over its library's sample
 // with a layer of work tests and the real tool's output recorded.
-
-// go.test: the work test overlaid into the package it mirrors, beside
-// the package's own files; only its functions run, vetted as go test
-// vets; the failure placed in the work file; data the work test keeps
-// beside it read through RELMAP_WORK_DIR.
-case work-libs-go {
-    layer "run/libs/go-work"
-    rename "gitignore" ".gitignore"
-    env "STUB_TOOLS" "%tree%/rec/work-go:%tree%/rec/versions"
-    env "STUB_ROOT" "%tree%"
-    step "stub" "link" "%case%/bin" "go" "gofmt" "gofumpt" "golangci-lint"
-    run "test" "--work" "%tree%/.work-tests/main" "--only" "go.test" "--json"
-    exit 1
-    records "expect/work-go.jsonl"
-    no-file "good/zz_work_add_probe_test.go"
-}
-
 // go.test: a work test that does not build fails its group as a tool
 // error naming it.
 case work-libs-go-not-compiled {

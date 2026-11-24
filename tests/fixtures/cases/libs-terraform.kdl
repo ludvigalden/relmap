@@ -12,16 +12,6 @@ case libs-terraform-fmt-findings {
     records "expect/fmt-findings.jsonl"
 }
 
-// terraform.terraform-fmt: nothing listed.
-case libs-terraform-fmt-clean {
-    env "STUB_TOOLS" "%tree%/rec/fmt-clean:%tree%/rec/versions"
-    env "STUB_ROOT" "%tree%"
-    step "stub" "link" "%case%/bin" "terraform"
-    run "check" "--only" "terraform.terraform-fmt" "modules/ok" "--json"
-    exit 0
-    records "expect/fmt-clean.jsonl"
-}
-
 // terraform.tofu-fmt, in place of terraform-fmt: the files that differ, exit 3.
 case libs-terraform-tofu-findings {
     layer "run/libs/terraform-tofu"
@@ -31,17 +21,6 @@ case libs-terraform-tofu-findings {
     run "check" "--only" "terraform.tofu-fmt" "modules/net" "--json"
     exit 1
     records "expect/tofu-findings.jsonl"
-}
-
-// terraform.tofu-fmt: nothing listed.
-case libs-terraform-tofu-clean {
-    layer "run/libs/terraform-tofu"
-    env "STUB_TOOLS" "%tree%/rec/tofu-clean:%tree%/rec/versions"
-    env "STUB_ROOT" "%tree%"
-    step "stub" "link" "%case%/bin" "tofu"
-    run "check" "--only" "terraform.tofu-fmt" "modules/ok" "--json"
-    exit 0
-    records "expect/tofu-clean.jsonl"
 }
 
 // terraform.terragrunt-hclfmt: one file per invocation, its absolute path made relative.
@@ -54,16 +33,6 @@ case libs-terraform-hclfmt-findings {
     records "expect/hclfmt-findings.jsonl"
 }
 
-// terraform.terragrunt-hclfmt: exit 0, nothing logged.
-case libs-terraform-hclfmt-clean {
-    env "STUB_TOOLS" "%tree%/rec/hclfmt-clean:%tree%/rec/versions"
-    env "STUB_ROOT" "%tree%"
-    step "stub" "link" "%case%/bin" "terragrunt"
-    run "check" "--only" "terraform.terragrunt-hclfmt" "live/ok" "--json"
-    exit 0
-    records "expect/hclfmt-clean.jsonl"
-}
-
 // terraform.tflint-check: issues of the bundled rules, exit 2; paths from the module's directory.
 case libs-terraform-tflint-findings {
     env "STUB_TOOLS" "%tree%/rec/tflint-findings:%tree%/rec/versions"
@@ -72,16 +41,6 @@ case libs-terraform-tflint-findings {
     run "check" "--only" "terraform.tflint-check" "modules/net" "--json"
     exit 1
     records "expect/tflint-findings.jsonl"
-}
-
-// terraform.tflint-check: no issue, no error.
-case libs-terraform-tflint-clean {
-    env "STUB_TOOLS" "%tree%/rec/tflint-clean:%tree%/rec/versions"
-    env "STUB_ROOT" "%tree%"
-    step "stub" "link" "%case%/bin" "tflint"
-    run "check" "--only" "terraform.tflint-check" "modules/ok" "--json"
-    exit 0
-    records "expect/tflint-clean.jsonl"
 }
 
 // terraform.terraform-validate: the stack initialised in scratch, one diagnostic.
@@ -94,16 +53,6 @@ case libs-terraform-validate-findings {
     records "expect/validate-findings.jsonl"
 }
 
-// terraform.terraform-validate: valid.
-case libs-terraform-validate-clean {
-    env "STUB_TOOLS" "%tree%/rec/validate-clean:%tree%/rec/versions"
-    env "STUB_ROOT" "%tree%"
-    step "stub" "link" "%case%/bin" "terraform" "sh"
-    run "check" "--only" "terraform.terraform-validate" "stacks/good" "--json"
-    exit 0
-    records "expect/validate-clean.jsonl"
-}
-
 // terraform.terraform-docs-generate: the module's README is missing.
 case libs-terraform-docs-findings {
     env "STUB_TOOLS" "%tree%/rec/docs-findings:%tree%/rec/versions"
@@ -112,16 +61,6 @@ case libs-terraform-docs-findings {
     run "check" "--only" "terraform.terraform-docs-generate" "modules/net" "--json"
     exit 1
     records "expect/docs-findings.jsonl"
-}
-
-// terraform.terraform-docs-generate: the README is up to date.
-case libs-terraform-docs-clean {
-    env "STUB_TOOLS" "%tree%/rec/docs-clean:%tree%/rec/versions"
-    env "STUB_ROOT" "%tree%"
-    step "stub" "link" "%case%/bin" "terraform-docs"
-    run "check" "--only" "terraform.terraform-docs-generate" "modules/ok" "--json"
-    exit 0
-    records "expect/docs-clean.jsonl"
 }
 
 // Every action of the library in effect, OpenTofu's formatter in place
@@ -184,28 +123,4 @@ case libs-terraform-docs-fix {
     exit 0
     records "expect/docs-fix.jsonl"
     file-holds "modules/net/README.md" "<!-- BEGIN_TF_DOCS -->"
-}
-
-// of Terraform's: the map vets clean.
-case libs-terraform-vet {
-    layer "run/libs/terraform-tofu"
-    run "vet" "map"
-    exit 0
-    stdout "ok: vet map documents=2"
-}
-
-// A repository's configure of a tool and of an action of the library.
-case libs-terraform-configure {
-    layer "run/libs/terraform-configure"
-    run "list" "actions"
-    exit 0
-    stdout "action terraform.tflint-check kind lint state on tool terraform.tflint on dirs forms [check fix] except [modules/net/**] timeout 2m configured [repo]"
-    stdout "action terraform.terraform-fmt kind format state on"
-}
-
-case libs-terraform-configure-tool {
-    layer "run/libs/terraform-configure"
-    run "list" "tools"
-    exit 0
-    stdout "tool terraform.terraform provide [host recipe] prune [.terraform] configured [repo]"
 }

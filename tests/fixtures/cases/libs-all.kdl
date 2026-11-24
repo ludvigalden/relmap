@@ -1,0 +1,126 @@
+// Every library in effect at once, each tools document imported over
+// one file of each kind a provision recipe keys on: the map vets, every
+// action, tool and profile is listed once per library, and each verb
+// plans over the whole set without a fault.
+case library-structure kind=relmap fixture="run/libs/all" {
+    check vet-map {
+        run "vet" "map"
+        exit 0
+        stdout "ok: vet map documents=1"
+        stdout "components=1 parts=2 edges=0"
+        errors
+    }
+    check list-actions {
+        run "list" "actions"
+        exit 0
+        errors
+        stdout "action api.buf-breaking kind lint"
+        stdout "action build.bazel-build kind build"
+        stdout "action bun.bun-install kind install"
+        stdout "action cloud.awscli-run kind run"
+        stdout "action cloudflare.cf-run kind run"
+        stdout "action config.cue-fmt kind format"
+        stdout "action containers.dagger-run kind run"
+        stdout "action core.code-trailing-whitespace kind lint"
+        stdout "action ctxmod.ctxmod-run kind run"
+        stdout "action dart.dart-analyze kind lint"
+        stdout "action deno.deno-check kind typecheck"
+        stdout "action docs.vale-lint kind lint"
+        stdout "action dotnet.dotnet-format kind format"
+        stdout "action git.commit-lint kind lint"
+        stdout "action github.act-list kind lint"
+        stdout "action gleam.gleam-check kind typecheck"
+        stdout "action go.build kind typecheck"
+        stdout "action interactive.bottom-run kind run"
+        stdout "action jvm.gradle-run kind run"
+        stdout "action kdl.kdlith-gen kind generate"
+        stdout "action kubernetes.argo-run kind run"
+        stdout "action node.biome-assist kind lint"
+        stdout "action ocaml.dune-fmt kind format"
+        stdout "action php.composer-install kind install"
+        stdout "action python.black-format kind format"
+        stdout "action ruby.bundle-install kind install"
+        stdout "action rust.build kind build"
+        stdout "action security.archgate-check kind lint"
+        stdout "action services.air-run kind run"
+        stdout "action sql.atlas-migrate-lint kind lint"
+        stdout "action swift.swift-format kind format"
+        stdout "action terraform.atmos-run kind run"
+        stdout "action utilities.direnv-run kind run"
+        stdout "action wasm.grain-format kind format"
+        stdout "action zig.zig-fmt kind format"
+    }
+    check list-tools {
+        run "list" "tools"
+        exit 0
+        errors
+        stdout "tool api.buf provide"
+        stdout "tool build.bazel provide"
+        stdout "tool bun.bun provide"
+        stdout "tool cloud.awscli provide"
+        stdout "tool cloudflare.cf provide"
+        stdout "tool config.cue provide"
+        stdout "tool containers.dagger provide"
+        stdout "tool core.actionlint provide"
+        stdout "tool ctxmod.ctxmod provide"
+        stdout "tool dart.dart provide"
+        stdout "tool deno.deno provide"
+        stdout "tool docs.vale provide"
+        stdout "tool dotnet.dotnet provide"
+        stdout "tool git.commitlint provide"
+        stdout "tool github.act provide"
+        stdout "tool gleam.escript provide"
+        stdout "tool go.go provide"
+        stdout "tool interactive.bottom provide"
+        stdout "tool jvm.gradle provide"
+        stdout "tool kdl.kdlith provide"
+        stdout "tool kubernetes.argo provide"
+        stdout "tool node.biome provide"
+        stdout "tool ocaml.ocaml provide"
+        stdout "tool php.composer provide"
+        stdout "tool python.black provide"
+        stdout "tool relmap.relmap provide"
+        stdout "tool ruby.ruby provide"
+        stdout "tool rust.cargo provide"
+        stdout "tool security.archgate provide"
+        stdout "tool services.air provide"
+        stdout "tool sql.atlas provide"
+        stdout "tool swift.swift provide"
+        stdout "tool terraform.atmos provide"
+        stdout "tool utilities.direnv provide"
+        stdout "tool wasm.grain provide"
+        stdout "tool zig.zig provide"
+    }
+    check list-profiles {
+        run "list" "profiles"
+        exit 0
+        errors
+        stdout "profile core on [base import]"
+        stdout "profile content-site on [import]"
+        stdout "profile go on [import marker go.mod]"
+    }
+    check plan-check {
+        run "plan" "check" "--json"
+        exit 0
+        errors
+        stdout "\"type\":\"plan\""
+    }
+    check plan-fix {
+        run "plan" "fix" "--json"
+        exit 0
+        errors
+        stdout "\"type\":\"plan\""
+    }
+    check plan-test {
+        run "plan" "test" "--json"
+        exit 0
+        errors
+        stdout "\"type\":\"plan\""
+    }
+    check plan-install {
+        run "plan" "install" "--json"
+        exit 0
+        errors
+        stdout "\"type\":\"plan\""
+    }
+}

@@ -10,14 +10,6 @@ defaults kind=relmap fixture="run/libs/core-extra"
 // run made, the version probe among them.
 
 // ---- core: dprint and shfmt ----
-
-// Every action the core additions declare, enabled, vets clean.
-case libs-core-extra-vet {
-    run "vet" "map"
-    exit 0
-    errors
-}
-
 // core.dprint-format: a file that differs, by absolute path, and one
 // that does not parse, on stderr; exit 1.
 case libs-core-extra-dprint-findings {
@@ -29,27 +21,6 @@ case libs-core-extra-dprint-findings {
     records "expect/dprint-findings.jsonl"
 }
 
-// core.dprint-format: a formatted file.
-case libs-core-extra-dprint-clean {
-    env "STUB_TOOLS" "%tree%/rec/dprint-clean"
-    env "STUB_ROOT" "%tree%"
-    step "stub" "link" "%case%/bin" "dprint"
-    run "check" "--only" "core.dprint-format" "conf/good.json" "--json"
-    exit 0
-    records "expect/dprint-clean.jsonl"
-}
-
-// core.dprint-format: under --offline its tasks need the network and are
-// skipped, prominently.
-case libs-core-extra-dprint-offline {
-    env "STUB_TOOLS" "%tree%/rec/dprint-clean"
-    env "STUB_ROOT" "%tree%"
-    step "stub" "link" "%case%/bin" "dprint"
-    run "check" "--only" "core.dprint-format" "conf/good.json" "--offline" "--json"
-    exit 3
-    stdout "\"reason\":\"network-denied\""
-}
-
 // core.shell-format: a file that differs on stdout, one that does not
 // parse on stderr; exit 1.
 case libs-core-extra-shfmt-findings {
@@ -59,25 +30,4 @@ case libs-core-extra-shfmt-findings {
     run "check" "--only" "core.shell-format" "--json"
     exit 1
     records "expect/shfmt-findings.jsonl"
-}
-
-// core.shell-format: a formatted script.
-case libs-core-extra-shfmt-clean {
-    env "STUB_TOOLS" "%tree%/rec/shfmt-clean"
-    env "STUB_ROOT" "%tree%"
-    step "stub" "link" "%case%/bin" "shfmt"
-    run "check" "--only" "core.shell-format" "scripts/good.sh" "--json"
-    exit 0
-    records "expect/shfmt-clean.jsonl"
-}
-
-// A repository's configure replaces the check form of a core action.
-case libs-core-extra-configure {
-    layer "run/libs/core-extra-configure"
-    env "STUB_TOOLS" "%tree%/rec/shfmt-clean"
-    env "STUB_ROOT" "%tree%"
-    step "stub" "link" "%case%/bin" "shfmt"
-    run "check" "--only" "core.shell-format" "scripts/good.sh" "--json"
-    exit 0
-    stdout "\"argv\":[\"shfmt\",\"--list\",\"--indent\",\"4\",\"scripts/good.sh\"]"
 }

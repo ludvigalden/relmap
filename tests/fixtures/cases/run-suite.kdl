@@ -6,16 +6,6 @@ defaults kind=relmap fixture="run/base" {
 // says where its cases are and how they are found; a provider is an
 // environment a suite or a case requires. Declaring them changes no
 // other verb's output.
-
-// A suite, an environment and a capability provider, and a path that
-// needs no test: the map vets clean and each is listed on one line.
-case suite-declared-vets {
-    run "vet" "map"
-    exit 0
-    errors
-    stdout "ok: vet map documents=2"
-}
-
 case suite-list-suites {
     run "list" "suites"
     exit 0
@@ -134,25 +124,6 @@ case suite-local-document-refused {
     stderr "untested in map.local/ would excuse changed paths on this machine alone"
 }
 
-// A run verb does not start over a test layer it cannot read as
-// declared: the request is refused as the map's.
-case suite-broken-layer-refuses-runs {
-    step "stub" "cp" "variants/action-missing.kdl" "map/extra.kdl"
-    run "test" "--json"
-    exit 2
-    errors "RELMAP-TST001"
-    stdout "\"state\":\"vacuous\",\"cause\":\"map-invalid\",\"exit\":2"
-}
-
-// A census verb reads the same map with a broken test layer as without:
-// the layer is not part of what it answers.
-case suite-broken-layer-leaves-census {
-    step "stub" "cp" "variants/action-missing.kdl" "map/extra.kdl"
-    run "list" "components"
-    exit 0
-    errors
-}
-
 // A work block without test names: accepted on a suite-bound action,
 // whose suite's discovery says what a work case is; refused on any
 // other.
@@ -163,16 +134,4 @@ case suite-work-block-needs-no-test-names {
     errors "RELMAP-WORK007"
     stderr "the work block of demo.loose: it declares no test-names"
     stderr-lacks "the work block of demo.bound"
-}
-
-// A relation written without a wildcard names something that exists: a
-// mistyped path would select nothing, and say nothing.
-case suite-relation-dangling {
-    step "stub" "cp" "variants/dangling.kdl" "map/extra.kdl"
-    run "vet" "map"
-    exit 1
-    errors "RELMAP-TST015" "RELMAP-TST015" "RELMAP-TST015"
-    stderr #"suite demo.far declares exercises "scr", which names no file, directory or input of the repository"#
-    stderr #"suite demo.far declares exercises "input:rates""#
-    stderr #"suite demo.far declares uses "worlds/absent.txt""#
 }

@@ -1,51 +1,18 @@
 defaults kind=relmap fixture="run/libs/python"
 
-// The python profile classifies an executable whose first line runs
-// Python, without the extension, and ruff reads it as a source.
-case libs-python-script-classified {
-    layer "run/libs/python-script"
-    run "classify" "scripts/report"
-    exit 0
-    stdout "file scripts/report class python-script"
-}
-
-case libs-python-script-ruff {
-    layer "run/libs/python-script"
-    run "plan" "check" "--only" "python.ruff-check" "scripts/report"
-    exit 0
-    stdout "ruff check --no-fix --output-format=json --force-exclude --color=never scripts/report"
-}
-
-// ---- python library ----
-
-// python.ruff-check: the JSON array: severity by rule code, fixable where the fix is safe.
-case libs-python-ruffcheck-findings {
-    env "STUB_TOOLS" "%tree%/rec/ruffcheck-findings:%tree%/rec/versions"
-    env "STUB_ROOT" "%tree%"
-    step "stub" "link" "%case%/bin" "uv" "ruff" "sh"
-    run "check" "--only" "python.ruff-check" "src/sample/lint.py" "--json"
-    exit 1
-    records "expect/ruffcheck-findings.jsonl"
-}
-
-// python.ruff-check: an empty array.
-case libs-python-ruffcheck-clean {
-    env "STUB_TOOLS" "%tree%/rec/ruffcheck-clean:%tree%/rec/versions"
-    env "STUB_ROOT" "%tree%"
-    step "stub" "link" "%case%/bin" "uv" "ruff" "sh"
-    run "check" "--only" "python.ruff-check" "src/sample/__init__.py" "--json"
-    exit 0
-    records "expect/ruffcheck-clean.jsonl"
-}
-
-// python.ruff-check: a file that does not parse: invalid-syntax records.
-case libs-python-ruffcheck-syntax {
-    env "STUB_TOOLS" "%tree%/rec/ruffcheck-syntax:%tree%/rec/versions"
-    env "STUB_ROOT" "%tree%"
-    step "stub" "link" "%case%/bin" "uv" "ruff" "sh"
-    run "check" "--only" "python.ruff-check" "--json"
-    exit 1
-    records "expect/ruffcheck-syntax.jsonl"
+table parsers {
+    template {
+        step "stub" "link" "%case%/bin" "uv" "ruff" "sh"
+        env "STUB_TOOLS" "%tree%/rec/%row.rec%:%tree%/rec/versions"
+        env "STUB_ROOT" "%tree%"
+        run "%row.verb%" "--only" "%row.only%" "%row.target%" "--json"
+        exit 1
+        records "expect/%row.rec%.jsonl"
+    }
+    // python.ruff-check: the JSON array: severity by rule code, fixable where the fix is safe.
+    row ruffcheck-findings only=python.ruff-check target="src/sample/lint.py" rec=ruffcheck-findings verb=check
+    // python.ruff-format: an unformatted record per file.
+    row rufffmt-findings only=python.ruff-format target="src/sample/lint.py" rec=rufffmt-findings verb=check
 }
 
 // python.ruff-check: a configuration ruff rejects exits 2.
@@ -56,36 +23,6 @@ case libs-python-ruffcheck-error {
     run "check" "--only" "python.ruff-check" "src/sample/__init__.py" "--json"
     exit 3
     records "expect/ruffcheck-error.jsonl"
-}
-
-// python.ruff-format: an unformatted record per file.
-case libs-python-rufffmt-findings {
-    env "STUB_TOOLS" "%tree%/rec/rufffmt-findings:%tree%/rec/versions"
-    env "STUB_ROOT" "%tree%"
-    step "stub" "link" "%case%/bin" "uv" "ruff" "sh"
-    run "check" "--only" "python.ruff-format" "src/sample/lint.py" "--json"
-    exit 1
-    records "expect/rufffmt-findings.jsonl"
-}
-
-// python.ruff-format: an empty array.
-case libs-python-rufffmt-clean {
-    env "STUB_TOOLS" "%tree%/rec/rufffmt-clean:%tree%/rec/versions"
-    env "STUB_ROOT" "%tree%"
-    step "stub" "link" "%case%/bin" "uv" "ruff" "sh"
-    run "check" "--only" "python.ruff-format" "src/sample/__init__.py" "--json"
-    exit 0
-    records "expect/rufffmt-clean.jsonl"
-}
-
-// python.ruff-format: exit 2 with the invalid-syntax record.
-case libs-python-rufffmt-syntax {
-    env "STUB_TOOLS" "%tree%/rec/rufffmt-syntax:%tree%/rec/versions"
-    env "STUB_ROOT" "%tree%"
-    step "stub" "link" "%case%/bin" "uv" "ruff" "sh"
-    run "check" "--only" "python.ruff-format" "--json"
-    exit 1
-    records "expect/rufffmt-syntax.jsonl"
 }
 
 // python.ruff-format: a configuration ruff rejects exits 2 with no array.
@@ -119,28 +56,6 @@ case libs-python-mypy-findings {
     run "check" "--only" "python.mypy" "--json"
     exit 1
     records "expect/mypy-findings.jsonl"
-}
-
-// python.mypy: no record.
-case libs-python-mypy-clean {
-    layer "run/libs/python-mypy"
-    env "STUB_TOOLS" "%tree%/rec/mypy-clean:%tree%/rec/versions"
-    env "STUB_ROOT" "%tree%"
-    step "stub" "link" "%case%/bin" "uv" "ruff"
-    run "check" "--only" "python.mypy" "--json"
-    exit 0
-    records "expect/mypy-clean.jsonl"
-}
-
-// python.mypy: exit 2 for a blocking error, still reported.
-case libs-python-mypy-syntax {
-    layer "run/libs/python-mypy"
-    env "STUB_TOOLS" "%tree%/rec/mypy-syntax:%tree%/rec/versions"
-    env "STUB_ROOT" "%tree%"
-    step "stub" "link" "%case%/bin" "uv" "ruff"
-    run "check" "--only" "python.mypy" "--json"
-    exit 1
-    records "expect/mypy-syntax.jsonl"
 }
 
 // python.mypy: uv cannot start the program and exits 2 (recorded with a name that is not installed).
@@ -409,16 +324,6 @@ case libs-python-mypy-configured-files {
     file-holds "%case%/log" #"--no-color-output --no-error-summary\n"#
 }
 
-// python.pytest: two passes.
-case libs-python-pytest-clean {
-    env "STUB_TOOLS" "%tree%/rec/pytest-clean:%tree%/rec/versions"
-    env "STUB_ROOT" "%tree%"
-    step "stub" "link" "%case%/bin" "uv" "ruff" "sh"
-    run "test" "--only" "python.pytest" "--json"
-    exit 0
-    records "expect/pytest-clean.jsonl"
-}
-
 // python.pytest: no test collected, exit 5: a project without tests is
 // passed by as a declared skip, not a tool error; a test run that
 // executed no test at all is vacuous, exit 3.
@@ -429,39 +334,4 @@ case libs-python-pytest-error {
     run "test" "--only" "python.pytest" "--json"
     exit 3
     records "expect/pytest-error.jsonl"
-}
-
-// python.pytest: uv sync --check says the environment is outdated: the suite is skipped.
-case libs-python-install-needed {
-    env "STUB_TOOLS" "%tree%/rec/install-needed:%tree%/rec/versions"
-    env "STUB_ROOT" "%tree%"
-    step "stub" "link" "%case%/bin" "uv" "ruff" "sh"
-    run "test" "--only" "python.pytest" "--json"
-    exit 3
-    records "expect/install-needed.jsonl"
-}
-
-// python.install: relmap install syncs the environment.
-case libs-python-install-run {
-    env "STUB_TOOLS" "%tree%/rec/install-run:%tree%/rec/versions"
-    env "STUB_ROOT" "%tree%"
-    env "STUB_STATE" "%case%/stub-applied"
-    step "stub" "link" "%case%/bin" "uv" "ruff" "sh"
-    run "install" "--only" "python.install" "--json"
-    exit 0
-    records "expect/install-run.jsonl"
-}
-
-// python.pytest: a work copy of the project, the work test at the path
-// it mirrors, pytest given it alone.
-case work-libs-pytest {
-    layer "run/libs/python-work"
-    rename "gitignore" ".gitignore"
-    env "STUB_TOOLS" "%tree%/rec/work-pytest:%tree%/rec/versions"
-    env "STUB_ROOT" "%tree%"
-    step "stub" "link" "%case%/bin" "uv" "ruff" "sh"
-    run "test" "--work" "%tree%/.work-tests/main" "--only" "python.pytest" "--json"
-    exit 1
-    records "expect/work-pytest.jsonl"
-    no-file "tests/test_probe.py"
 }

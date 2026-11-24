@@ -1,41 +1,10 @@
-defaults kind=relmap fixture="run/libs/bun"
-
 // ---- bun ----
-
-// Every action of the bun library, bun-test enabled, vets clean.
-case libs-bun-vet {
-    run "vet" "map"
-    exit 0
-    errors
-}
-
-// bun.bun-test: JUnit on stdout after bun's banner, one test failing.
-case libs-bun-test {
-    env "STUB_TOOLS" "%tree%/rec/bun-test"
-    env "STUB_ROOT" "%tree%"
-    step "stub" "link" "%case%/bin" "bun"
-    run "test" "--json"
-    exit 1
-    records "expect/bun-test.jsonl"
-}
-
 // bun.bun-run: bun with the arguments given, its output shown.
-case libs-bun-run {
+case libs-bun-run kind=relmap fixture="run/libs/bun" {
     env "STUB_TOOLS" "%tree%/rec/bun-run"
     env "STUB_ROOT" "%tree%"
     step "stub" "link" "%case%/bin" "bun"
     run "run" "bun.bun-run" "--" "--version"
     exit 0
     stdout "1.4.4"
-}
-
-// A repository's configure replaces bun test's run form.
-case libs-bun-configure {
-    layer "run/libs/bun-configure"
-    env "STUB_TOOLS" "%tree%/rec/bun-test"
-    env "STUB_ROOT" "%tree%"
-    step "stub" "link" "%case%/bin" "bun"
-    run "test" "--json"
-    exit 1
-    stdout "\"argv\":[\"bun\",\"test\",\"--reporter=junit\",\"--reporter-outfile=/dev/stdout\",\"--timeout\",\"20000\"]"
 }

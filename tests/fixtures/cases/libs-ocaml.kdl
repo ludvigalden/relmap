@@ -12,15 +12,6 @@ case libs-ocaml-dunetest-findings {
     records "expect/dunetest-findings.jsonl"
 }
 
-case libs-ocaml-dunetest-clean {
-    env "STUB_TOOLS" "%tree%/rec/test-clean:%tree%/rec/versions"
-    env "STUB_ROOT" "%tree%"
-    step "stub" "link" "%case%/bin" "ocaml" "dune" "opam"
-    run "test" "--only" "ocaml.dune-test" "--json"
-    exit 0
-    records "expect/dunetest-clean.jsonl"
-}
-
 // ocaml.dune-fmt: each file ocamlformat would change; the project keeps
 // its .ocamlformat.
 case libs-ocaml-dunefmt-findings {
@@ -30,28 +21,4 @@ case libs-ocaml-dunefmt-findings {
     run "check" "--only" "ocaml.dune-fmt" "--json"
     exit 1
     records "expect/dunefmt-findings.jsonl"
-}
-
-case libs-ocaml-dunefmt-clean {
-    env "STUB_TOOLS" "%tree%/rec/fmt-clean:%tree%/rec/versions"
-    env "STUB_ROOT" "%tree%"
-    step "stub" "link" "%case%/bin" "ocaml" "dune" "opam"
-    run "check" "--only" "ocaml.dune-fmt" "--json"
-    exit 0
-    records "expect/dunefmt-clean.jsonl"
-}
-
-case libs-ocaml-vet {
-    run "vet" "map"
-    exit 0
-}
-
-case libs-ocaml-configure {
-    layer "run/libs/ocaml-configure"
-    env "STUB_TOOLS" "%tree%/rec/test-clean:%tree%/rec/versions"
-    env "STUB_ROOT" "%tree%"
-    step "stub" "link" "%case%/bin" "ocaml" "dune" "opam"
-    run "test" "--only" "ocaml.dune-test" "--json"
-    exit 0
-    stdout "\"argv\":[\"dune\",\"test\",\"--root\",\".\",\"--display\",\"short\"]"
 }

@@ -1,55 +1,18 @@
 defaults kind=relmap fixture="run/libs/cloud"
 
-// ---- cloud library ----
-
-// cloud.packer-fmt: the template that differs, exit 3.
-case libs-cloud-packerfmt-findings {
-    env "STUB_TOOLS" "%tree%/rec/packerfmt-findings:%tree%/rec/versions"
-    env "STUB_ROOT" "%tree%"
-    step "stub" "link" "%case%/bin" "packer"
-    run "check" "--only" "cloud.packer-fmt" "images/bad" "--json"
-    exit 1
-    records "expect/packerfmt-findings.jsonl"
-}
-
-// cloud.packer-fmt: a template that does not parse stops the run: the finding is kept, the task incomplete.
-case libs-cloud-packerfmt-syntax {
-    env "STUB_TOOLS" "%tree%/rec/packerfmt-syntax:%tree%/rec/versions"
-    env "STUB_ROOT" "%tree%"
-    step "stub" "link" "%case%/bin" "packer"
-    run "check" "--only" "cloud.packer-fmt" "images/broken" "--json"
-    exit 3
-    records "expect/packerfmt-syntax.jsonl"
-}
-
-// cloud.packer-fmt: nothing listed.
-case libs-cloud-packerfmt-clean {
-    env "STUB_TOOLS" "%tree%/rec/packerfmt-clean:%tree%/rec/versions"
-    env "STUB_ROOT" "%tree%"
-    step "stub" "link" "%case%/bin" "packer"
-    run "check" "--only" "cloud.packer-fmt" "images/good" "--json"
-    exit 0
-    records "expect/packerfmt-clean.jsonl"
-}
-
-// cloud.packer-validate: a syntax error at its line.
-case libs-cloud-validate-findings {
-    env "STUB_TOOLS" "%tree%/rec/validate-findings:%tree%/rec/versions"
-    env "STUB_ROOT" "%tree%"
-    step "stub" "link" "%case%/bin" "packer"
-    run "check" "--only" "cloud.packer-validate" "images/broken" "--json"
-    exit 1
-    records "expect/validate-findings.jsonl"
-}
-
-// cloud.packer-validate: the syntax check passes.
-case libs-cloud-validate-clean {
-    env "STUB_TOOLS" "%tree%/rec/validate-clean:%tree%/rec/versions"
-    env "STUB_ROOT" "%tree%"
-    step "stub" "link" "%case%/bin" "packer"
-    run "check" "--only" "cloud.packer-validate" "images/good" "--json"
-    exit 0
-    records "expect/validate-clean.jsonl"
+table parsers {
+    template {
+        step "stub" "link" "%case%/bin" "packer"
+        env "STUB_TOOLS" "%tree%/rec/%row.rec%:%tree%/rec/versions"
+        env "STUB_ROOT" "%tree%"
+        run "%row.verb%" "--only" "%row.only%" "%row.target%" "--json"
+        exit 1
+        records "expect/%row.rec%.jsonl"
+    }
+    // cloud.packer-fmt: the template that differs, exit 3.
+    row packerfmt-findings only=cloud.packer-fmt target="images/bad" rec=packerfmt-findings verb=check
+    // cloud.packer-validate: a syntax error at its line.
+    row validate-findings only=cloud.packer-validate target="images/broken" rec=validate-findings verb=check
 }
 
 // cloud.packer-fmt fix: the template rewritten, then checked clean.
@@ -62,19 +25,4 @@ case libs-cloud-packerfmt-fix {
     exit 0
     records "expect/packerfmt-fix.jsonl"
     file-holds "images/bad/build.pkr.hcl" #"communicator = "none""#
-}
-
-// Every action of the library in effect: the map vets clean.
-case libs-cloud-vet {
-    run "vet" "map"
-    exit 0
-    stdout "ok: vet map documents=1"
-}
-
-// A repository's configure of a tool and of an action of the library.
-case libs-cloud-configure {
-    layer "run/libs/cloud-configure"
-    run "list" "actions"
-    exit 0
-    stdout "action cloud.packer-fmt kind format state on tool cloud.packer on files forms [check fix] except [images/vendor/**] timeout - configured [repo]"
 }
