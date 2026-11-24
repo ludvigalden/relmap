@@ -1,26 +1,21 @@
 defaults kind=relmap fixture="run/libs/python-extra"
 
-// ---- python: black, ty, the package managers and the runners ----
-// python.black-format: a file to reformat and one that does not parse,
-// on stderr; exit 123.
-case libs-python-extra-black-findings {
-    env "STUB_TOOLS" "%tree%/rec/black-findings"
-    env "STUB_ROOT" "%tree%"
-    step "stub" "link" "%case%/bin" "black"
-    run "check" "--only" "python.black-format" "fmt" "--json"
-    exit 1
-    records "expect/black-findings.jsonl"
-}
-
-// python.ty-check: an unresolved import and a wrong return type.
-case libs-python-extra-ty-findings {
-    layer "run/libs/python-extra-ty"
-    env "STUB_TOOLS" "%tree%/rec/ty-findings"
-    env "STUB_ROOT" "%tree%"
-    step "stub" "link" "%case%/bin" "ty"
-    run "check" "--only" "python.ty-check" "types" "--json"
-    exit 1
-    records "expect/ty-findings.jsonl"
+table parsers {
+    template {
+        layer "%row.layer%"
+        step "stub" "link" "%case%/bin" "%row.tools%"
+        env "STUB_TOOLS" "%tree%/rec/%row.rec%"
+        env "STUB_ROOT" "%tree%"
+        run "check" "--only" "%row.only%" "%row.target%" "--json"
+        exit 1
+        records "expect/%row.rec%.jsonl"
+    }
+    // ---- python: black, ty, the package managers and the runners ----
+    // python.black-format: a file to reformat and one that does not parse,
+    // on stderr; exit 123.
+    row black-findings only=python.black-format target=fmt rec=black-findings tools=black
+    // python.ty-check: an unresolved import and a wrong return type.
+    row ty-findings only=python.ty-check target=types rec=ty-findings layer="run/libs/python-extra-ty" tools=ty
 }
 
 // python.python-run: the resolved Python with the arguments given, its
