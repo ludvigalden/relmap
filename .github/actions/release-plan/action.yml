@@ -10,6 +10,18 @@ inputs:
   branch:
     description: The branch to decide for; by default the one the run is for.
     default: ${{ github.ref_name }}
+  sha:
+    description: >-
+      The commit this run vouches for: a release built from it needs no
+      other green run. By default the run's own commit (github.sha); a
+      workflow a gate's completion starts names the commit the gate
+      passed.
+    default: ${{ github.sha }}
+  gate-workflow:
+    description: >-
+      The workflow file, such as ci.yml, whose green run of a commit
+      gates a release built from it; empty for this run's own workflow.
+    default: ""
   token:
     description: A token that can read this repository's workflow runs (actions read).
     default: ${{ github.token }}
@@ -50,4 +62,6 @@ runs:
       env:
         GH_TOKEN: ${{ inputs.token }}
         INPUT_BRANCH: ${{ inputs.branch }}
+        INPUT_SHA: ${{ inputs.sha }}
+        INPUT_GATE_WORKFLOW: ${{ inputs.gate-workflow }}
         INPUT_WORKING_DIRECTORY: ${{ inputs.working-directory }}

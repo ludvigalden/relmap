@@ -24,10 +24,17 @@ be older than the commit the run is for when later work landed in the
 same push. A run vouches only for its own commit, so a release is
 publishable by it when
 
-- its `build_commit` is the run's commit (`GITHUB_SHA`), or
-- its `build_commit` already has a successful run of this same
-  workflow (the file `GITHUB_WORKFLOW_REF` names), which the action
+- its `build_commit` is the commit the run vouches for (the `sha`
+  input, by default `GITHUB_SHA`), or
+- its `build_commit` already has a successful run of the gating
+  workflow (the `gate-workflow` input, by default the file
+  `GITHUB_WORKFLOW_REF` names: this same workflow), which the action
   asks GitHub for.
+
+A release workflow that a gate's completion starts (`workflow_run`)
+runs on the default branch's newest commit, not the one the gate
+passed: it gives the gate's commit as `sha` and the gate's file as
+`gate-workflow`.
 
 Any other release waits, with a warning naming the commit whose run of
 the workflow must be re-run (or run) before a later run publishes it.
@@ -53,6 +60,8 @@ the relmap that decides.
 | Input               | Default           | What it does                                         |
 | ------------------- | ----------------- | ---------------------------------------------------- |
 | `branch`            | `github.ref_name` | the branch to decide for                             |
+| `sha`               | `github.sha`      | the commit this run vouches for                      |
+| `gate-workflow`     | empty             | the workflow file whose green runs gate a commit     |
 | `token`             | `github.token`    | reads this repository's workflow runs (actions read) |
 | `working-directory` | `.`               | the repository root holding `map/`                   |
 
