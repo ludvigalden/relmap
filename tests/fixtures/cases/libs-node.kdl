@@ -91,14 +91,32 @@ case libs-node-biomefmt-error {
     records "expect/biomefmt-error.jsonl"
 }
 
-// node.biome-lint: annotations with the rule and its severity.
-case libs-node-biomelint-findings {
-    env "STUB_TOOLS" "%tree%/rec/biomelint-findings:%tree%/rec/versions"
-    env "STUB_ROOT" "%tree%"
-    step "stub" "link" "%case%/bin" "node" "pnpm" "biome" "sh"
-    run "check" "--only" "node.biome-lint" "packages/lint" "--json"
-    exit 1
-    records "expect/biomelint-findings.jsonl"
+table parsers {
+    template {
+        layer "%row.layer%"
+        step "stub" "link" "%case%/bin" "node" "pnpm" "biome" "sh"
+        env "STUB_TOOLS" "%row.stub-tools%"
+        env "STUB_ROOT" "%tree%"
+        run "%row.verb%" "%row.flags%" "--only" "%row.only%" "%row.target%" "%row.args%" "--json"
+        exit 1
+        records "expect/%row.rec%.jsonl"
+    }
+    // node.biome-lint: annotations with the rule and its severity.
+    row biomelint-findings only=node.biome-lint target="packages/lint" rec=biomelint-findings verb=check stub-tools="%tree%/rec/biomelint-findings:%tree%/rec/versions"
+    // node.stryker-test: the counts for all files are the verdicts, a
+    // survivor a failure and a finding at its position with the mutated
+    // code; the request's paths are what it mutates.
+    row stryker-findings only=node.stryker-test rec=stryker-findings verb=test layer="run/libs/node-stryker" flags="--with mutation" args="--max-tools 2 packages/good/src" stub-tools="%tree%/rec/stryker-findings:%tree%/rec/vitest-clean:%tree%/rec/versions"
+    // node.biome-assist: an import out of order, as Biome 2.2.4 reports it.
+    row biomeassist-findings only=node.biome-assist target="packages/lint" rec=biomeassist-findings verb=check stub-tools="%tree%/rec/biomeassist-findings:%tree%/rec/versions"
+    // node.biome-format: the GitHub reporter's annotation for a file that differs.
+    row biomefmt-findings only=node.biome-format target="packages/lint" rec=biomefmt-findings verb=check stub-tools="%tree%/rec/biomefmt-findings:%tree%/rec/versions"
+    // node.eslint: the stylish report: a file's path, then its messages.
+    row eslint-findings only=node.eslint target="packages/plain" rec=eslint-findings verb=check stub-tools="%tree%/rec/eslint-findings:%tree%/rec/versions"
+    // node.node-test: TAP: passes, a failure and a skip.
+    row nodetest-findings only=node.node-test target="packages/plain" rec=nodetest-findings verb=test stub-tools="%tree%/rec/nodetest-findings:%tree%/rec/versions"
+    // node.tsc: tsc's errors at their positions, after the install probe.
+    row tsc-findings only=node.tsc target="packages/broken" rec=tsc-findings verb=check stub-tools="%tree%/rec/tsc-findings:%tree%/rec/versions"
 }
 
 // node.biome-lint: a configuration Biome rejects exits 1 with no annotation.
@@ -119,19 +137,6 @@ case libs-node-eslint-error {
     run "check" "--only" "node.eslint" "packages/plain" "--json"
     exit 3
     records "expect/eslint-error.jsonl"
-}
-
-// node.stryker-test: the counts for all files are the verdicts, a
-// survivor a failure and a finding at its position with the mutated
-// code; the request's paths are what it mutates.
-case libs-node-stryker-findings {
-    layer "run/libs/node-stryker"
-    env "STUB_TOOLS" "%tree%/rec/stryker-findings:%tree%/rec/vitest-clean:%tree%/rec/versions"
-    env "STUB_ROOT" "%tree%"
-    step "stub" "link" "%case%/bin" "node" "pnpm" "biome" "sh"
-    run "test" "--with" "mutation" "--only" "node.stryker-test" "--max-tools" "2" "packages/good/src" "--json"
-    exit 1
-    records "expect/stryker-findings.jsonl"
 }
 
 // node.install: a lockfile newer than pnpm's copy of it needs an install.
@@ -175,25 +180,4 @@ case libs-node-pin-nvmrc-major {
     run "run" "--offline" "node.node-run" "--" "--version"
     exit 0
     stdout "v22.23.4"
-}
-
-table parsers {
-    template {
-        step "stub" "link" "%case%/bin" "node" "pnpm" "biome" "sh"
-        env "STUB_TOOLS" "%tree%/rec/%row.rec%:%tree%/rec/versions"
-        env "STUB_ROOT" "%tree%"
-        run "%row.verb%" "--only" "%row.only%" "%row.target%" "--json"
-        exit 1
-        records "expect/%row.rec%.jsonl"
-    }
-    // node.biome-assist: an import out of order, as Biome 2.2.4 reports it.
-    row biomeassist-findings only=node.biome-assist target="packages/lint" rec=biomeassist-findings verb=check
-    // node.biome-format: the GitHub reporter's annotation for a file that differs.
-    row biomefmt-findings only=node.biome-format target="packages/lint" rec=biomefmt-findings verb=check
-    // node.eslint: the stylish report: a file's path, then its messages.
-    row eslint-findings only=node.eslint target="packages/plain" rec=eslint-findings verb=check
-    // node.node-test: TAP: passes, a failure and a skip.
-    row nodetest-findings only=node.node-test target="packages/plain" rec=nodetest-findings verb=test
-    // node.tsc: tsc's errors at their positions, after the install probe.
-    row tsc-findings only=node.tsc target="packages/broken" rec=tsc-findings verb=check
 }
