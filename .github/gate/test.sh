@@ -97,15 +97,15 @@ case_ "push of a new branch (no previous head) runs everything" \
 case_ "push whose selection fails runs the whole suite" \
   "fixtures=true actions=true record=true" \
   EVENT=push BEFORE="$B" FAKE_GATED="$(tree "$B")" FAKE_PLAN_FAIL=1
-case_ "pull request on a gated base records" \
+case_ "a run by hand on a branch selects against its gated base" \
   "fixtures=false actions=true record=true" \
-  EVENT=pull_request BASE="$B" DRAFT=false FAKE_GATED="$(tree "$B")" FAKE_SELECTED=0
-case_ "pull request on an ungated base selects, records nothing" \
+  EVENT=workflow_dispatch BASE="$B" FAKE_GATED="$(tree "$B")" FAKE_SELECTED=0
+case_ "a run by hand on an ungated base selects, records nothing" \
   "fixtures=true actions=true record=false" \
-  EVENT=pull_request BASE="$A" DRAFT=false FAKE_GATED="" FAKE_SELECTED=3
-case_ "draft pull request runs no fixtures and records nothing" \
-  "fixtures=false actions=false record=false" \
-  EVENT=pull_request BASE="$C" DRAFT=true FAKE_GATED="$(tree "$C")"
+  EVENT=workflow_dispatch BASE="$A" FAKE_GATED="" FAKE_SELECTED=3
+case_ "a run by hand at its own branch point runs everything" \
+  "fixtures=true actions=true record=true" \
+  EVENT=workflow_dispatch BASE="$C" FAKE_GATED="$(tree "$C")"
 
 # move-major.sh against a gh that serves $FAKE_TAGS (one ref per line),
 # resolves v<version> through an annotated tag to a commit, and logs
