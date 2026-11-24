@@ -757,14 +757,23 @@ fn fix_writes(survey: &Survey) -> BTreeSet<String> {
         .collect()
 }
 
-/// Writes every item `wanted` selects that relmap may write; the
-/// problems that stopped a write, and what was written.
-pub(crate) fn write(
-    survey: &Survey,
+/// One write relmap may make: the item, the text it is written with,
+/// and whether that edits the existing file in place.
+struct Pending<'a> {
+    item: &'a Item,
+    text: String,
+    edited: bool,
+}
+
+/// The writes of every item `wanted` selects that relmap may write,
+/// and the problems that stop the others: what `write` does, done
+/// nowhere.
+fn pending<'a>(
+    survey: &'a Survey,
     force: bool,
     wanted: &dyn Fn(&Item) -> bool,
-) -> (Vec<Wrote>, Vec<Problem>) {
-    let mut wrote = Vec::new();
+) -> (Vec<Pending<'a>>, Vec<Problem>) {
+    let mut writes = Vec::new();
     let mut problems = Vec::new();
     for item in survey.items.iter().filter(|item| wanted(item)) {
         let path = &item.instance.path;
@@ -793,6 +802,22 @@ pub(crate) fn write(
             });
             continue;
         }
+        writes.push(Pending { item, text, edited });
+    }
+    (writes, problems)
+}
+
+/// Writes every item `wanted` selects that relmap may write; the
+/// problems that stopped a write, and what was written.
+pub(crate) fn write(
+    survey: &Survey,
+    force: bool,
+    wanted: &dyn Fn(&Item) -> bool,
+) -> (Vec<Wrote>, Vec<Problem>) {
+    let (writes, mut problems) = pending(survey, force, wanted);
+    let mut wrote = Vec::new();
+    for Pending { item, text, edited } in writes {
+        let path = &item.instance.path;
         match replace(&survey.root.join(path), text.as_bytes()) {
             Ok(()) => wrote.push(if edited {
                 Wrote::Edited(path.clone())
@@ -807,6 +832,104 @@ pub(crate) fn write(
         }
     }
     (wrote, problems)
+}
+
+/// What one write of an owned file changes, line by line: what a run
+/// says of a file it writes before it plans, and what a plan lists.
+pub(crate) struct Change {
+    pub(crate) path: String,
+    /// The owned file's `NS.NAME`.
+    pub(crate) file: String,
+    /// Nothing was at the path.
+    pub(crate) created: bool,
+    /// The lines the file holds and the write drops, blank lines aside,
+    /// each once, in the file's order.
+    pub(crate) removed: Vec<String>,
+    /// The lines the write brings that the file does not hold.
+    pub(crate) added: Vec<String>,
+    /// The whole difference, as a unified diff.
+    pub(crate) diff: String,
+}
+
+impl Change {
+    fn of(item: &Item, text: &str) -> Self {
+        let old = item.existing.as_deref().unwrap_or_default();
+        let only = |from: &str, against: &str| -> Vec<String> {
+            let others: BTreeSet<&str> = against.lines().map(str::trim_end).collect();
+            let mut seen = BTreeSet::new();
+            from.lines()
+                .map(str::trim_end)
+                .filter(|line| !line.is_empty() && !others.contains(line) && seen.insert(*line))
+                .map(str::to_owned)
+                .collect()
+        };
+        Self {
+            path: item.instance.path.clone(),
+            file: item.file.name.clone(),
+            created: !item.present,
+            removed: only(old, text),
+            added: only(text, old),
+            diff: file_model::diff::unified(&item.instance.path, old, text),
+        }
+    }
+
+    /// One line of what the write changes: `done` says it of a write
+    /// made (`removed secret/; added nothing`), else of one to make
+    /// (`removes secret/; adds nothing`).
+    pub(crate) fn summary(&self, done: bool) -> String {
+        if self.created {
+            return if done { "created it" } else { "creates it" }.to_owned();
+        }
+        if self.removed.is_empty() && self.added.is_empty() {
+            return if done {
+                "changed only the order or spacing of its lines"
+            } else {
+                "changes only the order or spacing of its lines"
+            }
+            .to_owned();
+        }
+        format!(
+            "{} {}; {} {}",
+            if done { "removed" } else { "removes" },
+            listed(&self.removed),
+            if done { "added" } else { "adds" },
+            listed(&self.added)
+        )
+    }
+
+    /// The JSON record of the write, `"type":"write"`: in a run's
+    /// records once made (`done`), in a plan's before.
+    pub(crate) fn record(&self, done: bool) -> serde_json::Value {
+        serde_json::json!({
+            "type": "write",
+            "path": self.path,
+            "file": self.file,
+            "done": done,
+            "created": self.created,
+            "summary": self.summary(done),
+            "removed": self.removed,
+            "added": self.added,
+            "diff": self.diff,
+        })
+    }
+}
+
+/// A few lines named, and how many more there are.
+fn listed(lines: &[String]) -> String {
+    const SHOWN: usize = 5;
+    if lines.is_empty() {
+        return "nothing".to_owned();
+    }
+    let mut text = lines
+        .iter()
+        .take(SHOWN)
+        .map(String::as_str)
+        .collect::<Vec<_>>()
+        .join(", ");
+    if lines.len() > SHOWN {
+        text.push_str(&format!(" and {} more", lines.len() - SHOWN));
+    }
+    text
 }
 
 /// Whether relmap may write or remove `path`: a regular file or absent,
@@ -1099,19 +1222,80 @@ pub(crate) fn run(args: Args) -> Exit {
 
 // ---- run verbs ------------------------------------------------------------
 
+/// How a run verb treats the uncommitted owned files before it plans.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct Prepare {
+    /// `--no-owned-writes`: write none of them.
+    pub(crate) leave: bool,
+    /// Write a `write` record of each write to stdout.
+    pub(crate) json: bool,
+    /// The paths, from the root, a `files` task of the run reports on
+    /// (every path when empty); `None` when no such task runs.
+    pub(crate) covered: Option<Vec<String>>,
+}
+
 /// The uncommitted owned files a run verb writes before it plans,
-/// saying so; the paths written.
-pub(crate) fn prepare(mapped: &Mapped, root: &Path) -> Vec<String> {
+/// saying what each write changes; the paths written. With `leave`,
+/// none is written, and each one a write would change that no `files`
+/// task reports is said as not current.
+pub(crate) fn prepare(mapped: &Mapped, root: &Path, how: &Prepare) -> Vec<String> {
     let survey = survey(mapped, root);
-    let (wrote, _) = write(&survey, false, &Item::implicit);
-    wrote
-        .into_iter()
-        .map(|wrote| match wrote {
-            Wrote::Rendered(path) | Wrote::Edited(path) => {
-                eprintln!("note: wrote {path}, which the map declares and git does not keep");
-                path
+    let (writes, _) = pending(&survey, false, &Item::implicit);
+    let mut written = Vec::new();
+    for Pending { item, text, .. } in writes {
+        let change = Change::of(item, &text);
+        let path = &change.path;
+        if how.leave {
+            if !how
+                .covered
+                .as_ref()
+                .is_some_and(|paths| requested(paths, path))
+            {
+                let (code, state) = if change.created {
+                    (&diagnostics::FILE_MISSING, "is missing")
+                } else {
+                    (&diagnostics::FILE_STALE, "is not what the map declares")
+                };
+                eprintln!(
+                    "{}",
+                    diagnostics::render(
+                        Level::Warning,
+                        code,
+                        &format!(
+                            "{path} {state}: writing it {}; --no-owned-writes leaves it as it is",
+                            change.summary(false)
+                        ),
+                        path,
+                        None,
+                    )
+                );
             }
-        })
+            continue;
+        }
+        if let Err(error) = replace(&survey.root.join(path), text.as_bytes()) {
+            eprintln!("relmap: cannot write {path}: {error}");
+            continue;
+        }
+        eprintln!(
+            "note: wrote {path}, which the map declares and git does not keep: {}",
+            change.summary(true)
+        );
+        if how.json {
+            println!("{}", change.record(true));
+        }
+        written.push(change.path);
+    }
+    written
+}
+
+/// The writes a run verb would make before it plans: what `relmap plan`
+/// lists.
+pub(crate) fn planned_writes(mapped: &Mapped, root: &Path) -> Vec<Change> {
+    let survey = survey(mapped, root);
+    let (writes, _) = pending(&survey, false, &Item::implicit);
+    writes
+        .iter()
+        .map(|write| Change::of(write.item, &write.text))
         .collect()
 }
 

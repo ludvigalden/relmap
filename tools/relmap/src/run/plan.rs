@@ -319,6 +319,7 @@ fn probed(
 fn table(
     decls: &run_model::model::Decls,
     plan: &Plan,
+    writes: &[crate::files::Change],
     unchecked: usize,
     in_scope: usize,
     out: &mut String,
@@ -328,6 +329,7 @@ fn table(
         .iter()
         .map(|task| task.id.len())
         .chain(plan.skips.iter().map(|skip| skip.id.len()))
+        .chain(writes.iter().map(|_| WRITE_TASK.len()))
         .max()
         .unwrap_or(4)
         .max(4);
@@ -336,6 +338,21 @@ fn table(
         "{:<width$}  {:<5} {:<12} {:>5} {:>5}  command",
         "task", "form", "why", "phase", "n"
     );
+    // The owned files git does not keep that the run writes before it
+    // plans: phase 0, each with what its write changes.
+    for change in writes {
+        let _ = writeln!(
+            out,
+            "{:<width$}  {:<5} {:<12} {:>5} {:>5}  {}, which git does not keep: {}",
+            WRITE_TASK,
+            "write",
+            "owned",
+            0,
+            1,
+            change.path,
+            change.summary(false)
+        );
+    }
     for task in &plan.tasks {
         let mut why = role(task.role).to_owned();
         if task.mode != Mode::Normal {
@@ -428,13 +445,21 @@ fn table(
     for path in &plan.unselected {
         let _ = writeln!(out, "no action selects {path}");
     }
+    let writes = if writes.is_empty() {
+        String::new()
+    } else {
+        format!(" writes={}", writes.len())
+    };
     let _ = writeln!(
         out,
-        "plan: tasks={} skipped={} files={in_scope} unchecked={unchecked}",
+        "plan: tasks={} skipped={} files={in_scope} unchecked={unchecked}{writes}",
         plan.tasks.len(),
         plan.skips.len()
     );
 }
+
+/// The task a plan lists for a write of an owned file git does not keep.
+const WRITE_TASK: &str = "files";
 
 /// Plan `request` and print the plan; `batch` overrides every action's
 /// batch size, to show whether a tool's verdict depends on it.
@@ -526,6 +551,14 @@ pub(crate) fn plan(flags: &RunFlags, request: Request, batch: Option<u32>, expla
             eprintln!("{line}");
         }
     }
+    // What a run writes before it plans: the owned files git does not
+    // keep and that are not current, unless it leaves them alone. A run
+    // of the work tests writes none.
+    let writes = if flags.no_owned_writes || request.work {
+        Vec::new()
+    } else {
+        crate::files::planned_writes(&world.mapped, &world.root)
+    };
     let index = world.index();
     let mut planned = plan_request(&world, &options, &request, scope);
     // An action that needs the network is skipped only where the run
@@ -640,6 +673,9 @@ pub(crate) fn plan(flags: &RunFlags, request: Request, batch: Option<u32>, expla
         for dir in work_dirs {
             let _ = writeln!(out, "{}", dir.to_json());
         }
+        for change in &writes {
+            let _ = writeln!(out, "{}", change.record(false));
+        }
         for task in &plan.tasks {
             let _ = writeln!(out, "{}", task_record(&world.decls, task));
         }
@@ -681,6 +717,9 @@ pub(crate) fn plan(flags: &RunFlags, request: Request, batch: Option<u32>, expla
             "exit": exit.code(),
             "map_local": world.decls.map_local,
         });
+        if !writes.is_empty() {
+            record["writes"] = writes.len().into();
+        }
         // A plan over suites names itself and the selection it is of;
         // any other plan is the record it always was.
         if options.cases.is_some() {
@@ -697,7 +736,7 @@ pub(crate) fn plan(flags: &RunFlags, request: Request, batch: Option<u32>, expla
         for dir in work_dirs {
             let _ = writeln!(out, "{}", dir.line());
         }
-        table(&world.decls, &plan, unchecked, in_scope, out);
+        table(&world.decls, &plan, &writes, unchecked, in_scope, out);
     }
     // Nothing of a plan is a value; what the caller's environment holds
     // under a credential's name is replaced all the same, should a
