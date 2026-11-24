@@ -18098,7 +18098,7 @@ case work-libs-rust-crates-locked
     exit 3
     errors RELMAP-WORK005
     stdout "argv":["cargo","test","--locked","--no-fail-fast","--manifest-path","%tree%/.work-tests/crates/tests/rs/ok/Cargo.toml"]
-    stdout "rule":"lockfile","severity":"error","message":"Cargo.lock does not match the manifest; cargo refused to update it (--locked)","detail":null,"path":".work-tests/crates/tests/rs/ok"
+    stdout "rule":"lockfile","severity":"error","message":"Cargo.lock does not match the manifest; cargo refused to update it (--locked)","detail":null,"path":".work-tests/crates/tests/rs/ok/Cargo.lock","line":null,"column":null,"end_line":null,"end_column":null,"unit":null,"fixable":false
     stdout "status":"error","tests":{"passed":0,"failed":0,"skipped":0},"detail":"does not build: Cargo.lock does not match the manifest; cargo refused to update it (--locked)"
 
 # A plain test runs no crate of a work-test directory, and with rust.test

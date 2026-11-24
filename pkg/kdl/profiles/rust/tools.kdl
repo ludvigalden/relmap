@@ -412,7 +412,7 @@ profile rust layer=ecosystem {
             findings 101
             stream both
             parse rust.libtest
-            parse rust.locked stream=stderr rule="lockfile" severity=error message="Cargo.lock does not match the manifest; cargo refused to update it (--locked)" fixable=#true path="{group.root}"
+            parse rust.locked stream=stderr rule="lockfile" severity=error message="Cargo.lock does not match the manifest; cargo refused to update it (--locked)" path="Cargo.lock"
             parse rust.cargo stream=stderr rule="cargo" severity=error
         }
         work {
