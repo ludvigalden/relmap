@@ -3,9 +3,9 @@
 repo demo {
     action watch kind=lint tool=demo.stub {
         on repo
-        interactive #true
         check "stub" "echo" "watch" {
             ok 0
         }
+        interactive #true
     }
 }

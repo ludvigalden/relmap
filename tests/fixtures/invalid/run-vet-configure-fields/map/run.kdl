@@ -16,8 +16,8 @@ repo tern {
     }
     // accepted where they belong
     configure rust.rustfmt {
-        cwd repo
         network #false
+        cwd repo
     }
     configure go.go {
         default-version "1.26.0"

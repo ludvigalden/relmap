@@ -6,7 +6,8 @@ repo sample {
             ok 0
             findings 1 123
             stream stderr
-            parse python.black rule="format" severity=error message="File is not formatted" fixable=#true
+            parse python.black rule="format" severity=error message="File is not formatted" \
+                    fixable=#true
         }
     }
 }

@@ -4,6 +4,17 @@ change decide-exit {
     impact public
     touches "tools/relmap"
     commit "3297cd443e834b508af80b7ca9ea75a95698b73d"
-    detail "decide used to exit 1 both when its decisions held an error and when it could not decide at all. It now exits 1 only for the first; a run stopped before deciding (the map or changelog does not load, the remote's tags cannot be read, the coverage walk, the derivation or the delivery order stops, or a cited version file is stale) prints no decision and exits 3, the withheld stratum the run verbs use."
-    migration "A pipeline that treats any non-zero decide exit as failure needs no change. One that tells the two cases apart by exit, or that accepts exit 1 alone as a decided run, must read 3 as no decision."
+    detail """
+        decide used to exit 1 both when its decisions held an error and when it could \
+        not decide at all. It now exits 1 only for the first; a run stopped before \
+        deciding (the map or changelog does not load, the remote's tags cannot be \
+        read, the coverage walk, the derivation or the delivery order stops, or a \
+        cited version file is stale) prints no decision and exits 3, the withheld \
+        stratum the run verbs use.
+        """
+    migration """
+        A pipeline that treats any non-zero decide exit as failure needs no change. \
+        One that tells the two cases apart by exit, or that accepts exit 1 alone as a \
+        decided run, must read 3 as no decision.
+        """
 }

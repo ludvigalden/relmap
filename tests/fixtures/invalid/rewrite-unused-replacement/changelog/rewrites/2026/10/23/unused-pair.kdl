@@ -4,5 +4,6 @@
 // branch may still hold items that reference it.
 rewrite unused-pair mode=manual {
     reason "rebase on a branch that was never merged"
-    replace from="f00d000000000000000000000000000000000099" to="c0ffee0000000000000000000000000000000023" committed="2026-10-20T12:00:00Z"
+    replace from="f00d000000000000000000000000000000000099" \
+            to="c0ffee0000000000000000000000000000000023" committed="2026-10-20T12:00:00Z"
 }

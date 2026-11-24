@@ -46,20 +46,23 @@ schema map version="0" {
             member instantiate
         }
         enum VersionAuthority {
-            member changelog description="Release records set versions; manifests are checked against them"
+            member changelog \
+                    description="Release records set versions; manifests are checked against them"
             member manifest description="Manifests set versions; release records must agree"
         }
         // What the pre-commit hook's check duty runs of the tests the
         // staged paths select.
         enum HookTests {
             member never description="No test: the duty runs the checks alone; the default"
-            member staged description="The test actions the staged paths select, after the checks"
+            member staged \
+                    description="The test actions the staged paths select, after the checks"
         }
         // What files of a `check` request that no action in effect
         // selects do to its verdict. Without the line they are counted
         // and noted, and change nothing.
         enum Unchecked {
-            member withhold description="They withhold the verdict: the check exits 3 and names each one"
+            member withhold \
+                    description="They withhold the verdict: the check exits 3 and names each one"
         }
         enum ProfileLayer {
             member core
@@ -79,7 +82,7 @@ schema map version="0" {
         }
 
         codec NameSpelling output=String {
-            match #"(?<name>[a-z][a-z0-9-]*)"#
+            match "(?<name>[a-z][a-z0-9-]*)"
             capture name String
         }
         // NAMESPACE.NAME: how a tool, a parser or an action is spelled.
@@ -354,9 +357,6 @@ schema map version="0" {
                 }
             }
         }
-        children version-authority max-occurs=1
-        children unknown-unit max-occurs=1
-        children part-edges max-occurs=1
         field committed-tests {
             from {
                 child committed-tests {
@@ -371,6 +371,9 @@ schema map version="0" {
                 }
             }
         }
+        children version-authority max-occurs=1
+        children unknown-unit max-occurs=1
+        children part-edges max-occurs=1
         children hook-tests max-occurs=1
         children committed-tests max-occurs=1
         children unchecked max-occurs=1
@@ -440,15 +443,15 @@ schema map version="0" {
                 }
             }
         }
+        identity {
+            domain classes
+            compose qualified-name name
+        }
         children tags max-occurs=1
         children glob
         children overrides max-occurs=1
         children inherits max-occurs=1
         children content max-occurs=1
-        identity {
-            domain classes
-            compose qualified-name name
-        }
     }
 
     node glob type=Glob {
@@ -528,21 +531,23 @@ schema map version="0" {
             }
         }
         field optional property=optional
-        children origin max-occurs=1
-        children checkout max-occurs=1
-        children reason max-occurs=1
         identity {
             domain repositories
             compose qualified-name name
         }
+        children origin max-occurs=1
+        children checkout max-occurs=1
+        children reason max-occurs=1
     }
 
     node origin type=RepositoryOrigin parent=repository {
         field git property=git
     }
 
-    reference TagRef target=Tag codec=NameSpelling lookup=tags qualification=explicit
-    reference ClassRef target=Class codec=NameSpelling lookup=classes qualification=explicit
+    reference TagRef target=Tag codec=NameSpelling lookup=tags \
+            qualification=explicit
+    reference ClassRef target=Class codec=NameSpelling lookup=classes \
+            qualification=explicit
 
     profile map {
         roots {

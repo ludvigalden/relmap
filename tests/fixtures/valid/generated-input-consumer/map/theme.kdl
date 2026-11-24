@@ -4,7 +4,7 @@
 repo tern {
     input console-theme kind=generated committed=#false {
         path "gen/console-theme"
-        produced-by "tools/tern-gen"
         consumers "apps/console"
+        produced-by "tools/tern-gen"
     }
 }

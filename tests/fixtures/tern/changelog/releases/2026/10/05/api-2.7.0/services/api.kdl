@@ -1,6 +1,9 @@
 // The ordering stated here is checked against the map: input
 // api-migrations declares ordering before=code for services/api.
 notes "services/api" {
-    paragraph "Apply migration 0007_batches.sql before deploying this version; the worker refuses batch writes until the table exists."
+    paragraph """
+        Apply migration 0007_batches.sql before deploying this version; the worker \
+        refuses batch writes until the table exists.
+        """
     item "Migration 0007 applies before the code" covers=api-ledger-batches
 }

@@ -15,17 +15,19 @@ profile kubernetes layer=ecosystem {
 
     tool kubectl {
         about "kubectl, the Kubernetes command-line client"
-        version "kubectl" "version" "--client" match=#"Client Version: v(?<version>\d+\.\d+\.\d+)"#
+        version "kubectl" "version" "--client" \
+                match=#"Client Version: v(?<version>\d+\.\d+\.\d+)"#
         versions git "https://github.com/kubernetes/kubernetes" require-asset=#true
         default-version "1.37.2"
         provide host
         provide recipe {
-            fetch "https://dl.k8s.io/release/v{version}/bin/{os}/{arch}/kubectl" as="bin/kubectl" {
+            size "62MB"
+            fetch "https://dl.k8s.io/release/v{version}/bin/{os}/{arch}/kubectl" \
+                    as="bin/kubectl" {
                 os linux="linux" macos="darwin"
                 arch x64="amd64" arm64="arm64"
                 sha256-from "https://dl.k8s.io/release/v{version}/bin/{os}/{arch}/kubectl.sha256"
             }
-            size "62MB"
             bin kubectl "bin/kubectl"
         }
     }
@@ -37,31 +39,31 @@ profile kubernetes layer=ecosystem {
         cache repositories env=HELM_CACHE_HOME scope=user
         provide host
         provide recipe {
+            size "20MB"
             fetch "https://get.helm.sh/helm-v{version}-{os}-{arch}.tar.gz" {
                 os linux="linux" macos="darwin"
                 arch x64="amd64" arm64="arm64"
                 sha256-from "https://get.helm.sh/helm-v{version}-{os}-{arch}.tar.gz.sha256sum"
             }
-            size "20MB"
-            unpack tar strip=1 as="bin"
+            unpack tar as="bin" strip=1
             bin helm "bin/helm"
         }
     }
     // It runs helm, which comes first on its PATH.
     tool helmfile {
         about "helmfile, the declarative deployment of Helm charts"
+        needs kubernetes.helm
         version "helmfile" "--version" match=#"v?(?<version>\d+\.\d+\.\d+)"#
         versions git "https://github.com/helmfile/helmfile" require-asset=#true
         default-version "1.8.4"
-        needs kubernetes.helm
         provide host
         provide recipe {
+            size "42MB"
             fetch "https://github.com/helmfile/helmfile/releases/download/v{version}/helmfile_{version}_{os}_{arch}.tar.gz" {
                 os linux="linux" macos="darwin"
                 arch x64="amd64" arm64="arm64"
                 sha256-from "https://github.com/helmfile/helmfile/releases/download/v{version}/helmfile_{version}_checksums.txt"
             }
-            size "42MB"
             unpack tar as="bin"
             bin helmfile "bin/helmfile"
         }
@@ -70,16 +72,17 @@ profile kubernetes layer=ecosystem {
     tool kustomize {
         about "kustomize, the template-free customisation of Kubernetes manifests"
         version "kustomize" "version" match=#"v?(?<version>\d+\.\d+\.\d+)"#
-        versions git "https://github.com/kubernetes-sigs/kustomize" tag=#"^kustomize/v(?<version>\d+\.\d+\.\d+)$"# require-asset=#true
+        versions git "https://github.com/kubernetes-sigs/kustomize" \
+                tag=#"^kustomize/v(?<version>\d+\.\d+\.\d+)$"# require-asset=#true
         default-version "5.8.3"
         provide host
         provide recipe {
+            size "5MB"
             fetch "https://github.com/kubernetes-sigs/kustomize/releases/download/kustomize%2Fv{version}/kustomize_v{version}_{os}_{arch}.tar.gz" {
                 os linux="linux" macos="darwin"
                 arch x64="amd64" arm64="arm64"
                 sha256-from "https://github.com/kubernetes-sigs/kustomize/releases/download/kustomize%2Fv{version}/checksums.txt"
             }
-            size "5MB"
             unpack tar as="bin"
             bin kustomize "bin/kustomize"
         }
@@ -91,36 +94,38 @@ profile kubernetes layer=ecosystem {
         default-version "4.1.6"
         provide host
         provide recipe {
+            size "75MB"
             fetch "https://github.com/argoproj/argo-workflows/releases/download/v{version}/argo-{os}-{arch}.gz" {
                 os linux="linux" macos="darwin"
                 arch x64="amd64" arm64="arm64"
                 sha256-from "https://github.com/argoproj/argo-workflows/releases/download/v{version}/argo-workflows-cli-checksums.txt"
             }
-            size "75MB"
             unpack gunzip as="bin/argo"
             bin argo "bin/argo"
         }
     }
     tool argocd {
         about "The Argo CD CLI"
-        version "argocd" "version" "--client" "--short" match=#"argocd: v(?<version>\d+\.\d+\.\d+)"#
+        version "argocd" "version" "--client" "--short" \
+                match=#"argocd: v(?<version>\d+\.\d+\.\d+)"#
         versions git "https://github.com/argoproj/argo-cd" require-asset=#true
         default-version "3.6.1"
+        provide host
+        provide recipe {
+            size "266MB"
+            fetch "https://github.com/argoproj/argo-cd/releases/download/v{version}/argocd-{os}-{arch}" \
+                    as="bin/argocd" {
+                os linux="linux" macos="darwin"
+                arch x64="amd64" arm64="arm64"
+                sha256-from "https://github.com/argoproj/argo-cd/releases/download/v{version}/cli_checksums.txt"
+            }
+            bin argocd "bin/argocd"
+        }
         // Credentials: a token, or the login under the configuration
         // directory.
         secret-name ARGOCD_AUTH_TOKEN
         login "~/.config/argocd/config" {
             hint "argocd login"
-        }
-        provide host
-        provide recipe {
-            fetch "https://github.com/argoproj/argo-cd/releases/download/v{version}/argocd-{os}-{arch}" as="bin/argocd" {
-                os linux="linux" macos="darwin"
-                arch x64="amd64" arm64="arm64"
-                sha256-from "https://github.com/argoproj/argo-cd/releases/download/v{version}/cli_checksums.txt"
-            }
-            size "266MB"
-            bin argocd "bin/argocd"
         }
     }
     tool flux {
@@ -128,19 +133,19 @@ profile kubernetes layer=ecosystem {
         version "flux" "version" "--client" match=#"flux: v(?<version>\d+\.\d+\.\d+)"#
         versions git "https://github.com/fluxcd/flux2" require-asset=#true
         default-version "2.10.0"
-        // Credentials: bootstrap reads the forge's token.
-        secret-name GITHUB_TOKEN GITLAB_TOKEN
         provide host
         provide recipe {
+            size "26MB"
             fetch "https://github.com/fluxcd/flux2/releases/download/v{version}/flux_{version}_{os}_{arch}.tar.gz" {
                 os linux="linux" macos="darwin"
                 arch x64="amd64" arm64="arm64"
                 sha256-from "https://github.com/fluxcd/flux2/releases/download/v{version}/flux_{version}_checksums.txt"
             }
-            size "26MB"
             unpack tar as="bin"
             bin flux "bin/flux"
         }
+        // Credentials: bootstrap reads the forge's token.
+        secret-name GITHUB_TOKEN GITLAB_TOKEN
     }
     // Its clusters need a container runtime.
     tool k3d {
@@ -150,12 +155,13 @@ profile kubernetes layer=ecosystem {
         default-version "5.9.0"
         provide host
         provide recipe {
-            fetch "https://github.com/k3d-io/k3d/releases/download/v{version}/k3d-{os}-{arch}" as="bin/k3d" {
+            size "25MB"
+            fetch "https://github.com/k3d-io/k3d/releases/download/v{version}/k3d-{os}-{arch}" \
+                    as="bin/k3d" {
                 os linux="linux" macos="darwin"
                 arch x64="amd64" arm64="arm64"
                 sha256-from "https://github.com/k3d-io/k3d/releases/download/v{version}/checksums.txt"
             }
-            size "25MB"
             bin k3d "bin/k3d"
         }
     }
@@ -166,12 +172,12 @@ profile kubernetes layer=ecosystem {
         default-version "0.51.0"
         provide host
         provide recipe {
+            size "41MB"
             fetch "https://github.com/derailed/k9s/releases/download/v{version}/k9s_{os}_{arch}.tar.gz" {
                 os linux="Linux" macos="Darwin"
                 arch x64="amd64" arm64="arm64"
                 sha256-from "https://github.com/derailed/k9s/releases/download/v{version}/checksums.sha256"
             }
-            size "41MB"
             unpack tar as="bin"
             bin k9s "bin/k9s"
         }
@@ -184,29 +190,31 @@ profile kubernetes layer=ecosystem {
         default-version "1.38.0"
         provide host
         provide recipe {
+            size "9MB"
             fetch "https://github.com/kubernetes/kompose/releases/download/v{version}/kompose-{os}-{arch}.tar.gz" {
                 os linux="linux" macos="darwin"
                 arch x64="amd64" arm64="arm64"
                 sha256-from "https://github.com/kubernetes/kompose/releases/download/v{version}/SHA256_SUM"
             }
-            size "9MB"
             unpack tar as="bin"
             bin kompose "bin/kompose-*" glob=#true
         }
     }
     tool kubeseal {
         about "kubeseal, the client of Sealed Secrets"
-        version "kubeseal" "--version" match=#"kubeseal version: v?(?<version>\d+\.\d+\.\d+)"#
-        versions git "https://github.com/bitnami-labs/sealed-secrets" require-asset=#true
+        version "kubeseal" "--version" \
+                match=#"kubeseal version: v?(?<version>\d+\.\d+\.\d+)"#
+        versions git "https://github.com/bitnami-labs/sealed-secrets" \
+                require-asset=#true
         default-version "0.41.2"
         provide host
         provide recipe {
+            size "25MB"
             fetch "https://github.com/bitnami-labs/sealed-secrets/releases/download/v{version}/kubeseal-{version}-{os}-{arch}.tar.gz" {
                 os linux="linux" macos="darwin"
                 arch x64="amd64" arm64="arm64"
                 sha256-from "https://github.com/bitnami-labs/sealed-secrets/releases/download/v{version}/sealed-secrets_{version}_checksums.txt"
             }
-            size "25MB"
             unpack tar as="bin"
             bin kubeseal "bin/kubeseal"
         }
@@ -218,12 +226,12 @@ profile kubernetes layer=ecosystem {
         default-version "1.35.0"
         provide host
         provide recipe {
+            size "15MB"
             fetch "https://github.com/stern/stern/releases/download/v{version}/stern_{version}_{os}_{arch}.tar.gz" {
                 os linux="linux" macos="darwin"
                 arch x64="amd64" arm64="arm64"
                 sha256-from "https://github.com/stern/stern/releases/download/v{version}/checksums.txt"
             }
-            size "15MB"
             unpack tar as="bin"
             bin stern "bin/stern"
         }
@@ -235,12 +243,12 @@ profile kubernetes layer=ecosystem {
         default-version "0.37.8"
         provide host
         provide recipe {
+            size "43MB"
             fetch "https://github.com/tilt-dev/tilt/releases/download/v{version}/tilt.{version}.{os}.{arch}.tar.gz" {
                 os linux="linux" macos="mac"
                 arch x64="x86_64" arm64="arm64"
                 sha256-from "https://github.com/tilt-dev/tilt/releases/download/v{version}/checksums.txt"
             }
-            size "43MB"
             unpack tar as="bin"
             bin tilt "bin/tilt"
         }
@@ -252,12 +260,12 @@ profile kubernetes layer=ecosystem {
         default-version "0.37.0"
         provide host
         provide recipe {
+            size "22MB"
             fetch "https://github.com/stefanprodan/timoni/releases/download/v{version}/timoni_{version}_{os}_{arch}.tar.gz" {
                 os linux="linux" macos="darwin"
                 arch x64="amd64" arm64="arm64"
                 sha256-from "https://github.com/stefanprodan/timoni/releases/download/v{version}/timoni_{version}_checksums.txt"
             }
-            size "22MB"
             unpack tar as="bin"
             bin timoni "bin/timoni"
         }
@@ -286,7 +294,7 @@ profile kubernetes layer=ecosystem {
     }
     // `kustomize build`: one `Error:` line.
     parser kustomize format=lines {
-        match #"^Error: (?<message>.+)$"#
+        match "^Error: (?<message>.+)$"
         rule default="kustomize-build"
         severity default=error
     }
@@ -347,10 +355,23 @@ profile kubernetes layer=ecosystem {
     // cloud login's variables, so they are declared, with KUBECONFIG,
     // where a login action writes the cluster's configuration.
     action helm-deploy kind=deploy tool=kubernetes.helm {
-        about "Installs or upgrades a Helm release per deployment, its values the deployment's"
+        about """
+            Installs or upgrades a Helm release per deployment, its values the deployment's
+            """
         on repo
-        network #true
         timeout "30m"
+        probe "sh" "-c" """
+            values=$(helm get values "$RELMAP_DEPLOY_NAME" --namespace "$1" --output json) \
+            && status=$(helm status "$RELMAP_DEPLOY_NAME" --namespace "$1" --output json) \
+            && printf '{{"probe":{{"values":%s,"status":%s}}}}' "$values" "$status"
+            """ "sh" "{deploy.setting.namespace}" {
+            parse kubernetes.helm-live
+            outcome absent exit=1 match="release: not found" stream=stderr
+        }
+        apply "helm" "upgrade" "{deploy.deployment}" "{deploy.setting.chart}" \
+                "--install" "--create-namespace" "--rollback-on-failure" "--wait" "--namespace" \
+                "{deploy.setting.namespace}" "--values" "{deploy.vars}"
+        network #true
         secret KUBECONFIG {
             optional #true
         }
@@ -375,11 +396,6 @@ profile kubernetes layer=ecosystem {
         secret ACTIONS_ID_TOKEN_REQUEST_URL {
             optional #true
         }
-        probe "sh" "-c" #"values=$(helm get values "$RELMAP_DEPLOY_NAME" --namespace "$1" --output json) && status=$(helm status "$RELMAP_DEPLOY_NAME" --namespace "$1" --output json) && printf '{{"probe":{{"values":%s,"status":%s}}}}' "$values" "$status""# "sh" "{deploy.setting.namespace}" {
-            parse kubernetes.helm-live
-            outcome absent exit=1 match="release: not found" stream=stderr
-        }
-        apply "helm" "upgrade" "{deploy.deployment}" "{deploy.setting.chart}" "--install" "--create-namespace" "--rollback-on-failure" "--wait" "--namespace" "{deploy.setting.namespace}" "--values" "{deploy.vars}"
     }
     // GitOps: the deployment's stamp, a relmap.deploy-live/1.0 document
     // with the image, committed to the file the `path` setting names in
@@ -394,11 +410,7 @@ profile kubernetes layer=ecosystem {
     action gitops-commit kind=deploy tool=kubernetes.kustomize {
         about "Commits a deployment's image and stamp to a GitOps repository"
         on repo
-        network #true
         timeout "10m"
-        secret GITHUB_TOKEN {
-            optional #true
-        }
         probe "sh" "-c" #"""
             set -e
             # The optional settings: a {{deploy.setting.NAME}} that is not
@@ -444,6 +456,10 @@ profile kubernetes layer=ecosystem {
             git -c user.name=relmap -c user.email=relmap@localhost commit --quiet -m "deploy $RELMAP_DEPLOY_ID $RELMAP_DEPLOY_VERSION"
             exec git push --quiet origin "HEAD:$branch"
             """# "sh" "{deploy.setting.repository}" "{deploy.setting.path}"
+        network #true
+        secret GITHUB_TOKEN {
+            optional #true
+        }
     }
 
     action kubectl-run kind=run tool=kubernetes.kubectl {
@@ -474,21 +490,21 @@ profile kubernetes layer=ecosystem {
     action argocd-run kind=run tool=kubernetes.argocd {
         about "Runs argocd with the arguments given after --"
         on repo
+        run "argocd"
         secret ARGOCD_AUTH_TOKEN {
             optional #true
         }
-        run "argocd"
     }
     action flux-run kind=run tool=kubernetes.flux {
         about "Runs flux with the arguments given after --"
         on repo
+        run "flux"
         secret GITHUB_TOKEN {
             optional #true
         }
         secret GITLAB_TOKEN {
             optional #true
         }
-        run "flux"
     }
     action k3d-run kind=run tool=kubernetes.k3d {
         about "Runs k3d with the arguments given after --"
@@ -499,8 +515,8 @@ profile kubernetes layer=ecosystem {
     action k9s-run kind=run tool=kubernetes.k9s {
         about "Runs k9s with the arguments given after --"
         on repo
-        interactive #true
         run "k9s"
+        interactive #true
     }
     action kompose-run kind=run tool=kubernetes.kompose {
         about "Runs kompose with the arguments given after --"

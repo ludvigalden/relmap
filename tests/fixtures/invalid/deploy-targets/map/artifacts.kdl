@@ -5,8 +5,8 @@ repo tern {
     target go-proxy kind=go-module-proxy
     // MAP016: an env and a setting on a kind that deploys nothing.
     target npm kind=npm-registry access=public {
-        setting region "eu"
         env production name="tern" channel=stable
+        setting region "eu"
     }
     // MAP016: route on a generic deployment's env; MAP017: no deploy
     // action, and a promotion from an env the target lacks.
@@ -23,7 +23,8 @@ repo tern {
     artifact notify-bundle component="services/notify" kind=worker-bundle {
         to github-release
     }
-    artifact docs-bundle component="content/docs" kind=static version-embedded=#false {
+    artifact docs-bundle component="content/docs" kind=static \
+            version-embedded=#false {
         to github-release
     }
     artifact go-module component="." kind=source-tag {

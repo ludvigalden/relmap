@@ -1,7 +1,10 @@
 // 0.5.0 releases what rc.2 deferred: ledger v2 and its migrate command.
 release tern version="0.5.0" channel=stable {
     summary "Ledger v2"
-    paragraph "Ledger v2 storage and the tern migrate command that moves an existing ledger to it."
+    paragraph """
+        Ledger v2 storage and the tern migrate command that moves an existing ledger \
+        to it.
+        """
     includes ledger-v2-schema ledger-v2-migrate-command
     sealed at="c0ffee0000000000000000000000000000000032"
 }

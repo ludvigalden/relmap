@@ -31,8 +31,8 @@ repo tern {
         test {
             key "Test"
             status "Action"
-            map pass passed
             locate #"^\s+:(?<line>\d+):"#
+            map pass passed
         }
     }
     // a probe captures the version
@@ -52,8 +52,8 @@ repo tern {
             classes rust-source
         }
         check "linter" "{files}" {
-            outcome error match="(unclosed"
             parse core.paths
+            outcome error match="(unclosed"
         }
     }
     // and a like's

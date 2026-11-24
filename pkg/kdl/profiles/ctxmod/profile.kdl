@@ -56,7 +56,8 @@ profile ctxmod layer=ecosystem {
     // a context root only: a tools/ directory elsewhere is no module's.
     class ctxmod-tool {
         tags ctxmod config
-        glob "**/context/**/tools/*.yaml" "**/context.*/**/tools/*.yaml" "**/tools/*/tool.yaml"
+        glob "**/context/**/tools/*.yaml" "**/context.*/**/tools/*.yaml" \
+                "**/tools/*/tool.yaml"
         overrides yaml-config
     }
     // Hook rules, of a module, a profile or a package.
@@ -69,7 +70,8 @@ profile ctxmod layer=ecosystem {
     // beside the payload it describes.
     class ctxmod-source {
         tags ctxmod config
-        glob "**/context/**/sources/*.yaml" "**/context.*/**/sources/*.yaml" "**/sources/*/source.yaml"
+        glob "**/context/**/sources/*.yaml" "**/context.*/**/sources/*.yaml" \
+                "**/sources/*/source.yaml"
         overrides yaml-config
     }
 
@@ -83,7 +85,8 @@ profile ctxmod layer=ecosystem {
     component ctxmod-module {
         tags ctxmod
         marker "module.yaml"
-        contains ctxmod-profile ctxmod-package ctxmod-skill ctxmod-command ctxmod-tool ctxmod-hook ctxmod-source
+        contains ctxmod-profile ctxmod-package ctxmod-skill ctxmod-command ctxmod-tool \
+                ctxmod-hook ctxmod-source
         manifests ctxmod-manifest
         identity {
             id yaml "module.yaml" "/path"

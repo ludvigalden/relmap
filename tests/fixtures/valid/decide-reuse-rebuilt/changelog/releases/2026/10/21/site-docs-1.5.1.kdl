@@ -2,11 +2,13 @@
 // than 1.5.0, so nothing is reused.
 release site-docs version="1.5.1" channel=stable {
     summary "Docs with the shared design tokens"
-    paragraph "Docs pages take their colours and spacing from the shared design tokens."
+    paragraph """
+        Docs pages take their colours and spacing from the shared design tokens.
+        """
     includes tern-gen-theme-tokens
+    defer ledger-v2-migrate-command reason="the ledger v2 guide waits for 0.5.0"
     section changed {
         item "Docs use the shared design tokens" covers=tern-gen-theme-tokens
     }
-    defer ledger-v2-migrate-command reason="the ledger v2 guide waits for 0.5.0"
     sealed at="c0ffee0000000000000000000000000000000030"
 }

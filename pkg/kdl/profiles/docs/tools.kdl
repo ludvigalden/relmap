@@ -48,9 +48,14 @@ profile docs layer=ecosystem {
             classes markdown prose-markup
             not-tags generated fixture
         }
-        config ".vale.ini" "_vale.ini" "vale.ini" required=#true
         group config
-        check "sh" "-c" #"t=$0; printf '%s' "$1" > "$t" && c=$2 && shift 2 && exec vale --no-wrap --no-global --config="$c" --output="$t" "$@""# "{scratch}/alerts.tmpl" #"{{{{- range .Files}}}}{{{{- $p := .Path}}}}{{{{- range .Alerts}}}}{{{{$p}}}}:{{{{.Line}}}}:{{{{index .Span 0}}}}:{{{{.Severity}}}}:{{{{.Check}}}}:{{{{.Message}}}}{{{{"\n"}}}}{{{{end}}}}{{{{end}}}}"# "{config}" "{files}" {
+        config ".vale.ini" "_vale.ini" "vale.ini" required=#true
+        check "sh" "-c" """
+            t=$0; printf '%s' "$1" > "$t" && c=$2 && shift 2 && exec vale --no-wrap \
+            --no-global --config="$c" --output="$t" "$@"
+            """ "{scratch}/alerts.tmpl" \
+                #"{{{{- range .Files}}}}{{{{- $p := .Path}}}}{{{{- range .Alerts}}}}{{{{$p}}}}:{{{{.Line}}}}:{{{{index .Span 0}}}}:{{{{.Severity}}}}:{{{{.Check}}}}:{{{{.Message}}}}{{{{"\n"}}}}{{{{end}}}}{{{{end}}}}"# \
+                "{config}" "{files}" {
             ok 0
             findings 1
             parse docs.alerts

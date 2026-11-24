@@ -57,7 +57,9 @@ profile terraform layer=ecosystem {
     // directory a tool merely does not walk is no ignore line.
     ignore-set artifacts {
         about "providers, caches, state and local overrides"
-        ignore ".terraform/" ".terragrunt-cache/" "*.tfstate" "*.tfstate.*" "crash.log" "crash.*.log"
-        ignore "override.tf" "override.tf.json" "*_override.tf" "*_override.tf.json" ".terraformrc" "terraform.rc"
+        ignore ".terraform/" ".terragrunt-cache/" "*.tfstate" "*.tfstate.*" "crash.log" \
+                "crash.*.log"
+        ignore "override.tf" "override.tf.json" "*_override.tf" "*_override.tf.json" \
+                ".terraformrc" "terraform.rc"
     }
 }

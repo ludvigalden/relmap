@@ -4,6 +4,19 @@ change export-schema-names {
     impact public
     touches "tools/relmap"
     commit "5adc9cac5b49d48e93a84e8cc744ea1b5eef9541"
-    detail "The changelog exports name their shape instead of carrying schema 1: the changelog.ndjson header record carries relmap.changelog/1.0, changelog.index.json relmap.changelog-index/1.0 and changelog.metadata.json relmap.changelog-metadata/1.0. An identity is relmap.<document>/<major>.<minor>: a minor only adds members, and anything else is a new major in a breaking release. Nothing else in the files changes, apart from the index's byte counts and hash of the longer header line."
-    migration "A reader that checks for schema 1 must accept the named identity instead: compare the name and the major (relmap.changelog/1, relmap.changelog-index/1, relmap.changelog-metadata/1) and ignore members it does not know. --json documents keep schema 1."
+    detail """
+        The changelog exports name their shape instead of carrying schema 1: the \
+        changelog.ndjson header record carries relmap.changelog/1.0, \
+        changelog.index.json relmap.changelog-index/1.0 and changelog.metadata.json \
+        relmap.changelog-metadata/1.0. An identity is \
+        relmap.<document>/<major>.<minor>: a minor only adds members, and anything \
+        else is a new major in a breaking release. Nothing else in the files changes, \
+        apart from the index's byte counts and hash of the longer header line.
+        """
+    migration """
+        A reader that checks for schema 1 must accept the named identity instead: \
+        compare the name and the major (relmap.changelog/1, relmap.changelog-index/1, \
+        relmap.changelog-metadata/1) and ignore members it does not know. --json \
+        documents keep schema 1.
+        """
 }

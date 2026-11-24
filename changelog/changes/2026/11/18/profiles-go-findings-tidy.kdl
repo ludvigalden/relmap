@@ -4,5 +4,12 @@ change profiles-go-findings-tidy {
     impact public
     touches "input:library" "tools/relmap"
     commit "0e0101c3a585e483321e36a428d48b96562ea3ec"
-    detail "A dependent of a package that does not compile, and a failed test package beside its failed tests, are information rather than a second error; an import no requirement provides is an error at its line. go.mod-tidy is a generator on the module's directory: its fix may make go.sum, it runs before the typecheck gate, the check reports a missing `go` line the fix would write, and an unreadable go.mod is a finding at its line."
+    detail """
+        A dependent of a package that does not compile, and a failed test package \
+        beside its failed tests, are information rather than a second error; an import \
+        no requirement provides is an error at its line. go.mod-tidy is a generator on \
+        the module's directory: its fix may make go.sum, it runs before the typecheck \
+        gate, the check reports a missing `go` line the fix would write, and an \
+        unreadable go.mod is a finding at its line.
+        """
 }

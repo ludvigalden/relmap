@@ -27,7 +27,8 @@ profile utilities layer=ecosystem {
         // The project publishes no checksum: the first download is
         // recorded in the local lock and every later one checked.
         provide recipe {
-            fetch "https://github.com/direnv/direnv/releases/download/v{version}/direnv.{os}-{arch}" as="bin/direnv" {
+            fetch "https://github.com/direnv/direnv/releases/download/v{version}/direnv.{os}-{arch}" \
+                    as="bin/direnv" {
                 os linux="linux" macos="darwin"
                 arch x64="amd64" arm64="arm64"
             }
@@ -36,23 +37,24 @@ profile utilities layer=ecosystem {
     }
     tool dotenvx {
         about "Loads and encrypts .env files for any command"
+        env DOTENVX_NO_UPDATE_CHECK "1"
         version "dotenvx" "--version" match=#"(?<version>\d+\.\d+\.\d+)"#
         versions git "https://github.com/dotenvx/dotenvx" require-asset=#true
         default-version "2.38.2"
-        env DOTENVX_NO_UPDATE_CHECK "1"
-        // Credentials: the key that decrypts an encrypted .env; one per
-        // environment as DOTENV_PRIVATE_KEY_NAME, withheld by pattern.
-        secret-name DOTENV_PRIVATE_KEY
         provide host
         provide recipe {
             fetch "https://github.com/dotenvx/dotenvx/releases/download/v{version}/dotenvx-{version}-{os}-{arch}.tar.gz" {
                 os linux="linux" macos="darwin"
                 arch x64="amd64" arm64="arm64"
-                sha256-from "https://github.com/dotenvx/dotenvx/releases/download/v{version}/checksums.txt" format=list name="{file}"
+                sha256-from "https://github.com/dotenvx/dotenvx/releases/download/v{version}/checksums.txt" \
+                        format=list name="{file}"
             }
             unpack tar as="bin"
             bin dotenvx "bin/dotenvx"
         }
+        // Credentials: the key that decrypts an encrypted .env; one per
+        // environment as DOTENV_PRIVATE_KEY_NAME, withheld by pattern.
+        secret-name DOTENV_PRIVATE_KEY
     }
     tool fzf {
         about "A command-line fuzzy finder"
@@ -64,7 +66,8 @@ profile utilities layer=ecosystem {
             fetch "https://github.com/junegunn/fzf/releases/download/v{version}/fzf-{version}-{os}_{arch}.tar.gz" {
                 os linux="linux" macos="darwin"
                 arch x64="amd64" arm64="arm64"
-                sha256-from "https://github.com/junegunn/fzf/releases/download/v{version}/fzf_{version}_checksums.txt" format=list name="{file}"
+                sha256-from "https://github.com/junegunn/fzf/releases/download/v{version}/fzf_{version}_checksums.txt" \
+                        format=list name="{file}"
             }
             unpack tar as="bin"
             bin fzf "bin/fzf"
@@ -72,21 +75,23 @@ profile utilities layer=ecosystem {
     }
     tool geoipupdate {
         about "Downloads MaxMind GeoIP databases; needs a licence key"
-        version "geoipupdate" "--version" match=#"geoipupdate (?<version>\d+\.\d+\.\d+)"#
+        version "geoipupdate" "--version" \
+                match=#"geoipupdate (?<version>\d+\.\d+\.\d+)"#
         versions git "https://github.com/maxmind/geoipupdate" require-asset=#true
         default-version "8.0.0"
-        // Credentials: the account and licence key of the databases.
-        secret-name GEOIPUPDATE_ACCOUNT_ID GEOIPUPDATE_LICENSE_KEY
         provide host
         provide recipe {
             fetch "https://github.com/maxmind/geoipupdate/releases/download/v{version}/geoipupdate_{version}_{os}_{arch}.tar.gz" {
                 os linux="linux" macos="darwin"
                 arch x64="amd64" arm64="arm64"
-                sha256-from "https://github.com/maxmind/geoipupdate/releases/download/v{version}/geoipupdate_{version}_checksums.txt" format=list name="{file}"
+                sha256-from "https://github.com/maxmind/geoipupdate/releases/download/v{version}/geoipupdate_{version}_checksums.txt" \
+                        format=list name="{file}"
             }
-            unpack tar strip=1 as="bin"
+            unpack tar as="bin" strip=1
             bin geoipupdate "bin/geoipupdate"
         }
+        // Credentials: the account and licence key of the databases.
+        secret-name GEOIPUPDATE_ACCOUNT_ID GEOIPUPDATE_LICENSE_KEY
     }
     tool gojq {
         about "A pure Go implementation of jq"
@@ -97,10 +102,11 @@ profile utilities layer=ecosystem {
         // The project publishes no checksum: the first download is
         // recorded in the local lock and every later one checked.
         provide recipe {
-            fetch linux="https://github.com/itchyny/gojq/releases/download/v{version}/gojq_v{version}_linux_{arch}.tar.gz" macos="https://github.com/itchyny/gojq/releases/download/v{version}/gojq_v{version}_darwin_{arch}.zip" {
+            fetch linux="https://github.com/itchyny/gojq/releases/download/v{version}/gojq_v{version}_linux_{arch}.tar.gz" \
+                    macos="https://github.com/itchyny/gojq/releases/download/v{version}/gojq_v{version}_darwin_{arch}.zip" {
                 arch x64="amd64" arm64="arm64"
             }
-            unpack auto strip=1 as="bin"
+            unpack auto as="bin" strip=1
             bin gojq "bin/gojq"
         }
     }
@@ -114,9 +120,10 @@ profile utilities layer=ecosystem {
             fetch "https://github.com/charmbracelet/gum/releases/download/v{version}/gum_{version}_{os}_{arch}.tar.gz" {
                 os linux="Linux" macos="Darwin"
                 arch x64="x86_64" arm64="arm64"
-                sha256-from "https://github.com/charmbracelet/gum/releases/download/v{version}/checksums.txt" format=list name="{file}"
+                sha256-from "https://github.com/charmbracelet/gum/releases/download/v{version}/checksums.txt" \
+                        format=list name="{file}"
             }
-            unpack tar strip=1 as="bin"
+            unpack tar as="bin" strip=1
             bin gum "bin/gum"
         }
     }
@@ -130,9 +137,11 @@ profile utilities layer=ecosystem {
         // recorded in the local lock and every later one checked.
         provide recipe {
             fetch "https://github.com/sharkdp/hyperfine/releases/download/v{version}/hyperfine-v{version}-{triple}.tar.gz" {
-                triple linux-x64="x86_64-unknown-linux-gnu" linux-arm64="aarch64-unknown-linux-gnu" macos-x64="x86_64-apple-darwin" macos-arm64="aarch64-apple-darwin"
+                triple linux-x64="x86_64-unknown-linux-gnu" \
+                        linux-arm64="aarch64-unknown-linux-gnu" macos-x64="x86_64-apple-darwin" \
+                        macos-arm64="aarch64-apple-darwin"
             }
-            unpack tar strip=1 as="bin"
+            unpack tar as="bin" strip=1
             bin hyperfine "bin/hyperfine"
         }
     }
@@ -141,51 +150,57 @@ profile utilities layer=ecosystem {
         version "jira" "version" match=#"(?<version>\d+\.\d+\.\d+)"#
         versions git "https://github.com/ankitpokhrel/jira-cli" require-asset=#true
         default-version "1.7.0"
+        provide host
+        provide recipe {
+            fetch "https://github.com/ankitpokhrel/jira-cli/releases/download/v{version}/jira_{version}_{os}_{arch}.tar.gz" {
+                os linux="linux" macos="macOS"
+                arch x64="x86_64" arm64="arm64"
+                sha256-from "https://github.com/ankitpokhrel/jira-cli/releases/download/v{version}/checksums.txt" \
+                        format=list name="{file}"
+            }
+            unpack tar strip=1
+            bin jira "bin/jira"
+        }
         // Credentials: an API token beside the configuration jira init
         // writes.
         secret-name JIRA_API_TOKEN
         login "~/.config/.jira/.config.yml" {
             hint "jira init"
         }
-        provide host
-        provide recipe {
-            fetch "https://github.com/ankitpokhrel/jira-cli/releases/download/v{version}/jira_{version}_{os}_{arch}.tar.gz" {
-                os linux="linux" macos="macOS"
-                arch x64="x86_64" arm64="arm64"
-                sha256-from "https://github.com/ankitpokhrel/jira-cli/releases/download/v{version}/checksums.txt" format=list name="{file}"
-            }
-            unpack tar strip=1
-            bin jira "bin/jira"
-        }
     }
     tool jq {
         about "A command-line JSON processor"
         version "jq" "--version" match=#"jq-(?<version>\d+\.\d+(?:\.\d+)?)"#
-        versions git "https://github.com/jqlang/jq" tag=#"^jq-(?<version>\d+\.\d+(?:\.\d+)?)$"#
+        versions git "https://github.com/jqlang/jq" \
+                tag=#"^jq-(?<version>\d+\.\d+(?:\.\d+)?)$"#
         default-version "1.8.2"
         provide host
         provide recipe {
-            fetch "https://github.com/jqlang/jq/releases/download/{version.raw}/jq-{os}-{arch}" as="bin/jq" {
+            fetch "https://github.com/jqlang/jq/releases/download/{version.raw}/jq-{os}-{arch}" \
+                    as="bin/jq" {
                 os linux="linux" macos="macos"
                 arch x64="amd64" arm64="arm64"
-                sha256-from "https://github.com/jqlang/jq/releases/download/{version.raw}/sha256sum.txt" format=list name="jq-{os}-{arch}"
+                sha256-from "https://github.com/jqlang/jq/releases/download/{version.raw}/sha256sum.txt" \
+                        format=list name="jq-{os}-{arch}"
             }
             bin jq "bin/jq"
         }
     }
     tool mise {
         about "A polyglot tool version manager and task runner"
+        env MISE_YES "0"
+        env MISE_DISABLE_UPDATE_CHECK "1"
         version "mise" "--version" match=#"^(?<version>\d+\.\d+\.\d+)"#
         versions git "https://github.com/jdx/mise" require-asset=#true
         default-version "2026.11.8"
-        env MISE_YES "0"
-        env MISE_DISABLE_UPDATE_CHECK "1"
         provide host
         provide recipe {
-            fetch "https://github.com/jdx/mise/releases/download/v{version}/mise-v{version}-{os}-{arch}" as="bin/mise" {
+            fetch "https://github.com/jdx/mise/releases/download/v{version}/mise-v{version}-{os}-{arch}" \
+                    as="bin/mise" {
                 os linux="linux" macos="macos"
                 arch x64="x64" arm64="arm64"
-                sha256-from "https://github.com/jdx/mise/releases/download/v{version}/SHASUMS256.txt" format=list name="./mise-v{version}-{os}-{arch}"
+                sha256-from "https://github.com/jdx/mise/releases/download/v{version}/SHASUMS256.txt" \
+                        format=list name="./mise-v{version}-{os}-{arch}"
             }
             bin mise "bin/mise"
         }
@@ -193,14 +208,16 @@ profile utilities layer=ecosystem {
     tool sp {
         about "The SolidPing command line; needs a SolidPing server"
         version "sp" "--version" match=#"sp version (?<version>\d+\.\d+\.\d+)"#
-        versions git "https://github.com/fclairamb/solidping" tag=#"^v(?<version>\d+\.\d+\.\d+)$"# require-asset=#true
+        versions git "https://github.com/fclairamb/solidping" \
+                tag=#"^v(?<version>\d+\.\d+\.\d+)$"# require-asset=#true
         default-version "0.49.2"
         provide host
         provide recipe {
             fetch "https://github.com/fclairamb/solidping/releases/download/v{version}/sp-{os}-{arch}.gz" {
                 os linux="linux" macos="darwin"
                 arch x64="amd64" arm64="arm64"
-                sha256-from "https://github.com/fclairamb/solidping/releases/download/v{version}/sp-checksums.txt" format=list name="{file}"
+                sha256-from "https://github.com/fclairamb/solidping/releases/download/v{version}/sp-checksums.txt" \
+                        format=list name="{file}"
             }
             unpack gunzip as="bin/sp"
             bin sp "bin/sp"
@@ -214,10 +231,12 @@ profile utilities layer=ecosystem {
         provide host
         provide recipe {
             fetch "https://github.com/watchexec/watchexec/releases/download/v{version}/watchexec-{version}-{triple}.tar.xz" {
-                triple linux-x64="x86_64-unknown-linux-musl" linux-arm64="aarch64-unknown-linux-musl" macos-x64="x86_64-apple-darwin" macos-arm64="aarch64-apple-darwin"
+                triple linux-x64="x86_64-unknown-linux-musl" \
+                        linux-arm64="aarch64-unknown-linux-musl" macos-x64="x86_64-apple-darwin" \
+                        macos-arm64="aarch64-apple-darwin"
                 sha256-from "{url}.sha256"
             }
-            unpack tar strip=1 as="bin"
+            unpack tar as="bin" strip=1
             bin watchexec "bin/watchexec"
         }
     }
@@ -247,10 +266,12 @@ profile utilities layer=ecosystem {
         // The checksums file has one column per hash; SHA-256 is the 19th,
         // after the file name, as checksums_hashes_order says.
         provide recipe {
-            fetch "https://github.com/mikefarah/yq/releases/download/v{version}/yq_{os}_{arch}" as="bin/yq" {
+            fetch "https://github.com/mikefarah/yq/releases/download/v{version}/yq_{os}_{arch}" \
+                    as="bin/yq" {
                 os linux="linux" macos="darwin"
                 arch x64="amd64" arm64="arm64"
-                sha256-from "https://github.com/mikefarah/yq/releases/download/v{version}/checksums" name="yq_{os}_{arch}" column=19
+                sha256-from "https://github.com/mikefarah/yq/releases/download/v{version}/checksums" \
+                        name="yq_{os}_{arch}" column=19
             }
             bin yq "bin/yq"
         }
@@ -272,36 +293,36 @@ profile utilities layer=ecosystem {
     action dotenvx-run kind=run tool=utilities.dotenvx {
         about "Runs the resolved dotenvx with the arguments given"
         on repo
-        secret DOTENV_PRIVATE_KEY {
-            optional #true
-        }
         run "dotenvx" {
             ok 0
             parse core.exit
+        }
+        secret DOTENV_PRIVATE_KEY {
+            optional #true
         }
     }
     action fzf-run kind=run tool=utilities.fzf {
         about "Runs the resolved fzf with the arguments given"
         on repo
-        interactive #true
         run "fzf" {
             ok 0
             parse core.exit
         }
+        interactive #true
     }
     action geoipupdate-run kind=run tool=utilities.geoipupdate {
         about "Runs the resolved geoipupdate with the arguments given"
         on repo
+        run "geoipupdate" {
+            ok 0
+            parse core.exit
+        }
+        network #true
         secret GEOIPUPDATE_ACCOUNT_ID {
             optional #true
         }
         secret GEOIPUPDATE_LICENSE_KEY {
             optional #true
-        }
-        network #true
-        run "geoipupdate" {
-            ok 0
-            parse core.exit
         }
     }
     action gojq-run kind=run tool=utilities.gojq {
@@ -315,11 +336,11 @@ profile utilities layer=ecosystem {
     action gum-run kind=run tool=utilities.gum {
         about "Runs the resolved gum with the arguments given"
         on repo
-        interactive #true
         run "gum" {
             ok 0
             parse core.exit
         }
+        interactive #true
     }
     action hyperfine-run kind=run tool=utilities.hyperfine {
         about "Runs the resolved hyperfine with the arguments given"
@@ -332,13 +353,13 @@ profile utilities layer=ecosystem {
     action jira-run kind=run tool=utilities.jira {
         about "Runs the resolved jira with the arguments given"
         on repo
-        secret JIRA_API_TOKEN {
-            optional #true
-        }
-        network #true
         run "jira" {
             ok 0
             parse core.exit
+        }
+        network #true
+        secret JIRA_API_TOKEN {
+            optional #true
         }
     }
     action jq-run kind=run tool=utilities.jq {
@@ -360,11 +381,11 @@ profile utilities layer=ecosystem {
     action sp-run kind=run tool=utilities.sp {
         about "Runs the resolved sp with the arguments given"
         on repo
-        network #true
         run "sp" {
             ok 0
             parse core.exit
         }
+        network #true
     }
     action watchexec-run kind=run tool=utilities.watchexec {
         about "Runs the resolved watchexec with the arguments given"
@@ -377,11 +398,11 @@ profile utilities layer=ecosystem {
     action xurl-run kind=run tool=utilities.xurl {
         about "Runs the resolved xurl with the arguments given"
         on repo
-        network #true
         run "xurl" {
             ok 0
             parse core.exit
         }
+        network #true
     }
     action yq-run kind=run tool=utilities.yq {
         about "Runs the resolved yq with the arguments given"

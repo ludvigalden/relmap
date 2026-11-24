@@ -17,23 +17,25 @@ profile sql layer=ecosystem {
     // Atlas publishes is under its own terms.
     tool atlas {
         about "Atlas, schema migrations as code (community edition)"
-        version "atlas" "version" match=#"atlas (?:community )?version v?(?<version>\d+\.\d+\.\d+)"#
-        versions git "https://github.com/ariga/atlas" require-asset=#true
-        default-version "1.3.0"
         env ATLAS_NO_UPDATE_NOTIFIER "1"
         env ATLAS_NO_UPGRADE_SUGGESTIONS "1"
-        // Credentials: an Atlas Cloud token.
-        secret-name ATLAS_TOKEN
+        version "atlas" "version" \
+                match=#"atlas (?:community )?version v?(?<version>\d+\.\d+\.\d+)"#
+        versions git "https://github.com/ariga/atlas" require-asset=#true
+        default-version "1.3.0"
         provide host
         provide recipe {
-            fetch "https://release.ariga.io/atlas/atlas-community-{os}-{arch}-v{version}" as="bin/atlas" {
+            size "42MB"
+            fetch "https://release.ariga.io/atlas/atlas-community-{os}-{arch}-v{version}" \
+                    as="bin/atlas" {
                 os linux="linux" macos="darwin"
                 arch x64="amd64" arm64="arm64"
                 sha256-from "https://release.ariga.io/atlas/atlas-community-{os}-{arch}-v{version}.sha256"
             }
-            size "42MB"
             bin atlas "bin/atlas"
         }
+        // Credentials: an Atlas Cloud token.
+        secret-name ATLAS_TOKEN
     }
     // Upstream publishes no digest: the first download is recorded and
     // holds from then on.
@@ -44,11 +46,12 @@ profile sql layer=ecosystem {
         default-version "2.38.1"
         provide host
         provide recipe {
-            fetch "https://github.com/amacneil/dbmate/releases/download/v{version}/dbmate-{os}-{arch}" as="bin/dbmate" {
+            size "34MB"
+            fetch "https://github.com/amacneil/dbmate/releases/download/v{version}/dbmate-{os}-{arch}" \
+                    as="bin/dbmate" {
                 os linux="linux" macos="macos"
                 arch x64="amd64" arm64="arm64"
             }
-            size "34MB"
             bin dbmate "bin/dbmate"
         }
     }
@@ -59,12 +62,12 @@ profile sql layer=ecosystem {
         default-version "4.20.1"
         provide host
         provide recipe {
+            size "18MB"
             fetch "https://github.com/golang-migrate/migrate/releases/download/v{version}/migrate.{os}-{arch}.tar.gz" {
                 os linux="linux" macos="darwin"
                 arch x64="amd64" arm64="arm64"
                 sha256-from "https://github.com/golang-migrate/migrate/releases/download/v{version}/sha256sum.txt"
             }
-            size "18MB"
             unpack tar as="bin"
             bin migrate "bin/migrate"
         }
@@ -78,11 +81,11 @@ profile sql layer=ecosystem {
         default-version "1.31.1"
         provide host
         provide recipe {
+            size "15MB"
             fetch "https://github.com/sqlc-dev/sqlc/releases/download/v{version}/sqlc_{version}_{os}_{arch}.tar.gz" {
                 os linux="linux" macos="darwin"
                 arch x64="amd64" arm64="arm64"
             }
-            size "15MB"
             unpack tar as="bin"
             bin sqlc "bin/sqlc"
         }
@@ -94,11 +97,12 @@ profile sql layer=ecosystem {
         default-version "0.44.0"
         provide host
         provide recipe {
+            size "10MB"
             fetch "https://github.com/quarylabs/sqruff/releases/download/v{version}/sqruff-{triple}.tar.gz" {
-                triple linux-x64="linux-x86_64-musl" linux-arm64="linux-aarch64-musl" macos-x64="darwin-x86_64" macos-arm64="darwin-aarch64"
+                triple linux-x64="linux-x86_64-musl" linux-arm64="linux-aarch64-musl" \
+                        macos-x64="darwin-x86_64" macos-arm64="darwin-aarch64"
                 sha256-from "https://github.com/quarylabs/sqruff/releases/download/v{version}/sqruff-{triple}.tar.gz.sha256"
             }
-            size "10MB"
             unpack tar as="bin"
             bin sqruff "bin/sqruff"
         }
@@ -111,7 +115,7 @@ profile sql layer=ecosystem {
     // sqlc's compiler: `FILE:LINE:COLUMN: MESSAGE` under a `# package`
     // header, or `FILE: QUERY: RULE: MESSAGE` from a vet rule.
     parser sqlc format=lines {
-        skip #"^# package"#
+        skip "^# package"
         match #"^(?<path>[^:\s]+):(?<line>\d+):(?<column>\d+): (?<message>.+)$"#
         match #"^(?<path>[^:\s]+): [^:\s]+: (?<rule>[^:]+): (?<message>.+)$"#
         rule default="sqlc"
@@ -157,19 +161,20 @@ profile sql layer=ecosystem {
         on units {
             kinds sqlc-project
         }
-        inputs "*.sql"
         var out {
             read yaml "sqlc.yaml" "/sql/*/gen/*/out"
             read yaml "sqlc.yml" "/sql/*/gen/*/out"
             read json "sqlc.json" "/sql/*/gen/*/out"
         }
+        inputs "*.sql"
         outputs "./{var.out}/**"
         // The diff, and a query that does not compile, on stderr.
         check "sqlc" "diff" {
             ok 0
             findings 1
             stream stderr
-            parse sql.sqlc-diff rule="sqlc-generate" severity=error message="The generated code is not up to date" fixable=#true
+            parse sql.sqlc-diff rule="sqlc-generate" severity=error \
+                    message="The generated code is not up to date" fixable=#true
             parse sql.sqlc
         }
         run "sqlc" "generate"
@@ -198,8 +203,8 @@ profile sql layer=ecosystem {
             classes sql-source
             not-tags generated fixture
         }
-        config ".sqruff" required=#true
         group config
+        config ".sqruff" required=#true
         check "sqruff" "lint" "--parsing-errors" "--format" "json" "{files}" {
             ok 0
             findings 1
@@ -222,7 +227,8 @@ profile sql layer=ecosystem {
             read line "atlas.hcl" #"^\s*env\s+"(?<env>[^"]+)""# capture="env"
             default "dev"
         }
-        check "atlas" "migrate" "lint" "--env" "{var.env}" "--latest" "1" "--format" #"{{{{ range .Files }}}}{{{{ $f := .Name }}}}{{{{ range .Reports }}}}{{{{ range .Diagnostics }}}}{{{{ $.Env.Dir }}}}/{{{{ $f }}}}: {{{{ .Code }}}}: {{{{ .Text }}}}{{{{ "\n" }}}}{{{{ end }}}}{{{{ end }}}}{{{{ if and .Error (not .Reports) }}}}{{{{ $.Env.Dir }}}}/{{{{ .Name }}}}: error: {{{{ .Error }}}}{{{{ "\n" }}}}{{{{ end }}}}{{{{ end }}}}"# {
+        check "atlas" "migrate" "lint" "--env" "{var.env}" "--latest" "1" "--format" \
+                #"{{{{ range .Files }}}}{{{{ $f := .Name }}}}{{{{ range .Reports }}}}{{{{ range .Diagnostics }}}}{{{{ $.Env.Dir }}}}/{{{{ $f }}}}: {{{{ .Code }}}}: {{{{ .Text }}}}{{{{ "\n" }}}}{{{{ end }}}}{{{{ end }}}}{{{{ if and .Error (not .Reports) }}}}{{{{ $.Env.Dir }}}}/{{{{ .Name }}}}: error: {{{{ .Error }}}}{{{{ "\n" }}}}{{{{ end }}}}{{{{ end }}}}"# {
             ok 0
             findings 1
             parse sql.atlas-lint
@@ -234,10 +240,10 @@ profile sql layer=ecosystem {
     action atlas-run kind=run tool=sql.atlas {
         about "Runs atlas with the arguments given after --"
         on repo
+        run "atlas"
         secret ATLAS_TOKEN {
             optional #true
         }
-        run "atlas"
     }
     action dbmate-run kind=run tool=sql.dbmate {
         about "Runs dbmate with the arguments given after --"

@@ -4,5 +4,9 @@ change files-fixable {
     impact public
     touches "tools/relmap"
     commit "e7fa52aa3208776981904075b6466107413c68bc"
-    detail "The files task marked every owned file that is not current fixable, though relmap fix writes neither one git shows modified and unstaged nor a committed file the map has not adopted. Only the files fix would write are fixable now."
+    detail """
+        The files task marked every owned file that is not current fixable, though \
+        relmap fix writes neither one git shows modified and unstaged nor a committed \
+        file the map has not adopted. Only the files fix would write are fixable now.
+        """
 }

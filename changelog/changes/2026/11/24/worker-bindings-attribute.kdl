@@ -4,5 +4,16 @@ change worker-bindings-attribute {
     impact public
     touches "context" "input:library" "pkg/rs/map-kdl" "pkg/rs/map-model"
     commit "c7ac788e97d7b1b2568100a19e7c60fd92cb4fe4"
-    detail "A topology input's binding inference reads, beside the nested *_binding blocks, each entry of a top-level block's bindings attribute: a map or a list of object literals naming their kind in a literal type, as the provider's cloudflare_workers_script and a module wrapping it write them. The calling worker is the block's literal name, else its script_name. A binding kind's target=ATTR names the attribute that holds the bound worker (service when unset), so a module naming it in ref is read by an inference of the map's own profile. A worker is also known by the id the map declares for its unit, so a worker without a wrangler config resolves. Only literals are read; a binding naming no unit still makes no edge."
+    detail """
+        A topology input's binding inference reads, beside the nested *_binding \
+        blocks, each entry of a top-level block's bindings attribute: a map or a list \
+        of object literals naming their kind in a literal type, as the provider's \
+        cloudflare_workers_script and a module wrapping it write them. The calling \
+        worker is the block's literal name, else its script_name. A binding kind's \
+        target=ATTR names the attribute that holds the bound worker (service when \
+        unset), so a module naming it in ref is read by an inference of the map's own \
+        profile. A worker is also known by the id the map declares for its unit, so a \
+        worker without a wrangler config resolves. Only literals are read; a binding \
+        naming no unit still makes no edge.
+        """
 }

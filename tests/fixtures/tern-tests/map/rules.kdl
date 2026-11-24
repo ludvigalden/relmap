@@ -88,10 +88,13 @@ repo tern {
         root "fixtures"
         discover static files "*.tsv" "*.txt"
         select case
+        exercises "tools/tern" "tools/tern-gen" "tools/syncd" "services/api" \
+                "services/notify" "apps/console" "content/docs" "pkg/rs/ledger" "pkg/rs/report" \
+                "pkg/es/cli" "pkg/es/client" "pkg/es/runtime" "pkg/es/carrier-darwin-arm64" \
+                "pkg/es/carrier-linux-x64" "." "input:rates"
+        uses "data/rates/**" "contracts/openapi/api.yaml" "design/tokens.json"
         requires stack
         tags ledger
-        exercises "tools/tern" "tools/tern-gen" "tools/syncd" "services/api" "services/notify" "apps/console" "content/docs" "pkg/rs/ledger" "pkg/rs/report" "pkg/es/cli" "pkg/es/client" "pkg/es/runtime" "pkg/es/carrier-darwin-arm64" "pkg/es/carrier-linux-x64" "." "input:rates"
-        uses "data/rates/**" "contracts/openapi/api.yaml" "design/tokens.json"
         engine "Cargo.toml" "pnpm-lock.yaml"
         relate "history.tsv" {
             exercises "pkg/rs/ledger"

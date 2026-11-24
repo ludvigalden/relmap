@@ -10,12 +10,16 @@ schema map version="0" {
     types {
         // How the generated .gitignore treats a path nothing names.
         enum GitignoreMode {
-            member allowlist description="Everything at the top is ignored, then the tracked set is re-included"
-            member denylist description="Only the ignore lines: what nothing ignores is kept"
+            member allowlist description="""
+                Everything at the top is ignored, then the tracked set is re-included
+                """
+            member denylist \
+                    description="Only the ignore lines: what nothing ignores is kept"
         }
         // The grammar a commit subject follows.
         enum CommitStyle {
-            member conventional description="TYPE(SCOPE)!: DESCRIPTION, TYPE one of the conventional types"
+            member conventional \
+                    description="TYPE(SCOPE)!: DESCRIPTION, TYPE one of the conventional types"
         }
 
         // `gitignore { mode … }`: how the map's .gitignore is written.
@@ -69,7 +73,7 @@ schema map version="0" {
         // A trailer's key as git reads it: a word of letters, digits and
         // hyphens, or the one spaced key of Conventional Commits.
         string TrailerKey {
-            pattern #"^([A-Za-z0-9][A-Za-z0-9-]*|BREAKING CHANGE)$"#
+            pattern "^([A-Za-z0-9][A-Za-z0-9-]*|BREAKING CHANGE)$"
         }
         // The rules a commit message follows, and the identities a commit
         // may be authored and committed as. The rules belong to the
@@ -203,11 +207,11 @@ schema map version="0" {
                 children track
             }
         }
-        children about max-occurs=1
         identity {
             domain actions
             compose qualified-name namespace name
         }
+        children about max-occurs=1
     }
     node ignore type=Ignore parent=ignore-set {
         field patterns {

@@ -165,13 +165,13 @@ schema map version="0" {
                 children infer
             }
         }
-        children within max-occurs=1
-        children identity max-occurs=1
-        children envs max-occurs=1
         identity {
             domain kinds
             compose qualified-name name
         }
+        children within max-occurs=1
+        children identity max-occurs=1
+        children envs max-occurs=1
     }
 
     node part role=declaration type=Kind parent=profile {
@@ -203,12 +203,12 @@ schema map version="0" {
                 children infer
             }
         }
-        children within max-occurs=1
-        children identity max-occurs=1
         identity {
             domain kinds
             compose qualified-name name
         }
+        children within max-occurs=1
+        children identity max-occurs=1
     }
 
     node marker type=Marker {
@@ -365,6 +365,8 @@ schema map version="0" {
         field target property=target
     }
 
-    reference KindRef target=Kind codec=NameSpelling lookup=kinds qualification=explicit
-    reference InferenceRef target=InferenceDef codec=NameSpelling lookup=inferences qualification=explicit
+    reference KindRef target=Kind codec=NameSpelling lookup=kinds \
+            qualification=explicit
+    reference InferenceRef target=InferenceDef codec=NameSpelling lookup=inferences \
+            qualification=explicit
 }

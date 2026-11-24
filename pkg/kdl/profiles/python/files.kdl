@@ -20,9 +20,9 @@ profile python layer=ecosystem {
         path ".ruff.toml" "ruff.toml"
         for python.ruff
         when "not toml pyproject.toml /tool/ruff"
-        content #"""
+        content """
             line-length = "{style.python-source.line-width}"
             indent-width = "{style.python-source.indent-width}"
-            """#
+            """
     }
 }

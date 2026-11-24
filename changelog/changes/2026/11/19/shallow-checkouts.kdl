@@ -4,5 +4,14 @@ change shallow-checkouts {
     impact public
     touches "pkg/rs/changelog-model" "pkg/rs/diagnostics" "tools/relmap" "@repo"
     commit "21b24d0a9f0122d3969eff64236973be37581bc6"
-    detail "In a shallow clone refs check reported commits beyond the cut as no such commit, suggested rewrite records for them and exited 1. A commit the clone does not hold now reads not in this shallow clone, no rewrite is suggested for it, the run ends with a line saying the checkout is shallow and how to deepen it, and the exit is 3: the result vouches for nothing. list refs, coverage, decide, explain, lock suggest and the changes verbs do the same where the cut stops them; coverage with --base judges normally when every merge base is in the clone."
+    detail """
+        In a shallow clone refs check reported commits beyond the cut as no such \
+        commit, suggested rewrite records for them and exited 1. A commit the clone \
+        does not hold now reads not in this shallow clone, no rewrite is suggested for \
+        it, the run ends with a line saying the checkout is shallow and how to deepen \
+        it, and the exit is 3: the result vouches for nothing. list refs, coverage, \
+        decide, explain, lock suggest and the changes verbs do the same where the cut \
+        stops them; coverage with --base judges normally when every merge base is in \
+        the clone.
+        """
 }

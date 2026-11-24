@@ -10,13 +10,13 @@ repo demo {
         on files {
             classes text
         }
-        needs demo.build
         run "stub" "exit" "5" {
             ok 0
             findings 1
             parse demo.tap
             outcome skip exit=5 reason="no-tests-collected"
         }
+        needs demo.build
     }
     action other kind=test tool=demo.stub default=off {
         on files {

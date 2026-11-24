@@ -3,14 +3,14 @@
 repo demo {
     action told kind=lint tool=demo.stub {
         on repo
-        check "sh" "-c" "echo \"told $0\" >> \"$SLOTLOG\"" "{slots}" {
+        check "sh" "-c" #"echo "told $0" >> "$SLOTLOG""# "{slots}" {
             ok 0
         }
     }
     action pair kind=lint tool=demo.stub {
         on repo
         slots 2
-        check "sh" "-c" "echo \"pair $0\" >> \"$SLOTLOG\"" "{slots}" {
+        check "sh" "-c" #"echo "pair $0" >> "$SLOTLOG""# "{slots}" {
             ok 0
         }
     }

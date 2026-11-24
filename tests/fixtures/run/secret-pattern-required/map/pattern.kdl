@@ -3,7 +3,7 @@
 repo demo {
     action fetch kind=run tool=demo.stub {
         on repo
-        secret "DEMO_REG_*_TOKEN"
         run "stub" "env" "DEMO_REG_ALPHA_TOKEN"
+        secret "DEMO_REG_*_TOKEN"
     }
 }

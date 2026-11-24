@@ -4,5 +4,15 @@ change references-select-members {
     impact public
     touches "context" "input:library" "pkg/rs/map-kdl" "pkg/rs/run-model"
     commit "a2d3736ed7e35dcce46feffe19e21e0ab76dd820"
-    detail "An action on files declares references KEY…: each member is read for those keys, in YAML and JSON alike, and a value that names a file by a relative path (what precedes #) is a file the member reads, as is what that file references in turn. A request for one of those files, a path the pre-commit hook stages included, selects the member, and the file counts as checked. api.spectral-lint follows $ref, so a path file of a split OpenAPI document staged alone is linted through the document instead of being skipped as no-targets. vet map refuses references on an action that is not on files (RELMAP-RUN009)."
+    detail """
+        An action on files declares references KEY…: each member is read for those \
+        keys, in YAML and JSON alike, and a value that names a file by a relative path \
+        (what precedes #) is a file the member reads, as is what that file references \
+        in turn. A request for one of those files, a path the pre-commit hook stages \
+        included, selects the member, and the file counts as checked. \
+        api.spectral-lint follows $ref, so a path file of a split OpenAPI document \
+        staged alone is linted through the document instead of being skipped as \
+        no-targets. vet map refuses references on an action that is not on files \
+        (RELMAP-RUN009).
+        """
 }

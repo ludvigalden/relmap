@@ -4,5 +4,12 @@ change zero-major-breaking-category {
     impact public
     touches "pkg/rs/map-model"
     commit "6c87e1696508f2501668848aa051ea6917645b7c"
-    detail "A change is breaking when its impact is breaking or its category bumps the major. zero-major used to apply only to the first, so a change filed under category breaking moved a 0.x line to 1.0.0; it now takes the zero-major bump (minor by default) while the line is at 0.x, and the major bump from 1.0 on. affected, pending, version and export derive the next version through the one rule."
+    detail """
+        A change is breaking when its impact is breaking or its category bumps the \
+        major. zero-major used to apply only to the first, so a change filed under \
+        category breaking moved a 0.x line to 1.0.0; it now takes the zero-major bump \
+        (minor by default) while the line is at 0.x, and the major bump from 1.0 on. \
+        affected, pending, version and export derive the next version through the one \
+        rule.
+        """
 }

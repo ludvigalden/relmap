@@ -13,7 +13,8 @@ repo demo {
         var level {
             read json "strict.json" "/level"
         }
-        require "{var.level}" at-least="2" when="json {config} /strict equals=#true" why="strict mode needs level 2"
+        require "{var.level}" at-least="2" why="strict mode needs level 2" \
+                when="json {config} /strict equals=#true"
         check "stub" "exit" "0" {
             ok 0
         }

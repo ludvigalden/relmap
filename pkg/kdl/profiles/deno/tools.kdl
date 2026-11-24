@@ -12,21 +12,21 @@ profile deno layer=ecosystem {
 
     tool deno {
         about "The Deno runtime"
-        version "deno" "--version" match=#"deno (?<version>\d+\.\d+\.\d+)"#
-        pin line ".dvmrc" #"^\s*v?(?<version>\d+\.\d+\.\d+)\s*$"#
-        versions git "https://github.com/denoland/deno" require-asset=#true
-        default-version "2.9.8"
         // Deno must neither look for updates nor ask for permissions.
         env DENO_NO_UPDATE_CHECK "1"
         env DENO_NO_PROMPT "1"
         env NO_COLOR "1"
+        version "deno" "--version" match=#"deno (?<version>\d+\.\d+\.\d+)"#
+        versions git "https://github.com/denoland/deno" require-asset=#true
+        default-version "2.9.8"
+        pin line ".dvmrc" #"^\s*v?(?<version>\d+\.\d+\.\d+)\s*$"#
         cache modules env=DENO_DIR scope=user
-        // Credentials: the tokens of private module hosts.
-        secret-name DENO_AUTH_TOKENS
         provide host
         provide recipe when="version >= 2.0.1" {
             fetch "https://github.com/denoland/deno/releases/download/v{version}/deno-{triple}.zip" {
-                triple linux-x64="x86_64-unknown-linux-gnu" linux-arm64="aarch64-unknown-linux-gnu" macos-x64="x86_64-apple-darwin" macos-arm64="aarch64-apple-darwin"
+                triple linux-x64="x86_64-unknown-linux-gnu" \
+                        linux-arm64="aarch64-unknown-linux-gnu" macos-x64="x86_64-apple-darwin" \
+                        macos-arm64="aarch64-apple-darwin"
                 sha256-from "{url}.sha256sum"
             }
             unpack unzip as="bin"
@@ -35,11 +35,15 @@ profile deno layer=ecosystem {
         // Earlier releases publish no digest.
         provide recipe {
             fetch "https://github.com/denoland/deno/releases/download/v{version}/deno-{triple}.zip" {
-                triple linux-x64="x86_64-unknown-linux-gnu" linux-arm64="aarch64-unknown-linux-gnu" macos-x64="x86_64-apple-darwin" macos-arm64="aarch64-apple-darwin"
+                triple linux-x64="x86_64-unknown-linux-gnu" \
+                        linux-arm64="aarch64-unknown-linux-gnu" macos-x64="x86_64-apple-darwin" \
+                        macos-arm64="aarch64-apple-darwin"
             }
             unpack unzip as="bin"
             bin deno "bin/deno"
         }
+        // Credentials: the tokens of private module hosts.
+        secret-name DENO_AUTH_TOKENS
     }
 
     // A project that does not type-check is neither linted nor tested;
@@ -54,7 +58,7 @@ profile deno layer=ecosystem {
 
     // `deno fmt --check`: a diff per file, headed `from PATH:`.
     parser fmt format=lines {
-        match #"^from (?<path>.+):$"#
+        match "^from (?<path>.+):$"
     }
     // `deno lint --json`: one document; paths are file URLs, columns
     // count from zero.
@@ -90,18 +94,19 @@ profile deno layer=ecosystem {
     // file has a finding.
     action deno-fmt kind=format tool=deno.deno {
         about "Formats sources where a deno.json is"
-        concern format
         on files {
             classes es-source es-test markdown json-config
             not-tags generated fixture
         }
         group config
         config "deno.json" "deno.jsonc" required=#true
+        concern format
         check "deno" "fmt" "--check" "{files}" {
             ok 0
             findings 1
             stream stderr
-            parse deno.fmt rule="format" severity=error message="File is not formatted" fixable=#true
+            parse deno.fmt rule="format" severity=error message="File is not formatted" \
+                    fixable=#true
         }
         fix "deno" "fmt" "{files}"
     }
@@ -133,35 +138,35 @@ profile deno layer=ecosystem {
         }
         concern typecheck
         covers es-source es-test
-        network #true
         check "deno" "check" "." {
             ok 0
             findings 1
             stream stderr
             parse deno.check
         }
+        network #true
     }
     action deno-test kind=test tool=deno.deno {
         about "Runs a Deno project's tests"
         on units {
             kinds deno-project
         }
-        network #true
         run "deno" "test" "--reporter=junit" {
             ok 0
             findings 1
             parse core.junit
         }
+        network #true
     }
     action deno-run kind=run tool=deno.deno {
         about "Runs the resolved deno with the arguments given"
         on repo
-        secret DENO_AUTH_TOKENS {
-            optional #true
-        }
         run "deno" {
             ok 0
             parse core.exit
+        }
+        secret DENO_AUTH_TOKENS {
+            optional #true
         }
     }
 }

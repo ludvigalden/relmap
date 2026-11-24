@@ -43,7 +43,8 @@ profile relmap layer=ecosystem {
         about "relmap, at the version the repository pins"
         version "relmap" "--version" match=#"^relmap (?<version>\S+)"#
         // A release is a vX.Y.Z tag of relmap's repository.
-        versions git "https://github.com/ludvigalden/relmap" tag=#"^v(?<version>\d+\.\d+\.\d+)$"#
+        versions git "https://github.com/ludvigalden/relmap" \
+                tag=#"^v(?<version>\d+\.\d+\.\d+)$"#
         provide host
         provide recipe from=relmap.release {
             bin relmap "relmap"

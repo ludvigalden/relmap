@@ -1,6 +1,9 @@
 // A change summary one grapheme over the core limit of 72.
 change digest-timezone {
-    summary "Send digests at local midnight in caféééééééééééééééééééééééééééééééééééé"
+    summary """
+        Send digests at local midnight in \
+        caféééééééééééééééééééééééééééééééééééé
+        """
     category fixed
     touches "services/notify/src/digest.ts"
     commit "c0ffee0000000000000000000000000000000031"

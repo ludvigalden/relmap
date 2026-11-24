@@ -3,11 +3,13 @@
 repo demo {
     tool fn {
         version "fn" "--version" match=#"fn (?<version>\S+)"#
-        versions METHOD "file://{repo}/registry/fn" keys=#true path="versions" alias-path="dist-tags"
+        versions METHOD "file://{repo}/registry/fn" path="versions" \
+                alias-path="dist-tags" keys=#true
         pin "PIN"
         provide recipe {
             fetch "file://{repo}/dist/{version}/fn" as="bin/fn" {
-                sha512-from "file://{repo}/registry/fn" format=json path="versions.{version}.dist.integrity" encoding=sri
+                sha512-from "file://{repo}/registry/fn" format=json \
+                        path="versions.{version}.dist.integrity" encoding=sri
             }
             bin fn "bin/fn"
         }

@@ -37,20 +37,20 @@ repo demo {
         check "stub" "exit" "1" "Failed to parse the configuration" {
             ok 0
             findings 1
-            outcome error match=#"^Failed to parse .* configuration"#
             parse demo.gcc
+            outcome error match="^Failed to parse .* configuration"
         }
     }
     action uncaptured kind=test tool=demo.stub {
         on repo
-        needs demo.builder
         run "stub" "echo" "{capture.builder.tool}" {
             parse demo.tap
         }
+        needs demo.builder
     }
     action builder kind=build tool=demo.stub {
         on repo
-        run "stub" "echo" "{{\"name\":\"other\",\"path\":\"x\"}}" {
+        run "stub" "echo" #"{{"name":"other","path":"x"}}"# {
             capture key="name" value="path" {
                 where "name" equals="tool"
             }
@@ -58,15 +58,15 @@ repo demo {
     }
     action first kind=test tool=demo.stub {
         on repo
-        needs demo.second
         run "stub" "echo" "ok 1 - first" {
             parse demo.tap
         }
+        needs demo.second
     }
     action second kind=build tool=demo.stub {
         on repo
-        needs demo.first
         run "stub" "echo" "built"
+        needs demo.first
     }
     action unread kind=lint tool=demo.stub {
         on files {

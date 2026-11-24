@@ -4,5 +4,12 @@ change go-toolchain-patchless-line {
     impact public
     touches "context" "input:library"
     commit "1f61ca55e9326103c4f0c92fdbf3af722cdbef2f"
-    detail "go.go's recipe fetched the module proxy's toolchain archive named by the pin as written, so a go.mod whose go line has no patch (go 1.25) asked for go1.25, which the proxy does not serve, and the install failed. It now fetches go1.25.0, the release go itself reads such a line as; a go line or toolchain line with a patch is fetched as before, and any installed 1.25.x still satisfies the pin."
+    detail """
+        go.go's recipe fetched the module proxy's toolchain archive named by the pin \
+        as written, so a go.mod whose go line has no patch (go 1.25) asked for go1.25, \
+        which the proxy does not serve, and the install failed. It now fetches \
+        go1.25.0, the release go itself reads such a line as; a go line or toolchain \
+        line with a patch is fetched as before, and any installed 1.25.x still \
+        satisfies the pin.
+        """
 }

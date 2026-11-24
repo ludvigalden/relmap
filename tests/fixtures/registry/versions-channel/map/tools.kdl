@@ -3,7 +3,8 @@
 repo demo {
     tool ft {
         version "ft" "--version" match=#"ft (?<version>\S+)"#
-        versions git "file://{repo}/upstream" tag=#"^v(?<version>\d+\.\d+\.\d+(-[a-z0-9.]+)?)$"# require-asset=#true
+        versions git "file://{repo}/upstream" \
+                tag=#"^v(?<version>\d+\.\d+\.\d+(-[a-z0-9.]+)?)$"# require-asset=#true
         default-version "1.2.0"
         pin line ".ft-version" #"^(?<version>\S+)"#
         provide recipe {

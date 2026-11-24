@@ -33,8 +33,10 @@ repo tern {
 
     facet role {
         tag library parent=code description="A crate or package other units link"
-        tag internal-tool parent=code description="Built for this repository, never published"
-        tag binary-carrier description="An npm package whose payload is a prebuilt binary"
+        tag internal-tool parent=code \
+                description="Built for this repository, never published"
+        tag binary-carrier \
+                description="An npm package whose payload is a prebuilt binary"
     }
 
     // The per-version release records are generated; the class keeps them

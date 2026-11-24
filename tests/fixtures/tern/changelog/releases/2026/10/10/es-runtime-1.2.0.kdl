@@ -2,7 +2,10 @@
 // included through promotes, never copied.
 release es-runtime version="1.2.0" channel=stable {
     summary "Streaming results and safer retries"
-    paragraph "Results stream from tern as it produces them, and the runtime no longer retries after a non-transient exit."
+    paragraph """
+        Results stream from tern as it produces them, and the runtime no longer \
+        retries after a non-transient exit.
+        """
     promotes "1.2.0-beta.1"
     includes runtime-retry-fix
     compat tern ">=0.3.0 <0.5.0"

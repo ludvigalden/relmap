@@ -4,5 +4,21 @@ change heavy-checks {
     impact public
     touches "context" "input:library"
     commit "51503e7a1723a90a77f37f8f0820b299e8f00baa"
-    detail "The go library declares go.govulncheck-lint, labelled heavy: each call into a known vulnerability at its call site in the module, with the fixing version as its detail, read from govulncheck 1.9.0's report; it needs the network, and its tool is built with go install from the module proxy, checked against the checksum database. go.gremlins-test, labelled heavy and mutation and scoped, runs gremlins 0.6.0 (from its release archive, checked against the release's checksums) on one package a task from its module's root, the packages below excluded: each mutant is a test of the package's tests, and one that lived fails, with a finding at its position. The node library declares node.stryker-test, labelled heavy and mutation and scoped: a package's own StrykerJS mutates the request's files (a directory's sources), its sandbox in the task's temporary directory, and its clear-text report's counts are the verdicts, each survivor a finding with the mutated code. A plain check or test runs none of them: --with heavy, --with mutation or naming one does, and a mutation run needs the paths it is to mutate."
+    detail """
+        The go library declares go.govulncheck-lint, labelled heavy: each call into a \
+        known vulnerability at its call site in the module, with the fixing version as \
+        its detail, read from govulncheck 1.9.0's report; it needs the network, and \
+        its tool is built with go install from the module proxy, checked against the \
+        checksum database. go.gremlins-test, labelled heavy and mutation and scoped, \
+        runs gremlins 0.6.0 (from its release archive, checked against the release's \
+        checksums) on one package a task from its module's root, the packages below \
+        excluded: each mutant is a test of the package's tests, and one that lived \
+        fails, with a finding at its position. The node library declares \
+        node.stryker-test, labelled heavy and mutation and scoped: a package's own \
+        StrykerJS mutates the request's files (a directory's sources), its sandbox in \
+        the task's temporary directory, and its clear-text report's counts are the \
+        verdicts, each survivor a finding with the mutated code. A plain check or test \
+        runs none of them: --with heavy, --with mutation or naming one does, and a \
+        mutation run needs the paths it is to mutate.
+        """
 }

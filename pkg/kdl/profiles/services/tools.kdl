@@ -20,12 +20,12 @@ profile services layer=ecosystem {
         prune "tmp"
         provide host
         provide recipe {
+            size "5MB"
             fetch "https://github.com/air-verse/air/releases/download/v{version}/air_{version}_{os}_{arch}.tar.gz" {
                 os linux="linux" macos="darwin"
                 arch x64="amd64" arm64="arm64"
                 sha256-from "https://github.com/air-verse/air/releases/download/v{version}/air_{version}_checksums.txt"
             }
-            size "5MB"
             unpack tar as="bin"
             bin air "bin/air"
         }
@@ -37,12 +37,12 @@ profile services layer=ecosystem {
         default-version "2.11.9"
         provide host
         provide recipe {
+            size "18MB"
             fetch "https://github.com/caddyserver/caddy/releases/download/v{version}/caddy_{version}_{os}_{arch}.tar.gz" {
                 os linux="linux" macos="mac"
                 arch x64="amd64" arm64="arm64"
                 sha512-from "https://github.com/caddyserver/caddy/releases/download/v{version}/caddy_{version}_checksums.txt"
             }
-            size "18MB"
             unpack tar as="bin"
             bin caddy "bin/caddy"
         }
@@ -54,11 +54,13 @@ profile services layer=ecosystem {
         default-version "0.10.3"
         provide host
         provide recipe {
+            size "3MB"
             fetch "https://github.com/pvolok/dekit/releases/download/v{version}/dekit-{triple}.tar.gz" {
-                triple linux-x64="x86_64-unknown-linux-musl" linux-arm64="aarch64-unknown-linux-musl" macos-x64="x86_64-apple-darwin" macos-arm64="aarch64-apple-darwin"
+                triple linux-x64="x86_64-unknown-linux-musl" \
+                        linux-arm64="aarch64-unknown-linux-musl" macos-x64="x86_64-apple-darwin" \
+                        macos-arm64="aarch64-apple-darwin"
                 sha256-from "https://github.com/pvolok/dekit/releases/download/v{version}/SHA256SUMS"
             }
-            size "3MB"
             unpack tar as="bin"
             bin dekit "bin/dekit"
         }
@@ -70,12 +72,12 @@ profile services layer=ecosystem {
         default-version "1.22.1"
         provide host
         provide recipe {
+            size "22MB"
             fetch "https://github.com/openfga/openfga/releases/download/v{version}/openfga_{version}_{os}_{arch}.tar.gz" {
                 os linux="linux" macos="darwin"
                 arch x64="amd64" arm64="arm64"
                 sha256-from "https://github.com/openfga/openfga/releases/download/v{version}/checksums.txt"
             }
-            size "22MB"
             unpack tar as="bin"
             bin openfga "bin/openfga"
         }
@@ -88,12 +90,14 @@ profile services layer=ecosystem {
         default-version "1.8.1"
         provide host
         provide recipe {
+            size "51MB"
             fetch "https://github.com/restatedev/restate/releases/download/v{version}/restate-cli-{triple}.tar.xz" {
-                triple linux-x64="x86_64-unknown-linux-musl" linux-arm64="aarch64-unknown-linux-musl" macos-x64="x86_64-apple-darwin" macos-arm64="aarch64-apple-darwin"
+                triple linux-x64="x86_64-unknown-linux-musl" \
+                        linux-arm64="aarch64-unknown-linux-musl" macos-x64="x86_64-apple-darwin" \
+                        macos-arm64="aarch64-apple-darwin"
                 sha256-from "https://github.com/restatedev/restate/releases/download/v{version}/restate-cli-{triple}.tar.xz.sha256"
             }
-            size "51MB"
-            unpack tar strip=1 as="bin"
+            unpack tar as="bin" strip=1
             bin restate "bin/restate"
         }
     }
@@ -104,12 +108,14 @@ profile services layer=ecosystem {
         default-version "1.8.1"
         provide host
         provide recipe {
+            size "50MB"
             fetch "https://github.com/restatedev/restate/releases/download/v{version}/restate-server-{triple}.tar.xz" {
-                triple linux-x64="x86_64-unknown-linux-musl" linux-arm64="aarch64-unknown-linux-musl" macos-x64="x86_64-apple-darwin" macos-arm64="aarch64-apple-darwin"
+                triple linux-x64="x86_64-unknown-linux-musl" \
+                        linux-arm64="aarch64-unknown-linux-musl" macos-x64="x86_64-apple-darwin" \
+                        macos-arm64="aarch64-apple-darwin"
                 sha256-from "https://github.com/restatedev/restate/releases/download/v{version}/restate-server-{triple}.tar.xz.sha256"
             }
-            size "50MB"
-            unpack tar strip=1 as="bin"
+            unpack tar as="bin" strip=1
             bin restate-server "bin/restate-server"
         }
     }
@@ -120,12 +126,14 @@ profile services layer=ecosystem {
         default-version "1.8.1"
         provide host
         provide recipe {
+            size "6MB"
             fetch "https://github.com/restatedev/restate/releases/download/v{version}/restatectl-{triple}.tar.xz" {
-                triple linux-x64="x86_64-unknown-linux-musl" linux-arm64="aarch64-unknown-linux-musl" macos-x64="x86_64-apple-darwin" macos-arm64="aarch64-apple-darwin"
+                triple linux-x64="x86_64-unknown-linux-musl" \
+                        linux-arm64="aarch64-unknown-linux-musl" macos-x64="x86_64-apple-darwin" \
+                        macos-arm64="aarch64-apple-darwin"
                 sha256-from "https://github.com/restatedev/restate/releases/download/v{version}/restatectl-{triple}.tar.xz.sha256"
             }
-            size "6MB"
-            unpack tar strip=1 as="bin"
+            unpack tar as="bin" strip=1
             bin restatectl "bin/restatectl"
         }
     }
@@ -136,12 +144,12 @@ profile services layer=ecosystem {
         default-version "3.7.19"
         provide host
         provide recipe {
+            size "51MB"
             fetch "https://github.com/traefik/traefik/releases/download/v{version}/traefik_v{version}_{os}_{arch}.tar.gz" {
                 os linux="linux" macos="darwin"
                 arch x64="amd64" arm64="arm64"
                 sha256-from "https://github.com/traefik/traefik/releases/download/v{version}/traefik_v{version}_checksums.txt"
             }
-            size "51MB"
             unpack tar as="bin"
             bin traefik "bin/traefik"
         }
@@ -154,10 +162,10 @@ profile services layer=ecosystem {
     // `caddy fmt`'s log on stderr, one JSON record a line: the file and
     // the first line that differs.
     parser caddy-fmt format=json framing=lines {
-        where "level" equals="error"
-        message "msg"
         match "msg" #"^(?<path>[^:]+):(?<line>\d+): (?<message>[^;]+)"#
+        where "level" equals="error"
         rule default="format"
+        message "msg"
         severity default=error
         fixable "level" equals="error"
     }
@@ -168,13 +176,13 @@ profile services layer=ecosystem {
     // prints the formatted text, and exits 1 when it differs.
     action caddy-fmt kind=format tool=services.caddy {
         about "Formats Caddyfiles with caddy fmt"
-        concern format
         on files {
             classes caddyfile
             not-tags generated fixture
         }
         member "{path}"
         batch 1
+        concern format
         check "caddy" "fmt" "{members}" {
             ok 0
             findings 1

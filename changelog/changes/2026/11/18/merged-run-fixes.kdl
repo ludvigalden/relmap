@@ -2,7 +2,14 @@ change merged-run-fixes {
     summary "Re-check nothing after a fix whose --only names built-in tasks alone"
     category fixed
     impact public
-    touches "pkg/rs/run-exec" "tools/relmap" "pkg/rs/diagnostics" "pkg/rs/run-model" "pkg/rs/tool-store" "input:library"
+    touches "pkg/rs/run-exec" "tools/relmap" "pkg/rs/diagnostics" "pkg/rs/run-model" \
+            "pkg/rs/tool-store" "input:library"
     commit "73af737af168b18c6a7fab69f2405b51c3210c39"
-    detail "relmap fix --only files wrote the owned files and then planned a re-check of every action, because --only was left empty once the built-in names were taken out of it. A fix whose --only names built-in tasks alone now runs those and nothing else. The same merge keeps one --max-tools default, the processors the run may use, 2 where they cannot be counted, shown by --help."
+    detail """
+        relmap fix --only files wrote the owned files and then planned a re-check of \
+        every action, because --only was left empty once the built-in names were taken \
+        out of it. A fix whose --only names built-in tasks alone now runs those and \
+        nothing else. The same merge keeps one --max-tools default, the processors the \
+        run may use, 2 where they cannot be counted, shown by --help.
+        """
 }

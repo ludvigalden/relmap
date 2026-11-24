@@ -3,7 +3,10 @@
 // corrected by rewrite ledger-v2-explicit, never edited in place.
 release tern version="0.4.0-pre.ledger-v2.1" channel=preview {
     summary "Ledger v2 preview"
-    paragraph "A preview of ledger v2 for review: the v2 storage schema and tern migrate, built on top of 0.4.0-rc.1."
+    paragraph """
+        A preview of ledger v2 for review: the v2 storage schema and tern migrate, \
+        built on top of 0.4.0-rc.1.
+        """
     branch "feature/ledger-v2"
     base "0.4.0-rc.1"
     includes ledger-v2-schema ledger-v2-migrate-command

@@ -6,23 +6,23 @@ repo demo {
         on files {
             classes text
         }
-        cwd repo
         check "stub" "compile" "." {
             ok 0
             findings 1
             parse demo.gcc
         }
+        cwd repo
     }
     action scan-skip kind=lint tool=demo.stub {
         on files {
             classes data
         }
-        cwd repo
         narrow skip
         check "stub" "compile" "." {
             ok 0
             findings 1
             parse demo.gcc
         }
+        cwd repo
     }
 }

@@ -2,8 +2,8 @@
 repo demo {
     action sync kind=lint tool=demo.stub {
         on repo
-        network #true
         check "stub" "echo" "synced"
+        network #true
     }
     action fetchy kind=lint tool=demo.stub {
         on files {

@@ -1,6 +1,6 @@
 // An exception that is no regular expression.
 repo demo {
     scan {
-        pattern spared #"\bSPARED\b"# unless=#"("#
+        pattern spared #"\bSPARED\b"# unless="("
     }
 }

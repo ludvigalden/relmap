@@ -4,5 +4,13 @@ change owned-write-notes {
     impact public
     touches "tools/relmap"
     commit "7eba73bc5428a672d386869664244224fb46a465"
-    detail "The note a run prints when it writes an owned file git does not keep names the lines it removes and adds, and under --json a write record carries the full diff. relmap plan lists each pending write as a row of its own (and writes=N), and lists nothing when every owned file is current. The run flag --no-owned-writes writes no owned file: check and fix report one that is not current as RELMAP-FILE001 (FILE002 if missing), and test, run and install warn instead."
+    detail """
+        The note a run prints when it writes an owned file git does not keep names the \
+        lines it removes and adds, and under --json a write record carries the full \
+        diff. relmap plan lists each pending write as a row of its own (and writes=N), \
+        and lists nothing when every owned file is current. The run flag \
+        --no-owned-writes writes no owned file: check and fix report one that is not \
+        current as RELMAP-FILE001 (FILE002 if missing), and test, run and install warn \
+        instead.
+        """
 }

@@ -26,10 +26,12 @@ repo demo {
     }
     action suite kind=test {
         on repo
-        needs demo.build
         attach "b"
-        run "{capture.build.harness}" "-c" "echo \"$1\" > scratch.log; : > \"$1/probe\"; echo 'ok 1 - one'; echo 'ok 2 - two'" "harness" "{scratch}" {
+        run "{capture.build.harness}" "-c" """
+            echo "$1" > scratch.log; : > "$1/probe"; echo 'ok 1 - one'; echo 'ok 2 - two'
+            """ "harness" "{scratch}" {
             parse demo.tap
         }
+        needs demo.build
     }
 }

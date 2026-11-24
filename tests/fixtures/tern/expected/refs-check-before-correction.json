@@ -5,13 +5,13 @@
   "unresolved_refs": [
     {
       "file": "changelog/changes/2026/10/17/ledger-v2-schema.kdl",
-      "ref": "f00d000000000000000000000000000000000001",
+      "ref": "f00d000000000000000000000000000000000002",
       "reason": "not an ancestor of HEAD",
       "suggest": "relmap rewrites add ledger-v2-squash --fallback c0ffee0000000000000000000000000000000023 --changes 'ledger-v2-*'"
     },
     {
       "file": "changelog/changes/2026/10/17/ledger-v2-schema.kdl",
-      "ref": "f00d000000000000000000000000000000000002",
+      "ref": "f00d000000000000000000000000000000000001",
       "reason": "not an ancestor of HEAD",
       "suggest": "relmap rewrites add ledger-v2-squash --fallback c0ffee0000000000000000000000000000000023 --changes 'ledger-v2-*'"
     },

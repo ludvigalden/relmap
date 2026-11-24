@@ -16,7 +16,7 @@ repo demo {
         check "sh" "-c" "echo 'No files matched the pattern' >&2; exit 2" {
             ok 0
             findings 1
-            outcome skip match=#"^No files matched"# stream=stderr reason="no-files-matched"
+            outcome skip match="^No files matched" stream=stderr reason="no-files-matched"
         }
     }
     // A failing exit that, by its message, means every file is clean.
@@ -24,7 +24,7 @@ repo demo {
         on repo
         check "stub" "exit" "1" "All matched files use the configured style" {
             ok 0
-            outcome clean exit=1 match=#"^All matched files"#
+            outcome clean exit=1 match="^All matched files"
         }
     }
     // An exit code the tool reports findings with only sometimes.
@@ -32,28 +32,34 @@ repo demo {
         on repo
         check "stub" "exit" "3" "src/a.txt:1:1: error: bad" {
             ok 0
-            outcome findings exit=3
             parse demo.gcc
+            outcome findings exit=3
         }
     }
     // A configuration error the tool reports on stderr with its
     // findings exit; stdout saying the same is not read.
     action error-by-stream kind=lint tool=demo.stub {
         on repo
-        check "sh" "-c" "echo 'src/a.txt:1:1: warning: odd'; echo 'Failed to parse the configuration' >&2; exit 1" {
+        check "sh" "-c" """
+            echo 'src/a.txt:1:1: warning: odd'; echo 'Failed to parse the configuration' \
+            >&2; exit 1
+            """ {
             ok 0
             findings 1
-            outcome error match=#"^Failed to parse"# stream=stderr
             parse demo.gcc
+            outcome error match="^Failed to parse" stream=stderr
         }
     }
     action error-other-stream kind=lint tool=demo.stub {
         on repo
-        check "sh" "-c" "echo 'src/a.txt:1:1: warning: odd'; echo 'Failed to parse the configuration' >&2; exit 1" {
+        check "sh" "-c" """
+            echo 'src/a.txt:1:1: warning: odd'; echo 'Failed to parse the configuration' \
+            >&2; exit 1
+            """ {
             ok 0
             findings 1
-            outcome error match=#"^Failed to parse"# stream=stdout
             parse demo.gcc
+            outcome error match="^Failed to parse" stream=stdout
         }
     }
     // A rule that does not match leaves the exit codes to decide.
@@ -62,8 +68,8 @@ repo demo {
         check "stub" "exit" "1" "src/a.txt:1:1: error: real" {
             ok 0
             findings 1
-            outcome clean exit=1 match=#"^All matched files"#
             parse demo.gcc
+            outcome clean exit=1 match="^All matched files"
         }
     }
 
@@ -80,7 +86,8 @@ repo demo {
     }
     action below-error kind=lint tool=demo.stub {
         on repo
-        check "stub" "exit" "0" "src/a.txt:1: warning: a warning" "src/a.txt:2: note: a note" "src/a.txt:3: help: a hint" {
+        check "stub" "exit" "0" "src/a.txt:1: warning: a warning" \
+                "src/a.txt:2: note: a note" "src/a.txt:3: help: a hint" {
             ok 0
             findings 1
             parse demo.levels

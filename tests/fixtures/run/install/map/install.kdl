@@ -10,11 +10,11 @@ repo demo {
         on files {
             classes text
         }
-        needs demo.deps
         check "stub" "replay" "replay/clean" "{files}" {
             ok 0
             findings 1
             parse demo.gcc
         }
+        needs demo.deps
     }
 }

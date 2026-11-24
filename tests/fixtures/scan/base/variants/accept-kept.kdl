@@ -2,6 +2,7 @@
 // where it was added, and the merge that keeps the line adds nothing.
 repo demo {
     scan {
-        accept ticket commit="e0a8ecf5499029e42430355175e6d6d57351fcf6" reason="the side named its ticket before the rule"
+        accept ticket commit="e0a8ecf5499029e42430355175e6d6d57351fcf6" \
+                reason="the side named its ticket before the rule"
     }
 }

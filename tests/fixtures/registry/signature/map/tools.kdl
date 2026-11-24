@@ -26,11 +26,11 @@ repo demo {
         version "tr" "--version" match=#"ts (?<version>\S+)"#
         pin "1.0.0"
         provide recipe {
-            requires demo.verifier
             fetch "file://{repo}/dist/ts" as="bin/tr" {
                 signature minisign "{url}.minisig" key="RWQfixturekey"
             }
             bin tr "bin/tr"
+            requires demo.verifier
         }
     }
     tool verifier {

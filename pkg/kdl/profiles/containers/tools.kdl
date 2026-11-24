@@ -14,46 +14,48 @@ profile containers layer=ecosystem {
     // Its engine runs in a container runtime the host provides.
     tool dagger {
         about "The Dagger CLI, pipelines as code run in containers"
+        env DAGGER_NO_NAG "1"
+        env DO_NOT_TRACK "1"
         version "dagger" "version" match=#"dagger v(?<version>\d+\.\d+\.\d+)"#
         versions git "https://github.com/dagger/dagger" require-asset=#true
         default-version "0.21.11"
-        env DAGGER_NO_NAG "1"
-        env DO_NOT_TRACK "1"
-        // Credentials: a Dagger Cloud token.
-        secret-name DAGGER_CLOUD_TOKEN
         provide host
         provide recipe {
+            size "1MB"
             fetch "https://github.com/dagger/dagger/releases/download/v{version}/dagger_v{version}_{os}_{arch}.tar.gz" {
                 os linux="linux" macos="darwin"
                 arch x64="amd64" arm64="arm64"
                 sha256-from "https://github.com/dagger/dagger/releases/download/v{version}/checksums.txt"
             }
-            size "1MB"
             unpack tar as="bin"
             bin dagger "bin/dagger"
         }
+        // Credentials: a Dagger Cloud token.
+        secret-name DAGGER_CLOUD_TOKEN
     }
     // Its digests are a clearsigned list; the list's lines are read.
     // Its builds run on BuildKit in a container runtime the host provides.
     tool earthly {
         about "Earthly, builds from Earthfiles run in containers"
-        version "earthly" "--version" match=#"earthly version v?(?<version>\d+\.\d+\.\d+)"#
-        versions git "https://github.com/earthly/earthly" require-asset=#true
-        default-version "0.8.16"
         env EARTHLY_DISABLE_ANALYTICS "true"
         env DO_NOT_TRACK "1"
-        // Credentials: an Earthly token.
-        secret-name EARTHLY_TOKEN
+        version "earthly" "--version" \
+                match=#"earthly version v?(?<version>\d+\.\d+\.\d+)"#
+        versions git "https://github.com/earthly/earthly" require-asset=#true
+        default-version "0.8.16"
         provide host
         provide recipe {
-            fetch "https://github.com/earthly/earthly/releases/download/v{version}/earthly-{os}-{arch}" as="bin/earthly" {
+            size "1MB"
+            fetch "https://github.com/earthly/earthly/releases/download/v{version}/earthly-{os}-{arch}" \
+                    as="bin/earthly" {
                 os linux="linux" macos="darwin"
                 arch x64="amd64" arm64="arm64"
                 sha256-from "https://github.com/earthly/earthly/releases/download/v{version}/checksum.asc"
             }
-            size "1MB"
             bin earthly "bin/earthly"
         }
+        // Credentials: an Earthly token.
+        secret-name EARTHLY_TOKEN
     }
 
     fix-order generate lint format
@@ -63,17 +65,17 @@ profile containers layer=ecosystem {
     action dagger-run kind=run tool=containers.dagger {
         about "Runs dagger with the arguments given after --"
         on repo
+        run "dagger"
         secret DAGGER_CLOUD_TOKEN {
             optional #true
         }
-        run "dagger"
     }
     action earthly-run kind=run tool=containers.earthly {
         about "Runs earthly with the arguments given after --"
         on repo
+        run "earthly"
         secret EARTHLY_TOKEN {
             optional #true
         }
-        run "earthly"
     }
 }

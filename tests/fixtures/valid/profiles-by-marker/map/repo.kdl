@@ -11,7 +11,8 @@ repo tern {
     }
 
     facet role {
-        tag internal-tool parent=code description="Built for this repository, never published"
+        tag internal-tool parent=code \
+                description="Built for this repository, never published"
     }
 
     class release-record {

@@ -17,8 +17,8 @@ repo demo {
     // A class matched by content, and an attribute no class writes.
     class scan {
         glob "*.scan"
-        content "^SCAN"
         set binary #true
+        content "^SCAN"
     }
     class oddity {
         glob "*.odd"

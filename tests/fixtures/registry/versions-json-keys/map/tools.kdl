@@ -10,7 +10,8 @@ repo demo {
         provide recipe {
             fetch "file://{repo}/dist/{version}/fk" as="bin/fk" {
                 arch x64="x86_64" arm64="aarch64"
-                sha256-from "file://{repo}/index.json" format=json path="{version}.{arch}-linux.shasum"
+                sha256-from "file://{repo}/index.json" format=json \
+                        path="{version}.{arch}-linux.shasum"
             }
             bin fk "bin/fk"
         }

@@ -18,7 +18,8 @@ profile dotnet layer=ecosystem {
     }
     class dotnet-solution {
         tags dotnet manifest
-        glob "*.sln" "*.slnx" "global.json" "Directory.Build.props" "Directory.Packages.props"
+        glob "*.sln" "*.slnx" "global.json" "Directory.Build.props" \
+                "Directory.Packages.props"
     }
     class dotnet-lock {
         tags dotnet generated

@@ -36,8 +36,8 @@ profile go layer=ecosystem {
     class go-generated {
         tags go code generated
         glob "*.go"
-        content #"(?m)^// Code generated .* DO NOT EDIT\.$"#
         overrides go-test
+        content #"(?m)^// Code generated .* DO NOT EDIT\.$"#
     }
 
     workspace go-workspace {
@@ -59,12 +59,12 @@ profile go layer=ecosystem {
 
     part go-package {
         tags go
-        contains go-source go-test go-generated
         within go-module
+        contains go-source go-test go-generated
         identity {
             id template="{component.id}/{path}"
         }
-        infer imports lang=go kind=build
+        infer imports kind=build lang=go
     }
 
     // A main package that builds its own binary. It stays a part of its
@@ -77,7 +77,7 @@ profile go layer=ecosystem {
             id template="{component.id}/{path}"
             binary template="{path|basename}"
         }
-        infer imports lang=go kind=build
+        infer imports kind=build lang=go
     }
 
     // ---- git: what the ecosystem never commits, what it tracks ----------

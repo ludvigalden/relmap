@@ -9,6 +9,10 @@ repo tern {
         on files {
             classes rust-source
         }
+        // no option target to read
+        env TARGET "{option.target}" when="option race"
+        // no option cross to test
+        env CROSS "1" unless="option cross"
         option race about="Builds with the race detector"
         option race about="Declared again"
         option filter about="A switch, where --filter gives a value"
@@ -16,10 +20,6 @@ repo tern {
         args deep "--deep" when="option deep"
         // race is a switch: it carries no value to expand
         args raced "--race={option.race}" when="option race"
-        // no option target to read
-        env TARGET "{option.target}" when="option race"
-        // no option cross to test
-        env CROSS "1" unless="option cross"
         check "optioned" "{deep}" "{raced}" "{files}"
     }
     configure tern.optioned {

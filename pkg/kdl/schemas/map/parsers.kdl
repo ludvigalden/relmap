@@ -19,7 +19,9 @@ schema map version="0" {
         enum Framing {
             member document description="The whole output is one document"
             member lines description="One document per line"
-            member stream description="Documents one after another, in any layout; other text between them is skipped"
+            member stream description="""
+                Documents one after another, in any layout; other text between them is skipped
+                """
         }
         enum TestStatus {
             member passed
@@ -270,6 +272,10 @@ schema map version="0" {
         field total child=total
         field adapter child=run
         field live child=live
+        identity {
+            domain parsers
+            compose qualified-name namespace name
+        }
         // Each format admits only its own vocabulary.
         children match max-occurs=0 {
             when-any {
@@ -368,10 +374,6 @@ schema map version="0" {
         children live max-occurs=0 {
             when property=format equals=json max-occurs=1
         }
-        identity {
-            domain parsers
-            compose qualified-name namespace name
-        }
     }
 
     node match type=Match parent=parser {
@@ -398,7 +400,8 @@ schema map version="0" {
         field exists property=exists
     }
 
-    node path line column end-line end-column rule message detail type=FieldSource parent=parser {
+    node path line column end-line end-column rule message detail type=FieldSource \
+            parent=parser {
         field path arg=0
         field default property=default
         field prefix property=prefix
@@ -464,7 +467,8 @@ schema map version="0" {
     }
 
     node map type=MappedValue {
-        parents path line column end-line end-column rule message detail dir state version build since
+        parents path line column end-line end-column rule message detail dir state \
+                version build since
         field value arg=1
     }
 

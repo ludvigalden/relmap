@@ -4,5 +4,11 @@ change profiles-ruby-zig-gleam {
     impact public
     touches "input:library" "tools/relmap"
     commit "cc241d46a3fe675b8dd5f17ab4f8c2232eb71d8c"
-    detail "ruby.ruby-syntax compiles every file of a batch in one ruby instead of one per file. zig.zig-test of a package with no test step is a `no-test-step` skip. gleam check and test of an Erlang-target project need the host's escript (`gleam.escript`), so its absence is the tool-missing skip instead of a failed compile."
+    detail """
+        ruby.ruby-syntax compiles every file of a batch in one ruby instead of one per \
+        file. zig.zig-test of a package with no test step is a `no-test-step` skip. \
+        gleam check and test of an Erlang-target project need the host's escript \
+        (`gleam.escript`), so its absence is the tool-missing skip instead of a failed \
+        compile.
+        """
 }

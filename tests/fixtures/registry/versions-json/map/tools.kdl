@@ -2,7 +2,8 @@
 repo demo {
     tool fj {
         version "fj" "--version" match=#"fj (?<version>\S+)"#
-        versions json "file://{repo}/index.json" path="[*].version" tag=#"^v(?<version>.+)$"# {
+        versions json "file://{repo}/index.json" tag="^v(?<version>.+)$" \
+                path="[*].version" {
             where "withdrawn" exists=#false
             alias lts {
                 where "lts" differs="false"

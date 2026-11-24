@@ -10,7 +10,7 @@ profile node layer=ecosystem {
         about "Biome's settings: the repository's git ignores, and the style"
         path "biome.json" "biome.jsonc" ".biome.json" ".biome.jsonc"
         for node.biome
-        content #"""
+        content """
             {
               "$schema": "https://biomejs.dev/schemas/{tool.node.biome.version}/schema.json",
               "vcs": { "enabled": true, "clientKind": "git", "useIgnoreFile": true },
@@ -20,31 +20,31 @@ profile node layer=ecosystem {
                 "lineWidth": "{style.line-width}"
               }
             }
-            """#
+            """
     }
 
     file oxlint-config format=jsonc default=off {
         about "oxlint's rules: its defaults"
         path ".oxlintrc.json" ".oxlintrc.jsonc"
         for node.oxlint
-        content #"""
+        content """
             {
               "categories": { "correctness": "warn" },
               "rules": {}
             }
-            """#
+            """
     }
 
     file oxfmt-config format=jsonc default=off {
         about "oxfmt's options: the style"
         path ".oxfmtrc.json" ".oxfmtrc.jsonc"
-        content #"""
+        content """
             {
               "printWidth": "{style.line-width}",
               "tabWidth": "{style.indent-width}",
               "endOfLine": "{style.end-of-line}"
             }
-            """#
+            """
     }
 
     // The options every package's tsconfig.json extends.
@@ -52,11 +52,11 @@ profile node layer=ecosystem {
         about "The TypeScript options every package shares"
         path "tsconfig.base.json"
         for node.tsc
-        content #"""
+        content """
             {
               "compilerOptions": {}
             }
-            """#
+            """
     }
     file tsconfig format=jsonc default=off {
         about "Each package's TypeScript project, extending the shared options"
@@ -65,22 +65,22 @@ profile node layer=ecosystem {
             kinds node-package
         }
         for node.tsc
-        content #"""
+        content """
             {
               "extends": "{to-root}/tsconfig.base.json"
             }
-            """#
+            """
     }
 
     file knip-config format=jsonc default=off {
         about "knip's settings: its defaults"
         path "knip.json" "knip.jsonc" ".knip.json" ".knip.jsonc"
         for node.knip
-        content #"""
+        content """
             {
               "$schema": "https://unpkg.com/knip@5/schema.json"
             }
-            """#
+            """
     }
 
     file syncpack-config format=json default=off {
@@ -101,6 +101,9 @@ profile node layer=ecosystem {
             read json "package.json" "/engines/node"
             default "lts/*"
         }
-        content "{%var.version%}\n"
+        content """
+            {%var.version%}
+
+            """
     }
 }

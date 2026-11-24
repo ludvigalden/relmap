@@ -4,5 +4,10 @@ change relmap-release-tool {
     impact public
     touches "input:library" "tools/relmap"
     commit "1731002a01543f4bf1544f5a27f8ab640a5ab244"
-    detail "The built-in library gains profiles/relmap/tools.kdl: relmap.relmap, installed from a release archive named relmap-VERSION-TRIPLE.tar.gz and checked against the release's SHA256SUMS, the names the release pipeline publishes. The download base is an argument of the recipe a map can set."
+    detail """
+        The built-in library gains profiles/relmap/tools.kdl: relmap.relmap, installed \
+        from a release archive named relmap-VERSION-TRIPLE.tar.gz and checked against \
+        the release's SHA256SUMS, the names the release pipeline publishes. The \
+        download base is an argument of the recipe a map can set.
+        """
 }

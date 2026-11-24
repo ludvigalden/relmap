@@ -4,5 +4,13 @@ change hook-install-shared-hooks {
     impact public
     touches "context" "pkg/rs/diagnostics" "tools/relmap"
     commit "658e9c6b05191c9e5a4e371a7599ba735c7b8e57"
-    detail "Where core.hooksPath comes from the global or system git configuration, relmap hook install writes into the repository's own hooks directory, which the shared hooks run, instead of the shared directory, and names each hook the shared directory lacks (RELMAP-HOOK008, a warning): git runs none of that name in the repository. A core.hooksPath the repository sets itself is still where the scripts go. The usage reference states the contract a shared hook keeps with relmap's."
+    detail """
+        Where core.hooksPath comes from the global or system git configuration, relmap \
+        hook install writes into the repository's own hooks directory, which the \
+        shared hooks run, instead of the shared directory, and names each hook the \
+        shared directory lacks (RELMAP-HOOK008, a warning): git runs none of that name \
+        in the repository. A core.hooksPath the repository sets itself is still where \
+        the scripts go. The usage reference states the contract a shared hook keeps \
+        with relmap's.
+        """
 }

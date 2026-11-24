@@ -2,8 +2,8 @@
 // commit message.
 repo demo {
     scan {
-        pattern ticket #"\bTKT-\d+\b"#
         deny "codename"
+        pattern ticket #"\bTKT-\d+\b"#
         disable deny "docs/**" reason="the guide names the retired name"
         history last=1
     }

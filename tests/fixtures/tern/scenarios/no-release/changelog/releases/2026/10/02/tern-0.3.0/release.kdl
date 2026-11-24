@@ -3,7 +3,10 @@
 // in scope. The notes file tools/tern.kdl is unchanged from main.
 release tern version="0.3.0" channel=stable {
     summary "PDF reports and multi-currency ledgers"
-    paragraph "tern reports can be exported as PDF, and ledgers hold amounts in several currencies, converted through embedded rate tables."
+    paragraph """
+        tern reports can be exported as PDF, and ledgers hold amounts in several \
+        currencies, converted through embedded rate tables.
+        """
     includes report-pdf-export ledger-multi-currency
     section added {
         item "Export reports as PDF" covers=report-pdf-export

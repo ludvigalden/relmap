@@ -14,21 +14,24 @@ profile dart layer=ecosystem {
 
     tool dart {
         about "The Dart SDK"
-        version "dart" "--version" match=#"Dart SDK version: (?<version>\d+\.\d+\.\d+)"#
-        versions json "https://storage.googleapis.com/storage/v1/b/dart-archive/o?delimiter=/&prefix=channels/stable/release/" path="prefixes[*]" tag=#"release/(?<version>\d+\.\d+\.\d+)/$"#
-        default-version "3.14.0"
         env DART_SUPPRESS_ANALYTICS "true"
+        version "dart" "--version" match=#"Dart SDK version: (?<version>\d+\.\d+\.\d+)"#
+        versions json \
+                "https://storage.googleapis.com/storage/v1/b/dart-archive/o?delimiter=/&prefix=channels/stable/release/" \
+                tag=#"release/(?<version>\d+\.\d+\.\d+)/$"# path="prefixes[*]"
+        default-version "3.14.0"
         env-drop PUB_CACHE
-        cache pub env=PUB_CACHE scope=user
         prune ".dart_tool"
+        cache pub env=PUB_CACHE scope=user
         provide host
         provide recipe {
+            size "230MB"
             fetch "https://storage.googleapis.com/dart-archive/channels/stable/release/{version}/sdk/dartsdk-{os}-{arch}-release.zip" {
                 os linux="linux" macos="macos"
                 arch x64="x64" arm64="arm64"
-                sha256-from "https://storage.googleapis.com/dart-archive/channels/stable/release/{version}/sdk/dartsdk-{os}-{arch}-release.zip.sha256sum" format=single
+                sha256-from "https://storage.googleapis.com/dart-archive/channels/stable/release/{version}/sdk/dartsdk-{os}-{arch}-release.zip.sha256sum" \
+                        format=single
             }
-            size "230MB"
             unpack unzip strip=1
             bin dart "bin/dart"
             bin dartaotruntime "bin/dartaotruntime"
@@ -36,27 +39,33 @@ profile dart layer=ecosystem {
     }
     tool flutter {
         about "The Flutter SDK"
-        version "flutter" "--version" "--machine" match=#""frameworkVersion":\s*"(?<version>\d+\.\d+\.\d+)""#
-        versions json "https://storage.googleapis.com/flutter_infra_release/releases/releases_linux.json" path="releases[*].version" {
+        env FLUTTER_SUPPRESS_ANALYTICS "true"
+        env CI "true"
+        version "flutter" "--version" "--machine" \
+                match="\"frameworkVersion\":\\s*\"(?<version>\\d+\\.\\d+\\.\\d+)\""
+        versions json \
+                "https://storage.googleapis.com/flutter_infra_release/releases/releases_linux.json" \
+                path="releases[*].version" {
             where "channel" equals="stable"
         }
         default-version "3.50.0"
-        env FLUTTER_SUPPRESS_ANALYTICS "true"
-        env CI "true"
         prune ".dart_tool" "build"
         provide host
         provide recipe when="os linux and arch x64" {
-            fetch "https://storage.googleapis.com/flutter_infra_release/releases/stable/linux/flutter_linux_{version}-stable.tar.xz" {
-                sha256-from "https://storage.googleapis.com/flutter_infra_release/releases/releases_linux.json" format=json path="releases[version={version}].sha256"
-            }
             size "1.4GB"
+            fetch "https://storage.googleapis.com/flutter_infra_release/releases/stable/linux/flutter_linux_{version}-stable.tar.xz" {
+                sha256-from "https://storage.googleapis.com/flutter_infra_release/releases/releases_linux.json" \
+                        format=json path="releases[version={version}].sha256"
+            }
             unpack tar strip=1
             bin flutter "bin/flutter"
             bin dart "bin/dart"
         }
         provide recipe when="os macos and arch x64" {
             fetch "https://storage.googleapis.com/flutter_infra_release/releases/stable/macos/flutter_macos_{version}-stable.zip" {
-                sha256-from "https://storage.googleapis.com/flutter_infra_release/releases/releases_macos.json" format=json path="releases[archive=stable/macos/flutter_macos_{version}-stable.zip].sha256"
+                sha256-from "https://storage.googleapis.com/flutter_infra_release/releases/releases_macos.json" \
+                        format=json \
+                        path="releases[archive=stable/macos/flutter_macos_{version}-stable.zip].sha256"
             }
             unpack unzip strip=1
             bin flutter "bin/flutter"
@@ -64,7 +73,9 @@ profile dart layer=ecosystem {
         }
         provide recipe when="os macos and arch arm64" {
             fetch "https://storage.googleapis.com/flutter_infra_release/releases/stable/macos/flutter_macos_arm64_{version}-stable.zip" {
-                sha256-from "https://storage.googleapis.com/flutter_infra_release/releases/releases_macos.json" format=json path="releases[archive=stable/macos/flutter_macos_arm64_{version}-stable.zip].sha256"
+                sha256-from "https://storage.googleapis.com/flutter_infra_release/releases/releases_macos.json" \
+                        format=json \
+                        path="releases[archive=stable/macos/flutter_macos_arm64_{version}-stable.zip].sha256"
             }
             unpack unzip strip=1
             bin flutter "bin/flutter"
@@ -120,15 +131,16 @@ profile dart layer=ecosystem {
 
     action dart-format kind=format tool=dart.dart {
         about "Formats Dart sources with dart format"
-        concern format
         on files {
             classes dart-source dart-test
             not-tags generated fixture
         }
+        concern format
         check "dart" "format" "--output=none" "--set-exit-if-changed" "{files}" {
             ok 0
             findings 1
-            parse dart.changed rule="format" severity=error message="File is not formatted" fixable=#true
+            parse dart.changed rule="format" severity=error message="File is not formatted" \
+                    fixable=#true
         }
         fix "dart" "format" "{files}"
     }
@@ -137,25 +149,25 @@ profile dart layer=ecosystem {
         on units {
             kinds dart-package
         }
-        needs dart.pub-get
         // 1, 2, 3: infos, warnings or errors were found.
         check "dart" "analyze" "--format=json" "." {
             ok 0
             findings 1 2 3
             parse dart.analyze
         }
+        needs dart.pub-get
     }
     action dart-test kind=test tool=dart.dart default=off {
         about "Runs a Dart package's tests"
         on units {
             kinds dart-package
         }
-        needs dart.pub-get
         run "dart" "test" "--reporter=json" {
             ok 0
             findings 1
             parse dart.test-events
         }
+        needs dart.pub-get
     }
     action flutter-analyze kind=lint tool=dart.flutter default=off {
         about "Analyzes a Flutter app with flutter analyze"
@@ -191,12 +203,15 @@ profile dart layer=ecosystem {
             kinds dart-package
         }
         config "pubspec.lock" required=#true
-        network #true
-        check "sh" "-c" #"test -f .dart_tool/package_config.json && test ! pubspec.lock -nt .dart_tool/package_config.json"#
+        check "sh" "-c" """
+            test -f .dart_tool/package_config.json && test ! pubspec.lock -nt \
+            .dart_tool/package_config.json
+            """
         run "dart" "pub" "get" "--enforce-lockfile" {
             ok 0
             parse core.exit
         }
+        network #true
     }
 
     // ---- run --------------------------------------------------------------

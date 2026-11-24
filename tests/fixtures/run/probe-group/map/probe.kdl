@@ -3,7 +3,8 @@
 // limit ends the probe's whole process group.
 repo demo {
     tool lingerer {
-        version "sh" "-c" "(sleep 64; stub write late.marker late) & exec stub slow 75" match=#"stub (?<version>\S+)"#
+        version "sh" "-c" "(sleep 64; stub write late.marker late) & exec stub slow 75" \
+                match=#"stub (?<version>\S+)"#
         provide host
     }
     action probed kind=lint tool=demo.lingerer {

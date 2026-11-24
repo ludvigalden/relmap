@@ -18,18 +18,21 @@ schema map version="0" {
         }
         // A commit by its full name.
         string CommitSha {
-            pattern #"^[0-9a-f]{40}$"#
+            pattern "^[0-9a-f]{40}$"
         }
         // The SHA-256 of a file's bytes.
         string ContentSha256 {
-            pattern #"^[0-9a-f]{64}$"#
+            pattern "^[0-9a-f]{64}$"
         }
         // What of a tracked file's text a pattern reads. A path and a
         // commit's message are read whole whatever the scope.
         enum ScanScope {
             member all description="Every line: code, strings and comments; the default"
-            member comments description="The comments of a file in a language the scan lexes; nothing of any other file"
-            member prose description="The comments, as comments does, and the whole of a prose document"
+            member comments description="""
+                The comments of a file in a language the scan lexes; nothing of any other file
+                """
+            member prose \
+                    description="The comments, as comments does, and the whole of a prose document"
         }
 
         // `scan { … }`: what one document of the map says of the scan.
@@ -211,10 +214,10 @@ schema map version="0" {
                 children pattern
             }
         }
-        children about max-occurs=1
         identity {
             domain pattern-sets
             compose qualified-name namespace name
         }
+        children about max-occurs=1
     }
 }

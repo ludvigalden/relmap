@@ -2,7 +2,23 @@ change commit-policy-rules {
     summary "Subject forms, trailer rules and identity lists in the commit policy"
     category added
     impact public
-    touches "context" "input:library" "pkg/rs/diagnostics" "pkg/rs/map-kdl" "pkg/rs/run-model" "tools/relmap"
+    touches "context" "input:library" "pkg/rs/diagnostics" "pkg/rs/map-kdl" \
+            "pkg/rs/run-model" "tools/relmap"
     commit "60ba23060868dac85df3f7ef27dca9bb8c1c7ea2"
-    detail "A commits block takes types (a list in place of the default one, or open alone) and scopes for style conventional, subject and refuse-subject forms with an about text, require-trailer and forbid-trailer keys, trailer blocks naming the values a trailer may hold, and author and committer lists by name, address or both (addresses compared without regard to case). Identity lists and trailer values may stand in map/ or map.local/: a committed list judges every commit, the history the commits task reads included, a local one only the commit this machine makes. The commits task also checks each commit's author and committer against the committed lists. The commit-msg hook reads the message with the scan's patterns, the pre-commit checks read each staged path and line as the index holds it, and a message that is not UTF-8 or holds a bare carriage return is refused. New codes RELMAP-COMMIT010 (a trailer rule), COMMIT011 (a committer) and COMMIT012 (the message's text); an author in map/ is no longer RELMAP-COMMIT006."
+    detail """
+        A commits block takes types (a list in place of the default one, or open \
+        alone) and scopes for style conventional, subject and refuse-subject forms \
+        with an about text, require-trailer and forbid-trailer keys, trailer blocks \
+        naming the values a trailer may hold, and author and committer lists by name, \
+        address or both (addresses compared without regard to case). Identity lists \
+        and trailer values may stand in map/ or map.local/: a committed list judges \
+        every commit, the history the commits task reads included, a local one only \
+        the commit this machine makes. The commits task also checks each commit's \
+        author and committer against the committed lists. The commit-msg hook reads \
+        the message with the scan's patterns, the pre-commit checks read each staged \
+        path and line as the index holds it, and a message that is not UTF-8 or holds \
+        a bare carriage return is refused. New codes RELMAP-COMMIT010 (a trailer \
+        rule), COMMIT011 (a committer) and COMMIT012 (the message's text); an author \
+        in map/ is no longer RELMAP-COMMIT006.
+        """
 }

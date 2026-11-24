@@ -5,7 +5,8 @@ repo sample {
         check "shfmt" "--list" "--indent" "4" "{files}" {
             ok 0
             findings 1
-            parse core.paths rule="format" severity=error message="File is not formatted" fixable=#true
+            parse core.paths rule="format" severity=error message="File is not formatted" \
+                    fixable=#true
         }
     }
 }

@@ -2,7 +2,10 @@
 // compat range on every record.
 release es-runtime version="1.2.0-beta.1" channel=beta {
     summary "Streaming results API (beta)"
-    paragraph "A beta of the streaming API: results arrive as tern produces them instead of after it exits."
+    paragraph """
+        A beta of the streaming API: results arrive as tern produces them instead of \
+        after it exits.
+        """
     includes runtime-stream-api
     compat tern ">=0.3.0 <0.5.0"
     section added {

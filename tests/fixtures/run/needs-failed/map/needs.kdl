@@ -8,9 +8,9 @@ repo demo {
         on files {
             classes text
         }
-        needs demo.build
         run "stub" "replay" "replay/suite" "{files}" {
             parse demo.tap
         }
+        needs demo.build
     }
 }

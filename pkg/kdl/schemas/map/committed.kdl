@@ -7,9 +7,11 @@
 schema map version="0" {
     types {
         enum CommittedTests {
-            member changed description="Test code the change being checked adds; the default"
+            member changed \
+                    description="Test code the change being checked adds; the default"
             member strict description="Test code in any tracked file"
-            member allow description="Nothing: the repository does not follow the convention"
+            member allow \
+                    description="Nothing: the repository does not follow the convention"
         }
         // What a `tests` line does; exceptions are its one verb.
         enum TestsVerb {

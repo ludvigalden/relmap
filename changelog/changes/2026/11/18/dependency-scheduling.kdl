@@ -4,5 +4,11 @@ change dependency-scheduling {
     impact public
     touches "tools/relmap" "pkg/rs/run-exec" "pkg/rs/run-model"
     commit "402eff9115dd5d764d05565db0e97c794df80a4b"
-    detail "check, fix, test, install and run no longer wait for every task of a phase before starting the next: a task starts once its needs, its gates, the writers before it and the generators whose output it reads have ended, so unrelated work runs side by side. The phase plan shows is the longest chain of what a task waits for; records are still reported in plan order."
+    detail """
+        check, fix, test, install and run no longer wait for every task of a phase \
+        before starting the next: a task starts once its needs, its gates, the writers \
+        before it and the generators whose output it reads have ended, so unrelated \
+        work runs side by side. The phase plan shows is the longest chain of what a \
+        task waits for; records are still reported in plan order.
+        """
 }

@@ -19,6 +19,15 @@ profile node layer=ecosystem {
     tool node {
         about "The Node.js runtime"
         version "node" "--version" match=#"v(?<version>\d+(?:\.\d+)*)"#
+        // The release index: `lts` names the newest long-term release.
+        versions json "https://nodejs.org/dist/index.json" tag="^v(?<version>.+)$" \
+                path="[*].version" {
+            alias lts {
+                where "lts" differs="false"
+            }
+        }
+        default-version "22.23.4"
+        env-drop NODE_PATH
         // A version file of a major or minor version (24, 24.11) is the
         // newest release of it; `lts/*` is the newest long-term release.
         pin line ".nvmrc" #"^\s*v?(?<version>\d+(?:\.\d+)*)\s*$"# range=#true
@@ -26,14 +35,6 @@ profile node layer=ecosystem {
         pin line ".node-version" #"^\s*v?(?<version>\d+(?:\.\d+)*)\s*$"# range=#true
         // An exact engines.node; a range pins nothing.
         pin line "package.json" #"^\s*"node":\s*"v?(?<version>\d+\.\d+\.\d+)""#
-        // The release index: `lts` names the newest long-term release.
-        versions json "https://nodejs.org/dist/index.json" path="[*].version" tag=#"^v(?<version>.+)$"# {
-            alias lts {
-                where "lts" differs="false"
-            }
-        }
-        default-version "22.23.4"
-        env-drop NODE_PATH
         prune "node_modules"
         provide host
         provide recipe {
@@ -50,26 +51,22 @@ profile node layer=ecosystem {
     }
     tool pnpm {
         about "pnpm, at the version the workspace's packageManager names"
-        version "pnpm" "--version" match=#"^(?<version>\d+\.\d+\.\d+)"#
-        pin line "package.json" #"^\s*"packageManager":\s*"pnpm@(?<version>\d+\.\d+\.\d+)"#
-        versions json "https://registry.npmjs.org/pnpm" keys=#true path="versions" alias-path="dist-tags"
-        default-version "10.28.0"
-        needs node.node
         // pnpm must neither ask nor update itself, and its store is the
         // user's, shared between checkouts.
         env CI "1"
         env npm_config_update_notifier "false"
         env COREPACK_ENABLE_STRICT "0"
+        needs node.node
+        version "pnpm" "--version" match=#"^(?<version>\d+\.\d+\.\d+)"#
+        versions json "https://registry.npmjs.org/pnpm" path="versions" \
+                alias-path="dist-tags" keys=#true
+        default-version "10.28.0"
+        pin line "package.json" \
+                #"^\s*"packageManager":\s*"pnpm@(?<version>\d+\.\d+\.\d+)"#
         cache store env=npm_config_store_dir scope=user
         // Where node.tsc keeps tsc's incremental build information, per
         // checkout: never in the tree, whatever a tsconfig.json says.
         cache tsbuildinfo env=RELMAP_TSBUILDINFO scope=checkout
-        // Credentials: a registry token, which an .npmrc names as
-        // ${NPM_TOKEN}, or the login in ~/.npmrc.
-        secret-name NPM_TOKEN NODE_AUTH_TOKEN
-        login "~/.npmrc" {
-            hint "pnpm login"
-        }
         provide host
         // From 11 on, an archive of the executable and its own files.
         provide recipe when="version >= 11" {
@@ -81,31 +78,46 @@ profile node layer=ecosystem {
             bin pnpm "pnpm"
         }
         provide recipe {
-            fetch "https://github.com/pnpm/pnpm/releases/download/v{version}/pnpm-{os}-{arch}" as="bin/pnpm" {
+            fetch "https://github.com/pnpm/pnpm/releases/download/v{version}/pnpm-{os}-{arch}" \
+                    as="bin/pnpm" {
                 os linux="linux" macos="macos"
                 arch x64="x64" arm64="arm64"
             }
             bin pnpm "bin/pnpm"
         }
+        // Credentials: a registry token, which an .npmrc names as
+        // ${NPM_TOKEN}, or the login in ~/.npmrc.
+        secret-name NPM_TOKEN NODE_AUTH_TOKEN
+        login "~/.npmrc" {
+            hint "pnpm login"
+        }
     }
     tool biome {
         about "Formats and lints JavaScript, TypeScript, and JSON"
         version "biome" "--version" match=#"(?<version>\d+\.\d+\.\d+)"#
+        versions git "https://github.com/biomejs/biome" \
+                tag=#"^@biomejs/biome@(?<version>\d+\.\d+\.\d+(?:-[0-9A-Za-z.]+)?)$"# \
+                require-asset=#true
+        default-version "2.2.4"
         // The version the lockfile resolved, else the version the root
         // manifest or the pnpm catalog names, else the schema version the
         // configuration names (a version, or latest).
-        pin yaml "pnpm-lock.yaml" "/importers/./devDependencies/@biomejs~1biome/version" match=#"^(?<version>\d+\.\d+\.\d+(?:-[0-9A-Za-z.]+)?)"#
+        pin yaml "pnpm-lock.yaml" "/importers/./devDependencies/@biomejs~1biome/version" \
+                match=#"^(?<version>\d+\.\d+\.\d+(?:-[0-9A-Za-z.]+)?)"#
         pin json "package-lock.json" "/packages/node_modules~1@biomejs~1biome/version"
-        pin line "package.json" #"^\s*"@biomejs/biome":\s*"[\^~]?(?<version>\d+\.\d+\.\d+)""#
-        pin yaml "pnpm-workspace.yaml" "/catalog/@biomejs~1biome" match=#"^(?<version>\d+\.\d+\.\d+)$"#
-        pin line "biome.json" #""\$schema":\s*"https://biomejs\.dev/schemas/(?<version>\d+\.\d+\.\d+|latest)/schema\.json""#
-        pin line "biome.jsonc" #""\$schema":\s*"https://biomejs\.dev/schemas/(?<version>\d+\.\d+\.\d+|latest)/schema\.json""#
+        pin line "package.json" \
+                #"^\s*"@biomejs/biome":\s*"[\^~]?(?<version>\d+\.\d+\.\d+)""#
+        pin yaml "pnpm-workspace.yaml" "/catalog/@biomejs~1biome" \
+                match=#"^(?<version>\d+\.\d+\.\d+)$"#
+        pin line "biome.json" \
+                "\"\\$schema\":\\s*\"https://biomejs\\.dev/schemas/(?<version>\\d+\\.\\d+\\.\\d+|latest)/schema\\.json\""
+        pin line "biome.jsonc" \
+                "\"\\$schema\":\\s*\"https://biomejs\\.dev/schemas/(?<version>\\d+\\.\\d+\\.\\d+|latest)/schema\\.json\""
         pin "2.2.4"
-        versions git "https://github.com/biomejs/biome" tag=#"^@biomejs/biome@(?<version>\d+\.\d+\.\d+(?:-[0-9A-Za-z.]+)?)$"# require-asset=#true
-        default-version "2.2.4"
         provide host
         provide recipe {
-            fetch "https://github.com/biomejs/biome/releases/download/%40biomejs%2Fbiome%40{version}/biome-{os}-{arch}" as="bin/biome" {
+            fetch "https://github.com/biomejs/biome/releases/download/%40biomejs%2Fbiome%40{version}/biome-{os}-{arch}" \
+                    as="bin/biome" {
                 os linux="linux" macos="darwin"
                 arch x64="x64" arm64="arm64"
             }
@@ -171,11 +183,11 @@ profile node layer=ecosystem {
         skip #"^\s+\d+ errors? and \d+ warnings? potentially fixable"#
         header #"^(?<path>/\S.*)$"#
         match #"^\s+(?<line>\d+):(?<column>\d+)\s+(?<severity>error|warning)\s+(?<message>.+?)(?:\s{2,}(?<rule>[@\w/-]+))?\s*$"#
+        rule default="eslint"
         severity {
             map error error
             map warning warn
         }
-        rule default="eslint"
     }
 
     // ---- install --------------------------------------------------------
@@ -416,7 +428,9 @@ profile node layer=ecosystem {
     // Verified against Biome 2.6.7 on nested configurations with and
     // without `extends`, run from the root and from the nested directory.
     action biome-format kind=format tool=node.biome {
-        about "Formats JavaScript, TypeScript, JSON, CSS and GraphQL where Biome is configured"
+        about """
+            Formats JavaScript, TypeScript, JSON, CSS and GraphQL where Biome is configured
+            """
         on files {
             classes es-source es-test package-manifest json-config stylesheet graphql-source
             not-tags generated fixture
@@ -461,23 +475,28 @@ profile node layer=ecosystem {
         }
         // What Biome formats, as its verbose report lists it.
         claim probe {
-            run "biome" "format" "--verbose" "--colors=off" "--max-diagnostics=0" "--no-errors-on-unmatched" "{files}"
+            run "biome" "format" "--verbose" "--colors=off" "--max-diagnostics=0" \
+                    "--no-errors-on-unmatched" "{files}"
             parse node.biome-processed
         }
-        check "biome" "format" "--reporter=github" "--colors=off" "--no-errors-on-unmatched" "{files}" {
+        check "biome" "format" "--reporter=github" "--colors=off" \
+                "--no-errors-on-unmatched" "{files}" {
             ok 0
             findings 1
-            // A configuration Biome refuses: nothing was checked.
-            outcome error match=#"configuration resulted in errors"# stream=stderr
             parse node.biome fixable=#true
+            // A configuration Biome refuses: nothing was checked.
+            outcome error match="configuration resulted in errors" stream=stderr
         }
-        fix "biome" "format" "--write" "--colors=off" "--no-errors-on-unmatched" "{files}"
+        fix "biome" "format" "--write" "--colors=off" "--no-errors-on-unmatched" \
+                "{files}"
     }
     // `biome lint`: the linter alone. Verified against Biome 2.2.4,
     // 2.5.15 and 2.6.7: exit 1 with an error, 0 with warnings alone;
     // `--write` applies the safe fixes and exits 1 while an error stays.
     action biome-lint kind=lint tool=node.biome {
-        about "Lints JavaScript, TypeScript, JSON, CSS and GraphQL where Biome is configured"
+        about """
+            Lints JavaScript, TypeScript, JSON, CSS and GraphQL where Biome is configured
+            """
         on files {
             classes es-source es-test package-manifest json-config stylesheet graphql-source
             not-tags generated fixture
@@ -521,16 +540,19 @@ profile node layer=ecosystem {
             classes graphql-source
         }
         claim probe {
-            run "biome" "lint" "--verbose" "--colors=off" "--max-diagnostics=0" "--no-errors-on-unmatched" "{files}"
+            run "biome" "lint" "--verbose" "--colors=off" "--max-diagnostics=0" \
+                    "--no-errors-on-unmatched" "{files}"
             parse node.biome-processed
         }
-        check "biome" "lint" "--reporter=github" "--colors=off" "--no-errors-on-unmatched" "{files}" {
+        check "biome" "lint" "--reporter=github" "--colors=off" \
+                "--no-errors-on-unmatched" "{files}" {
             ok 0
             findings 1
-            outcome error match=#"configuration resulted in errors"# stream=stderr
             parse node.biome
+            outcome error match="configuration resulted in errors" stream=stderr
         }
-        fix "biome" "lint" "--write" "--colors=off" "--no-errors-on-unmatched" "{files}" {
+        fix "biome" "lint" "--write" "--colors=off" "--no-errors-on-unmatched" \
+                "{files}" {
             // 1: findings remain that have no safe fix.
             ok 0 1
         }
@@ -563,13 +585,15 @@ profile node layer=ecosystem {
             outermost #true
             spare-config #true
         }
-        check "biome" "check" "--formatter-enabled=false" "--linter-enabled=false" "--reporter=github" "--colors=off" "--no-errors-on-unmatched" "{files}" {
+        check "biome" "check" "--formatter-enabled=false" "--linter-enabled=false" \
+                "--reporter=github" "--colors=off" "--no-errors-on-unmatched" "{files}" {
             ok 0
             findings 1
-            outcome error match=#"configuration resulted in errors"# stream=stderr
             parse node.biome fixable=#true
+            outcome error match="configuration resulted in errors" stream=stderr
         }
-        fix "biome" "check" "--formatter-enabled=false" "--linter-enabled=false" "--write" "--colors=off" "--no-errors-on-unmatched" "{files}" {
+        fix "biome" "check" "--formatter-enabled=false" "--linter-enabled=false" \
+                "--write" "--colors=off" "--no-errors-on-unmatched" "{files}" {
             ok 0 1
         }
     }
@@ -582,12 +606,13 @@ profile node layer=ecosystem {
             not-tags generated fixture
         }
         group node-package
-        config "eslint.config.js" "eslint.config.mjs" "eslint.config.cjs" "eslint.config.ts" "eslint.config.mts" required=#true
+        config "eslint.config.js" "eslint.config.mjs" "eslint.config.cjs" \
+                "eslint.config.ts" "eslint.config.mts" required=#true
         // Its ignores live in a configuration only a runtime evaluates:
         // it claims every file it selects.
         concern lint
-        needs node.install node.npm-install node.yarn-install
-        check "pnpm" "exec" "eslint" "--format" "stylish" "--no-color" "--no-warn-ignored" "{files}" {
+        check "pnpm" "exec" "eslint" "--format" "stylish" "--no-color" \
+                "--no-warn-ignored" "{files}" {
             ok 0
             findings 1
             parse node.eslint
@@ -595,6 +620,7 @@ profile node layer=ecosystem {
         fix "pnpm" "exec" "eslint" "--fix" "--no-color" "--no-warn-ignored" "{files}" {
             ok 0 1
         }
+        needs node.install node.npm-install node.yarn-install
     }
 
     // ---- typecheck -------------------------------------------------------
@@ -620,7 +646,10 @@ profile node layer=ecosystem {
     // the options (TS5023), or a script that builds (`tsc -b`: TS5094)
     // is run again without them.
     action tsc kind=typecheck tool=node.pnpm {
-        about "Type-checks TypeScript projects incrementally, by a package's typecheck script where it has one"
+        about """
+            Type-checks TypeScript projects incrementally, by a package's typecheck script \
+            where it has one
+            """
         on units {
             kinds node-package
         }
@@ -628,23 +657,36 @@ profile node layer=ecosystem {
         config "tsconfig.json" required=#true
         concern typecheck
         covers es-source es-test
-        needs node.install node.npm-install node.yarn-install
         var script {
             read json "package.json" "/scripts/typecheck"
         }
         // The arguments of a script that is one plain tsc: words of
         // options and paths, no shell syntax, no environment.
         var plain-tsc {
-            read line "package.json" #"^\s*"typecheck"\s*:\s*"(?<value>tsc(?:\s+[A-Za-z0-9_./=:@+,-]+)*)"\s*,?\s*$"#
+            read line "package.json" \
+                    #"^\s*"typecheck"\s*:\s*"(?<value>tsc(?:\s+[A-Za-z0-9_./=:@+,-]+)*)"\s*,?\s*$"#
         }
-        args tsc "incremental" "exec" "tsc" "--noEmit" "--pretty" "false" "-p" "." unless="var script"
+        args tsc "incremental" "exec" "tsc" "--noEmit" "--pretty" "false" "-p" "." \
+                unless="var script"
         args plain "incremental" "run" "typecheck" when="var plain-tsc"
-        args script "as-written" "run" "typecheck" when="var script and not var plain-tsc"
-        check "sh" "-c" #"mode=$1; shift; f=${{RELMAP_TSBUILDINFO:+$RELMAP_TSBUILDINFO$PWD/tsconfig.tsbuildinfo}}; if [ "$mode" = incremental ] && [ -n "$f" ] && d=$(mktemp -d); then o=$d/out; e=$d/err; pnpm "$@" --incremental --tsBuildInfoFile "$f" >"$o" 2>"$e"; s=$?; if ! grep -q -e "error TS5053: Option 'noEmit' cannot be specified with option 'incremental'" -e "error TS5023: Unknown compiler option '--incremental'" -e "error TS5094: Compiler option '--tsBuildInfoFile' may not be used with '--build'" "$o" "$e"; then cat "$o"; cat "$e" >&2; exit $s; fi; fi; exec pnpm "$@""# "sh" "{tsc}" "{plain}" "{script}" {
+        args script "as-written" "run" "typecheck" \
+                when="var script and not var plain-tsc"
+        check "sh" "-c" """
+            mode=$1; shift; \
+            f=${{RELMAP_TSBUILDINFO:+$RELMAP_TSBUILDINFO$PWD/tsconfig.tsbuildinfo}}; if [ \
+            "$mode" = incremental ] && [ -n "$f" ] && d=$(mktemp -d); then o=$d/out; \
+            e=$d/err; pnpm "$@" --incremental --tsBuildInfoFile "$f" >"$o" 2>"$e"; s=$?; \
+            if ! grep -q -e "error TS5053: Option 'noEmit' cannot be specified with option \
+            'incremental'" -e "error TS5023: Unknown compiler option '--incremental'" -e \
+            "error TS5094: Compiler option '--tsBuildInfoFile' may not be used with \
+            '--build'" "$o" "$e"; then cat "$o"; cat "$e" >&2; exit $s; fi; fi; exec pnpm \
+            "$@"
+            """ "sh" "{tsc}" "{plain}" "{script}" {
             ok 0
             findings 1 2
             parse node.tsc
         }
+        needs node.install node.npm-install node.yarn-install
     }
 
     // ---- test ---------------------------------------------------------
@@ -663,18 +705,25 @@ profile node layer=ecosystem {
             kinds node-package
         }
         group config
-        config "vitest.config.ts" "vitest.config.mts" "vitest.config.cts" "vitest.config.js" "vitest.config.mjs" "vitest.config.cjs" required=#true
-        needs node.install node.npm-install node.yarn-install
+        config "vitest.config.ts" "vitest.config.mts" "vitest.config.cts" \
+                "vitest.config.js" "vitest.config.mjs" "vitest.config.cjs" required=#true
         // `relmap test --filter EXPR`: vitest's --testNamePattern, a
         // regular expression over test names (a work run names its own).
-        option filter value=#true about="The tests to run: vitest's --testNamePattern, a regular expression over test names"
-        args filter "--testNamePattern" "{option.filter}" when="option filter and not work"
-        run "pnpm" "exec" "vitest" "run" "--reporter=junit" "--silent" "--passWithNoTests" "{filter}" "{work-config}" {
+        option filter about="""
+            The tests to run: vitest's --testNamePattern, a regular expression over test \
+            names
+            """ value=#true
+        args filter "--testNamePattern" "{option.filter}" \
+                when="option filter and not work"
+        run "pnpm" "exec" "vitest" "run" "--reporter=junit" "--silent" \
+                "--passWithNoTests" "{filter}" "{work-config}" {
             ok 0
             findings 1
-            outcome skip match=#"Command "vitest" not found"# stream=both reason="not-installed: no package here depends on vitest"
             parse core.junit
+            outcome skip match=#"Command "vitest" not found"# stream=both \
+                    reason="not-installed: no package here depends on vitest"
         }
+        needs node.install node.npm-install node.yarn-install
         // ---- work tests ----
         // A work spec runs where it lies, under a configuration rendered
         // into the task's scratch: it imports the package's own
@@ -688,12 +737,33 @@ profile node layer=ecosystem {
             // their modifiers (test.skip, it.only), a table's
             // .each(...)(...) or .each`...`(...), and Deno.test, by a
             // name first or by the name of its options or function.
-            test-names #"^\s*(?:test|it|describe|Deno\.test)(?:\.\w+)*(?:\([^\n]*?\)|`[^`]*`)?\(\s*(?:'([^']+)'|"([^"]+)"|`([^`]+)`)"# class=es-source
-            test-names #"^\s*(?:test|it|describe|Deno\.test)(?:\.\w+)*(?:\([^\n]*?\)|`[^`]*`)?\(\s*(?:'([^']+)'|"([^"]+)"|`([^`]+)`)"# class=es-test
-            test-names #"^\s*Deno\.test(?:\.\w+)*\(\s*(?:\{[^}]*?\bname:\s*(?:'([^']+)'|"([^"]+)"|`([^`]+)`)|(?:async\s+)?function\s*\*?\s*(\w+))"# class=es-source
-            test-names #"^\s*Deno\.test(?:\.\w+)*\(\s*(?:\{[^}]*?\bname:\s*(?:'([^']+)'|"([^"]+)"|`([^`]+)`)|(?:async\s+)?function\s*\*?\s*(\w+))"# class=es-test
+            test-names #"^\s*(?:test|it|describe|Deno\.test)(?:\.\w+)*(?:\([^\n]*?\)|`[^`]*`)?\(\s*(?:'([^']+)'|"([^"]+)"|`([^`]+)`)"# \
+                    class=es-source
+            test-names #"^\s*(?:test|it|describe|Deno\.test)(?:\.\w+)*(?:\([^\n]*?\)|`[^`]*`)?\(\s*(?:'([^']+)'|"([^"]+)"|`([^`]+)`)"# \
+                    class=es-test
+            test-names #"^\s*Deno\.test(?:\.\w+)*\(\s*(?:\{[^}]*?\bname:\s*(?:'([^']+)'|"([^"]+)"|`([^`]+)`)|(?:async\s+)?function\s*\*?\s*(\w+))"# \
+                    class=es-source
+            test-names #"^\s*Deno\.test(?:\.\w+)*\(\s*(?:\{[^}]*?\bname:\s*(?:'([^']+)'|"([^"]+)"|`([^`]+)`)|(?:async\s+)?function\s*\*?\s*(\w+))"# \
+                    class=es-test
             place template {
-                file "vitest.work.config.mjs" "import path from 'node:path'" "import base from \"{%config%}\"" "const mirror = {%work.mirror%}" "const config = typeof base === 'function' ? await base({ command: 'serve', mode: 'test' }) : base" "const work = {" "  name: 'relmap-work-mirror'," "  enforce: 'pre'," "  async resolveId(source, importer, options) {" "    if (!importer || !source.startsWith('.')) return null" "    const real = mirror[path.dirname(importer)]" "    if (!real) return null" "    const own = await this.resolve(source, importer, { ...options, skipSelf: true })" "    if (own) return own" "    return this.resolve(path.resolve(real, source), importer, { ...options, skipSelf: true })" "  }," "}" "export default {" "  ...config," "  root: \"{%group.root%}\"," "  plugins: [...(config.plugins || []), work]," "  test: { ...(config.test || {}), include: {%work.files%} }," "}"
+                file "vitest.work.config.mjs" "import path from 'node:path'" \
+                        #"import base from "{%config%}""# "const mirror = {%work.mirror%}" """
+                            const config = typeof base === 'function' ? await base({ command: \
+                            'serve', mode: 'test' }) : base
+                            """ "const work = {" "  name: 'relmap-work-mirror'," "  enforce: 'pre'," \
+                        "  async resolveId(source, importer, options) {" \
+                        "    if (!importer || !source.startsWith('.')) return null" \
+                        "    const real = mirror[path.dirname(importer)]" \
+                        "    if (!real) return null" """
+                                const own = await this.resolve(source, importer, { ...options, \
+                            skipSelf: true })
+                            """ "    if (own) return own" """
+                                return this.resolve(path.resolve(real, source), importer, { \
+                            ...options, skipSelf: true })
+                            """ "  }," "}" "export default {" "  ...config," \
+                        #"  root: "{%group.root%}","# \
+                        "  plugins: [...(config.plugins || []), work]," \
+                        "  test: { ...(config.test || {}), include: {%work.files%} }," "}"
             }
             args work-config "--config" "{work.dir}/vitest.work.config.mjs"
         }
@@ -722,6 +792,10 @@ profile node layer=ecosystem {
     // package's tests, one that survived a failed one, one no test covers
     // and one that does not compile or run a skipped one.
     parser stryker format=lines {
+        match #"^\[(?<message>Survived)\] (?<rule>\S+)\s*$"#
+        amend #"^(?<path>[^:\s]+):(?<line>\d+):(?<column>\d+)\s*$"#
+        // The mutated line, as the mutant has it.
+        amend #"^\+\s+(?<detail>\S.*?)\s*$"#
         test #"^(?<status>All files)\s*\|[^|]*\|[^|]*\|\s*(?<count>\d+)\s*\|"# {
             map "All files" passed
         }
@@ -737,10 +811,6 @@ profile node layer=ecosystem {
         test #"^(?<status>All files)\s*\|[^|]*\|[^|]*\|[^|]*\|[^|]*\|[^|]*\|[^|]*\|\s*(?<count>\d+)\s*\|"# {
             map "All files" skipped
         }
-        match #"^\[(?<message>Survived)\] (?<rule>\S+)\s*$"#
-        amend #"^(?<path>[^:\s]+):(?<line>\d+):(?<column>\d+)\s*$"#
-        // The mutated line, as the mutant has it.
-        amend #"^\+\s+(?<detail>\S.*?)\s*$"#
     }
 
     // Mutation testing with StrykerJS, where a package configures it
@@ -757,21 +827,32 @@ profile node layer=ecosystem {
     // that names its paths. Verified against StrykerJS 10.1.1 with its
     // Vitest runner.
     action stryker-test kind=test tool=node.pnpm {
-        about "Mutation-tests a package's sources with StrykerJS: a mutant that survives fails"
-        label heavy mutation
-        scoped #true
+        about """
+            Mutation-tests a package's sources with StrykerJS: a mutant that survives fails
+            """
         on units {
             kinds node-package
         }
         group config
-        config "stryker.config.json" "stryker.config.mjs" "stryker.config.js" "stryker.config.cjs" "stryker.conf.json" "stryker.conf.mjs" "stryker.conf.js" "stryker.conf.cjs" required=#true
-        needs node.install node.npm-install node.yarn-install
+        config "stryker.config.json" "stryker.config.mjs" "stryker.config.js" \
+                "stryker.config.cjs" "stryker.conf.json" "stryker.conf.mjs" "stryker.conf.js" \
+                "stryker.conf.cjs" required=#true
         timeout "2h"
-        run "sh" "-c" #"n=$1; shift; m=; for p do if [ -d "$p" ]; then p=${{p%/}}; m="${{m:+$m,}}$p/**/*.@(js|jsx|ts|tsx|mjs|cjs|mts|cts),!$p/**/*.@(test|spec).*,!$p/**/*.d.ts"; else m="${{m:+$m,}}$p"; fi; done; set -- run --reporters clear-text --concurrency "$n" --tempDirName "$TMPDIR/stryker"; if [ -n "$m" ]; then set -- "$@" --mutate "$m"; fi; exec pnpm exec stryker "$@""# "sh" "{slots}" "{request}" {
+        label heavy mutation
+        scoped #true
+        run "sh" "-c" """
+            n=$1; shift; m=; for p do if [ -d "$p" ]; then p=${{p%/}}; \
+            m="${{m:+$m,}}$p/**/*.@(js|jsx|ts|tsx|mjs|cjs|mts|cts),!$p/**/*.@(test|spec).*,!$p/**/*.d.ts"; \
+            else m="${{m:+$m,}}$p"; fi; done; set -- run --reporters clear-text \
+            --concurrency "$n" --tempDirName "$TMPDIR/stryker"; if [ -n "$m" ]; then set \
+            -- "$@" --mutate "$m"; fi; exec pnpm exec stryker "$@"
+            """ "sh" "{slots}" "{request}" {
             ok 0
-            outcome skip match=#"Command "stryker" not found"# stream=both reason="not-installed: no package here depends on @stryker-mutator/core"
             parse node.stryker severity=error
+            outcome skip match=#"Command "stryker" not found"# stream=both \
+                    reason="not-installed: no package here depends on @stryker-mutator/core"
         }
+        needs node.install node.npm-install node.yarn-install
     }
 
     // ---- registry additions: package managers, oxlint, runners -------------
@@ -783,7 +864,8 @@ profile node layer=ecosystem {
         arg package
         arg file
         fetch "https://registry.npmjs.org/{arg.package}/-/{arg.file}-{version}.tgz" {
-            sha512-from "https://registry.npmjs.org/{arg.package}" format=json path="versions.{version}.dist.integrity" encoding=sri
+            sha512-from "https://registry.npmjs.org/{arg.package}" format=json \
+                    path="versions.{version}.dist.integrity" encoding=sri
         }
         unpack tar strip=1
     }
@@ -792,20 +874,16 @@ profile node layer=ecosystem {
     // release bundles is node.node's `npm` executable.
     tool npm {
         about "The npm package manager, at the version packageManager names"
-        version "npm" "--version" match=#"^(?<version>\d+\.\d+\.\d+)"#
-        pin line "package.json" #"^\s*"packageManager":\s*"npm@(?<version>\d+\.\d+\.\d+)"#
-        versions json "https://registry.npmjs.org/npm" keys=#true path="versions" alias-path="dist-tags"
-        default-version "10.9.4"
-        needs node.node
         env npm_config_update_notifier "false"
         env npm_config_fund "false"
+        needs node.node
+        version "npm" "--version" match=#"^(?<version>\d+\.\d+\.\d+)"#
+        versions json "https://registry.npmjs.org/npm" path="versions" \
+                alias-path="dist-tags" keys=#true
+        default-version "10.9.4"
+        pin line "package.json" \
+                #"^\s*"packageManager":\s*"npm@(?<version>\d+\.\d+\.\d+)"#
         cache packages env=npm_config_cache scope=user
-        // Credentials: a registry token, which an .npmrc names as
-        // ${NPM_TOKEN}, or the login in ~/.npmrc.
-        secret-name NPM_TOKEN NODE_AUTH_TOKEN
-        login "~/.npmrc" {
-            hint "npm login"
-        }
         provide host
         provide recipe from=node.npm-tarball {
             arg package "npm"
@@ -813,29 +891,32 @@ profile node layer=ecosystem {
             bin npm "bin/npm-cli.js" via=node.node
             bin npx "bin/npx-cli.js" via=node.node
         }
+        // Credentials: a registry token, which an .npmrc names as
+        // ${NPM_TOKEN}, or the login in ~/.npmrc.
+        secret-name NPM_TOKEN NODE_AUTH_TOKEN
+        login "~/.npmrc" {
+            hint "npm login"
+        }
     }
     // Yarn: 1.x is the `yarn` package, 2 and later `@yarnpkg/cli-dist`;
     // both are one script run by node.
     tool yarn {
         about "The Yarn package manager, at the version packageManager names"
-        version "yarn" "--version" match=#"^(?<version>\d+\.\d+\.\d+)"#
-        pin line "package.json" #"^\s*"packageManager":\s*"yarn@(?<version>\d+\.\d+\.\d+)"#
-        versions json "https://registry.npmjs.org/@yarnpkg%2Fcli-dist" keys=#true path="versions" alias-path="dist-tags"
-        default-version "4.18.1"
-        needs node.node
         // Yarn must neither report nor ask, and must not switch itself
         // to the version a repository's yarnPath names.
         env YARN_ENABLE_TELEMETRY "0"
         env YARN_ENABLE_PROGRESS_BARS "0"
         env YARN_ENABLE_INTERACTIVE "0"
         env COREPACK_ENABLE_STRICT "0"
-        cache packages env=YARN_CACHE_FOLDER scope=user
+        needs node.node
+        version "yarn" "--version" match=#"^(?<version>\d+\.\d+\.\d+)"#
+        versions json "https://registry.npmjs.org/@yarnpkg%2Fcli-dist" path="versions" \
+                alias-path="dist-tags" keys=#true
+        default-version "4.18.1"
+        pin line "package.json" \
+                #"^\s*"packageManager":\s*"yarn@(?<version>\d+\.\d+\.\d+)"#
         prune ".yarn"
-        // Credentials: a registry token, or the login in ~/.yarnrc.yml.
-        secret-name YARN_NPM_AUTH_TOKEN NPM_TOKEN NODE_AUTH_TOKEN
-        login "~/.yarnrc.yml" {
-            hint "yarn npm login"
-        }
+        cache packages env=YARN_CACHE_FOLDER scope=user
         provide host
         provide recipe when="version < 2" from=node.npm-tarball {
             arg package "yarn"
@@ -847,13 +928,19 @@ profile node layer=ecosystem {
             arg file "cli-dist"
             bin yarn "bin/yarn.js" via=node.node
         }
+        // Credentials: a registry token, or the login in ~/.yarnrc.yml.
+        secret-name YARN_NPM_AUTH_TOKEN NPM_TOKEN NODE_AUTH_TOKEN
+        login "~/.yarnrc.yml" {
+            hint "yarn npm login"
+        }
     }
     tool upm {
         about "upm, a package manager front end run by node"
-        version "upm" "--version" match=#"(?<version>\d+\.\d+\.\d+)"#
-        versions json "https://registry.npmjs.org/upm" keys=#true path="versions" alias-path="dist-tags"
-        default-version "1.5.1"
         needs node.node
+        version "upm" "--version" match=#"(?<version>\d+\.\d+\.\d+)"#
+        versions json "https://registry.npmjs.org/upm" path="versions" \
+                alias-path="dist-tags" keys=#true
+        default-version "1.5.1"
         provide host
         provide recipe from=node.npm-tarball {
             arg package "upm"
@@ -867,15 +954,18 @@ profile node layer=ecosystem {
     tool nub {
         about "nub, a native JavaScript package manager"
         version "nub" "--version" match=#"(?<version>\d+\.\d+\.\d+)"#
-        pin line "package.json" #"^\s*"packageManager":\s*"nub@(?<version>\d+\.\d+\.\d+)"#
-        versions json "https://registry.npmjs.org/@nubjs%2Fnub" keys=#true path="versions" alias-path="dist-tags"
+        versions json "https://registry.npmjs.org/@nubjs%2Fnub" path="versions" \
+                alias-path="dist-tags" keys=#true
         default-version "0.11.0"
+        pin line "package.json" \
+                #"^\s*"packageManager":\s*"nub@(?<version>\d+\.\d+\.\d+)"#
         provide host
         provide recipe {
             fetch "https://registry.npmjs.org/@nubjs/nub-{os}-{arch}/-/nub-{os}-{arch}-{version}.tgz" {
                 os linux="linux" macos="darwin"
                 arch x64="x64" arm64="arm64"
-                sha512-from "https://registry.npmjs.org/@nubjs/nub-{os}-{arch}" format=json path="versions.{version}.dist.integrity" encoding=sri
+                sha512-from "https://registry.npmjs.org/@nubjs/nub-{os}-{arch}" format=json \
+                        path="versions.{version}.dist.integrity" encoding=sri
             }
             unpack tar strip=1
             run "ln" "-sf" "nub" "{prefix}/bin/nubx"
@@ -889,15 +979,21 @@ profile node layer=ecosystem {
     tool oxlint {
         about "The oxc JavaScript and TypeScript linter"
         version "oxlint" "--version" match=#"(?<version>\d+\.\d+\.\d+)"#
-        pin line "package.json" #"^\s*"oxlint":\s*"[\^~]?(?<version>\d+\.\d+\.\d+)""#
-        pin line "pnpm-workspace.yaml" #"^\s*['"]?oxlint['"]?:\s*['"]?[\^~]?(?<version>\d+\.\d+\.\d+)"#
-        pin "1.93.0"
-        versions git "https://github.com/oxc-project/oxc" tag=#"^(?:apps|oxlint)_v(?<version>\d+\.\d+\.\d+)$"# require-asset=#true
+        versions git "https://github.com/oxc-project/oxc" \
+                tag=#"^(?:apps|oxlint)_v(?<version>\d+\.\d+\.\d+)$"# require-asset=#true
         default-version "1.93.0"
+        pin line "package.json" #"^\s*"oxlint":\s*"[\^~]?(?<version>\d+\.\d+\.\d+)""#
+        pin line "pnpm-workspace.yaml" \
+                #"^\s*['"]?oxlint['"]?:\s*['"]?[\^~]?(?<version>\d+\.\d+\.\d+)"#
+        pin "1.93.0"
         provide host
         provide recipe {
             fetch "https://github.com/oxc-project/oxc/releases/download/{version.raw}/oxlint-{triple}.tar.gz" {
-                triple linux-x64="x86_64-unknown-linux-gnu" linux-arm64="aarch64-unknown-linux-gnu" macos-x64="x86_64-apple-darwin" macos-arm64="aarch64-apple-darwin" linux-x64-musl="x86_64-unknown-linux-musl" linux-arm64-musl="aarch64-unknown-linux-musl"
+                triple linux-x64="x86_64-unknown-linux-gnu" \
+                        linux-arm64="aarch64-unknown-linux-gnu" macos-x64="x86_64-apple-darwin" \
+                        macos-arm64="aarch64-apple-darwin" \
+                        linux-x64-musl="x86_64-unknown-linux-musl" \
+                        linux-arm64-musl="aarch64-unknown-linux-musl"
             }
             unpack tar as="bin"
             bin oxlint "bin/oxlint*" glob=#true
@@ -912,18 +1008,24 @@ profile node layer=ecosystem {
     // oxlint-tsgolint 7.0.2007 with oxlint 1.93.0, by both its path in
     // OXLINT_TSGOLINT_PATH and tsgolint on PATH.
     tool oxlint-tsgolint {
-        about "The type-aware linter oxlint runs for its type-aware rules and type checks"
-        pin line "package.json" #"^\s*"oxlint-tsgolint":\s*"[\^~]?(?<version>\d+\.\d+\.\d+)""#
-        pin line "pnpm-workspace.yaml" #"^\s*['"]?oxlint-tsgolint['"]?:\s*['"]?[\^~]?(?<version>\d+\.\d+\.\d+)"#
-        versions json "https://registry.npmjs.org/oxlint-tsgolint" keys=#true path="versions" alias-path="dist-tags"
+        about """
+            The type-aware linter oxlint runs for its type-aware rules and type checks
+            """
+        versions json "https://registry.npmjs.org/oxlint-tsgolint" path="versions" \
+                alias-path="dist-tags" keys=#true
         default-version "7.0.2007"
+        pin line "package.json" \
+                #"^\s*"oxlint-tsgolint":\s*"[\^~]?(?<version>\d+\.\d+\.\d+)""#
+        pin line "pnpm-workspace.yaml" \
+                #"^\s*['"]?oxlint-tsgolint['"]?:\s*['"]?[\^~]?(?<version>\d+\.\d+\.\d+)"#
         provide env OXLINT_TSGOLINT_PATH
         provide host "tsgolint"
         provide recipe {
             fetch "https://registry.npmjs.org/@oxlint-tsgolint/{os}-{arch}/-/{os}-{arch}-{version}.tgz" {
                 os linux="linux" macos="darwin"
                 arch x64="x64" arm64="arm64"
-                sha512-from "https://registry.npmjs.org/@oxlint-tsgolint%2F{os}-{arch}" format=json path="versions.{version}.dist.integrity" encoding=sri
+                sha512-from "https://registry.npmjs.org/@oxlint-tsgolint%2F{os}-{arch}" \
+                        format=json path="versions.{version}.dist.integrity" encoding=sri
             }
             unpack tar strip=1
             bin tsgolint "tsgolint"
@@ -935,11 +1037,11 @@ profile node layer=ecosystem {
     // diagnostic of --type-check is rule typescript(TSNNNN).
     parser oxlint format=lines {
         match #"^(?<path>[^:\s][^:]*):(?<line>\d+):(?<column>\d+): (?<message>.*) \[(?<severity>Error|Warning)(?:/(?<rule>[^\]]+))?\]$"#
+        rule default="syntax"
         severity {
             map Error error
             map Warning warn
         }
-        rule default="syntax"
     }
     // Verified against oxlint 1.93.0: exit 1 when an error was found, 0
     // with warnings alone (still reported). Without --config, each
@@ -970,28 +1072,33 @@ profile node layer=ecosystem {
             run "oxlint" "--debug=files" "{files}"
             parse core.paths
         }
-        // oxlint-tsgolint on PATH only where type-aware rules or type
-        // checks are on: a plain lint neither needs nor fetches it.
-        needs-tool node.oxlint-tsgolint when="json {config} /options/typeAware equals=#true"
-        needs-tool node.oxlint-tsgolint when="json {config} /options/typeCheck equals=#true"
         // The TypeScript the workspace's catalog or the manifest names.
         var typescript {
             read yaml "pnpm-workspace.yaml" "/catalog/typescript"
             read json "package.json" "/devDependencies/typescript"
             read json "package.json" "/dependencies/typescript"
         }
-        require "{var.typescript}" at-least="7.0.0" when="json {config} /options/typeAware equals=#true" why="oxlint's type-aware mode needs TypeScript 7 or later"
         args aware "--type-aware" when="json {config} /options/typeAware equals=#true"
         args typed "--type-check" when="json {config} /options/typeCheck equals=#true"
+        require "{var.typescript}" at-least="7.0.0" \
+                why="oxlint's type-aware mode needs TypeScript 7 or later" \
+                when="json {config} /options/typeAware equals=#true"
         check "oxlint" "--format=unix" "{aware}" "{typed}" "{files}" {
             ok 0
             findings 1
-            outcome error match=#"^Failed to (find type-aware linter|parse configuration)"# stream=both
             parse node.oxlint
+            outcome error match="^Failed to (find type-aware linter|parse configuration)" \
+                    stream=both
         }
         fix "oxlint" "--fix" "{aware}" "{typed}" "{files}" {
             ok 0 1
         }
+        // oxlint-tsgolint on PATH only where type-aware rules or type
+        // checks are on: a plain lint neither needs nor fetches it.
+        needs-tool node.oxlint-tsgolint \
+                when="json {config} /options/typeAware equals=#true"
+        needs-tool node.oxlint-tsgolint \
+                when="json {config} /options/typeCheck equals=#true"
     }
 
     // ---- oxfmt -------------------------------------------------------------
@@ -1000,18 +1107,23 @@ profile node layer=ecosystem {
     // holds the native formatter and the prettier it hands Svelte,
     // Astro and the other embedded languages to.
     tool oxfmt {
-        about "The oxc formatter for JavaScript, TypeScript, JSON, CSS, Markdown, YAML and TOML"
-        version "oxfmt" "--version" match=#"(?<version>\d+\.\d+\.\d+)"#
-        pin line "package.json" #"^\s*"oxfmt":\s*"[\^~]?(?<version>\d+\.\d+\.\d+)""#
-        pin line "pnpm-workspace.yaml" #"^\s*['"]?oxfmt['"]?:\s*['"]?[\^~]?(?<version>\d+\.\d+\.\d+)"#
-        versions json "https://registry.npmjs.org/oxfmt" keys=#true path="versions" alias-path="dist-tags"
-        default-version "0.78.0"
+        about """
+            The oxc formatter for JavaScript, TypeScript, JSON, CSS, Markdown, YAML and TOML
+            """
         needs node.node
+        version "oxfmt" "--version" match=#"(?<version>\d+\.\d+\.\d+)"#
+        versions json "https://registry.npmjs.org/oxfmt" path="versions" \
+                alias-path="dist-tags" keys=#true
+        default-version "0.78.0"
+        pin line "package.json" #"^\s*"oxfmt":\s*"[\^~]?(?<version>\d+\.\d+\.\d+)""#
+        pin line "pnpm-workspace.yaml" \
+                #"^\s*['"]?oxfmt['"]?:\s*['"]?[\^~]?(?<version>\d+\.\d+\.\d+)"#
         provide host
         provide recipe {
-            requires node.npm
-            run "npm" "install" "--prefix" "{prefix}" "--no-audit" "--no-fund" "--ignore-scripts" "--loglevel=error" "oxfmt@{version}"
+            run "npm" "install" "--prefix" "{prefix}" "--no-audit" "--no-fund" \
+                    "--ignore-scripts" "--loglevel=error" "oxfmt@{version}"
             bin oxfmt "node_modules/.bin/oxfmt"
+            requires node.npm
         }
     }
     // A file oxfmt cannot parse: the message, then its position on a line
@@ -1032,7 +1144,8 @@ profile node layer=ecosystem {
     action oxfmt-format kind=format tool=node.oxfmt default=off {
         about "Formats sources, JSON, stylesheets, Markdown, YAML and TOML with oxfmt"
         on files {
-            classes es-source es-test package-manifest json-config stylesheet graphql-source markdown yaml-config github-workflow toml-config html-markup
+            classes es-source es-test package-manifest json-config stylesheet graphql-source \
+                    markdown yaml-config github-workflow toml-config html-markup
             not-tags generated fixture
         }
         group config
@@ -1049,28 +1162,33 @@ profile node layer=ecosystem {
         }
         claim excludes "/ignorePatterns"
         args ignore-path "--ignore-path={claim.ignore-file}" when="claim ignore-file"
-        check "oxfmt" "--list-different" "--no-error-on-unmatched-pattern" "{ignore-path}" "{files}" {
+        check "oxfmt" "--list-different" "--no-error-on-unmatched-pattern" \
+                "{ignore-path}" "{files}" {
             ok 0
             findings 1 2
-            outcome error match=#"^Failed to load configuration file"# stream=stderr
-            parse core.paths rule="format" severity=error message="File is not formatted" fixable=#true
+            parse core.paths rule="format" severity=error message="File is not formatted" \
+                    fixable=#true
             parse node.oxfmt-syntax stream=stderr rule="syntax" severity=error
+            outcome error match="^Failed to load configuration file" stream=stderr
         }
-        fix "oxfmt" "--write" "--no-error-on-unmatched-pattern" "{ignore-path}" "{files}"
+        fix "oxfmt" "--write" "--no-error-on-unmatched-pattern" "{ignore-path}" \
+                "{files}"
     }
 
     // ---- tool choice ----------------------------------------------------------
 
     // Where a dependency or a script of the repository is read: the
     // manifests at or above a file, and the pnpm workspace's catalogs.
-    signal-source dependency json "package.json" "/dependencies" "/devDependencies" "/peerDependencies" "/optionalDependencies"
+    signal-source dependency json "package.json" "/dependencies" "/devDependencies" \
+            "/peerDependencies" "/optionalDependencies"
     signal-source dependency yaml "pnpm-workspace.yaml" "/catalog" "/catalogs/*"
     signal-source script json "package.json" "/scripts"
 
     // Formatting: Biome where it is configured, else oxfmt, else
     // prettier; a dependency or a script that runs one says the same
     // where no configuration does.
-    prefer format node.biome-format node.oxfmt-format core.prettier-format core.dprint-format {
+    prefer format node.biome-format node.oxfmt-format core.prettier-format \
+            core.dprint-format {
         signal config
     }
     prefer format node.biome-format {
@@ -1137,9 +1255,9 @@ profile node layer=ecosystem {
         // Only the install fetches: the probe reads what is installed.
         check "npm" "ls" "--depth=0" "--silent"
         run "npm" "ci" "--no-audit" "--no-fund" {
-            network #true
             ok 0
             parse core.exit
+            network #true
         }
     }
     action yarn-install kind=install tool=node.yarn {
@@ -1150,9 +1268,9 @@ profile node layer=ecosystem {
         group config
         config "yarn.lock" required=#true
         run "yarn" "install" "--immutable" {
-            network #true
             ok 0
             parse core.exit
+            network #true
         }
     }
 
@@ -1163,32 +1281,40 @@ profile node layer=ecosystem {
     // resolved node.
     tool knip {
         about "knip, which finds unused files, dependencies and exports"
-        version "knip" "--version" match=#"^(?<version>\d+\.\d+\.\d+)"#
-        pin line "package.json" #"^\s*"knip":\s*"[\^~]?(?<version>\d+\.\d+\.\d+)""#
-        pin line "pnpm-workspace.yaml" #"^\s*['"]?knip['"]?:\s*['"]?[\^~]?(?<version>\d+\.\d+\.\d+)"#
-        versions json "https://registry.npmjs.org/knip" keys=#true path="versions" alias-path="dist-tags"
-        default-version "6.45.1"
         needs node.node
+        version "knip" "--version" match=#"^(?<version>\d+\.\d+\.\d+)"#
+        versions json "https://registry.npmjs.org/knip" path="versions" \
+                alias-path="dist-tags" keys=#true
+        default-version "6.45.1"
+        pin line "package.json" #"^\s*"knip":\s*"[\^~]?(?<version>\d+\.\d+\.\d+)""#
+        pin line "pnpm-workspace.yaml" \
+                #"^\s*['"]?knip['"]?:\s*['"]?[\^~]?(?<version>\d+\.\d+\.\d+)"#
         provide host
         provide recipe {
-            requires node.npm
-            run "npm" "install" "--prefix" "{prefix}" "--no-audit" "--no-fund" "--ignore-scripts" "--loglevel=error" "knip@{version}"
+            run "npm" "install" "--prefix" "{prefix}" "--no-audit" "--no-fund" \
+                    "--ignore-scripts" "--loglevel=error" "knip@{version}"
             bin knip "node_modules/.bin/knip"
+            requires node.npm
         }
     }
     tool syncpack {
-        about "syncpack, which keeps a workspace's dependency versions and manifests consistent"
-        version "syncpack" "--version" match=#"(?<version>\d+\.\d+\.\d+)"#
-        pin line "package.json" #"^\s*"syncpack":\s*"[\^~]?(?<version>\d+\.\d+\.\d+)""#
-        pin line "pnpm-workspace.yaml" #"^\s*['"]?syncpack['"]?:\s*['"]?[\^~]?(?<version>\d+\.\d+\.\d+)"#
-        versions json "https://registry.npmjs.org/syncpack" keys=#true path="versions" alias-path="dist-tags"
-        default-version "15.3.3"
+        about """
+            syncpack, which keeps a workspace's dependency versions and manifests consistent
+            """
         needs node.node
+        version "syncpack" "--version" match=#"(?<version>\d+\.\d+\.\d+)"#
+        versions json "https://registry.npmjs.org/syncpack" path="versions" \
+                alias-path="dist-tags" keys=#true
+        default-version "15.3.3"
+        pin line "package.json" #"^\s*"syncpack":\s*"[\^~]?(?<version>\d+\.\d+\.\d+)""#
+        pin line "pnpm-workspace.yaml" \
+                #"^\s*['"]?syncpack['"]?:\s*['"]?[\^~]?(?<version>\d+\.\d+\.\d+)"#
         provide host
         provide recipe {
-            requires node.npm
-            run "npm" "install" "--prefix" "{prefix}" "--no-audit" "--no-fund" "--ignore-scripts" "--loglevel=error" "syncpack@{version}"
+            run "npm" "install" "--prefix" "{prefix}" "--no-audit" "--no-fund" \
+                    "--ignore-scripts" "--loglevel=error" "syncpack@{version}"
             bin syncpack "node_modules/.bin/syncpack"
+            requires node.npm
         }
     }
 
@@ -1208,8 +1334,8 @@ profile node layer=ecosystem {
         group config
         // knip analyses the project as a whole.
         narrow widen
-        config "knip.json" "knip.jsonc" ".knip.json" ".knip.jsonc" "knip.ts" "knip.js" "knip.config.ts" "knip.config.js" required=#true
-        needs node.install
+        config "knip.json" "knip.jsonc" ".knip.json" ".knip.jsonc" "knip.ts" "knip.js" \
+                "knip.config.ts" "knip.config.js" required=#true
         timeout "10m"
         check "knip" "--reporter" "sarif" "--no-progress" "--no-config-hints" {
             ok 0
@@ -1219,6 +1345,7 @@ profile node layer=ecosystem {
         fix "knip" "--fix" "--no-progress" "--no-config-hints" {
             ok 0 1
         }
+        needs node.install
     }
     // syncpack's lint report: an instance out of line is `✘`, one it
     // only notes is `!`. 15 nests them under the dependency:
@@ -1229,8 +1356,8 @@ profile node layer=ecosystem {
         match #"^\s+✘ (?<message>.+?) in (?<path>\S*package\.json) at (?<detail>\S+) \((?<rule>\w+)\)"#
         match #"^✘ (?<message>.+?) (?<path>\S*package\.json) > (?<detail>\S+) \[(?<rule>\w+)\]$"#
         match #"^✘ (?<path>\S*package\.json)$"#
-        message default="The manifest is not formatted as syncpack format writes it"
         rule default="format"
+        message default="The manifest is not formatted as syncpack format writes it"
     }
     parser syncpack-notes format=lines {
         match #"^\s+! (?<message>.+?) in (?<path>\S*package\.json) at (?<detail>\S+) \((?<rule>\w+)\)"#
@@ -1258,19 +1385,31 @@ profile node layer=ecosystem {
             not-tags fixture
         }
         group config
-        narrow widen
         member "--source" "{path}"
-        config ".syncpackrc" ".syncpackrc.json" ".syncpackrc.yaml" ".syncpackrc.yml" ".syncpackrc.js" ".syncpackrc.cjs" ".syncpackrc.mjs" ".syncpackrc.ts" "syncpack.config.js" "syncpack.config.cjs" "syncpack.config.mjs" "syncpack.config.ts" required=#true
+        narrow widen
+        config ".syncpackrc" ".syncpackrc.json" ".syncpackrc.yaml" ".syncpackrc.yml" \
+                ".syncpackrc.js" ".syncpackrc.cjs" ".syncpackrc.mjs" ".syncpackrc.ts" \
+                "syncpack.config.js" "syncpack.config.cjs" "syncpack.config.mjs" \
+                "syncpack.config.ts" required=#true
         args fixverb "fix" when="version >=14"
         args oldfix "fix-mismatches" unless="version >=14"
-        args sources "{members}" when="version >=14 and not json package.json /workspaces and not yaml pnpm-workspace.yaml /packages and not json lerna.json /packages and not yaml {config} /source"
+        args sources "{members}" when="""
+            version >=14 and not json package.json /workspaces and not yaml \
+            pnpm-workspace.yaml /packages and not json lerna.json /packages and not yaml \
+            {config} /source
+            """
         check "syncpack" "lint" "{sources}" {
             ok 0
             findings 1
             stream both
-            outcome skip exit=1 match=#"^(! No package\.json files were found|✗ Found 0 package\.json files)"# reason="no-packages: syncpack read no package.json; name them in its source, or in a workspace"
             parse node.syncpack-errors severity=error
             parse node.syncpack-notes severity=warn
+            outcome skip exit=1 \
+                    match=#"^(! No package\.json files were found|✗ Found 0 package\.json files)"# \
+                    reason="""
+                        no-packages: syncpack read no package.json; name them in its source, or in \
+                        a workspace
+                        """
         }
         fix "syncpack" "{fixverb}" "{oldfix}" "{sources}"
     }
@@ -1294,49 +1433,53 @@ profile node layer=ecosystem {
         on units {
             kinds node-package
         }
-        cwd unit
         label publish
-        network #true
-        secret NPM_TOKEN
-        secret NODE_AUTH_TOKEN {
-            optional #true
-        }
         run "npm" "publish" {
             ok 0
             parse core.exit
+        }
+        network #true
+        cwd unit
+        secret NPM_TOKEN
+        secret NODE_AUTH_TOKEN {
+            optional #true
         }
     }
     action npm-run kind=run tool=node.npm {
         about "Runs the resolved npm with the arguments given"
         on repo
+        run "npm" {
+            ok 0
+            parse core.exit
+        }
         secret NPM_TOKEN {
             optional #true
         }
         secret NODE_AUTH_TOKEN {
             optional #true
-        }
-        run "npm" {
-            ok 0
-            parse core.exit
         }
     }
     action pnpm-run kind=run tool=node.pnpm {
         about "Runs the resolved pnpm with the arguments given"
         on repo
+        run "pnpm" {
+            ok 0
+            parse core.exit
+        }
         secret NPM_TOKEN {
             optional #true
         }
         secret NODE_AUTH_TOKEN {
             optional #true
         }
-        run "pnpm" {
-            ok 0
-            parse core.exit
-        }
     }
     action yarn-run kind=run tool=node.yarn {
         about "Runs the resolved Yarn with the arguments given"
         on repo
+        run "yarn" {
+            ok 0
+            parse core.exit
+        }
         secret YARN_NPM_AUTH_TOKEN {
             optional #true
         }
@@ -1345,10 +1488,6 @@ profile node layer=ecosystem {
         }
         secret NODE_AUTH_TOKEN {
             optional #true
-        }
-        run "yarn" {
-            ok 0
-            parse core.exit
         }
     }
     action upm-run kind=run tool=node.upm {

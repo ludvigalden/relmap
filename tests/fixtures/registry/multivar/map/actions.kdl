@@ -2,10 +2,10 @@
 repo demo {
     action gen kind=generate tool=demo.stub {
         on repo
-        inputs "src/**" "gen.yaml"
         var outs {
             read yaml "gen.yaml" "/plugins/*/out"
         }
+        inputs "src/**" "gen.yaml"
         outputs "{var.outs}/**"
         run "stub" "cp" "src/in.dat" "gen/b/all.txt"
     }

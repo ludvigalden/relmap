@@ -4,5 +4,9 @@ change deploy-probe-saved-plans-log {
     impact public
     touches "@repo"
     commit "0d35f3b2e387997125884379735f3b371298db56"
-    detail "deploy-probe's closing line said it saved plans whenever it prepared, even when no deployment had a plan to save. It now names the directory only when a plan was saved, and otherwise says there was no plan to save."
+    detail """
+        deploy-probe's closing line said it saved plans whenever it prepared, even \
+        when no deployment had a plan to save. It now names the directory only when a \
+        plan was saved, and otherwise says there was no plan to save.
+        """
 }

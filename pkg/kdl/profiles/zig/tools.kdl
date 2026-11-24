@@ -17,9 +17,10 @@ profile zig layer=ecosystem {
         default-version "0.17.1"
         pin line ".zig-version" #"^\s*(?<version>\d+\.\d+\.\d+)\s*$"#
         pin line ".zigversion" #"^\s*(?<version>\d+\.\d+\.\d+)\s*$"#
-        pin line "build.zig.zon" #"\.minimum_zig_version\s*=\s*"(?<version>\d+\.\d+\.\d+)""#
-        cache global env=ZIG_GLOBAL_CACHE_DIR scope=user
+        pin line "build.zig.zon" \
+                #"\.minimum_zig_version\s*=\s*"(?<version>\d+\.\d+\.\d+)""#
         prune ".zig-cache" "zig-cache" "zig-out"
+        cache global env=ZIG_GLOBAL_CACHE_DIR scope=user
         provide host
         // Before 0.14.1 the archive spelled the system before the
         // architecture.
@@ -27,18 +28,20 @@ profile zig layer=ecosystem {
             fetch "https://ziglang.org/download/{version}/zig-{os}-{arch}-{version}.tar.xz" {
                 os linux="linux" macos="macos"
                 arch x64="x86_64" arm64="aarch64"
-                sha256-from "https://ziglang.org/download/index.json" format=json path="{version}.{arch}-{os}.shasum"
+                sha256-from "https://ziglang.org/download/index.json" format=json \
+                        path="{version}.{arch}-{os}.shasum"
             }
             unpack tar strip=1
             bin zig "zig"
         }
         provide recipe {
+            size "50MB"
             fetch "https://ziglang.org/download/{version}/zig-{arch}-{os}-{version}.tar.xz" {
                 os linux="linux" macos="macos"
                 arch x64="x86_64" arm64="aarch64"
-                sha256-from "https://ziglang.org/download/index.json" format=json path="{version}.{arch}-{os}.shasum"
+                sha256-from "https://ziglang.org/download/index.json" format=json \
+                        path="{version}.{arch}-{os}.shasum"
             }
-            size "50MB"
             unpack tar strip=1
             bin zig "zig"
         }
@@ -56,7 +59,8 @@ profile zig layer=ecosystem {
             fetch "https://builds.zigtools.org/zls-{arch}-{os}-{version}.tar.xz" {
                 os linux="linux" macos="macos"
                 arch x64="x86_64" arm64="aarch64"
-                sha256-from "https://releases.zigtools.org/v1/zls/index.json" format=json path="{version}.{arch}-{os}.shasum"
+                sha256-from "https://releases.zigtools.org/v1/zls/index.json" format=json \
+                        path="{version}.{arch}-{os}.shasum"
             }
             unpack tar
             bin zls "zls"
@@ -82,7 +86,7 @@ profile zig layer=ecosystem {
     // `+- run NAME N pass (T total)`; passing tests are not listed one
     // by one. A compile error is read with core.positions.
     parser test format=lines {
-        test #"^error: '(?<name>[^']+)' (?<status>failed):"# {
+        test "^error: '(?<name>[^']+)' (?<status>failed):" {
             map failed failed
         }
         test #"\+- run (?<name>\S+) \d+ (?<status>pass)(?:, \d+ skip)? \("# {
@@ -94,18 +98,19 @@ profile zig layer=ecosystem {
 
     action zig-fmt kind=format tool=zig.zig {
         about "Formats Zig sources and manifests with zig fmt"
-        concern format
         on files {
             classes zig-source zig-manifest
             not-tags generated fixture
         }
+        concern format
         // 1: files differ (named on stdout), or one does not parse (on
         // stderr).
         check "zig" "fmt" "--check" "--color" "off" "{files}" {
             ok 0
             findings 1
             stream both
-            parse zig.unformatted rule="format" severity=error message="File is not formatted" fixable=#true
+            parse zig.unformatted rule="format" severity=error \
+                    message="File is not formatted" fixable=#true
             parse core.positions rule="syntax"
         }
         fix "zig" "fmt" "--color" "off" "{files}"
@@ -123,12 +128,13 @@ profile zig layer=ecosystem {
             ok 0
             findings 1
             stream stderr
+            parse zig.test
+            parse core.positions rule="compile"
             // A package whose build script declares no test step (a
             // nested example, a dependency vendored as a package) has no
             // tests to run. Verified against zig 0.17.1.
-            outcome skip match=#"error: no (?:such step: test|step named 'test')"# reason="no-test-step"
-            parse zig.test
-            parse core.positions rule="compile"
+            outcome skip match="error: no (?:such step: test|step named 'test')" \
+                    reason="no-test-step"
         }
     }
 

@@ -10,12 +10,14 @@ schema map version="0" {
     types {
         // How a work test reaches the position its tool runs it from.
         enum PlaceMethod {
-            member overlay description="A mapping file the tool reads; the tree is untouched"
+            member overlay \
+                    description="A mapping file the tool reads; the tree is untouched"
             member template description="Files rendered into the task's scratch"
             member copy description="A work copy of the group outside the repository"
         }
         enum MappingFormat {
-            member json description="A JSON object of placed path to work file under one key"
+            member json \
+                    description="A JSON object of placed path to work file under one key"
         }
         enum EditMethod {
             member append-line description="A line appended to a file of the work copy"

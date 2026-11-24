@@ -3,7 +3,7 @@
 repo demo {
     adopt demo.app
     configure demo.app {
-        merge #"""
+        merge """
             {
               "width": 100,
               "mine": [
@@ -12,16 +12,16 @@ repo demo {
                 }
               ]
             }
-            """#
+            """
         append "/list" "c"
         set "/extra/off" #null
     }
     adopt demo.settings
     configure demo.settings {
-        merge #"""
+        merge """
             [table]
             keep = false
-            """#
+            """
     }
     // The change.
     configure demo.app {

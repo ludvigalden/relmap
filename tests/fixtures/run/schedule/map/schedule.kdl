@@ -12,7 +12,7 @@ repo demo {
     }
     action after kind=lint tool=demo.stub {
         on repo
-        needs demo.prep
         check "sh" "-c" "stub hold $HOLDLOG after 0.1"
+        needs demo.prep
     }
 }

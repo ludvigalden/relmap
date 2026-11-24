@@ -2,7 +2,10 @@
 // nothing else.
 repo demo {
     configure demo.stamp {
-        content "local {%tool.demo.stub.version%}\n"
+        content """
+            local {%tool.demo.stub.version%}
+
+            """
     }
     configure demo.settings {
         set "/indent" 2

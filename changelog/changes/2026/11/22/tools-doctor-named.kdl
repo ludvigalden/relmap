@@ -4,5 +4,10 @@ change tools-doctor-named {
     impact public
     touches "tools/relmap"
     commit "87aa6fdd4971ad13d21c061e12ce232367f4938f"
-    detail "relmap tools doctor NS.TOOL... asks about the named tools alone, used or not, installing nothing; with no name it asks about every tool in use, as before. A name no tool has is a usage error (relmap: no tool is named NAME, exit 2), as it is for tools install."
+    detail """
+        relmap tools doctor NS.TOOL... asks about the named tools alone, used or not, \
+        installing nothing; with no name it asks about every tool in use, as before. A \
+        name no tool has is a usage error (relmap: no tool is named NAME, exit 2), as \
+        it is for tools install.
+        """
 }

@@ -20,12 +20,14 @@ profile kdl layer=ecosystem {
         provide env "KDLITH_BIN"
         provide host
         provide recipe {
-            inputs "Cargo.toml"
-            run "sh" "-c" #"rev=$(sed -n 's/^kdlith-[a-z-]* = .*git = "\([^"]*\)".* rev = "\([0-9a-f]*\)".*/\1 \2/p' "$1/Cargo.toml" | head -n 1) && test -n "$rev" && set -- "$2" $rev && exec cargo install --quiet --locked --git "$2" --rev "$3" --root "$1" kdlith-bin"# "sh" "{repo}" "{prefix}" {
+            run "sh" "-c" \
+                    #"rev=$(sed -n 's/^kdlith-[a-z-]* = .*git = "\([^"]*\)".* rev = "\([0-9a-f]*\)".*/\1 \2/p' "$1/Cargo.toml" | head -n 1) && test -n "$rev" && set -- "$2" $rev && exec cargo install --quiet --locked --git "$2" --rev "$3" --root "$1" kdlith-bin"# \
+                    "sh" "{repo}" "{prefix}" {
                 env CARGO_TARGET_DIR "{prefix}/build"
             }
             run "rm" "-rf" "{prefix}/build"
             bin kdlith "bin/kdlith"
+            inputs "Cargo.toml"
         }
     }
 
@@ -63,7 +65,6 @@ profile kdl layer=ecosystem {
         on dirs {
             classes kdlith-manifest
         }
-        cwd repo
         member "{dir}"
         var crate {
             read line "kdlith-manifest" #"^#@ crate (?<value>\S+)$"#
@@ -71,17 +72,20 @@ profile kdl layer=ecosystem {
         var definition {
             read line "kdlith-manifest" #"^#@ definition "(?<value>[^"]+)""#
         }
+        outputs "./**"
         args schema "{repo}/schemas/{var.definition}/{var.definition}.kdl"
         args packaging "--kdlith-workspace"
-        outputs "./**"
-        check "kdlith" "gen" "schema" "--check" "--root" "{repo}" "--out" "{members}" "--crate" "{var.crate}" "{packaging}" "{schema}" {
+        check "kdlith" "gen" "schema" "--check" "--root" "{repo}" "--out" "{members}" \
+                "--crate" "{var.crate}" "{packaging}" "{schema}" {
             ok 0
             findings 1
             stream stderr
-            parse kdl.drift path="{group.root}/{path}" severity=error fixable=#true
+            parse kdl.drift severity=error fixable=#true path="{group.root}/{path}"
             parse kdl.diagnostics
         }
-        run "kdlith" "gen" "schema" "--root" "{repo}" "--out" "{members}" "--crate" "{var.crate}" "{packaging}" "{schema}"
+        run "kdlith" "gen" "schema" "--root" "{repo}" "--out" "{members}" "--crate" \
+                "{var.crate}" "{packaging}" "{schema}"
+        cwd repo
     }
 
     // kdlith with the arguments given after `--`, from the repository

@@ -9,11 +9,12 @@ schema changelog version="0" {
         enum RewriteMode {
             member hook description="Written by the post-rewrite hook"
             member manual description="Written by an operator from known pairs"
-            member fallback description="Re-points every unresolved ref of the scoped changes"
+            member fallback \
+                    description="Re-points every unresolved ref of the scoped changes"
         }
         // A committer timestamp in UTC.
         string Timestamp {
-            pattern #"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$"#
+            pattern "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$"
         }
 
         object Rewrite {
@@ -65,6 +66,10 @@ schema changelog version="0" {
             }
         }
         field fallback child=fallback
+        identity {
+            domain rewrites
+            compose qualified-name slug
+        }
         children reason min-occurs=1 max-occurs=1
         children replace max-occurs=0 {
             when property=mode equals=hook min-occurs=1
@@ -72,10 +77,6 @@ schema changelog version="0" {
         }
         children fallback max-occurs=0 {
             when property=mode equals=fallback min-occurs=1 max-occurs=1
-        }
-        identity {
-            domain rewrites
-            compose qualified-name slug
         }
     }
 

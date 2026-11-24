@@ -2,6 +2,6 @@
 // is given, which the committed map does not do.
 repo demo {
     configure demo.ufmt {
-        fix "sh" "-c" "stub fmt-fix \"$@\"" "sh" "{files}"
+        fix "sh" "-c" #"stub fmt-fix "$@""# "sh" "{files}"
     }
 }

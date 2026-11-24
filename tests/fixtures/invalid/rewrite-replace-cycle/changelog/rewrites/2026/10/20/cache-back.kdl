@@ -1,5 +1,6 @@
 // Maps 0018, which rc1-amend maps 0017 to, back to 0017.
 rewrite cache-back mode=manual {
     reason "the amend was undone"
-    replace from="c0ffee0000000000000000000000000000000018" to="c0ffee0000000000000000000000000000000017" committed="2026-10-15T09:00:00Z"
+    replace from="c0ffee0000000000000000000000000000000018" \
+            to="c0ffee0000000000000000000000000000000017" committed="2026-10-15T09:00:00Z"
 }

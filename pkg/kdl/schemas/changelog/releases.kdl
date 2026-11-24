@@ -122,6 +122,10 @@ schema changelog version="0" {
         }
         field sealed child=sealed
         field yanked child=yanked
+        identity {
+            domain releases
+            compose qualified-name line version
+        }
         children summary min-occurs=1 max-occurs=1
         children paragraph min-occurs=1 max-occurs=1
         children branch max-occurs=1
@@ -129,10 +133,6 @@ schema changelog version="0" {
         children promotes max-occurs=1
         children sealed max-occurs=1
         children yanked max-occurs=1
-        identity {
-            domain releases
-            compose qualified-name line version
-        }
     }
 
     node defer type=Deferral parent=release {

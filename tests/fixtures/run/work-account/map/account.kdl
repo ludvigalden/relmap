@@ -60,10 +60,10 @@ repo demo {
         }
     }
     action nightly kind=test tool=demo.stub {
-        label slow
         on dirs {
             classes nightly
         }
+        label slow
         run "stub" "echo" "ok 1 - gamma" {
             ok 0
             parse demo.tap

@@ -8,10 +8,10 @@ profile go layer=ecosystem {
         about "golangci-lint's settings: its standard linters"
         path ".golangci.yml" ".golangci.yaml"
         for go.golangci-lint
-        content #"""
+        content """
             version: "2"
             linters:
               default: standard
-            """#
+            """
     }
 }

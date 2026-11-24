@@ -11,6 +11,7 @@ profile git layer=ecosystem {
     }
     class git-hooks-config {
         tags config
-        glob "lefthook.yml" "lefthook.yaml" ".lefthook.yml" ".lefthook.yaml" "lefthook-local.yml" "hk.pkl"
+        glob "lefthook.yml" "lefthook.yaml" ".lefthook.yml" ".lefthook.yaml" \
+                "lefthook-local.yml" "hk.pkl"
     }
 }

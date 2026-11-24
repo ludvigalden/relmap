@@ -13,12 +13,13 @@ changelog {
     channel rc prerelease="rc" branch="main"
     channel beta prerelease="beta" branch="beta"
     // Ephemeral preview records are kept for audit and left out of exports.
-    channel preview prerelease="pre.{branch-slug}" branch="feature/*" ephemeral=#true
+    channel preview prerelease="pre.{branch-slug}" branch="feature/*" \
+            ephemeral=#true
 
     // Built-in subject exemptions stay as they are; add one for the
     // forge's revert commits, which are always paired with a change for
     // the commit they revert.
-    exempt revert subject="Revert \""
+    exempt revert subject=#"Revert ""#
 
     // Lock closed months. Locks are rkyv archives that are re-created
     // whenever they are stale or unreadable, so they carry no format or

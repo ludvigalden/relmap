@@ -4,5 +4,14 @@ change yaml-pin-documents {
     impact public
     touches "context" "input:library" "pkg/rs/tool-store"
     commit "a2d3736ed7e35dcce46feffe19e21e0ab76dd820"
-    detail "A yaml pin reads each document of a YAML stream in turn, and the first that holds the pointer stands; it read the first document only. pnpm 12 writes its lockfile as two documents, the one naming the package manager first, so api.spectral and node.biome missed the version the lockfile resolved and fell to a later pin or their default: Spectral's standalone 6.15.0, with the rulesets it bundles, ran where the workspace installed another Spectral. api.spectral is also pinned by the pnpm catalog, after the lockfile and the root manifest."
+    detail """
+        A yaml pin reads each document of a YAML stream in turn, and the first that \
+        holds the pointer stands; it read the first document only. pnpm 12 writes its \
+        lockfile as two documents, the one naming the package manager first, so \
+        api.spectral and node.biome missed the version the lockfile resolved and fell \
+        to a later pin or their default: Spectral's standalone 6.15.0, with the \
+        rulesets it bundles, ran where the workspace installed another Spectral. \
+        api.spectral is also pinned by the pnpm catalog, after the lockfile and the \
+        root manifest.
+        """
 }

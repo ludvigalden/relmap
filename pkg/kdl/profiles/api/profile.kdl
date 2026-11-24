@@ -26,14 +26,14 @@ profile api layer=ecosystem {
     class openapi-spec {
         tags api config
         glob "*.yaml" "*.yml"
-        content #"(?m)^\s*(openapi|swagger)\s*:\s*["']?[23]\."#
         overrides yaml-config
+        content #"(?m)^\s*(openapi|swagger)\s*:\s*["']?[23]\."#
     }
     class openapi-spec-json {
         tags api config
         glob "*.json"
-        content #""(openapi|swagger)"\s*:\s*"[23]\."#
         overrides json-config
+        content "\"(openapi|swagger)\"\\s*:\\s*\"[23]\\."
     }
     class hurl-file {
         tags api test

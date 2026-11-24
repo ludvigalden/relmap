@@ -4,5 +4,10 @@ change plan-predicts {
     impact public
     touches "tools/relmap" "pkg/rs/run-exec" "pkg/rs/tool-store"
     commit "8788991521f6668cb13171154f8342cb7b568735"
-    detail "plan skips an action that needs the network only under --offline, keeps the tasks of a tool a recipe would install with a note that the run installs it first, and makes a tool no provider has the skip the run makes. tools doctor reports a tool a recipe would install as installable, which withholds nothing."
+    detail """
+        plan skips an action that needs the network only under --offline, keeps the \
+        tasks of a tool a recipe would install with a note that the run installs it \
+        first, and makes a tool no provider has the skip the run makes. tools doctor \
+        reports a tool a recipe would install as installable, which withholds nothing.
+        """
 }

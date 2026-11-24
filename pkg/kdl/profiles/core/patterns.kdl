@@ -14,6 +14,7 @@ profile core layer=core {
         pattern work-id #"(?i)\b[bcdfghjkmnpqrstvwxz]{10}\b"#
         pattern store-id #"(?i)\b[bcdfghjkmnpqrstvwxz]{16}\b"#
         pattern work-entry #"\b\d{2}-\d{4}-[bcdfghjkmnpqrstvwxz]{10}(?:[-.]|\b)"#
-        pattern work-state #"(?:^|/)meta/[bcdfghjkmnpqrstvwxz]{2}/[bcdfghjkmnpqrstvwxz]{10}\.yaml\b"#
+        pattern work-state \
+                #"(?:^|/)meta/[bcdfghjkmnpqrstvwxz]{2}/[bcdfghjkmnpqrstvwxz]{10}\.yaml\b"#
     }
 }

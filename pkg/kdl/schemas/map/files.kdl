@@ -10,15 +10,21 @@ schema map version="0" {
         // How a file is read, written and compared.
         enum FileFormat {
             member json description="JSON; current when the parsed values are equal"
-            member jsonc description="JSON with comments and trailing commas; compared by value"
+            member jsonc \
+                    description="JSON with comments and trailing commas; compared by value"
             member toml description="TOML; compared by value"
             member yaml description="YAML in block style; compared by value"
             member ini description="Sections of key = value lines; compared by value"
-            member editorconfig description="An .editorconfig: a section per glob, written from the style and the classes; compared by value"
+            member editorconfig description="""
+                An .editorconfig: a section per glob, written from the style and the classes; \
+                compared by value
+                """
             member lines description="One entry per line, # comments; compared by bytes"
             member text description="A template; compared by bytes"
-            member gitignore description="A .gitignore rendered from declarations; compared by bytes"
-            member gitattributes description="A .gitattributes rendered from declarations; compared by bytes"
+            member gitignore \
+                    description="A .gitignore rendered from declarations; compared by bytes"
+            member gitattributes \
+                    description="A .gitattributes rendered from declarations; compared by bytes"
         }
         // What one file is written per.
         enum FileEachLevel {
@@ -41,7 +47,7 @@ schema map version="0" {
         // A JSON pointer: empty, or `/`-separated members with `~0` and
         // `~1` escaping `~` and `/`.
         string Pointer {
-            pattern #"^(/([^/~]|~[01])*)*$"#
+            pattern "^(/([^/~]|~[01])*)*$"
         }
 
         object File {
@@ -230,16 +236,16 @@ schema map version="0" {
                 children drop-lines
             }
         }
+        identity {
+            domain actions
+            compose qualified-name namespace name
+        }
         children about max-occurs=1
         children path min-occurs=1 max-occurs=1
         children each max-occurs=1
         children for max-occurs=1
         children commit max-occurs=1
         children header max-occurs=1
-        identity {
-            domain actions
-            compose qualified-name namespace name
-        }
     }
 
     node each type=FileEach parent=file {
