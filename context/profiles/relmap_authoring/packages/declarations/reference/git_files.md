@@ -7,7 +7,11 @@ default. Both are taken over only as every owned file is: when absent,
 already current, or adopted (`relmap files adopt PATH`); a hand-written
 file is reported (`RELMAP-FILE004`) and left alone until the map adopts
 it or disables it (`disable core.gitignore`). `configure core.gitignore
-{ commit #false }` keeps the file out of git (it then ignores itself).
+{ commit #false }` keeps the file out of git (it then ignores itself);
+every run verb then rewrites it before it plans whenever it is not
+current, naming the patterns the write removed and added, `relmap
+plan` lists that write, and `--no-owned-writes` leaves the file alone
+and reports it (`RELMAP-FILE001`).
 Hand-written `.gitignore` files below the root are never touched.
 
 Both files are computed from declarations, the files git tracks (and,
