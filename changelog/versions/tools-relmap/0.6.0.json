@@ -1,0 +1,61 @@
+{
+  "artifacts": [
+    "relmap-archive"
+  ],
+  "bump": "minor",
+  "changes": [
+    {
+      "commits": [
+        "8037dc7252111bea3e314a4da51554fdcb8b8ffe"
+      ],
+      "id": "commit-identity-until",
+      "via": [
+        "tools/relmap"
+      ]
+    },
+    {
+      "commits": [
+        "b1b4c23c6e7f11a3c935c52226c4f9827c7c9ca6"
+      ],
+      "id": "kdl-format",
+      "via": [
+        "tools/relmap"
+      ]
+    },
+    {
+      "commits": [
+        "e4204c20eae6ac5648bc47ccb9e0ba29f636fccb"
+      ],
+      "id": "node-install-content",
+      "via": [
+        "input:library",
+        "data",
+        "tools/relmap"
+      ]
+    },
+    {
+      "commits": [
+        "e7ecd91d2f727d232b54fc034f0e956affd5991d"
+      ],
+      "id": "scan-continued-pattern",
+      "via": [
+        "tools/relmap"
+      ]
+    }
+  ],
+  "channel": "stable",
+  "component": "tools-relmap",
+  "heads": [
+    "b1b4c23c6e7f11a3c935c52226c4f9827c7c9ca6"
+  ],
+  "id": "relmap",
+  "identity": "blake3:fdf559fe0508515d855a4607864d1cf41c5fe401bb1cf680b34d956cc5c16b53",
+  "line": "relmap",
+  "path": "tools/relmap",
+  "promotes": null,
+  "reason": "affected",
+  "rebuilt_at": "b1b4c23c6e7f11a3c935c52226c4f9827c7c9ca6",
+  "release": "changelog/releases/2026/11/24/relmap-0.6.0.kdl",
+  "schema": 1,
+  "version": "0.6.0"
+}
