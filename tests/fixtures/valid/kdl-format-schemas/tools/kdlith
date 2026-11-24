@@ -1,0 +1,3 @@
+#!/bin/sh
+# A kdlith that answers the version probe; the plan runs nothing else.
+echo "kdlith 0.4.0"

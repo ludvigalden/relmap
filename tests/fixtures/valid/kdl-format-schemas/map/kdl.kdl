@@ -1,0 +1,10 @@
+// Orders are read under the shop schema; the schema definition beside
+// them and any other KDL are formatted by what they are.
+repo sample {
+    class order {
+        tags config
+        glob "orders/*.kdl"
+        overrides kdl-config
+        schema "schemas/shop.kdl"
+    }
+}

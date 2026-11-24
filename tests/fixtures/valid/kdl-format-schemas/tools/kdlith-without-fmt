@@ -1,0 +1,6 @@
+#!/bin/sh
+# A kdlith from before fmt: it answers the version probe and refuses
+# every subcommand it does not know, as kdlith 0.3 refuses fmt.
+if [ "$1" = --version ]; then echo "kdlith 0.3.2"; exit 0; fi
+echo "error[KDLITH-CLI001]: unrecognized subcommand '$1'" >&2
+exit 2

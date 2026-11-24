@@ -107,6 +107,10 @@ pub struct PlanRequest {
     /// The running relmap executable as an absolute path, for
     /// `{relmap}`; empty where it cannot be told.
     pub relmap: String,
+    /// The directory relmap's own documents are written to, where a
+    /// `$relmap/` schema of `{schema}` is read from; empty where none was
+    /// written.
+    pub library: String,
     /// Probed facts per tool, when the caller resolved tools before
     /// planning. Facts not given stay late-bound.
     pub facts: BTreeMap<Ref, BTreeMap<String, String>>,
@@ -193,6 +197,7 @@ impl PlanRequest {
             batch: None,
             repo_root: String::new(),
             relmap: String::new(),
+            library: String::new(),
             facts: BTreeMap::new(),
             tools: BTreeMap::new(),
             bins: BTreeMap::new(),
@@ -3166,6 +3171,10 @@ fn member_args(
     let lookup = |name: &str| -> Lookup {
         match name {
             "path" => Lookup::Value(path.clone()),
+            // The KDL schema the member's class reads it under, as an
+            // absolute path; empty for a file no class gives one, so a
+            // tool reading `--schema={schema}` reads it under none.
+            "schema" => Lookup::Value(schema_of(index, req, member)),
             "dir" => Lookup::Value(if task.on == On::Files {
                 parent(&path).to_string()
             } else {
@@ -3191,6 +3200,19 @@ fn member_args(
         .iter()
         .map(|template| expand::expand(template, &lookup))
         .collect()
+}
+
+/// The absolute path of the schema `member`'s class names, `$relmap/`
+/// read from the written library; empty where it names none.
+fn schema_of(index: &dyn Index, req: &PlanRequest, member: &str) -> String {
+    let Some(schema) = index.file(member).and_then(|file| file.schema.clone()) else {
+        return String::new();
+    };
+    match schema.strip_prefix("$relmap/") {
+        Some(rest) if !req.library.is_empty() => format!("{}/{rest}", req.library),
+        Some(_) => String::new(),
+        None => absolute(&req.repo_root, &schema),
+    }
 }
 
 /// A relative path as an argument: `./` before one that starts with `-`.

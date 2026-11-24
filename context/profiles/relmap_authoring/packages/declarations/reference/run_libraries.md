@@ -95,6 +95,7 @@ found at or above a file, which is also what makes them its owner.
 | `core.large-files`                  | lint   | every file                                                                                                                | on      | -      | find; over 1 MiB, a warning; `args size "-size" "+500k"` sets another                                                                                                                                                                                                                                                                                            |
 | `core.prettier-format`              | format | `markdown`, `yaml-config`, `json-config`, `github-workflow`, `stylesheet`, `graphql-source`, `html-markup`, not generated | off     | -      | prettier 3.8.1; one task per configuration, which is required: `.prettierrc*`, `prettier.config.*` (`.ts`, `.mts`, `.cts` too), or a `package.json` with a `prettier` key; claims what `.prettierignore` and `.gitignore` at the root and beside the configuration leave, and passes them with `--ignore-path`; probe `--file-info`; fix form                    |
 | `core.taplo-format`                 | format | `*.toml`, not generated                                                                                                   | off     | -      | taplo 0.10.0; `taplo.toml` or `.taplo.toml` required; fix form                                                                                                                                                                                                                                                                                                   |
+| `core.kdl-format`                   | format | `*.kdl`, not generated, not fixture                                                                                       | on      | -      | kdlith `fmt auto`, each file under the schema its class names (`schema` on a class; `relmap-map` and `relmap-changelog` name relmap's own); fix form; a kdlith without `fmt auto` skips it                                                                                                                                                                       |
 | `core.markdown-lint`                | lint   | `markdown`, not generated                                                                                                 | off     | -      | rumdl 0.3.4; `.rumdl.toml` or `rumdl.toml` required; its cache per checkout in the store; fix form                                                                                                                                                                                                                                                               |
 | `core.yaml-lint`                    | lint   | `yaml-config`, `yamllint-config` (`.yamllint`), not generated                                                             | off     | -      | yamllint 1.38.0; its default rules where the repository has no configuration, with 120-column lines, the document-start marker not required, and truthy keys not flagged                                                                                                                                                                                         |
 | `core.shell-lint`                   | lint   | `shell-script`, `shell-executable`, not generated                                                                         | off     | -      | shellcheck 0.11.0                                                                                                                                                                                                                                                                                                                                                |
@@ -132,6 +133,24 @@ fonts, audio, video and PDF, tagged `asset`), `json-lines`
 generated). The taplo formatter is handed the configuration it resolved
 (`--config`), so a map may name one kept elsewhere:
 `configure core.taplo-format { config ".config/taplo.toml" }`.
+
+`core.kdl-format` writes every KDL document in kdlith's canonical
+layout, and is the one core formatter in effect by default. A class
+says which schema its files are read under (`schema
+"schemas/shop.kdl"`, from the repository root), and the action hands
+each file to `kdlith fmt auto` after `--schema=` and that schema's
+absolute path (`member "--schema={schema}" "{path}"`): data follows
+its schema's layout rules and field order, a schema definition the
+meta-schema's, and any other document the layout alone. The core
+library classifies `kdl-config` (`*.kdl`) and, at the root, the map's
+own documents as `relmap-map` (`map/`, `map.local/`) and a changelog's
+as `relmap-changelog` (`changelog/`), each under the schema relmap
+carries (`$relmap/schemas/…`, written out from the binary for the
+task). Fixture data is left as written, since a fixture may pin a
+position or a spelling; a map leaves out more with `configure
+core.kdl-format { except "PATTERN" }`. kdlith is the one `KDLITH_BIN`
+names, else the host's, else its main branch built with the host's
+cargo.
 It also classifies `archive` (`*.zip`, `*.tar`, `*.gz` and the like)
 and `ebook` (`*.epub`, `*.mobi`, `*.azw3`), both tagged `asset`,
 tab-separated data as `csv-data`, and `rc-config`, a tool's run-control

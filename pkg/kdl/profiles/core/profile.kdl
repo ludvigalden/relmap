@@ -43,10 +43,26 @@ profile core layer=core {
         tags config
         glob ".yamllint"
     }
-    // KDL documents, relmap's own map and changelog among them.
+    // KDL documents. A class that names a schema has its files read,
+    // and formatted (core.kdl-format), under it.
     class kdl-config {
         tags config
         glob "*.kdl"
+    }
+    // relmap's own documents at the root, under the schemas relmap
+    // carries: a map (and its local layer), and a changelog's
+    // configuration and records.
+    class relmap-map {
+        tags config
+        glob "map/**/*.kdl" "map.local/**/*.kdl"
+        overrides kdl-config
+        schema "$relmap/schemas/map/root.kdl"
+    }
+    class relmap-changelog {
+        tags config
+        glob "changelog/**/*.kdl"
+        overrides kdl-config
+        schema "$relmap/schemas/changelog/root.kdl"
     }
     class markdown {
         tags docs source

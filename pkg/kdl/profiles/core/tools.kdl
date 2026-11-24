@@ -350,6 +350,75 @@ profile core layer=core {
         fix "taplo" "fmt" "--colors" "never" "--config" "{config}" "{files}"
     }
 
+    // ---- kdlith: KDL ---------------------------------------------------------
+
+    // The KDL schema tool, here for its formatter: the one KDLITH_BIN
+    // names, else the host's, else the head of its main branch, built
+    // with the host's cargo once and kept (it publishes no release to
+    // pin). Any version is taken: one without `fmt auto` skips
+    // core.kdl-format. Verified against kdlith at its fmt auto commit:
+    // `fmt auto --check` names each unformatted document as
+    // KDLITH-FMT001 and exits 1, and any other fault is a headline with
+    // its position on an arrow line below it.
+    tool kdlith {
+        about "The KDL schema tool: formats KDL documents under their schemas"
+        version "kdlith" "--version" match=#"^kdlith (?<version>\d+\.\d+\.\d+)"#
+        provide env "KDLITH_BIN"
+        provide host
+        provide recipe {
+            run "cargo" "install" "--quiet" "--locked" "--git" \
+                    "https://github.com/ludvigalden/kdlith" "--branch" "main" "--root" "{prefix}" \
+                    "kdlith-bin" {
+                env CARGO_TARGET_DIR "{prefix}/build"
+            }
+            run "rm" "-rf" "{prefix}/build"
+            bin kdlith "bin/kdlith"
+        }
+    }
+    parser kdlith-unformatted format=lines {
+        match #"^error\[KDLITH-FMT001\]: (?<path>.+) is not formatted$"#
+    }
+    parser kdlith-diagnostics format=lines {
+        skip #"^error\[KDLITH-FMT001\]"#
+        match #"^(?<severity>error|warning)\[(?<rule>[A-Z]+-[A-Z]+\d+)\]: (?<message>.*)$"#
+        amend #"^\s+--> (?<path>[^:\s][^:]*)(?::(?<line>\d+):(?<column>\d+))?$"#
+        severity {
+            map error error
+            map warning warn
+        }
+    }
+    // Every KDL document in kdlith's canonical layout, each under the
+    // schema its class names (`schema "PATH"` on a class; a map's and a
+    // changelog's are relmap's own), a schema definition under the
+    // meta-schema, and any other document by the layout alone. Fixture
+    // data is left as written: a fixture may pin a position or a
+    // spelling. A kdlith too old for `fmt auto` skips the check.
+    action kdl-format kind=format tool=core.kdlith {
+        about "Writes KDL documents in kdlith's canonical layout, under their schemas"
+        on files {
+            not-tags generated fixture
+            glob "*.kdl"
+        }
+        member "--schema={schema}" "{path}"
+        concern format
+        check "kdlith" "fmt" "auto" "--check" "{members}" {
+            ok 0
+            findings 1
+            stream stderr
+            parse core.kdlith-unformatted rule="format" severity=error \
+                    message="File is not formatted" fixable=#true
+            parse core.kdlith-diagnostics
+            outcome skip exit=2 match="unrecognized subcommand '(fmt|auto)'" \
+                    reason="kdlith-without-fmt-auto"
+        }
+        // kdlith exits 2 on a usage error alone, as one too old for
+        // `fmt auto` does: the writer leaves the files as they are, and
+        // the check after it says why.
+        fix "kdlith" "fmt" "auto" "{members}" {
+            ok 0 2
+        }
+    }
+
     // ---- rumdl: markdown ----------------------------------------------------
 
     // Verified against rumdl 0.3.4.

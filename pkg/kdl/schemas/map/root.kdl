@@ -32,6 +32,12 @@ schema map version="0" {
         string RepoPath {
             pattern #"^(\.|[^/]+(/[^/]+)*)$"#
         }
+        // A KDL schema definition: a path from the repository root, or
+        // one of relmap's own under $relmap/ (the schemas of maps and
+        // changelogs, which relmap carries).
+        string SchemaPath {
+            pattern #"^(\$relmap/)?[^/$]+(/[^/]+)*\.kdl$"#
+        }
         string Text {
             min-length 1
         }
@@ -144,6 +150,8 @@ schema map version="0" {
             // to claim it.
             field content "optional<Regex>"
             field attributes "map<String, Attribute>"
+            // The KDL schema the class's files are read under.
+            field schema "optional<SchemaPath>"
         }
         object Glob {
             field patterns "list<String>"
@@ -443,6 +451,15 @@ schema map version="0" {
                 }
             }
         }
+        // kdlith formats the class's files under the schema's layout
+        // rules (core.kdl-format).
+        field schema {
+            from {
+                child schema {
+                    argument 0
+                }
+            }
+        }
         identity {
             domain classes
             compose qualified-name name
@@ -452,6 +469,7 @@ schema map version="0" {
         children overrides max-occurs=1
         children inherits max-occurs=1
         children content max-occurs=1
+        children schema max-occurs=1
     }
 
     node glob type=Glob {

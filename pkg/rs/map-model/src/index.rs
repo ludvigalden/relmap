@@ -45,6 +45,9 @@ pub struct File {
     pub inputs: BTreeSet<String>,
     /// Whether the file lies in an area declared as fixture data.
     pub fixture: bool,
+    /// The KDL schema its class reads it under: a path from the
+    /// repository root, or `$relmap/…` for one relmap carries.
+    pub schema: Option<String>,
 }
 
 /// One directory holding files of an area.
@@ -288,6 +291,10 @@ impl Index {
                     workspaces: index.workspaces_above(dir),
                     inputs: placed.inputs.clone(),
                     fixture: tree.fixture(path),
+                    schema: placed
+                        .class
+                        .as_deref()
+                        .and_then(|class| catalog.class_schema(class)),
                 },
             );
         }

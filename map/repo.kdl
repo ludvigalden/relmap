@@ -71,6 +71,14 @@ repo relmap {
         tags generated
         glob "kdlith-manifest"
     }
+    // The built-in profile library: map documents, read under the map
+    // schema beside them.
+    class library-profile {
+        tags config
+        glob "pkg/kdl/profiles/**/*.kdl"
+        overrides kdl-config
+        schema "pkg/kdl/schemas/map/root.kdl"
+    }
     // Python programs run as executables, by their shebang: a fixture's
     // script that the python library runs.
     class python-executable {

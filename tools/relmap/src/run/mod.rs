@@ -544,6 +544,14 @@ pub(crate) fn plan_request(
     let mut planned = options.plan_request(request.verb, scope, &world.root);
     planned.byte_limit = byte_limit();
     planned.extra_args = request.extra.clone();
+    // relmap's own schemas are written out only where a file's class
+    // reads it under one of them.
+    if world_reads_library_schema(world) {
+        let env: std::collections::BTreeMap<String, String> = std::env::vars().collect();
+        if let Some(dir) = crate::library::written(&env) {
+            planned.library = dir.to_string_lossy().into_owned();
+        }
+    }
     if let Some(action) = &request.action {
         planned.only = vec![runner(&world.decls, action)];
     }
@@ -1132,4 +1140,13 @@ pub(crate) fn commit_message(root: &Path, message: &Path) -> Exit {
         Exit::Clean if !policy_holds => Exit::Findings,
         exit => exit,
     }
+}
+
+/// Whether a file of the map is read under one of relmap's own schemas.
+fn world_reads_library_schema(world: &World) -> bool {
+    world.mapped.index.files().any(|file| {
+        file.schema
+            .as_deref()
+            .is_some_and(|schema| schema.starts_with("$relmap/"))
+    })
 }
