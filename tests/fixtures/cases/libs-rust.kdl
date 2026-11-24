@@ -16,14 +16,27 @@ case libs-rust-plan-ignored-plant {
     stdout-bytes "expect/plan-ignored.txt"
 }
 
-// rust.clippy: cargo's JSON diagnostics: a compile error and a lint, with its machine-applicable fix.
-case libs-rust-clippy-findings {
-    env "STUB_TOOLS" "%tree%/rec/clippy-findings:%tree%/rec/versions"
-    env "STUB_ROOT" "%tree%"
-    step "stub" "link" "%case%/bin" "cargo" "rustfmt" "cargo-clippy"
-    run "check" "--only" "rust.clippy" "--json"
-    exit 1
-    records "expect/clippy-findings.jsonl"
+table parsers {
+    template {
+        step "stub" "link" "%case%/bin" "cargo" "rustfmt" "cargo-clippy"
+        env "STUB_TOOLS" "%tree%/rec/%row.rec%:%tree%/rec/versions"
+        env "STUB_ROOT" "%tree%"
+        run "%row.verb%" "--only" "%row.only%" "%row.target%" "%row.args%" "--json"
+        exit 1
+        records "expect/%row.rec%.jsonl"
+    }
+    // rust.clippy: cargo's JSON diagnostics: a compile error and a lint, with its machine-applicable fix.
+    row clippy-findings only=rust.clippy rec=clippy-findings verb=check
+    // rust.check: the compile error of the crate that does not build.
+    row check-findings only=rust.check rec=check-findings verb=check
+    // rust.lockfile: --locked refuses a lock that needs to change.
+    row lockfile-findings only=rust.lockfile rec=lockfile-findings verb=check
+    // rust.test: libtest's verdicts and totals, the crate that does not compile withheld by the gate.
+    row test-findings only=rust.test rec=test-findings verb=test
+    // rust.rustfmt: rustfmt names the file that differs, by its absolute path, after the gate.
+    row rustfmt-findings only=rust.rustfmt target="crates/lint" rec=rustfmt-findings verb=check
+    // rust.doc: rustdoc's warnings, on request.
+    row doc-findings only=rust.doc rec=doc-findings verb=check args="--with doc"
 }
 
 // rust.clippy: a manifest cargo cannot read exits 101 with no JSON
@@ -37,23 +50,6 @@ case libs-rust-clippy-error {
     records "expect/clippy-error.jsonl"
 }
 
-table parsers {
-    template {
-        step "stub" "link" "%case%/bin" "cargo" "rustfmt" "cargo-clippy"
-        env "STUB_TOOLS" "%tree%/rec/%row.rec%:%tree%/rec/versions"
-        env "STUB_ROOT" "%tree%"
-        run "%row.verb%" "--only" "%row.only%" "--json"
-        exit 1
-        records "expect/%row.rec%.jsonl"
-    }
-    // rust.check: the compile error of the crate that does not build.
-    row check-findings only=rust.check rec=check-findings verb=check
-    // rust.lockfile: --locked refuses a lock that needs to change.
-    row lockfile-findings only=rust.lockfile rec=lockfile-findings verb=check
-    // rust.test: libtest's verdicts and totals, the crate that does not compile withheld by the gate.
-    row test-findings only=rust.test rec=test-findings verb=test
-}
-
 // rust.check: a manifest cargo cannot read exits 101 with no JSON
 // diagnostic; what cargo says on stderr is the finding, at its position.
 case libs-rust-check-error {
@@ -63,16 +59,6 @@ case libs-rust-check-error {
     run "check" "--only" "rust.check" "crates/good" "--json"
     exit 1
     records "expect/check-error.jsonl"
-}
-
-// rust.rustfmt: rustfmt names the file that differs, by its absolute path, after the gate.
-case libs-rust-rustfmt-findings {
-    env "STUB_TOOLS" "%tree%/rec/rustfmt-findings:%tree%/rec/versions"
-    env "STUB_ROOT" "%tree%"
-    step "stub" "link" "%case%/bin" "cargo" "rustfmt" "cargo-clippy"
-    run "check" "--only" "rust.rustfmt" "crates/lint" "--json"
-    exit 1
-    records "expect/rustfmt-findings.jsonl"
 }
 
 // rust.test: libtest's names as each kind of test prints them: a unit
@@ -89,16 +75,6 @@ case libs-rust-test-names {
     stdout "\"tests\":{\"passed\":3,\"failed\":1,\"skipped\":1}"
     stdout-lacks "\"message\":\"test failed: crates/lint/src/lib.rs\"}"
     stdout-lacks "should panic"
-}
-
-// rust.doc: rustdoc's warnings, on request.
-case libs-rust-doc-findings {
-    env "STUB_TOOLS" "%tree%/rec/doc-findings:%tree%/rec/versions"
-    env "STUB_ROOT" "%tree%"
-    step "stub" "link" "%case%/bin" "cargo" "rustfmt" "cargo-clippy"
-    run "check" "--only" "rust.doc" "--with" "doc" "--json"
-    exit 1
-    records "expect/doc-findings.jsonl"
 }
 
 // ---- profiles: rust ----
