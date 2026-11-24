@@ -260,7 +260,8 @@ fn as_tool(name: &str, args: &[String]) -> Result<u8, String> {
     ))
 }
 
-/// One item of a stub work store: `STORE/items/NAME`, lines `key=value`.
+/// One item of a stub work store: `STORE/items/FILE`, lines `key=value`;
+/// its name is FILE unless a `name` line gives one a file cannot (`a/b`).
 #[derive(Default)]
 struct WorkItem {
     name: String,
@@ -284,6 +285,7 @@ fn work_items(store: &Path) -> Result<Vec<WorkItem>, String> {
         let text = fs::read_to_string(entry.path()).map_err(|error| error.to_string())?;
         for line in text.lines() {
             match line.split_once('=') {
+                Some(("name", value)) => value.clone_into(&mut item.name),
                 Some(("dir", value)) => item.dir = Some(value.to_owned()),
                 Some(("parent", value)) => item.parent = Some(value.to_owned()),
                 Some(("label", value)) => item.label = Some(value.to_owned()),
