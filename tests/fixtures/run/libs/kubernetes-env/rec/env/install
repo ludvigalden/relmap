@@ -1,0 +1,9 @@
+#!/bin/sh
+# Puts the cluster tool at the directory named, as kubectl and as helm.
+set -e
+here=$(dirname "$0")
+mkdir -p "$1"
+for tool in kubectl helm; do
+    cp "$here/cluster-tool" "$1/$tool"
+    chmod +x "$1/$tool"
+done

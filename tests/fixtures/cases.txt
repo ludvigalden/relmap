@@ -17038,6 +17038,62 @@ case libs-kubernetes-configure
     exit 0
     stdout action kubernetes.helm-lint kind lint state on tool kubernetes.helm on units forms [check] except [charts/vendor/**] timeout - configured [repo]
 
+# kubernetes.kubectl-run declares no secret, and helm-deploy declares
+# KUBECONFIG: exported by the caller, it is withheld from the kubectl
+# task, which does not receive it, and the run's note names it. HOME
+# passes, so the tool would read its default kubeconfig under it.
+case libs-kubernetes-kubectl-run-withholds-kubeconfig
+    kind relmap
+    fixture run/libs/kubernetes
+    layer run/libs/kubernetes-env
+    env KUBECONFIG %case%/exported-kubeconfig
+    env GOOGLE_APPLICATION_CREDENTIALS %case%/login-key.json
+    step sh rec/env/install %case%/bin
+    run run kubernetes.kubectl-run -- config view
+    exit 0
+    stdout KUBECONFIG is not set
+    stdout GOOGLE_APPLICATION_CREDENTIALS is not set
+    stdout HOME=%case%/home
+    stdout-lacks exported-kubeconfig
+    stdout-lacks login-key
+    stderr from the tasks that do not declare them:
+    stderr GOOGLE_APPLICATION_CREDENTIALS
+    stderr KUBECONFIG; --env-allow NAME passes one
+
+# The same for kubernetes.helm-run.
+case libs-kubernetes-helm-run-withholds-kubeconfig
+    kind relmap
+    fixture run/libs/kubernetes
+    layer run/libs/kubernetes-env
+    env KUBECONFIG %case%/exported-kubeconfig
+    env GOOGLE_APPLICATION_CREDENTIALS %case%/login-key.json
+    step sh rec/env/install %case%/bin
+    run run kubernetes.helm-run -- list
+    exit 0
+    stdout KUBECONFIG is not set
+    stdout GOOGLE_APPLICATION_CREDENTIALS is not set
+    stdout HOME=%case%/home
+    stdout-lacks exported-kubeconfig
+    stdout-lacks login-key
+    stderr from the tasks that do not declare them:
+    stderr GOOGLE_APPLICATION_CREDENTIALS
+    stderr KUBECONFIG; --env-allow NAME passes one
+
+# An action that declares KUBECONFIG, as helm-deploy does, receives it
+# from the caller's environment; what it prints of the value is masked,
+# and nothing is noted as withheld.
+case libs-kubernetes-run-declared-kubeconfig
+    kind relmap
+    fixture run/libs/kubernetes
+    layer run/libs/kubernetes-env
+    env KUBECONFIG %case%/exported-kubeconfig
+    run run sample.kubeconfig-declared
+    exit 0
+    stdout KUBECONFIG=***
+    stdout HOME=%case%/home
+    stdout-lacks exported-kubeconfig
+    stderr-lacks KUBECONFIG
+
 
 # ---- security library ----
 

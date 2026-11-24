@@ -1,0 +1,14 @@
+#!/bin/sh
+# kubectl or helm for the exposure cases: the version probe is
+# answered, anything else prints what the tool was given of the
+# caller's cluster variables.
+case "$1" in
+version)
+    case "${0##*/}" in
+    kubectl) echo "Client Version: v1.37.2" ;;
+    helm) echo "v4.3.2" ;;
+    esac
+    exit 0
+    ;;
+esac
+exec stub env KUBECONFIG HOME GOOGLE_APPLICATION_CREDENTIALS
