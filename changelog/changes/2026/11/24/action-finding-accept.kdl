@@ -1,0 +1,18 @@
+change action-finding-accept {
+    summary "Accept an action's findings in a file bound to its SHA-256"
+    category added
+    impact public
+    touches "context" "input:library" "pkg/rs/diagnostics" "pkg/rs/map-kdl" \
+            "pkg/rs/run-model" "tools/relmap"
+    commit "f1e25fba448affd2ae3ee55e72ea1b745bed966a"
+    detail """
+        accept file="PATH" sha256="HEX" reason="…" on an action or a configure of one \
+        accepts what the action finds in the file while its bytes have that digest; \
+        unlike except, the file stays selected. An accepted finding is left out of the \
+        verdict and said on every run (RELMAP-EXE027); a file whose bytes differ keeps \
+        its findings, and RELMAP-EXE028 names the accepted and the actual digest; an \
+        acceptance of a checked file that holds no finding is RELMAP-EXE029. vet map \
+        refuses one without file, sha256 or reason, or of a file the repository does \
+        not hold (RELMAP-RUN027).
+        """
+}

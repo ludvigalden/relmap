@@ -1,0 +1,19 @@
+change recipe-unit-inputs {
+    summary "Key a recipe by a unit's closure and check what its build read"
+    category added
+    impact public
+    touches "context" "input:library" "pkg/rs/diagnostics" "pkg/rs/map-kdl" \
+            "pkg/rs/map-model" "pkg/rs/run-model" "pkg/rs/tool-store" "tools/relmap"
+    commit "f1e25fba448affd2ae3ee55e72ea1b745bed966a"
+    detail """
+        inputs unit="KIND:ROOT" keys a recipe's entry by the unit's files, those of \
+        every unit and declared input it reaches by a build, generates, contract or \
+        data edge, the manifests of their workspaces and the pin files of the recipe's \
+        required tools; a unit the map does not have is RELMAP-RUN028. inputs-check \
+        depfile="…" reads the dep-info file the steps write, and a repository file it \
+        names that the inputs do not select fails the install as RELMAP-TOOL019, the \
+        entry left incomplete. tools path --json reports the files that keyed an entry \
+        and their digest as inputs, and tools doctor and tools install end the line \
+        with them.
+        """
+}

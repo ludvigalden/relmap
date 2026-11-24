@@ -1,0 +1,18 @@
+change pin-sources-fail-closed {
+    summary "Fail a tool whose map-written pin sources yield no version"
+    category changed
+    impact public
+    touches "context" "pkg/rs/diagnostics" "pkg/rs/run-exec" "pkg/rs/run-model" \
+            "pkg/rs/tool-store" "tools/relmap"
+    commit "f1e25fba448affd2ae3ee55e72ea1b745bed966a"
+    detail """
+        A pin source the map writes, in a tool of its own or in a configure of the map \
+        or of map.local/ that replaces a library's pins, must yield a version. Where \
+        none does, the tool is RELMAP-TOOL018 (tool-pin-unresolved), naming each file, \
+        where it was looked for and why it yielded nothing: the file is missing, the \
+        pointer is absent in every document, match did not capture, or the value is \
+        empty. The library's default-version no longer stands in silently; a \
+        default-version the map writes itself is still the fallback it declares, and a \
+        library's own pins keep the library's default.
+        """
+}

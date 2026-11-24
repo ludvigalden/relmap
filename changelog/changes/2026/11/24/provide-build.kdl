@@ -1,0 +1,17 @@
+change provide-build {
+    summary "Provide a tool built fresh in the checkout by a build action"
+    category added
+    impact public
+    touches "context" "input:library" "pkg/rs/diagnostics" "pkg/rs/map-kdl" \
+            "pkg/rs/run-exec" "pkg/rs/run-model" "pkg/rs/tool-store" "tools/relmap"
+    commit "f1e25fba448affd2ae3ee55e72ea1b745bed966a"
+    detail """
+        provide build NS.ACTION capture="KEY" gives a tool the executable a build \
+        action of the map captures: tools exec, tools path, a shim or {tool.NAME} \
+        plans and runs the action for the nearest root, in the checkout's own caches, \
+        each time, and takes the captured path. Its provenance is build:NS.ACTION, the \
+        lock and the answer file keep nothing of it, and a build that fails is \
+        RELMAP-TOOL020 with the build's report on stderr and exit 3, never an earlier \
+        binary. tools exec keeps the tool's own exit code.
+        """
+}
