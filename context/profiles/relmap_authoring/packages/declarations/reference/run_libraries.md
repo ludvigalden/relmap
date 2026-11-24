@@ -170,10 +170,33 @@ it; what cargo says on standard error when it stops before the
 compiler (a manifest it cannot read, a build script that failed) is a
 `cargo` finding at the position it names.
 
+`rust.check` takes the request's option `target=TRIPLE` (`--option`,
+run verbs in the usage profile): it type-checks for that target triple
+instead of the host's, `cargo check --target TRIPLE`, so code under
+`#[cfg(target_os = "macos")]` gets a compile proof from Linux. The
+caller's `CARGO_BUILD_TARGET` never reaches a task (`rust.cargo` drops
+it): only a request that names the target checks for another one.
+Such a request takes `rust.cargo` from the store alone, never from the
+host: the recipe adds the target's standard library (`rustup target
+add`) to the pinned toolchain, in an entry keyed by the triple that the
+lock does not record, so a host without rustup checks for any target
+rustup ships, and the plain toolchain stays as it was. One target per
+request: a later `--option target=` replaces an earlier, so each
+triple is a run of its own. A target-specific check does what
+rust.clippy does not report, so clippy does not subsume it, and it
+gates nothing that runs for the host (a finding of it withholds no
+lint or test). A build script that compiles C, or a link, may need a
+C toolchain for the target: the repository names it in a configure,
+`configure rust.check { env CC_aarch64_apple_darwin "…" when="option
+target" }` (or `CARGO_TARGET_<TRIPLE>_LINKER`). rust.check's time
+limit is 30 minutes, as a cold check for another target builds the
+whole dependency graph again (6 to 13 minutes for a darwin target of a
+large workspace).
+
 | Action               | Kind      | Selects                                                                                                      | Default | Labels    | Notes                                                                                                                                                                                                                                                                                         |
 | -------------------- | --------- | ------------------------------------------------------------------------------------------------------------ | ------- | --------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `rust.rustfmt`       | format    | `rust-source` files, not generated, every file of the crate (`narrow widen`), one task per crate             | on      | -         | the crate's edition; handed only the files no other member reaches through `mod NAME;`, as cargo fmt hands it the targets' roots; not gated by the typecheck; fix form                                                                                                                        |
-| `rust.check`         | typecheck | `rust-crate` units, one task per workspace                                                                   | on      | -         | `--keep-going`, all targets; subsumed by clippy                                                                                                                                                                                                                                               |
+| `rust.check`         | typecheck | `rust-crate` units, one task per workspace                                                                   | on      | -         | `--keep-going`, all targets; subsumed by clippy; option `target`, `--target`, which keeps it unsubsumed                                                                                                                                                                                       |
 | `rust.clippy`        | lint      | `rust-crate` units, one task per workspace                                                                   | on      | -         | subsumes `rust.check` and gates in its place; fix form                                                                                                                                                                                                                                        |
 | `rust.doc`           | lint      | `rust-crate` units, one task per workspace                                                                   | on      | `doc`     | runs with `--with doc` or when named                                                                                                                                                                                                                                                          |
 | `rust.lockfile`      | generate  | `rust-lock` files, beside their `Cargo.toml`                                                                 | on      | -         | check `cargo metadata --locked`; run `cargo update --workspace`; a manifest cargo cannot read is a `cargo` finding at its position                                                                                                                                                            |

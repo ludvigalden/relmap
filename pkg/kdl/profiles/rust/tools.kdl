@@ -76,6 +76,17 @@ profile rust layer=ecosystem {
                 env CARGO_HOME "{prefix}/cargo"
                 env RUSTUP_AUTO_INSTALL "1"
             }
+            // A request that names a target (rust.check's option target)
+            // adds that target's standard library: the step runs only
+            // then, and its triple keys the entry, so the toolchain of
+            // each set of targets is an entry of its own and the plain
+            // one is the same as before. Such a request takes cargo from
+            // this recipe alone, never from the host.
+            run "rustup" "target" "add" "--toolchain" "{version}" "{option.target}" {
+                env RUSTUP_HOME "{prefix}/rustup"
+                env CARGO_HOME "{prefix}/cargo"
+                env RUSTUP_AUTO_INSTALL "0"
+            }
             // The toolchain's own executables, not the rustup proxies.
             bin cargo "rustup/toolchains/{version}-{triple}/bin/cargo"
             bin rustc "rustup/toolchains/{version}-{triple}/bin/rustc"
@@ -233,6 +244,19 @@ profile rust layer=ecosystem {
 
     // One invocation per workspace, each crate a -p; --keep-going so one
     // crate that does not compile hides nothing of the others.
+    //
+    // `--option target=TRIPLE` type-checks for that target triple
+    // instead of the host's (`cargo check --target`), so code under
+    // #[cfg(target_os = "macos")] gets a compile proof from Linux: the
+    // cargo recipe installs the target's standard library. One target
+    // per request; a later option of the name replaces an earlier. A
+    // build script or a linker the target needs a C toolchain for is
+    // the repository's to name, with `env NAME "VALUE" when="option
+    // target"` in a configure of rust.check (CC_aarch64_apple_darwin,
+    // CARGO_TARGET_AARCH64_APPLE_DARWIN_LINKER). Such a check is not
+    // subsumed by rust.clippy, which lints for the host, and gates
+    // nothing that runs for the host. A cold check for another target
+    // builds its whole dependency graph again: the time limit allows it.
     action check kind=typecheck tool=rust.cargo {
         about "Type-checks Rust crates and their tests"
         on units {
@@ -241,7 +265,10 @@ profile rust layer=ecosystem {
         group rust-workspace
         member "-p" "{unit.id}"
         exclusive "cargo-build-dir"
-        check "cargo" "check" "--locked" "--keep-going" "--all-targets" "--message-format=json" "{members}" {
+        timeout "30m"
+        option target value=#true about="The target triple to type-check for, as cargo's --target takes it"
+        args target "--target" "{option.target}" when="option target"
+        check "cargo" "check" "--locked" "--keep-going" "--all-targets" "--message-format=json" "{target}" "{members}" {
             ok 0
             findings 101
             parse rust.diagnostics

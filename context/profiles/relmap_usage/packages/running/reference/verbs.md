@@ -752,10 +752,11 @@ EXPR` on `test` and `plan test` is the option `filter`, which a test
 action maps to its own filter (go test's `-run`, libtest's filter,
 vitest's `--testNamePattern`); with `--work`, which runs exactly the
 tests its work files name, it is refused (`RELMAP-REQ018`). The go
-library's options, `reference/run_libraries.md`:
+and rust libraries' options, `reference/run_libraries.md`:
 
     $ relmap test --filter '^TestParse' --option race --option tags=integration pkg/go/parse
     $ relmap check --option goos=darwin --option goarch=arm64 pkg/go/proc
+    $ relmap check --only rust.check --option target=aarch64-apple-darwin
     $ relmap check --with heavy --only go.govulncheck-lint
     $ relmap test --with mutation pkg/go/parse
 

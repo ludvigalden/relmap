@@ -6035,7 +6035,8 @@ case invalid-run-placeholder
     layer invalid/run-vet-placeholder
     run vet map
     exit 1
-    errors RELMAP-RUN003 RELMAP-RUN003 RELMAP-RUN003 RELMAP-RUN003 RELMAP-RUN003 RELMAP-RUN003 RELMAP-RUN003 RELMAP-RUN003 RELMAP-RUN003 RELMAP-RUN003 RELMAP-RUN003
+    errors RELMAP-RUN003 RELMAP-RUN003 RELMAP-RUN003 RELMAP-RUN003 RELMAP-RUN003 RELMAP-RUN003 RELMAP-RUN003 RELMAP-RUN003 RELMAP-RUN003 RELMAP-RUN003 RELMAP-RUN003 RELMAP-RUN003
+    stderr the recipe of tool tern.probe uses {option.target}, which names nothing expanded here
     stderr the recipe of tool tern.probe uses {scratch}, which names nothing expanded here; this place expands {arch} {host.distro} {host.distro.compact} {host.distro.id} {host.distro.version} {libc} {os} {platform} {prefix} {repo} {triple} {version} {version.build} {version.major} {version.minor} {version.patch} {version.pre} {version.raw} {work} {tool.NAME}
     stderr check of tern.units-with-files uses {files}, which names nothing expanded here
     stderr check of tern.units-with-files uses {var.channel}, which names no var the action declares
@@ -11127,6 +11128,103 @@ case libs-rust-rustfmt-roots-narrow
     stdout "cause":"outside-request"
     stdout-lacks "type":"finding"
     file-holds %case%/log src/commented.rs src/lib.rs\n
+
+
+# ---- rust library: the option target ----
+
+# rust.check --option target=TRIPLE: cargo comes from the store alone,
+# the host's never standing in; the recipe adds the target's standard
+# library to the pinned toolchain, and the check is cargo check
+# --target. A type error the target's check sees fails the run.
+case libs-rust-check-target
+    kind relmap
+    fixture run/libs/rust
+    layer run/libs/rust-target
+    env STUB_TOOLS %tree%/rec/check-findings:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    env STUB_LOG %case%/log
+    step stub link %case%/bin cargo rustfmt cargo-clippy
+    step cp rustup.sh %case%/bin/rustup
+    step chmod +x %case%/bin/rustup
+    run check --only rust.check --option target=aarch64-apple-darwin --json
+    exit 1
+    stdout "argv":["cargo","check","--locked","--keep-going","--all-targets","--message-format=json","--target","aarch64-apple-darwin","-p","broken","-p","good","-p","lint"]
+    stdout "provenance":{"binary":"store:
+    stdout "rule":"E0308"
+    file-holds %case%/log rustup toolchain install 1.97.0 --profile minimal --component clippy --component rustfmt --no-self-update\nrustup target add --toolchain 1.97.0 aarch64-apple-darwin\n
+    file-holds %case%/log cargo check --locked --keep-going --all-targets --message-format=json --target aarch64-apple-darwin -p broken -p good -p lint\n
+
+# Without the option rust.check runs as it always has: the host's cargo,
+# no --target, and no rustup call.
+case libs-rust-check-target-absent
+    kind relmap
+    fixture run/libs/rust
+    layer run/libs/rust-target
+    env STUB_TOOLS %tree%/rec/check-clean:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    env STUB_LOG %case%/log
+    step stub link %case%/bin cargo rustfmt cargo-clippy
+    step cp rustup.sh %case%/bin/rustup
+    step chmod +x %case%/bin/rustup
+    run check --only rust.check crates/good --json
+    exit 0
+    stdout "argv":["cargo","check","--locked","--keep-going","--all-targets","--message-format=json","-p","good"]
+    stdout "provenance":{"binary":"host:
+    file-lacks %case%/log rustup
+    file-lacks %case%/log --target
+
+# One target per request: a later --option target= replaces an earlier,
+# so only the last triple is installed and checked.
+case libs-rust-check-target-repeated
+    kind relmap
+    fixture run/libs/rust
+    layer run/libs/rust-target
+    env STUB_TOOLS %tree%/rec/check-clean:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    env STUB_LOG %case%/log
+    step stub link %case%/bin cargo rustfmt cargo-clippy
+    step cp rustup.sh %case%/bin/rustup
+    step chmod +x %case%/bin/rustup
+    run check --only rust.check crates/good --option target=x86_64-apple-darwin --option target=aarch64-apple-darwin --json
+    exit 0
+    file-holds %case%/log rustup target add --toolchain 1.97.0 aarch64-apple-darwin\n
+    file-holds %case%/log --target aarch64-apple-darwin -p good\n
+    file-lacks %case%/log x86_64-apple-darwin
+
+# rust.clippy, which subsumes rust.check, lints for the host: a check
+# for another target stays beside it, and its findings withhold nothing
+# of clippy's, which runs on every crate.
+case libs-rust-check-target-not-subsumed
+    kind relmap
+    fixture run/libs/rust
+    layer run/libs/rust-target
+    env STUB_TOOLS %tree%/rec/check-findings:%tree%/rec/clippy-clean:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin cargo rustfmt cargo-clippy
+    step cp rustup.sh %case%/bin/rustup
+    step chmod +x %case%/bin/rustup
+    run check --only rust.check --only rust.clippy --option target=aarch64-apple-darwin --json
+    exit 1
+    records expect/check-target-not-subsumed.jsonl
+
+# The entry the option asks for is no lock's: a frozen lock written by a
+# run without it does not refuse a run with it, and is left as it was.
+case libs-rust-check-target-frozen
+    kind relmap
+    fixture run/libs/rust
+    layer run/libs/rust-target
+    env STUB_TOOLS %tree%/rec/check-clean:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    env STUB_LOG %case%/log
+    step stub link %case%/bin cargo rustfmt cargo-clippy
+    step cp rustup.sh %case%/bin/rustup
+    step chmod +x %case%/bin/rustup
+    step relmap check --only rust.check crates/good
+    run check --only rust.check crates/good --frozen --option target=aarch64-apple-darwin
+    exit 0
+    file-holds %case%/log rustup target add --toolchain 1.97.0 aarch64-apple-darwin\n
+    file-holds map.local/tools.lock.kdl provenance="host:
+    file-lacks map.local/tools.lock.kdl store:
 
 
 # ---- go library ----
