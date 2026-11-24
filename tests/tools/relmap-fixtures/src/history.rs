@@ -712,18 +712,45 @@ fn collect_kdl(dir: &Path, out: &mut Vec<PathBuf>) -> Result<(), String> {
     Ok(())
 }
 
+/// The text's lines, each `\`-continued line joined with the next: a
+/// node written over several lines reads as the one line it continues.
+fn logical_lines(text: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut pending = String::new();
+    for line in text.lines() {
+        match line.strip_suffix('\\') {
+            Some(head) => {
+                pending.push_str(head);
+                pending.push(' ');
+            }
+            None => {
+                pending.push_str(if pending.is_empty() {
+                    line
+                } else {
+                    line.trim_start()
+                });
+                out.push(std::mem::take(&mut pending));
+            }
+        }
+    }
+    if !pending.is_empty() {
+        out.push(pending);
+    }
+    out
+}
+
 /// The `(hash, committed)` pairs of a rewrite record: the `from=` of a
-/// `replace` and the argument of a `replaced`, each with its
-/// `committed=` on the same line. Textual, for the record shapes the
-/// changelog schema admits.
+/// `replace` or the argument of a `replaced`, with the `committed=` of
+/// its node, read textually over joined continuation lines.
 fn dated_commits(text: &str) -> Vec<(String, String)> {
     let quoted_after = |line: &str, key: &str| {
         let start = line.find(key)? + key.len();
         let rest = &line[start..];
         Some(rest[..rest.find('"')?].to_owned())
     };
-    text.lines()
-        .map(str::trim_start)
+    logical_lines(text)
+        .iter()
+        .map(|line| line.trim_start())
         .filter(|line| !line.starts_with("//"))
         .filter_map(|line| {
             let hash = if line.starts_with("replace ") {
