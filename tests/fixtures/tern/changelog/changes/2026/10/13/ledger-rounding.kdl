@@ -8,6 +8,9 @@ change ledger-rounding {
     impact public
     touches "pkg/rs/ledger/src/round.rs" "pkg/rs/ledger/src/total.rs"
     commit "c0ffee0000000000000000000000000000000016"
-    detail "Totals previously rounded half-up, which drifted from the exported CSV totals on large batches."
+    detail """
+        Totals previously rounded half-up, which drifted from the exported CSV totals \
+        on large batches.
+        """
     note "tools/tern" "tern report totals now match exported CSV files."
 }

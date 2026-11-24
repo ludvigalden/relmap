@@ -3,6 +3,7 @@
 // its message under the harness's identity and dates.
 repo demo {
     scan {
-        accept deny commit="5df756f8b4b347a05ccae448e730aca87afd286b" reason="the token was named before it was private"
+        accept deny commit="5df756f8b4b347a05ccae448e730aca87afd286b" \
+                reason="the token was named before it was private"
     }
 }

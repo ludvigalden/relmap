@@ -4,5 +4,14 @@ change undeclared-import {
     impact public
     touches "pkg/rs/map-model" "pkg/rs/diagnostics"
     commit "a51fbf7a8a5fe0c8bf7b4d16481f3a0790f325c0"
-    detail "relmap vet map now evaluates check undeclared-import. It reads the imports of the Rust, TypeScript and JavaScript, and Go source files of every kind that infers imports, outside fixture areas, with comments and string contents left out, and reports each unit of another component a file imports that no manifest of the file's component depends on (RELMAP-RULE004), once per file at its first import. Names no unit of the map is known by are outside the map. The check warns that it is not evaluated (RELMAP-RULE003) only when no file of the map belongs to such a kind, or for a file it cannot read."
+    detail """
+        relmap vet map now evaluates check undeclared-import. It reads the imports of \
+        the Rust, TypeScript and JavaScript, and Go source files of every kind that \
+        infers imports, outside fixture areas, with comments and string contents left \
+        out, and reports each unit of another component a file imports that no \
+        manifest of the file's component depends on (RELMAP-RULE004), once per file at \
+        its first import. Names no unit of the map is known by are outside the map. \
+        The check warns that it is not evaluated (RELMAP-RULE003) only when no file of \
+        the map belongs to such a kind, or for a file it cannot read.
+        """
 }

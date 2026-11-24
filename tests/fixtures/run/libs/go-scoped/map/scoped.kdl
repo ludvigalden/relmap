@@ -3,12 +3,12 @@
 repo sample {
     action probe kind=test tool=go.go {
         about "Runs the module's tests, only where a request names them"
-        scoped #true
         on dirs {
             classes go-test
         }
         group go-module
         member "./{dir}"
+        scoped #true
         run "go" "test" "-json" "{members}" {
             ok 0
             findings 1

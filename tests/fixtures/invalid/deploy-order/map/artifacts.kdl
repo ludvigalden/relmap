@@ -18,24 +18,24 @@ repo tern {
 
     // Generic: the deploy action is named, the settings are its own.
     target api-run kind=deployment {
-        deploy tern.api-tofu
-        setting region "europe-north1"
         env staging name="tern-api-staging" channel=stable
         env production name="tern-api" channel=stable {
-            promote from=staging soak="30m"
-            steps all
             setting min-instances "2"
+            promote from=staging soak="30m"
             drift report
+            steps all
         }
+        deploy tern.api-tofu
+        setting region "europe-north1"
     }
     // A preset kind: the deploy action defaults to the cloudflare
     // library's; this one names the fixture's own instead.
     target api-worker kind=cloudflare-worker {
-        deploy tern.worker-deploy
         env staging name="tern-api-staging" channel=stable
         env production name="tern-api" channel=stable route="api.tern.dev/*" {
-            promote from=staging approval=none soak="10m"
+            promote from=staging soak="10m" approval=none
         }
+        deploy tern.worker-deploy
     }
 
     artifact cli-tarball component="tools/tern" kind=tarball {
@@ -48,11 +48,13 @@ repo tern {
         to tap formula="tern" channel=stable
         to tap formula="tern-beta" channel=rc
     }
-    artifact carrier-darwin-arm64 component="pkg/es/carrier-darwin-arm64" kind=npm-tarball from=cli-tarball {
+    artifact carrier-darwin-arm64 component="pkg/es/carrier-darwin-arm64" \
+            kind=npm-tarball from=cli-tarball {
         platform "aarch64-apple-darwin"
         to npm
     }
-    artifact carrier-linux-x64 component="pkg/es/carrier-linux-x64" kind=npm-tarball from=cli-tarball {
+    artifact carrier-linux-x64 component="pkg/es/carrier-linux-x64" kind=npm-tarball \
+            from=cli-tarball {
         platform "x86_64-unknown-linux-gnu"
         to npm
     }
@@ -62,7 +64,8 @@ repo tern {
     artifact runtime-package component="pkg/es/runtime" kind=npm-tarball {
         to npm
     }
-    artifact console-dist component="apps/console" kind=static version-embedded=#false
+    artifact console-dist component="apps/console" kind=static \
+            version-embedded=#false
     artifact api-image component="services/api" kind=oci-image {
         name "api-{version}.img.tar"
         to ghcr
@@ -77,7 +80,8 @@ repo tern {
     artifact notify-bundle component="services/notify" kind=worker-bundle {
         to github-release
     }
-    artifact docs-bundle component="content/docs" kind=static version-embedded=#false {
+    artifact docs-bundle component="content/docs" kind=static \
+            version-embedded=#false {
         to github-release
     }
     artifact go-module component="." kind=source-tag {

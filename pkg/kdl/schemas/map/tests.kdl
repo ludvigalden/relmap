@@ -8,16 +8,22 @@
 schema map version="0" {
     types {
         enum DiscoverMode {
-            member static description="relmap enumerates the cases itself, from the walked tree; nothing is run"
-            member engine description="The engine's own command lists the cases and what each depends on"
+            member static description="""
+                relmap enumerates the cases itself, from the walked tree; nothing is run
+                """
+            member engine \
+                    description="The engine's own command lists the cases and what each depends on"
         }
         // The static enumerators: matchers of paths and lines, never
         // readers of a repository's own case format.
         enum Enumerator {
-            member dirs description="Each directory under a root, holding the marker when one is named"
+            member dirs \
+                    description="Each directory under a root, holding the marker when one is named"
             member files description="Each file under a root matching a pattern"
-            member lines description="Each line of one file that the case expression matches"
-            member markers description="Each file matching a pattern, named by the scalar at its key"
+            member lines \
+                    description="Each line of one file that the case expression matches"
+            member markers \
+                    description="Each file matching a pattern, named by the scalar at its key"
         }
         // The finest unit the engine accepts.
         enum SelectUnit {
@@ -39,7 +45,8 @@ schema map version="0" {
         }
         // How cases may share one state scope inside one invocation.
         enum ShareMode {
-            member any description="No constraint: the engine isolates or resets the scope per case"
+            member any \
+                    description="No constraint: the engine isolates or resets the scope per case"
             member same description="Only cases with an equal token share a batch"
             member solo description="A case whose token is not `none` runs alone"
         }
@@ -165,8 +172,7 @@ schema map version="0" {
             field solo "optional<Solo>"
         }
         // `solo`: said by being written.
-        object Solo {
-        }
+        object Solo {}
         // A standing exclusion, reported in every verdict.
         object CaseExclusion {
             field reason Text
@@ -335,15 +341,15 @@ schema map version="0" {
                 children claim
             }
         }
+        identity {
+            domain suites
+            compose qualified-name namespace name
+        }
         children about max-occurs=1
         children select max-occurs=1
         children protocol max-occurs=1
         children whole max-occurs=1
         children checks max-occurs=1
-        identity {
-            domain suites
-            compose qualified-name namespace name
-        }
     }
 
     node discover type=Discover parent=suite {
@@ -483,8 +489,7 @@ schema map version="0" {
         children solo max-occurs=1
     }
 
-    node solo type=Solo parent=label {
-    }
+    node solo type=Solo parent=label {}
 
     node exclude type=CaseExclusion parent=suite {
         field reason arg=0
@@ -562,15 +567,15 @@ schema map version="0" {
                 children state
             }
         }
+        identity {
+            domain providers
+            compose qualified-name namespace name
+        }
         children kind min-occurs=1 max-occurs=1
         children about max-occurs=1
         children probe max-occurs=1
         children precondition max-occurs=1
         children clean max-occurs=1
-        identity {
-            domain providers
-            compose qualified-name namespace name
-        }
     }
 
     node probe type=ProviderCommand parent=provider {

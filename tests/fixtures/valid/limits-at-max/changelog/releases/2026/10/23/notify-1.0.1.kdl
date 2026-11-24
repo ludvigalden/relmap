@@ -1,7 +1,12 @@
 // Release summary and paragraph exactly at the core limits, counted in
 // graphemes.
 release notify version="1.0.1" channel=stable {
-    summary "Digest timezone fix for caféééééééééééééééééééééé"
-    paragraph "Digests are sent at local midnight in each workspace's timezone, cafééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé"
+    summary """
+        Digest timezone fix for caféééééééééééééééééééééé
+        """
+    paragraph """
+        Digests are sent at local midnight in each workspace's timezone, \
+        cafééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé
+        """
     includes digest-timezone
 }

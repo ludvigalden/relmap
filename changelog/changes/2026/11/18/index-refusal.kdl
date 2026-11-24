@@ -4,5 +4,11 @@ change index-refusal {
     impact public
     touches "tools/relmap"
     commit "05da84740855bbcf6cdb9c7a00e9937b43e4a72d"
-    detail "--jobs or --trace before a verb that never runs the changelog index is a usage error that said the verb does not read the index. config and latest read the changelog configuration and the release documents themselves, so the message now says the verb never runs the index, and the usage reference names config and latest among the verbs that refuse the options."
+    detail """
+        --jobs or --trace before a verb that never runs the changelog index is a usage \
+        error that said the verb does not read the index. config and latest read the \
+        changelog configuration and the release documents themselves, so the message \
+        now says the verb never runs the index, and the usage reference names config \
+        and latest among the verbs that refuse the options.
+        """
 }

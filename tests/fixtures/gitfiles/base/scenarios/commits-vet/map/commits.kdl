@@ -5,9 +5,9 @@
 repo demo {
     commits {
         types "feat" "Fix" "open"
+        subject "(unclosed"
         require-trailer "Signed-off-by"
         forbid-trailer "signed-off-by"
-        subject "(unclosed"
         author
     }
 }

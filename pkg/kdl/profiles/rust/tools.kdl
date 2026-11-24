@@ -15,18 +15,24 @@ profile rust layer=ecosystem {
     // toolchain with, from the host or its release.
     tool rustup {
         about "The Rust toolchain installer"
-        version "rustup" "--version" match=#"rustup (?<version>\d+\.\d+\.\d+)"#
         // A probe in a directory with a toolchain file must not install
         // that toolchain into the user's rustup home.
         env RUSTUP_AUTO_INSTALL "0"
-        versions git "https://github.com/rust-lang/rustup" tag=#"^(?<version>\d+\.\d+\.\d+)$"#
+        version "rustup" "--version" match=#"rustup (?<version>\d+\.\d+\.\d+)"#
+        versions git "https://github.com/rust-lang/rustup" \
+                tag=#"^(?<version>\d+\.\d+\.\d+)$"#
         default-version "1.28.2"
         provide host
         // rustup-init is rustup itself: called by the name rustup, it
         // acts as rustup, with the homes the caller's environment names.
         provide recipe {
-            fetch "https://static.rust-lang.org/rustup/archive/{version}/{triple}/rustup-init" as="bin/rustup" {
-                triple linux-x64="x86_64-unknown-linux-gnu" linux-arm64="aarch64-unknown-linux-gnu" macos-x64="x86_64-apple-darwin" macos-arm64="aarch64-apple-darwin" linux-x64-musl="x86_64-unknown-linux-musl" linux-arm64-musl="aarch64-unknown-linux-musl"
+            fetch "https://static.rust-lang.org/rustup/archive/{version}/{triple}/rustup-init" \
+                    as="bin/rustup" {
+                triple linux-x64="x86_64-unknown-linux-gnu" \
+                        linux-arm64="aarch64-unknown-linux-gnu" macos-x64="x86_64-apple-darwin" \
+                        macos-arm64="aarch64-apple-darwin" \
+                        linux-x64-musl="x86_64-unknown-linux-musl" \
+                        linux-arm64-musl="aarch64-unknown-linux-musl"
                 sha256-from "{url}.sha256"
             }
             bin rustup "bin/rustup"
@@ -35,43 +41,32 @@ profile rust layer=ecosystem {
 
     tool cargo {
         about "Cargo and the Rust toolchain"
-        version "cargo" "--version" match=#"cargo (?<version>\S+)"#
         // The host's rustup proxies must not fetch a toolchain while
         // they are probed: an absent pinned toolchain is the recipe's.
         env RUSTUP_AUTO_INSTALL "0"
         env CARGO_TERM_COLOR "never"
-        // A toolchain, compiler or flags named by the caller's shell
-        // would build something else than the pin says.
-        env-drop RUSTUP_TOOLCHAIN RUSTC RUSTC_WRAPPER RUSTDOC RUSTFLAGS CARGO_ENCODED_RUSTFLAGS RUSTDOCFLAGS CARGO_BUILD_TARGET
-        pin toml "rust-toolchain.toml" "toolchain.channel"
-        pin line "rust-toolchain" #"^\s*(?<version>[0-9A-Za-z.-]+)\s*$"#
+        version "cargo" "--version" match=#"cargo (?<version>\S+)"#
         // Stable releases are the bare version tags; a channel name
         // (stable, beta, nightly, nightly-DATE) is handed to rustup as
         // written.
-        versions git "https://github.com/rust-lang/rust" tag=#"^(?<version>\d+\.\d+\.\d+)$"#
+        versions git "https://github.com/rust-lang/rust" \
+                tag=#"^(?<version>\d+\.\d+\.\d+)$"#
         default-version "1.97.0"
+        // A toolchain, compiler or flags named by the caller's shell
+        // would build something else than the pin says.
+        env-drop RUSTUP_TOOLCHAIN RUSTC RUSTC_WRAPPER RUSTDOC RUSTFLAGS \
+                CARGO_ENCODED_RUSTFLAGS RUSTDOCFLAGS CARGO_BUILD_TARGET
+        pin toml "rust-toolchain.toml" "toolchain.channel"
+        pin line "rust-toolchain" #"^\s*(?<version>[0-9A-Za-z.-]+)\s*$"#
         // The build directory cargo creates beside a workspace.
         prune "target"
         // One build directory per checkout, outside the tree: one shared
         // between checkouts replays warnings of the other's sources.
         cache target env=CARGO_TARGET_DIR scope=checkout
-        // A host toolchain without the rustfmt or clippy component is not
-        // this tool: its rustup shims answer with an error, and the
-        // recipe installs a toolchain that has them.
-        // Credentials: a registry token, or the login in
-        // ~/.cargo/credentials.toml.
-        secret-name CARGO_REGISTRY_TOKEN
-        login "~/.cargo/credentials.toml" {
-            hint "cargo login"
-        }
         provide host "cargo" "rustfmt" "cargo-clippy"
-        // What makes a host rustup acceptable: the pinned toolchain
-        // with both components. On a toolchain rustup already has, it
-        // adds the components that are missing.
-        hint "rustup toolchain install {version} --profile minimal --component rustfmt --component clippy"
         provide recipe {
-            requires rust.rustup
-            run "rustup" "toolchain" "install" "{version}" "--profile" "minimal" "--component" "clippy" "--component" "rustfmt" "--no-self-update" {
+            run "rustup" "toolchain" "install" "{version}" "--profile" "minimal" \
+                    "--component" "clippy" "--component" "rustfmt" "--no-self-update" {
                 env RUSTUP_HOME "{prefix}/rustup"
                 env CARGO_HOME "{prefix}/cargo"
                 env RUSTUP_AUTO_INSTALL "1"
@@ -94,7 +89,24 @@ profile rust layer=ecosystem {
             bin rustfmt "rustup/toolchains/{version}-{triple}/bin/rustfmt"
             bin cargo-clippy "rustup/toolchains/{version}-{triple}/bin/cargo-clippy"
             bin clippy-driver "rustup/toolchains/{version}-{triple}/bin/clippy-driver"
+            requires rust.rustup
         }
+        // A host toolchain without the rustfmt or clippy component is not
+        // this tool: its rustup shims answer with an error, and the
+        // recipe installs a toolchain that has them.
+        // Credentials: a registry token, or the login in
+        // ~/.cargo/credentials.toml.
+        secret-name CARGO_REGISTRY_TOKEN
+        login "~/.cargo/credentials.toml" {
+            hint "cargo login"
+        }
+        // What makes a host rustup acceptable: the pinned toolchain
+        // with both components. On a toolchain rustup already has, it
+        // adds the components that are missing.
+        hint """
+            rustup toolchain install {version} --profile minimal --component rustfmt \
+            --component clippy
+            """
     }
 
     // A crate that does not compile is neither linted nor tested;
@@ -119,6 +131,9 @@ profile rust layer=ecosystem {
         column "message.spans[is_primary].column_start"
         end-line "message.spans[is_primary].line_end"
         end-column "message.spans[is_primary].column_end"
+        rule "message.code.code" default="rustc"
+        message "message.message"
+        detail "message.rendered"
         severity "message.level" default=info {
             map error error
             map "error: internal compiler error" error
@@ -126,10 +141,8 @@ profile rust layer=ecosystem {
             map note info
             map help hint
         }
-        rule "message.code.code" default="rustc"
-        message "message.message"
-        detail "message.rendered"
-        fixable "message.children[*].spans[*].suggestion_applicability" contains="MachineApplicable"
+        fixable "message.children[*].spans[*].suggestion_applicability" \
+                contains="MachineApplicable"
     }
     // rustc's and rustfmt's human errors: a headline, then the
     // position on an arrow line below it.
@@ -161,11 +174,11 @@ profile rust layer=ecosystem {
         test {
             key "name"
             status "event"
+            output "stdout"
+            locate #"panicked at (?<path>[^:\s]+):(?<line>\d+):(?<column>\d+)"#
             map ok passed
             map failed failed
             map ignored skipped
-            output "stdout"
-            locate #"panicked at (?<path>[^:\s]+):(?<line>\d+):(?<column>\d+)"#
         }
     }
     // `cargo … --locked` refusing a lock that needs to change, as cargo
@@ -190,9 +203,9 @@ profile rust layer=ecosystem {
     // the JSON diagnostics, the lock refusal or the test report already
     // say are dropped.
     parser cargo format=lines {
-        skip #"^error: could not compile "#
+        skip "^error: could not compile "
         skip #"^error: (?:cannot update the lock file \S+ because|the lock file \S+ needs to be updated but) --locked was passed"#
-        skip #"^error: (?:test|doctest|bench) failed, to rerun pass "#
+        skip "^error: (?:test|doctest|bench) failed, to rerun pass "
         skip #"^error: \d+ targets? failed:"#
         match #"^error(?:\[(?<rule>[A-Za-z0-9_:-]+)\])?: (?<message>.*)$"#
         amend #"^\s+--> (?<path>[^:\s][^:]*):(?<line>\d+):(?<column>\d+)$"#
@@ -204,7 +217,6 @@ profile rust layer=ecosystem {
     // file does not parse (reported on stderr).
     action rustfmt kind=format tool=rust.cargo {
         about "Formats Rust sources"
-        concern format
         on files {
             classes rust-source rust-test
             not-tags generated fixture
@@ -218,6 +230,7 @@ profile rust layer=ecosystem {
         // modules beside a requested file is filtered as a widened
         // task's findings are, and a fix outside the request is put back.
         narrow widen
+        concern format
         var edition {
             read toml "Cargo.toml" "package.edition"
             read inherit "package.edition" from=workspace
@@ -231,13 +244,18 @@ profile rust layer=ecosystem {
         // formatted twice. A module it cannot place so (#[path], an
         // inline module's children) stays named, and is at worst read
         // twice.
-        check "sh" "-c" #"e=$1; shift; drop=" $(awk 'function declares(p, m,   l, x) {{ if (!(p in given)) return 0; if (!(p in loaded)) {{ loaded[p] = 1; while ((getline l < p) > 0) {{ if (l ~ /^[ \t]*(#\[.*\][ \t]*)*(pub(\([^)]*\))?[ \t]+)?mod[ \t]+[A-Za-z_][A-Za-z0-9_]*[ \t]*;/) {{ x = l; sub(/^[ \t]*(#\[.*\][ \t]*)*(pub(\([^)]*\))?[ \t]+)?mod[ \t]+/, "", x); sub(/[ \t]*;.*$/, "", x); decl[p, x] = 1 }} }} close(p) }} return ((p, m) in decl) }} BEGIN {{ for (i = 1; i < ARGC; i++) given[ARGV[i]] = 1; for (i = 1; i < ARGC; i++) {{ n = split(ARGV[i], part, "/"); m = part[n]; if (m !~ /\.rs$/) continue; sub(/\.rs$/, "", m); last = n - 1; if (m == "mod") {{ if (n < 2) continue; m = part[n - 1]; last = n - 2 }} d = ""; for (j = 1; j <= last; j++) d = d (j > 1 ? "/" : "") part[j]; pre = d == "" ? "" : d "/"; if ((d != "" && declares(d ".rs", m)) || declares(pre "mod.rs", m) || (pre "lib.rs" != ARGV[i] && declares(pre "lib.rs", m)) || (pre "main.rs" != ARGV[i] && declares(pre "main.rs", m))) printf "%d ", i }} exit }}' "$@")"; n=$#; i=0; for f do i=$((i + 1)); case $drop in *" $i "*) ;; *) set -- "$@" "$f" ;; esac; done; shift "$n"; exec rustfmt --check --files-with-diff --color never --edition "$e" "$@""# "sh" "{var.edition}" "{files}" {
+        check "sh" "-c" \
+                #"e=$1; shift; drop=" $(awk 'function declares(p, m,   l, x) {{ if (!(p in given)) return 0; if (!(p in loaded)) {{ loaded[p] = 1; while ((getline l < p) > 0) {{ if (l ~ /^[ \t]*(#\[.*\][ \t]*)*(pub(\([^)]*\))?[ \t]+)?mod[ \t]+[A-Za-z_][A-Za-z0-9_]*[ \t]*;/) {{ x = l; sub(/^[ \t]*(#\[.*\][ \t]*)*(pub(\([^)]*\))?[ \t]+)?mod[ \t]+/, "", x); sub(/[ \t]*;.*$/, "", x); decl[p, x] = 1 }} }} close(p) }} return ((p, m) in decl) }} BEGIN {{ for (i = 1; i < ARGC; i++) given[ARGV[i]] = 1; for (i = 1; i < ARGC; i++) {{ n = split(ARGV[i], part, "/"); m = part[n]; if (m !~ /\.rs$/) continue; sub(/\.rs$/, "", m); last = n - 1; if (m == "mod") {{ if (n < 2) continue; m = part[n - 1]; last = n - 2 }} d = ""; for (j = 1; j <= last; j++) d = d (j > 1 ? "/" : "") part[j]; pre = d == "" ? "" : d "/"; if ((d != "" && declares(d ".rs", m)) || declares(pre "mod.rs", m) || (pre "lib.rs" != ARGV[i] && declares(pre "lib.rs", m)) || (pre "main.rs" != ARGV[i] && declares(pre "main.rs", m))) printf "%d ", i }} exit }}' "$@")"; n=$#; i=0; for f do i=$((i + 1)); case $drop in *" $i "*) ;; *) set -- "$@" "$f" ;; esac; done; shift "$n"; exec rustfmt --check --files-with-diff --color never --edition "$e" "$@""# \
+                "sh" "{var.edition}" "{files}" {
             ok 0
             findings 1
-            parse core.paths rule="format" severity=error message="File is not formatted" fixable=#true
+            parse core.paths rule="format" severity=error message="File is not formatted" \
+                    fixable=#true
             parse rust.errors stream=stderr rule="syntax"
         }
-        fix "sh" "-c" #"e=$1; shift; drop=" $(awk 'function declares(p, m,   l, x) {{ if (!(p in given)) return 0; if (!(p in loaded)) {{ loaded[p] = 1; while ((getline l < p) > 0) {{ if (l ~ /^[ \t]*(#\[.*\][ \t]*)*(pub(\([^)]*\))?[ \t]+)?mod[ \t]+[A-Za-z_][A-Za-z0-9_]*[ \t]*;/) {{ x = l; sub(/^[ \t]*(#\[.*\][ \t]*)*(pub(\([^)]*\))?[ \t]+)?mod[ \t]+/, "", x); sub(/[ \t]*;.*$/, "", x); decl[p, x] = 1 }} }} close(p) }} return ((p, m) in decl) }} BEGIN {{ for (i = 1; i < ARGC; i++) given[ARGV[i]] = 1; for (i = 1; i < ARGC; i++) {{ n = split(ARGV[i], part, "/"); m = part[n]; if (m !~ /\.rs$/) continue; sub(/\.rs$/, "", m); last = n - 1; if (m == "mod") {{ if (n < 2) continue; m = part[n - 1]; last = n - 2 }} d = ""; for (j = 1; j <= last; j++) d = d (j > 1 ? "/" : "") part[j]; pre = d == "" ? "" : d "/"; if ((d != "" && declares(d ".rs", m)) || declares(pre "mod.rs", m) || (pre "lib.rs" != ARGV[i] && declares(pre "lib.rs", m)) || (pre "main.rs" != ARGV[i] && declares(pre "main.rs", m))) printf "%d ", i }} exit }}' "$@")"; n=$#; i=0; for f do i=$((i + 1)); case $drop in *" $i "*) ;; *) set -- "$@" "$f" ;; esac; done; shift "$n"; exec rustfmt --color never --edition "$e" "$@""# "sh" "{var.edition}" "{files}"
+        fix "sh" "-c" \
+                #"e=$1; shift; drop=" $(awk 'function declares(p, m,   l, x) {{ if (!(p in given)) return 0; if (!(p in loaded)) {{ loaded[p] = 1; while ((getline l < p) > 0) {{ if (l ~ /^[ \t]*(#\[.*\][ \t]*)*(pub(\([^)]*\))?[ \t]+)?mod[ \t]+[A-Za-z_][A-Za-z0-9_]*[ \t]*;/) {{ x = l; sub(/^[ \t]*(#\[.*\][ \t]*)*(pub(\([^)]*\))?[ \t]+)?mod[ \t]+/, "", x); sub(/[ \t]*;.*$/, "", x); decl[p, x] = 1 }} }} close(p) }} return ((p, m) in decl) }} BEGIN {{ for (i = 1; i < ARGC; i++) given[ARGV[i]] = 1; for (i = 1; i < ARGC; i++) {{ n = split(ARGV[i], part, "/"); m = part[n]; if (m !~ /\.rs$/) continue; sub(/\.rs$/, "", m); last = n - 1; if (m == "mod") {{ if (n < 2) continue; m = part[n - 1]; last = n - 2 }} d = ""; for (j = 1; j <= last; j++) d = d (j > 1 ? "/" : "") part[j]; pre = d == "" ? "" : d "/"; if ((d != "" && declares(d ".rs", m)) || declares(pre "mod.rs", m) || (pre "lib.rs" != ARGV[i] && declares(pre "lib.rs", m)) || (pre "main.rs" != ARGV[i] && declares(pre "main.rs", m))) printf "%d ", i }} exit }}' "$@")"; n=$#; i=0; for f do i=$((i + 1)); case $drop in *" $i "*) ;; *) set -- "$@" "$f" ;; esac; done; shift "$n"; exec rustfmt --color never --edition "$e" "$@""# \
+                "sh" "{var.edition}" "{files}"
     }
 
     // ---- typecheck and lint ------------------------------------------------
@@ -264,15 +282,20 @@ profile rust layer=ecosystem {
         }
         group rust-workspace
         member "-p" "{unit.id}"
-        exclusive "cargo-build-dir"
         timeout "30m"
-        option target value=#true about="The target triple to type-check for, as cargo's --target takes it"
+        exclusive "cargo-build-dir"
+        option target \
+                about="The target triple to type-check for, as cargo's --target takes it" \
+                value=#true
         args target "--target" "{option.target}" when="option target"
-        check "cargo" "check" "--locked" "--keep-going" "--all-targets" "--message-format=json" "{target}" "{members}" {
+        check "cargo" "check" "--locked" "--keep-going" "--all-targets" \
+                "--message-format=json" "{target}" "{members}" {
             ok 0
             findings 101
             parse rust.diagnostics
-            parse rust.locked stream=stderr rule="lockfile" severity=error message="Cargo.lock does not match the manifests; cargo refused to update it (--locked)" fixable=#true path="{group.root}"
+            parse rust.locked stream=stderr rule="lockfile" severity=error message="""
+                Cargo.lock does not match the manifests; cargo refused to update it (--locked)
+                """ fixable=#true path="{group.root}"
             parse rust.cargo stream=stderr rule="cargo" severity=error
         }
     }
@@ -285,18 +308,22 @@ profile rust layer=ecosystem {
         member "-p" "{unit.id}"
         config "clippy.toml" ".clippy.toml"
         exclusive "cargo-build-dir"
-        // clippy reports everything check does, and gates in its place.
-        subsumes rust.check
-        check "cargo" "clippy" "--locked" "--keep-going" "--all-targets" "--message-format=json" "{members}" {
+        check "cargo" "clippy" "--locked" "--keep-going" "--all-targets" \
+                "--message-format=json" "{members}" {
             ok 0
             findings 101
             parse rust.diagnostics
-            parse rust.locked stream=stderr rule="lockfile" severity=error message="Cargo.lock does not match the manifests; cargo refused to update it (--locked)" fixable=#true path="{group.root}"
+            parse rust.locked stream=stderr rule="lockfile" severity=error message="""
+                Cargo.lock does not match the manifests; cargo refused to update it (--locked)
+                """ fixable=#true path="{group.root}"
             parse rust.cargo stream=stderr rule="cargo" severity=error
         }
         // relmap hashes and restores what a fixer writes itself, so
         // cargo's own guards against a dirty or unversioned tree are off.
-        fix "cargo" "clippy" "--locked" "--fix" "--allow-dirty" "--allow-staged" "--allow-no-vcs" "--all-targets" "{members}"
+        fix "cargo" "clippy" "--locked" "--fix" "--allow-dirty" "--allow-staged" \
+                "--allow-no-vcs" "--all-targets" "{members}"
+        // clippy reports everything check does, and gates in its place.
+        subsumes rust.check
     }
     // Documentation warnings: broken intra-doc links and the like. On
     // request only (`--with doc`): it builds every crate's docs.
@@ -309,11 +336,14 @@ profile rust layer=ecosystem {
         member "-p" "{unit.id}"
         exclusive "cargo-build-dir"
         label doc
-        check "cargo" "doc" "--locked" "--no-deps" "--keep-going" "--message-format=json" "{members}" {
+        check "cargo" "doc" "--locked" "--no-deps" "--keep-going" \
+                "--message-format=json" "{members}" {
             ok 0
             findings 101
             parse rust.diagnostics
-            parse rust.locked stream=stderr rule="lockfile" severity=error message="Cargo.lock does not match the manifests; cargo refused to update it (--locked)" fixable=#true path="{group.root}"
+            parse rust.locked stream=stderr rule="lockfile" severity=error message="""
+                Cargo.lock does not match the manifests; cargo refused to update it (--locked)
+                """ fixable=#true path="{group.root}"
             parse rust.cargo stream=stderr rule="cargo" severity=error
         }
     }
@@ -333,14 +363,15 @@ profile rust layer=ecosystem {
         // cargo resolves the workspace as a whole.
         narrow widen
         config "Cargo.toml"
+        exclusive "cargo-build-dir"
         inputs "Cargo.toml"
         outputs "Cargo.lock"
-        exclusive "cargo-build-dir"
         check "cargo" "metadata" "--locked" "--format-version" "1" {
             ok 0
             findings 101
             stream stderr
-            parse rust.lock rule="lockfile" severity=error message="Cargo.lock does not match the manifests" fixable=#true
+            parse rust.lock rule="lockfile" severity=error \
+                    message="Cargo.lock does not match the manifests" fixable=#true
             parse rust.cargo rule="cargo" severity=error
         }
         run "cargo" "update" "--workspace"
@@ -358,14 +389,19 @@ profile rust layer=ecosystem {
         exclusive "cargo-build-dir"
         // `relmap test --filter EXPR`: libtest's filter, which runs the
         // tests whose path holds it (a work run names its own).
-        option filter value=#true about="The tests to run: libtest's filter, a substring of a test's path"
+        option filter \
+                about="The tests to run: libtest's filter, a substring of a test's path" \
+                value=#true
         args filter "--" "{option.filter}" when="option filter and not work"
-        run "cargo" "test" "--locked" "--no-fail-fast" "{members}" "{work-filter}" "{filter}" {
+        run "cargo" "test" "--locked" "--no-fail-fast" "{members}" "{work-filter}" \
+                "{filter}" {
             ok 0
             findings 101
             stream both
             parse rust.libtest
-            parse rust.locked stream=stderr rule="lockfile" severity=error message="Cargo.lock does not match the manifests; cargo refused to update it (--locked)" fixable=#true path="{group.root}"
+            parse rust.locked stream=stderr rule="lockfile" severity=error message="""
+                Cargo.lock does not match the manifests; cargo refused to update it (--locked)
+                """ fixable=#true path="{group.root}"
             parse rust.cargo stream=stderr rule="cargo" severity=error
         }
         // ---- work tests ----
@@ -383,33 +419,34 @@ profile rust layer=ecosystem {
         // and only their results are the work test's: a committed test
         // of the same name is neither run nor credited.
         work {
-            var crate-root {
-                read toml "Cargo.toml" "lib.path"
-                default "src/lib.rs"
-            }
             // A test an attribute names: #[test], one whose path ends in
             // test (#[tokio::test(...)], #[wasm_bindgen_test]),
             // #[test_case(...)], #[rstest] and #[bench], above the fn or
             // on its line.
-            test-names #"#\[(?:[\w:]+::)?(?:\w+_)?(?:test|test_case|rstest|bench)\b[^\n]*?(?:\n(?:\s*#\[[^\n]*\n)*)?\s*(?:pub(?:\([^)]*\))?\s+)?(?:async\s+)?fn\s+(\w+)"# class=rust-source
-            test-names #"#\[(?:[\w:]+::)?(?:\w+_)?(?:test|test_case|rstest|bench)\b[^\n]*?(?:\n(?:\s*#\[[^\n]*\n)*)?\s*(?:pub(?:\([^)]*\))?\s+)?(?:async\s+)?fn\s+(\w+)"# class=rust-test
+            test-names #"#\[(?:[\w:]+::)?(?:\w+_)?(?:test|test_case|rstest|bench)\b[^\n]*?(?:\n(?:\s*#\[[^\n]*\n)*)?\s*(?:pub(?:\([^)]*\))?\s+)?(?:async\s+)?fn\s+(\w+)"# \
+                    class=rust-source
+            test-names #"#\[(?:[\w:]+::)?(?:\w+_)?(?:test|test_case|rstest|bench)\b[^\n]*?(?:\n(?:\s*#\[[^\n]*\n)*)?\s*(?:pub(?:\([^)]*\))?\s+)?(?:async\s+)?fn\s+(\w+)"# \
+                    class=rust-test
             // A test the cfg gates name, with no #[test] of its own:
             // cfg(test) and its compounds (not a cfg(not(test))), an
             // inner #![cfg(test)] over a whole file, the fn or the
             // module they gate, named by the module's name: a test
             // module is test code whatever it holds.
-            test-names #"#!?\[cfg\((?:[^\]\n]*(?:[ ,]|\b(?:all|any)\())?test(?:[^\]\w][^\]\n]*)?\)\][^\n]*?(?:\n(?:\s*#!?\[[^\n]*\n)*)?\s*(?:pub(?:\([^)]*\))?\s+)?(?:(?:async\s+)?fn|mod)\s+(\w+)"# class=rust-source
-            test-names #"#!?\[cfg\((?:[^\]\n]*(?:[ ,]|\b(?:all|any)\())?test(?:[^\]\w][^\]\n]*)?\)\][^\n]*?(?:\n(?:\s*#!?\[[^\n]*\n)*)?\s*(?:pub(?:\([^)]*\))?\s+)?(?:(?:async\s+)?fn|mod)\s+(\w+)"# class=rust-test
+            test-names #"#!?\[cfg\((?:[^\]\n]*(?:[ ,]|\b(?:all|any)\())?test(?:[^\]\w][^\]\n]*)?\)\][^\n]*?(?:\n(?:\s*#!?\[[^\n]*\n)*)?\s*(?:pub(?:\([^)]*\))?\s+)?(?:(?:async\s+)?fn|mod)\s+(\w+)"# \
+                    class=rust-source
+            test-names #"#!?\[cfg\((?:[^\]\n]*(?:[ ,]|\b(?:all|any)\())?test(?:[^\]\w][^\]\n]*)?\)\][^\n]*?(?:\n(?:\s*#!?\[[^\n]*\n)*)?\s*(?:pub(?:\([^)]*\))?\s+)?(?:(?:async\s+)?fn|mod)\s+(\w+)"# \
+                    class=rust-test
             place copy {
                 when "path tests/**"
                 name "zz_work_{work.stem}.rs"
-                file "tests/zz_work_{%work.stem%}/main.rs" "#[path = \"{%work.placed%}\"]" "mod zz_work_{%work.stem%};"
+                file "tests/zz_work_{%work.stem%}/main.rs" #"#[path = "{%work.placed%}"]"# \
+                        "mod zz_work_{%work.stem%};"
                 edit toml "Cargo.toml" {
                     append "/test" {
-                        item #"""
+                        item """
                             name = "zz_work_{work.stem}"
                             path = "tests/zz_work_{work.stem}/main.rs"
-                            """#
+                            """
                     }
                 }
                 qualify "zz_work_{work.stem}" separator="::"
@@ -420,10 +457,15 @@ profile rust layer=ecosystem {
             // that module's private items through `use super::*`.
             place copy {
                 when "path src/**"
-                edit append-line "{work.parent}.rs" "#[cfg(test)] #[path = \"{work.placed}\"] mod zz_work_{work.stem};" {
+                edit append-line "{work.parent}.rs" \
+                        #"#[cfg(test)] #[path = "{work.placed}"] mod zz_work_{work.stem};"# {
                     else "{work.parent}/mod.rs" "{var.crate-root}" "src/main.rs"
                 }
                 qualify "{work.parent}/zz_work_{work.stem}" separator="::" strip="src"
+            }
+            var crate-root {
+                read toml "Cargo.toml" "lib.path"
+                default "src/lib.rs"
             }
             args work-filter "--" "--exact" "{work.test-names}"
         }
@@ -437,15 +479,21 @@ profile rust layer=ecosystem {
     // checkout's; libtest names each test; a crate that does not build
     // has failed, by cargo's errors. Only `relmap test --work` runs it.
     action crate-tests kind=test tool=rust.cargo {
-        about "Runs the standalone crates of a work-test directory, each against its own Cargo.lock"
+        about """
+            Runs the standalone crates of a work-test directory, each against its own \
+            Cargo.lock
+            """
         on repo
         exclusive "cargo-build-dir"
-        run "cargo" "test" "--locked" "--no-fail-fast" "--manifest-path" "{work.files}" {
+        run "cargo" "test" "--locked" "--no-fail-fast" "--manifest-path" \
+                "{work.files}" {
             ok 0
             findings 101
             stream both
             parse rust.libtest
-            parse rust.locked stream=stderr rule="lockfile" severity=error message="Cargo.lock does not match the manifest; cargo refused to update it (--locked)" path="Cargo.lock"
+            parse rust.locked stream=stderr rule="lockfile" severity=error message="""
+                Cargo.lock does not match the manifest; cargo refused to update it (--locked)
+                """ path="Cargo.lock"
             parse rust.cargo stream=stderr rule="cargo" severity=error
         }
         work {
@@ -472,7 +520,9 @@ profile rust layer=ecosystem {
             ok 0
             findings 101
             parse rust.diagnostics
-            parse rust.locked stream=stderr rule="lockfile" severity=error message="Cargo.lock does not match the manifests; cargo refused to update it (--locked)" fixable=#true path="{group.root}"
+            parse rust.locked stream=stderr rule="lockfile" severity=error message="""
+                Cargo.lock does not match the manifests; cargo refused to update it (--locked)
+                """ fixable=#true path="{group.root}"
             parse rust.cargo stream=stderr rule="cargo" severity=error
             capture key="target.name" value="executable" {
                 where "reason" equals="compiler-artifact"
@@ -491,14 +541,14 @@ profile rust layer=ecosystem {
         on units {
             kinds rust-crate
         }
-        cwd unit
         label publish
-        network #true
-        secret CARGO_REGISTRY_TOKEN
         run "cargo" "publish" {
             ok 0
             parse core.exit
         }
+        network #true
+        cwd unit
+        secret CARGO_REGISTRY_TOKEN
     }
 
     // The resolved toolchain's cargo with the arguments given after
@@ -506,12 +556,12 @@ profile rust layer=ecosystem {
     action cargo-run kind=run tool=rust.cargo {
         about "Runs the resolved cargo with the arguments given"
         on repo
-        secret CARGO_REGISTRY_TOKEN {
-            optional #true
-        }
         run "cargo" {
             ok 0
             parse core.exit
+        }
+        secret CARGO_REGISTRY_TOKEN {
+            optional #true
         }
     }
 }

@@ -2,7 +2,26 @@ change lfs-rule {
     summary "Send files over a size through git-lfs with an lfs rule"
     category added
     impact public
-    touches "pkg/rs/run-model" "pkg/rs/map-model" "pkg/rs/file-model" "pkg/rs/map-kdl" "pkg/rs/diagnostics" "tools/relmap" "input:library"
+    touches "pkg/rs/run-model" "pkg/rs/map-model" "pkg/rs/file-model" \
+            "pkg/rs/map-kdl" "pkg/rs/diagnostics" "tools/relmap" "input:library"
     commit "8f7a4951452e95c19d70bc9d29eda7ef80e0729c"
-    detail "A map can write lfs over=\"500k\" { glob …; except … }: of the files git tracks and the untracked ones it would add, each a glob takes (every file without one), no except takes, and that is larger than the size goes through git-lfs. relmap files writes one anchored line per such file, /PATH filter=lfs diff=lfs merge=lfs -text, as the last group of the generated .gitattributes, sorted, the path escaped and quoted as git reads it; a file the lines above already send through git-lfs gets none. A tracked file the index holds as a git-lfs pointer keeps its line whatever its size. The size is bytes or a whole number with k, M or G (1024, 1024², 1024³ bytes), over as find's -size +SIZE reads it; another is RELMAP-FILE022, and an lfs rule under map.local/ is RELMAP-FILE014. files --check, the files task of check and vet map report a tracked file the rule covers that the index holds as a plain blob (RELMAP-FILE023). A file .gitattributes sends through git-lfs carries the new lfs tag, and core.large-files passes over it, so a map needs no except list for its size check. Outside a git work tree a .gitattributes with a rule is neither written nor checked. files adopt leaves per-path git-lfs lines the rendering already covers to the rule."
+    detail """
+        A map can write lfs over="500k" { glob …; except … }: of the files git tracks \
+        and the untracked ones it would add, each a glob takes (every file without \
+        one), no except takes, and that is larger than the size goes through git-lfs. \
+        relmap files writes one anchored line per such file, /PATH filter=lfs diff=lfs \
+        merge=lfs -text, as the last group of the generated .gitattributes, sorted, \
+        the path escaped and quoted as git reads it; a file the lines above already \
+        send through git-lfs gets none. A tracked file the index holds as a git-lfs \
+        pointer keeps its line whatever its size. The size is bytes or a whole number \
+        with k, M or G (1024, 1024², 1024³ bytes), over as find's -size +SIZE reads \
+        it; another is RELMAP-FILE022, and an lfs rule under map.local/ is \
+        RELMAP-FILE014. files --check, the files task of check and vet map report a \
+        tracked file the rule covers that the index holds as a plain blob \
+        (RELMAP-FILE023). A file .gitattributes sends through git-lfs carries the new \
+        lfs tag, and core.large-files passes over it, so a map needs no except list \
+        for its size check. Outside a git work tree a .gitattributes with a rule is \
+        neither written nor checked. files adopt leaves per-path git-lfs lines the \
+        rendering already covers to the rule.
+        """
 }

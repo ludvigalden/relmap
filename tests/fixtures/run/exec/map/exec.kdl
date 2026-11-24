@@ -6,10 +6,10 @@
 // that name is one relmap can deliver and gets a shim.
 repo demo {
     tool rt {
-        version "rt" "--version" match=#"rt (?<version>\S+)"#
-        pin line "rt.pin" #"^rt=(?<wanted>\S+)$"# capture=wanted
         env RT_MODE "pinned"
+        version "rt" "--version" match=#"rt (?<version>\S+)"#
         env-drop RT_DROPPED
+        pin line "rt.pin" #"^rt=(?<wanted>\S+)$"# capture=wanted
         cache build env=RT_BUILD scope=checkout
         cache scratch env=RT_SCRATCH scope=run
         provide recipe {
@@ -36,7 +36,7 @@ repo demo {
     action build-dir kind=lint tool=demo.rt {
         on repo
         env OUT "{repo}/build.log"
-        check "sh" "-c" "echo \"RT_BUILD=$RT_BUILD\" > \"$OUT\""
+        check "sh" "-c" #"echo "RT_BUILD=$RT_BUILD" > "$OUT""#
     }
     action stubbed kind=lint tool=demo.stub {
         on files {

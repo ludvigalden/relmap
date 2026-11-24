@@ -167,12 +167,12 @@ schema map version="0" {
             }
             duplicate-keys reject
         }
-        children key max-occurs=1
-        children deploy max-occurs=1
         identity {
             domain targets
             compose qualified-name name
         }
+        children key max-occurs=1
+        children deploy max-occurs=1
     }
 
     node channel-tag type=ChannelTag parent=target {
@@ -262,12 +262,12 @@ schema map version="0" {
                 children to
             }
         }
-        children name max-occurs=1
-        children checksum max-occurs=1
         identity {
             domain artifacts
             compose qualified-name name
         }
+        children name max-occurs=1
+        children checksum max-occurs=1
     }
 
     node to type=Delivery parent=artifact {
@@ -276,6 +276,8 @@ schema map version="0" {
         field channel property=channel
     }
 
-    reference TargetRef target=Target codec=NameSpelling lookup=targets qualification=explicit
-    reference ArtifactRef target=Artifact codec=NameSpelling lookup=artifacts qualification=explicit
+    reference TargetRef target=Target codec=NameSpelling lookup=targets \
+            qualification=explicit
+    reference ArtifactRef target=Artifact codec=NameSpelling lookup=artifacts \
+            qualification=explicit
 }

@@ -53,7 +53,8 @@ repo demo {
         work {
             test-names #"^test (\w+)"# class=probe
             place template {
-                file "conf.txt" "files={%work.files%}" "mirror={%work.mirror%}" "root={%group.root%}" "unit={%unit.path%}"
+                file "conf.txt" "files={%work.files%}" "mirror={%work.mirror%}" \
+                        "root={%group.root%}" "unit={%unit.path%}"
             }
             args work-mode "template" "{work.dir}"
             args names "{work.test-names}"
@@ -74,10 +75,6 @@ repo demo {
             parse demo.tap
         }
         work {
-            var label {
-                read line "conf.toml" #"^name = "(?<value>\w+)""#
-                default "none"
-            }
             test-names #"^test (\w+)"# class=probe
             place copy {
                 when "path x.t"
@@ -94,10 +91,10 @@ repo demo {
                     set "/suite/probe" "{work.stem}"
                     set "/suite/count" 2
                     append "/test" {
-                        item #"""
+                        item """
                             name = "{work.stem}"
                             path = "{work.name}"
-                            """#
+                            """
                     }
                 }
             }
@@ -106,6 +103,10 @@ repo demo {
                 edit append-line "lib.src" "mod {work.stem}" {
                     else "main.src"
                 }
+            }
+            var label {
+                read line "conf.toml" #"^name = "(?<value>\w+)""#
+                default "none"
             }
             args work-mode "copy"
             args names "{work.test-names}"

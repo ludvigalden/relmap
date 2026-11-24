@@ -45,10 +45,10 @@ repo tern {
     // same set; the declaration shows the shape. Its binary would be
     // named after its directory, syncd; it ships as tern-syncd.
     unit "tools/syncd" {
+        binary "tern-syncd"
         tags internal-tool
         component kind=go-binary
         includes "tools/syncd" "pkg/go/internal/wire"
-        binary "tern-syncd"
     }
     unit "pkg/rs/*" {
         tags library

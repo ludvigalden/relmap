@@ -57,7 +57,8 @@ profile python layer=ecosystem {
     // directory a tool merely does not walk is no ignore line.
     ignore-set artifacts {
         about "bytecode, environments and the tools' caches"
-        ignore "__pycache__/" "*.py[cod]" ".venv/" ".pixi/" ".pytest_cache/" ".mypy_cache/"
+        ignore "__pycache__/" "*.py[cod]" ".venv/" ".pixi/" ".pytest_cache/" \
+                ".mypy_cache/"
         ignore ".ruff_cache/" ".tox/" ".nox/" "*.egg-info/" ".eggs/" ".coverage"
         ignore ".coverage.*" "htmlcov/"
     }

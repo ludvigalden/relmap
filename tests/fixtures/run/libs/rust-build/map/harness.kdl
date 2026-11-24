@@ -9,10 +9,10 @@ repo sample {
     }
     action harness kind=test {
         on repo
-        needs rust.build
         run "sh" "-c" #"echo "ok 1 - runs $1""# "sh" "{capture.build.good}" {
             ok 0
             parse sample.tap
         }
+        needs rust.build
     }
 }

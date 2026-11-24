@@ -8,21 +8,23 @@ repo tern {
     action api-tofu kind=deploy {
         about "Plans and applies the api stack of a deployment in the fake cloud"
         on repo
+        env FAKE_TF_KEY "run/{deploy.env}"
         exclusive "fake-tf:{deploy.id}"
+        probe "sh" "fixtures/cloud/fake-tf" "output" "-json" {
+            parse tern.tofu-live
+        }
+        plan "sh" "fixtures/cloud/fake-tf" "plan" "-var-file={deploy.vars}" \
+                "-out={deploy.plan}"
+        apply "sh" "fixtures/cloud/fake-tf" "apply" "{deploy.plan}"
+        drift "sh" "fixtures/cloud/fake-tf" "plan" "-detailed-exitcode" \
+                "-var-file={deploy.vars}" {
+            ok 0
+            findings 2
+        }
         // What the AWS login action leaves in the environment reaches
         // this action's tasks, and no other's.
         secret "AWS_*" {
             optional #true
-        }
-        env FAKE_TF_KEY "run/{deploy.env}"
-        probe "sh" "fixtures/cloud/fake-tf" "output" "-json" {
-            parse tern.tofu-live
-        }
-        plan "sh" "fixtures/cloud/fake-tf" "plan" "-var-file={deploy.vars}" "-out={deploy.plan}"
-        apply "sh" "fixtures/cloud/fake-tf" "apply" "{deploy.plan}"
-        drift "sh" "fixtures/cloud/fake-tf" "plan" "-detailed-exitcode" "-var-file={deploy.vars}" {
-            ok 0
-            findings 2
         }
     }
     // `tofu output -json` of an empty state is {}: nothing deployed.
@@ -41,6 +43,7 @@ repo tern {
         probe "sh" "fixtures/cloud/fake-tf" "answer" {
             outcome absent exit=4 match="no such worker" stream=stderr
         }
-        apply "sh" "fixtures/cloud/fake-tf" "deploy" "--message" "relmap {deploy.version} {deploy.build}"
+        apply "sh" "fixtures/cloud/fake-tf" "deploy" "--message" \
+                "relmap {deploy.version} {deploy.build}"
     }
 }

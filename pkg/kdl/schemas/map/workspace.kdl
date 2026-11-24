@@ -9,7 +9,7 @@ schema map version="0" {
             pattern #"^[^{}]*(\{[a-z][a-z0-9.-]*(\|[a-z]+)*\}[^{}]*)*$"#
         }
         string NpmScope {
-            pattern #"^@[a-z0-9][a-z0-9._-]*$"#
+            pattern "^@[a-z0-9][a-z0-9._-]*$"
         }
 
         object Workspace {

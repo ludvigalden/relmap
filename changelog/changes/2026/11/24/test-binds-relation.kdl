@@ -2,7 +2,18 @@ change test-binds-relation {
     summary "Bind a test case to a unit, held against what its engine derives"
     category added
     impact public
-    touches "context" "input:library" "pkg/rs/diagnostics" "pkg/rs/map-kdl" "pkg/rs/test-model" "tools/relmap"
+    touches "context" "input:library" "pkg/rs/diagnostics" "pkg/rs/map-kdl" \
+            "pkg/rs/test-model" "tools/relmap"
     commit "06c434da81b583818ca25acb2684cd228891548d"
-    detail "A test engine may report a case's dependency with rel binds, read from a field of the case's own definition such as the job a queue consumer takes, and a relate rule may declare binds \"PATH\". A binding reaches the case as exercises does, directly and through the graph, with the selection reason binds, and list cases shows it. Where the suite's engine lists its cases, the bindings the matching relate rules declare must equal those the engine derives, whatever deps level the listing states: any difference is error RELMAP-EXE092 (binding-drift), and the case is unresolved, so discover exits 3 and a test run that reaches it is withheld."
+    detail """
+        A test engine may report a case's dependency with rel binds, read from a field \
+        of the case's own definition such as the job a queue consumer takes, and a \
+        relate rule may declare binds "PATH". A binding reaches the case as exercises \
+        does, directly and through the graph, with the selection reason binds, and \
+        list cases shows it. Where the suite's engine lists its cases, the bindings \
+        the matching relate rules declare must equal those the engine derives, \
+        whatever deps level the listing states: any difference is error RELMAP-EXE092 \
+        (binding-drift), and the case is unresolved, so discover exits 3 and a test \
+        run that reaches it is withheld.
+        """
 }

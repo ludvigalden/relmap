@@ -13,5 +13,6 @@ repo tern {
     edge "pkg/es/runtime" "tools/tern" kind=runtime
     // The npm wrapper's optionalDependencies on the carriers are inferred
     // as build edges; publishing order follows them.
-    suppress "apps/console" "pkg/es/runtime" reason="devDependency of the console's e2e harness; never bundled"
+    suppress "apps/console" "pkg/es/runtime" \
+            reason="devDependency of the console's e2e harness; never bundled"
 }

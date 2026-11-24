@@ -2,7 +2,16 @@ change commit-policy-floor {
     summary "A commit policy's floor, open types, and lowercase and period rules"
     category added
     impact public
-    touches "context" "input:library" "pkg/rs/diagnostics" "pkg/rs/map-kdl" "pkg/rs/run-model" "tools/relmap"
+    touches "context" "input:library" "pkg/rs/diagnostics" "pkg/rs/map-kdl" \
+            "pkg/rs/run-model" "tools/relmap"
     commit "cfe435fd20b403b97966737e7d2291c13043d45f"
-    detail "A commits block takes floor, a commit git resolves at or before which no message is checked: the commits task's window starts after it when no --base is given, and a floor that names no commit, or one HEAD does not descend from, is an error that falls back to the upstream's merge base. types open lets any conventional type of the form [a-z0-9/@_-]+ through. A subject with an uppercase letter or ending in a period is refused. floor and types belong in map/, not map.local/."
+    detail """
+        A commits block takes floor, a commit git resolves at or before which no \
+        message is checked: the commits task's window starts after it when no --base \
+        is given, and a floor that names no commit, or one HEAD does not descend from, \
+        is an error that falls back to the upstream's merge base. types open lets any \
+        conventional type of the form [a-z0-9/@_-]+ through. A subject with an \
+        uppercase letter or ending in a period is refused. floor and types belong in \
+        map/, not map.local/.
+        """
 }

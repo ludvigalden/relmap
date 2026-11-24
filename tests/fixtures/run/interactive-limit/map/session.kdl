@@ -4,18 +4,18 @@
 repo demo {
     action session kind=run tool=demo.stub {
         on repo
-        interactive #true
         timeout "1s"
         run "stub" "slow" "30" {
             ok 0
         }
+        interactive #true
     }
     action leaver kind=run tool=demo.stub {
         on repo
-        interactive #true
         timeout "1s"
         run "sh" "-c" "(sleep 3; stub write late.marker late) & exit 0" {
             ok 0
         }
+        interactive #true
     }
 }

@@ -1385,7 +1385,7 @@ impl Vet<'_> {
             }
         }
         let member: &[&str] = match level {
-            ScopeLevel::Files => &["path", "dir"],
+            ScopeLevel::Files => &["path", "dir", "schema"],
             ScopeLevel::Dirs => &["dir"],
             ScopeLevel::Units => &["unit.id", "unit.root", "unit.path"],
             ScopeLevel::Workspaces => &["workspace.root", "workspace.path"],

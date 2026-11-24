@@ -12,29 +12,31 @@ repo tern {
     }
     configure rust.rustfmt {
         except "tools/tern-gen/templates/**"
-        timeout "5m"
         config "rustfmt.toml" ".rustfmt.toml" required=#false
+        timeout "5m"
     }
     configure rust.cargo {
-        pin "1.94.1"
         env CARGO_TERM_COLOR "never"
         env-drop RUSTC_WRAPPER
+        pin "1.94.1"
     }
     env TERN_ENV "ci"
     fail-on warn
 
     tool fetched {
         about "A tool fetched as one file"
-        version "fetched" "--version" match=#"fetched (?<version>\S+) built with (?<runtime>\S+)"#
         env FETCHED_NO_UPDATE "1"
+        require "{fact.runtime}" at-least="1.20" \
+                why="fetched needs runtime 1.20 or later"
+        needs tern.installer
+        version "fetched" "--version" \
+                match=#"fetched (?<version>\S+) built with (?<runtime>\S+)"#
         env-drop FETCHED_HOME FETCHED_DEBUG
         pin toml "tools.toml" "tools.fetched"
         pin json "package.json" "/devDependencies/fetched"
         pin yaml "tools.yaml" "/fetched"
         pin line ".tool-versions" #"^fetched (?<version>\S+)"# capture=version
         pin "1.2.3"
-        require "{fact.runtime}" at-least="1.20" why="fetched needs runtime 1.20 or later"
-        needs tern.installer
         prune ".fetched-cache" "fetched-out"
         cache store env=FETCHED_CACHE scope=user
         cache build env=FETCHED_BUILD scope=checkout
@@ -42,10 +44,12 @@ repo tern {
         provide host
         provide env "FETCHED_BIN"
         provide recipe {
-            fetch "https://example.invalid/fetched/{version}/fetched-{os}-{arch}.gz" as="fetched.gz" {
+            fetch "https://example.invalid/fetched/{version}/fetched-{os}-{arch}.gz" \
+                    as="fetched.gz" {
                 os linux="linux" macos="darwin"
                 arch x64="x86_64" arm64="aarch64"
-                sha256 linux-x64="0000000000000000000000000000000000000000000000000000000000000000" macos-arm64="1111111111111111111111111111111111111111111111111111111111111111"
+                sha256 linux-x64="0000000000000000000000000000000000000000000000000000000000000000" \
+                        macos-arm64="1111111111111111111111111111111111111111111111111111111111111111"
             }
             unpack gunzip as="fetched"
             fetch "https://example.invalid/fetched/{version}/share.tar.gz" {
@@ -67,10 +71,11 @@ repo tern {
         about "A tool built from this repository"
         version "installer" "--version" match=#"(?<version>\d+\.\d+\.\d+)"#
         provide recipe relocatable=#false {
+            run "cargo" "install" "--path" "{repo}/tools/tern-gen" "--root" "{prefix}" \
+                    "--locked"
+            bin installer "bin/tern-gen"
             inputs "tools/tern-gen/**" "Cargo.toml"
             requires rust.cargo
-            run "cargo" "install" "--path" "{repo}/tools/tern-gen" "--root" "{prefix}" "--locked"
-            bin installer "bin/tern-gen"
         }
     }
 
@@ -83,13 +88,13 @@ repo tern {
         path prefix="{group.root}/" strip-prefix="./"
         rule default="unknown" {
             map E1 syntax
-            like #"^W"# style
+            like "^W" style
         }
         message default="no message"
         severity default=warn {
             map error error
             map warning warn
-            like #"^(fatal|panic)"# error
+            like "^(fatal|panic)" error
         }
         test #"^test (?<name>\S+) \.\.\. (?<status>ok|FAILED|ignored)"# {
             map ok passed
@@ -99,6 +104,7 @@ repo tern {
         total #"^result: (?<passed>\d+) passed; (?<failed>\d+) failed; (?<skipped>\d+) ignored"#
     }
     parser json-document format=json {
+        match "text" #"^(?<path>[^:\s]+):(?<line>\d+): (?<message>.*)$"#
         records "issues"
         where "kind" equals="diagnostic"
         where "linter" differs="typecheck"
@@ -118,18 +124,17 @@ repo tern {
             like "." warn
         }
         fixable "fixes[*].applicability" contains="safe"
-        match "text" #"^(?<path>[^:\s]+):(?<line>\d+): (?<message>.*)$"#
     }
     parser json-events format=json framing=lines {
         test {
             key "Package" "Test"
             status "Action"
-            map pass passed
-            map fail failed
-            map skip skipped
             output "Output"
             dir "Package" strip-prefix="{group.id}"
             locate #"^\s*(?<path>\S+\.go):(?<line>\d+):"#
+            map pass passed
+            map fail failed
+            map skip skipped
         }
         total {
             where "type" equals="suite"
@@ -185,7 +190,6 @@ repo tern {
         env FETCHED_EDITION "{var.edition}"
         timeout "90s"
         exclusive "fetched:{group.root}" "fetched-global"
-        require "{fact.version}" at-least="{var.edition}" why="built for an older edition"
         label heavy network
         args cfg "-c" "{config}" when=config
         args defaults "-d" "{{rules: {{line-length: 120}}}}" unless=config
@@ -193,17 +197,21 @@ repo tern {
         args fixing "--apply" when=fix
         args lock "--locked" when="file Cargo.lock"
         args modern "--v3-output" when="version >=3"
-        check "fetched" "lint" "{cfg}" "{defaults}" "{narrow}" "{modern}" "{lock}" "{files}" {
+        require "{fact.version}" at-least="{var.edition}" \
+                why="built for an older edition"
+        check "fetched" "lint" "{cfg}" "{defaults}" "{narrow}" "{modern}" "{lock}" \
+                "{files}" {
             ok 0
             findings 1 3
             stream stderr
-            outcome skip exit=2 reason="no-files-matched"
-            outcome error match=#"^Failed to parse .* configuration"# stream=stdout
-            outcome clean exit=4 match=#"nothing to do"#
-            outcome findings exit=5
-            parse tern.lines-all rule="lint" severity=warn message="Lint finding" fixable=#true path="{group.root}/{path}"
+            parse tern.lines-all rule="lint" severity=warn message="Lint finding" \
+                    fixable=#true path="{group.root}/{path}"
             parse tern.json-document stream=stdout
             parse tern.adapted stream=both
+            outcome skip exit=2 reason="no-files-matched"
+            outcome error match="^Failed to parse .* configuration" stream=stdout
+            outcome clean exit=4 match="nothing to do"
+            outcome findings exit=5
         }
         fix "fetched" "lint" "{fixing}" "{files}"
     }
@@ -215,16 +223,16 @@ repo tern {
         group go-module
         member "./{dir}"
         narrow skip
-        subsumes tern.lint-files
         check "fetched" "lint-dirs" "{members}" {
             parse tern.json-stream
         }
+        subsumes tern.lint-files
     }
     action compile kind=typecheck tool=tern.fetched {
         on units {
-            kinds rust-crate
             tags code
             not-tags internal-tool
+            kinds rust-crate
         }
         group rust-workspace
         member "-p" "{unit.id}"
@@ -256,7 +264,6 @@ repo tern {
     }
     action suite kind=test {
         on repo
-        needs tern.bins tern.deps
         attach "tools/tern" "pkg/rs/*"
         attach "tools/tern-gen" deps=#false
         inputs "fixtures/**"
@@ -265,6 +272,7 @@ repo tern {
             findings 1 101
             parse tern.json-events path="fixtures/{name}"
         }
+        needs tern.bins tern.deps
     }
     action readers kind=generate tool=tern.installer {
         on repo
@@ -284,7 +292,7 @@ repo tern {
     action serve kind=run {
         on repo
         env PORT "8080"
-        run "sh" "-c" "exec fetched serve --port \"$PORT\""
+        run "sh" "-c" #"exec fetched serve --port "$PORT""#
     }
     enable tern.lint-dirs
 }

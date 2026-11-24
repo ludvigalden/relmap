@@ -83,6 +83,10 @@ schema changelog version="0" {
                 children note
             }
         }
+        identity {
+            domain changes
+            compose qualified-name slug
+        }
         children summary min-occurs=1 max-occurs=1
         children category max-occurs=1
         children impact max-occurs=1
@@ -90,10 +94,6 @@ schema changelog version="0" {
         children commit min-occurs=1
         children detail max-occurs=1
         children migration max-occurs=1
-        identity {
-            domain changes
-            compose qualified-name slug
-        }
     }
 
     node note type=ChangeNote parent=change {

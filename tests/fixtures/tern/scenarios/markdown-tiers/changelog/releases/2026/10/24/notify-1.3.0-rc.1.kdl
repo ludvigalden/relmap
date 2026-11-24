@@ -1,6 +1,9 @@
 release notify version="1.3.0-rc.1" channel=rc {
     summary "One-click unsubscribe (candidate)"
-    paragraph "A candidate for 1.3.0: every digest carries a link that turns it off for its reader."
+    paragraph """
+        A candidate for 1.3.0: every digest carries a link that turns it off for its \
+        reader.
+        """
     includes notify-digest-unsubscribe
     section added {
         item "One-click unsubscribe link" covers=notify-digest-unsubscribe

@@ -2,7 +2,9 @@
 // declared one.
 release notify version="1.0.0" channel=stable {
     summary "Daily digest emails"
-    paragraph "The first notify release sends each workspace a daily digest of ledger activity."
+    paragraph """
+        The first notify release sends each workspace a daily digest of ledger activity.
+        """
     includes notify-digest
     section added {
         item "Daily digest emails" covers=notify-digest

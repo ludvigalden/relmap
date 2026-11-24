@@ -21,8 +21,8 @@ repo demo {
     }
     action path kind=lint tool=demo.rt {
         on repo
-        label path
         env OUT "{repo}/../../../../path.log"
-        check "sh" "-c" "echo \"$PATH\" > \"$OUT\"; echo {tool.rt} >> \"$OUT\""
+        label path
+        check "sh" "-c" #"echo "$PATH" > "$OUT"; echo {tool.rt} >> "$OUT""#
     }
 }

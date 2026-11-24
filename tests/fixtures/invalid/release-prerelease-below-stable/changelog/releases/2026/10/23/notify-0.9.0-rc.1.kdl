@@ -3,5 +3,8 @@
 // the line's channel order is itself fine.
 release notify version="0.9.0-rc.1" channel=rc {
     summary "Retry jitter"
-    paragraph "Notifications add jitter to their retry schedule, so a burst of failures does not retry in lockstep."
+    paragraph """
+        Notifications add jitter to their retry schedule, so a burst of failures does \
+        not retry in lockstep.
+        """
 }

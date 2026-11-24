@@ -1,7 +1,13 @@
 release relmap version="0.3.0" channel=stable {
     summary "Pattern scans, graph exports, quieter runs"
-    paragraph "check scans files and history for declared patterns, export writes the graph and delivery documents under named schemas, an lfs rule sends large files through git-lfs, and runs no longer open with a dir-source note."
-    includes export-schema-names graph-delivery-documents lfs-rule pattern-scan unchecked-withhold undeclared-import changelog-commit-type scan-excuses-grouped library-source-not-noted relmap-release-source
+    paragraph """
+        check scans files and history for declared patterns, export writes the graph \
+        and delivery documents under named schemas, an lfs rule sends large files \
+        through git-lfs, and runs no longer open with a dir-source note.
+        """
+    includes export-schema-names graph-delivery-documents lfs-rule pattern-scan \
+            unchecked-withhold undeclared-import changelog-commit-type scan-excuses-grouped \
+            library-source-not-noted relmap-release-source
     section breaking {
         item "Name the changelog exports' schemas" covers=export-schema-names
     }
@@ -9,16 +15,21 @@ release relmap version="0.3.0" channel=stable {
         item "Export the graph and delivery documents" covers=graph-delivery-documents
         item "Send files over a size through git-lfs with an lfs rule" covers=lfs-rule
         item "Scan tracked files and history for declared patterns" covers=pattern-scan
-        item "Let a map policy withhold a check that leaves files unchecked" covers=unchecked-withhold
+        item "Let a map policy withhold a check that leaves files unchecked" \
+                covers=unchecked-withhold
         item "Evaluate check undeclared-import in vet map" covers=undeclared-import
     }
     section changed {
-        item "Accept changelog as a type under the conventional commit style" covers=changelog-commit-type
-        item "Say the scan's excuses for one target and reason in one line" covers=scan-excuses-grouped
+        item "Accept changelog as a type under the conventional commit style" \
+                covers=changelog-commit-type
+        item "Say the scan's excuses for one target and reason in one line" \
+                covers=scan-excuses-grouped
     }
     section fixed {
-        item "Stop noting a dir source as unpinned before every verb" covers=library-source-not-noted
-        item "Install relmap from the releases of its own repository" covers=relmap-release-source
+        item "Stop noting a dir source as unpinned before every verb" \
+                covers=library-source-not-noted
+        item "Install relmap from the releases of its own repository" \
+                covers=relmap-release-source
     }
     sealed at="f6ac86bad4b7ae263409f4d279b503d5de8abda5"
 }

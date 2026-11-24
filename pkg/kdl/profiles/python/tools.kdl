@@ -16,10 +16,11 @@ profile python layer=ecosystem {
     tool ruff {
         about "The Python linter and formatter"
         version "ruff" "--version" match=#"ruff (?<version>\d+\.\d+\.\d+)"#
+        versions git "https://github.com/astral-sh/ruff" \
+                tag=#"^(?<version>\d+\.\d+\.\d+)$"# require-asset=#true
+        default-version "0.16.9"
         pin line "pyproject.toml" #"^\s*"ruff==(?<version>\d+\.\d+\.\d+)""#
         pin "0.16.9"
-        versions git "https://github.com/astral-sh/ruff" tag=#"^(?<version>\d+\.\d+\.\d+)$"# require-asset=#true
-        default-version "0.16.9"
         // ruff keeps what it read of each file, keyed by the file's
         // modification time and the settings in effect, and reads only
         // what changed: per checkout, outside the tree.
@@ -29,28 +30,29 @@ profile python layer=ecosystem {
             fetch "https://github.com/astral-sh/ruff/releases/download/{version}/ruff-{triple}.tar.gz" {
                 sha256-from "https://github.com/astral-sh/ruff/releases/download/{version}/ruff-{triple}.tar.gz.sha256"
             }
-            unpack tar strip=1 as="bin"
+            unpack tar as="bin" strip=1
             bin ruff "bin/ruff"
         }
     }
     tool uv {
         about "uv, the Python project and environment manager"
+        env UV_NO_PROGRESS "1"
         version "uv" "--version" match=#"uv (?<version>\d+\.\d+\.\d+)"#
-        versions git "https://github.com/astral-sh/uv" tag=#"^(?<version>\d+\.\d+\.\d+)$"# require-asset=#true
+        versions git "https://github.com/astral-sh/uv" \
+                tag=#"^(?<version>\d+\.\d+\.\d+)$"# require-asset=#true
         default-version "0.11.32"
         env-drop VIRTUAL_ENV PYTHONPATH PYTHONHOME
-        env UV_NO_PROGRESS "1"
         cache packages env=UV_CACHE_DIR scope=user
-        // Credentials: the token or password uv publish uploads with.
-        secret-name UV_PUBLISH_TOKEN UV_PUBLISH_PASSWORD
         provide host
         provide recipe {
             fetch "https://github.com/astral-sh/uv/releases/download/{version}/uv-{triple}.tar.gz" {
                 sha256-from "https://github.com/astral-sh/uv/releases/download/{version}/uv-{triple}.tar.gz.sha256"
             }
-            unpack tar strip=1 as="bin"
+            unpack tar as="bin" strip=1
             bin uv "bin/uv"
         }
+        // Credentials: the token or password uv publish uploads with.
+        secret-name UV_PUBLISH_TOKEN UV_PUBLISH_PASSWORD
     }
 
     // A project that does not type-check is neither linted nor tested;
@@ -122,17 +124,23 @@ profile python layer=ecosystem {
     // no lockfile to install from: it has no install, and its tests say
     // so (no-lockfile).
     action install kind=install tool=python.uv {
-        about "Syncs a uv project's environment, every workspace member's with it, from its lockfile"
+        about """
+            Syncs a uv project's environment, every workspace member's with it, from its \
+            lockfile
+            """
         on units {
-            kinds python-project
             classes python-lock
+            kinds python-project
         }
         config "uv.lock" required=#true
         check "uv" "sync" "--check" "--locked" "--all-packages" "--quiet"
         run "uv" "sync" "--locked" "--all-packages" {
             ok 0
-            outcome skip match=#"Unable to find lockfile at"# stream=stderr reason="no-lockfile: the project keeps no uv.lock and is no member of the workspace whose lockfile lies above it"
             parse core.exit
+            outcome skip match="Unable to find lockfile at" stream=stderr reason="""
+                no-lockfile: the project keeps no uv.lock and is no member of the workspace \
+                whose lockfile lies above it
+                """
         }
     }
 
@@ -149,12 +157,14 @@ profile python layer=ecosystem {
             classes python-source python-script python-test
             not-tags generated fixture
         }
-        check "ruff" "check" "--no-fix" "--output-format=json" "--force-exclude" "--color=never" "{files}" {
+        check "ruff" "check" "--no-fix" "--output-format=json" "--force-exclude" \
+                "--color=never" "{files}" {
             ok 0
             findings 1
             parse python.ruff-check
         }
-        fix "ruff" "check" "--fix" "--output-format=json" "--force-exclude" "--color=never" "{files}" {
+        fix "ruff" "check" "--fix" "--output-format=json" "--force-exclude" \
+                "--color=never" "{files}" {
             // 1: findings remain that have no safe fix.
             ok 0 1
         }
@@ -165,14 +175,15 @@ profile python layer=ecosystem {
     // instead.
     action ruff-format kind=format tool=python.ruff {
         about "Formats Python sources, and the Python blocks of markdown, with ruff"
-        concern format
         on files {
             classes python-source python-script python-test markdown
             not-tags generated fixture
         }
+        concern format
         // 1: files would be reformatted; 2: a file does not parse, in the
         // same array. Any other failure prints no array.
-        check "ruff" "format" "--check" "--output-format=json" "--force-exclude" "--color=never" "{files}" {
+        check "ruff" "format" "--check" "--output-format=json" "--force-exclude" \
+                "--color=never" "{files}" {
             ok 0
             findings 1 2
             parse python.ruff-format
@@ -194,17 +205,20 @@ profile python layer=ecosystem {
         on units {
             kinds python-project
         }
-        needs python.install
         // 1: errors; 2: a blocking error, such as a file that does not
         // parse, still reported. A crash prints no record.
-        check "sh" "-c" #"c=; s=mypy; for f in mypy.ini .mypy.ini; do if [ -f "$f" ]; then c=$f; break; fi; done; if [ -z "$c" ] && [ -f pyproject.toml ] && grep -q '^\[tool\.mypy\]' pyproject.toml; then c=pyproject.toml; s=tool.mypy; fi; if [ -z "$c" ] && [ -f setup.cfg ] && grep -q '^\[mypy\]' setup.cfg; then c=setup.cfg; fi; if [ -z "$c" ] || ! awk -v s="$s" 'BEGIN {{ r = 1 }} /^[ \t]*\[/ {{ x = $0; sub(/^[ \t]*\[[ \t]*/, "", x); sub(/[ \t]*\].*$/, "", x); cur = x; next }} cur == s && /^[ \t]*files[ \t]*=/ {{ r = 0 }} END {{ exit r }}' "$c"; then set -- "$@" .; fi; exec uv run --locked --no-sync mypy --output=json --cache-dir=/dev/null --no-color-output --no-error-summary "$@""# "sh" {
+        check "sh" "-c" \
+                #"c=; s=mypy; for f in mypy.ini .mypy.ini; do if [ -f "$f" ]; then c=$f; break; fi; done; if [ -z "$c" ] && [ -f pyproject.toml ] && grep -q '^\[tool\.mypy\]' pyproject.toml; then c=pyproject.toml; s=tool.mypy; fi; if [ -z "$c" ] && [ -f setup.cfg ] && grep -q '^\[mypy\]' setup.cfg; then c=setup.cfg; fi; if [ -z "$c" ] || ! awk -v s="$s" 'BEGIN {{ r = 1 }} /^[ \t]*\[/ {{ x = $0; sub(/^[ \t]*\[[ \t]*/, "", x); sub(/[ \t]*\].*$/, "", x); cur = x; next }} cur == s && /^[ \t]*files[ \t]*=/ {{ r = 0 }} END {{ exit r }}' "$c"; then set -- "$@" .; fi; exec uv run --locked --no-sync mypy --output=json --cache-dir=/dev/null --no-color-output --no-error-summary "$@""# \
+                "sh" {
             ok 0
             findings 1 2
+            parse python.mypy
             // A project with no Python file of its own (a workspace
             // root, a member that is only a manifest) has nothing to check.
-            outcome skip match=#"There are no \.py\[i\] files in directory"# stream=both reason="no-sources"
-            parse python.mypy
+            outcome skip match=#"There are no \.py\[i\] files in directory"# stream=both \
+                    reason="no-sources"
         }
+        needs python.install
     }
 
     // ---- test -----------------------------------------------------------------
@@ -247,27 +261,43 @@ profile python layer=ecosystem {
     action pytest kind=test tool=python.uv {
         about "Runs a Python project's pytest suite"
         on units {
-            kinds python-project
             classes python-test
+            kinds python-project
         }
-        needs python.install
-        env PYTHONPYCACHEPREFIX "{scratch}/pycache"
-        env RELMAP_PYTEST_SEED "1"
         var xdist {
             read line "pyproject.toml" #"["']pytest-xdist(?:[\[<>=!~;,\s"']|$)"#
             read line "uv.lock" #"^name = "pytest-xdist"$"#
         }
+        env PYTHONPYCACHEPREFIX "{scratch}/pycache"
+        env RELMAP_PYTEST_SEED "1"
         args xdist "--relmap-xdist" "{slots}" when="var xdist"
         args narrowed-to "--relmap-request" "{request}" when="narrowed and not work"
-        run "sh" "-c" #"x=1; if [ "${{1-}}" = --relmap-xdist ]; then x=$2; shift 2; fi; if [ "${{1-}}" = --relmap-request ]; then shift; for f do case ${{f##*/}} in test_*.py|*_test.py) ;; *) set --; break ;; esac; done; fi; p=$(uv run --no-sync --locked python -c 'from _pytest.config import get_config as g; a = ["-p", "no:cacheprovider"]; c = g(a); m = c.pluginmanager; c = m.hook.pytest_cmdline_parse(pluginmanager=m, args=a); print(*[n for n in ("xdist", "randomly") if c.pluginmanager.has_plugin(n)])' 2>/dev/null); case " $p " in *" xdist "*) if [ "$x" -gt 1 ]; then set -- -n "$x" "$@"; else set -- -n 0 "$@"; fi ;; esac; case " $p " in *" randomly "*) set -- -p randomly "--randomly-seed=${{RELMAP_PYTEST_SEED:-1}}" "$@" ;; esac; uv run --locked --no-sync pytest -p no:cacheprovider -q --color=no -o junit_family=xunit1 --junitxml="$0" "$@" >&2; s=$?; cat "$0" 2>/dev/null; exit $s"# "{scratch}/junit.xml" "{xdist}" "{narrowed-to}" "{work-paths}" {
+        run "sh" "-c" """
+            x=1; if [ "${{1-}}" = --relmap-xdist ]; then x=$2; shift 2; fi; if [ "${{1-}}" \
+            = --relmap-request ]; then shift; for f do case ${{f##*/}} in \
+            test_*.py|*_test.py) ;; *) set --; break ;; esac; done; fi; p=$(uv run \
+            --no-sync --locked python -c 'from _pytest.config import get_config as g; a = \
+            ["-p", "no:cacheprovider"]; c = g(a); m = c.pluginmanager; c = \
+            m.hook.pytest_cmdline_parse(pluginmanager=m, args=a); print(*[n for n in \
+            ("xdist", "randomly") if c.pluginmanager.has_plugin(n)])' 2>/dev/null); case " \
+            $p " in *" xdist "*) if [ "$x" -gt 1 ]; then set -- -n "$x" "$@"; else set -- \
+            -n 0 "$@"; fi ;; esac; case " $p " in *" randomly "*) set -- -p randomly \
+            "--randomly-seed=${{RELMAP_PYTEST_SEED:-1}}" "$@" ;; esac; uv run --locked \
+            --no-sync pytest -p no:cacheprovider -q --color=no -o junit_family=xunit1 \
+            --junitxml="$0" "$@" >&2; s=$?; cat "$0" 2>/dev/null; exit $s
+            """ "{scratch}/junit.xml" "{xdist}" "{narrowed-to}" "{work-paths}" {
             ok 0
             findings 1
+            parse core.junit
             // pytest exits 5 when it collects no test: a project
             // without tests is passed by, not an error.
             outcome skip exit=5 reason="no-tests-collected"
-            outcome skip match=#"Unable to find lockfile at"# stream=stderr reason="no-lockfile: the project keeps no uv.lock and is no member of the workspace whose lockfile lies above it"
-            parse core.junit
+            outcome skip match="Unable to find lockfile at" stream=stderr reason="""
+                no-lockfile: the project keeps no uv.lock and is no member of the workspace \
+                whose lockfile lies above it
+                """
         }
+        needs python.install
         // ---- work tests ----
         // A work test runs in a work copy of the project, at the path it
         // mirrors, so the conftest.py files above it and imports relative
@@ -288,19 +318,25 @@ profile python layer=ecosystem {
     tool python {
         about "CPython"
         version "python3" "--version" match=#"Python (?<version>\d+\.\d+\.\d+)"#
-        // A .python-version of a minor version (3.13) is the newest
-        // release of it.
-        pin line ".python-version" #"^\s*(?<version>\d+\.\d+(?:\.\d+)?)\s*$"# range=#true
-        versions git "https://github.com/python/cpython" tag=#"^v(?<version>\d+\.\d+\.\d+)$"#
+        versions git "https://github.com/python/cpython" \
+                tag=#"^v(?<version>\d+\.\d+\.\d+)$"#
         default-version "3.13.1"
         env-drop PYTHONPATH PYTHONHOME VIRTUAL_ENV
+        // A .python-version of a minor version (3.13) is the newest
+        // release of it.
+        pin line ".python-version" #"^\s*(?<version>\d+\.\d+(?:\.\d+)?)\s*$"# \
+                range=#true
         provide host
         provide recipe {
             resolve json "https://registry.moonrepo.app/releases/python/{version}" {
                 value build "data.builds[*].tag"
             }
             fetch "https://github.com/astral-sh/python-build-standalone/releases/download/{resolved.build}/cpython-{version}+{resolved.build}-{triple}-install_only_stripped.tar.gz" {
-                triple linux-x64="x86_64-unknown-linux-gnu" linux-arm64="aarch64-unknown-linux-gnu" macos-x64="x86_64-apple-darwin" macos-arm64="aarch64-apple-darwin" linux-x64-musl="x86_64-unknown-linux-musl" linux-arm64-musl="aarch64-unknown-linux-musl"
+                triple linux-x64="x86_64-unknown-linux-gnu" \
+                        linux-arm64="aarch64-unknown-linux-gnu" macos-x64="x86_64-apple-darwin" \
+                        macos-arm64="aarch64-apple-darwin" \
+                        linux-x64-musl="x86_64-unknown-linux-musl" \
+                        linux-arm64-musl="aarch64-unknown-linux-musl"
                 sha256-from "{url}.sha256"
             }
             unpack tar strip=1
@@ -313,56 +349,68 @@ profile python layer=ecosystem {
     tool black {
         about "The black Python formatter"
         version "black" "--version" match=#"black, (?<version>\d+\.\d+\.\d+)"#
-        pin line "pyproject.toml" #"^\s*"black==(?<version>\d+\.\d+\.\d+)""#
-        pin "26.10.1"
         versions git "https://github.com/psf/black" tag=#"^(?<version>\d+\.\d+\.\d+)$"#
         default-version "26.10.1"
+        pin line "pyproject.toml" #"^\s*"black==(?<version>\d+\.\d+\.\d+)""#
+        pin "26.10.1"
         provide host
         provide recipe when="os linux and arch x64" {
-            fetch "https://github.com/psf/black/releases/download/{version}/black_linux" as="bin/black"
+            fetch "https://github.com/psf/black/releases/download/{version}/black_linux" \
+                    as="bin/black"
             bin black "bin/black"
         }
         provide recipe when="os macos" {
-            fetch "https://github.com/psf/black/releases/download/{version}/black_macos" as="bin/black"
+            fetch "https://github.com/psf/black/releases/download/{version}/black_macos" \
+                    as="bin/black"
             bin black "bin/black"
         }
         provide recipe relocatable=#false {
-            requires python.python
             run "python3" "-m" "venv" "{prefix}"
-            run "{prefix}/bin/python" "-m" "pip" "install" "--quiet" "--disable-pip-version-check" "--no-cache-dir" "black=={version}"
+            run "{prefix}/bin/python" "-m" "pip" "install" "--quiet" \
+                    "--disable-pip-version-check" "--no-cache-dir" "black=={version}"
             bin black "bin/black"
+            requires python.python
         }
     }
     tool ty {
         about "The ty Python type checker"
         version "ty" "--version" match=#"ty (?<version>\d+\.\d+\.\d+)"#
-        pin "0.0.103"
-        versions git "https://github.com/astral-sh/ty" tag=#"^(?<version>\d+\.\d+\.\d+)$"# require-asset=#true
+        versions git "https://github.com/astral-sh/ty" \
+                tag=#"^(?<version>\d+\.\d+\.\d+)$"# require-asset=#true
         default-version "0.0.103"
+        pin "0.0.103"
         provide host
         provide recipe {
             fetch "https://github.com/astral-sh/ty/releases/download/{version}/ty-{triple}.tar.gz" {
-                triple linux-x64="x86_64-unknown-linux-gnu" linux-arm64="aarch64-unknown-linux-gnu" macos-x64="x86_64-apple-darwin" macos-arm64="aarch64-apple-darwin" linux-x64-musl="x86_64-unknown-linux-musl" linux-arm64-musl="aarch64-unknown-linux-musl"
+                triple linux-x64="x86_64-unknown-linux-gnu" \
+                        linux-arm64="aarch64-unknown-linux-gnu" macos-x64="x86_64-apple-darwin" \
+                        macos-arm64="aarch64-apple-darwin" \
+                        linux-x64-musl="x86_64-unknown-linux-musl" \
+                        linux-arm64-musl="aarch64-unknown-linux-musl"
                 sha256-from "{url}.sha256"
             }
-            unpack tar strip=1 as="bin"
+            unpack tar as="bin" strip=1
             bin ty "bin/ty"
         }
     }
     tool pixi {
         about "pixi, the conda-ecosystem package and environment manager"
+        env PIXI_NO_UPDATE_CHECK "1"
         version "pixi" "--version" match=#"pixi (?<version>\d+\.\d+\.\d+)"#
-        pin toml "pixi.toml" "workspace.requires-pixi" range=#true
         versions git "https://github.com/prefix-dev/pixi" require-asset=#true
         default-version "0.84.2"
-        env PIXI_NO_UPDATE_CHECK "1"
-        cache packages env=PIXI_CACHE_DIR scope=user
+        pin toml "pixi.toml" "workspace.requires-pixi" range=#true
         prune ".pixi"
+        cache packages env=PIXI_CACHE_DIR scope=user
         provide host
         provide recipe {
             // The static musl build runs on every Linux.
             fetch "https://github.com/prefix-dev/pixi/releases/download/v{version}/pixi-{triple}.tar.gz" {
-                triple linux-x64="x86_64-unknown-linux-musl" linux-arm64="aarch64-unknown-linux-musl" macos-x64="x86_64-apple-darwin" macos-arm64="aarch64-apple-darwin" linux-x64-musl="x86_64-unknown-linux-musl" linux-arm64-musl="aarch64-unknown-linux-musl"
+                triple linux-x64="x86_64-unknown-linux-musl" \
+                        linux-arm64="aarch64-unknown-linux-musl" macos-x64="x86_64-apple-darwin" \
+                        macos-arm64="aarch64-apple-darwin" \
+                        linux-x64-musl="x86_64-unknown-linux-musl" \
+                        linux-arm64-musl="aarch64-unknown-linux-musl"
                 sha256-from "{url}.sha256"
             }
             unpack tar as="bin"
@@ -373,32 +421,35 @@ profile python layer=ecosystem {
     // makes one.
     tool poetry {
         about "Poetry, the Python dependency manager"
-        version "poetry" "--version" match=#"version (?<version>\d+\.\d+\.\d+)"#
-        pin line ".poetry-version" #"^\s*(?<version>\d+\.\d+\.\d+)\s*$"#
-        versions git "https://github.com/python-poetry/poetry" tag=#"^(?<version>\d+\.\d+\.\d+)$"#
-        default-version "2.5.1"
         env POETRY_NO_INTERACTION "1"
         env POETRY_VIRTUALENVS_IN_PROJECT "true"
-        cache packages env=POETRY_CACHE_DIR scope=user
+        version "poetry" "--version" match=#"version (?<version>\d+\.\d+\.\d+)"#
+        versions git "https://github.com/python-poetry/poetry" \
+                tag=#"^(?<version>\d+\.\d+\.\d+)$"#
+        default-version "2.5.1"
+        pin line ".poetry-version" #"^\s*(?<version>\d+\.\d+\.\d+)\s*$"#
         prune ".venv"
+        cache packages env=POETRY_CACHE_DIR scope=user
+        provide host
+        provide recipe relocatable=#false {
+            run "python3" "-m" "venv" "{prefix}"
+            run "{prefix}/bin/python" "-m" "pip" "install" "--quiet" \
+                    "--disable-pip-version-check" "--no-cache-dir" "poetry=={version}"
+            bin poetry "bin/poetry"
+            requires python.python
+        }
         // Credentials: the index token or password poetry publish uploads
         // with.
         secret-name POETRY_PYPI_TOKEN_PYPI POETRY_HTTP_BASIC_PYPI_PASSWORD
-        provide host
-        provide recipe relocatable=#false {
-            requires python.python
-            run "python3" "-m" "venv" "{prefix}"
-            run "{prefix}/bin/python" "-m" "pip" "install" "--quiet" "--disable-pip-version-check" "--no-cache-dir" "poetry=={version}"
-            bin poetry "bin/poetry"
-        }
     }
     // rye is no longer developed upstream, which recommends uv.
     tool rye {
         about "rye, the Python project manager"
-        version "rye" "--version" match=#"rye (?<version>\d+\.\d+\.\d+)"#
-        versions git "https://github.com/astral-sh/rye" tag=#"^(?<version>\d+\.\d+\.\d+)$"# require-asset=#true
-        default-version "0.44.0"
         env RYE_NO_AUTO_INSTALL "1"
+        version "rye" "--version" match=#"rye (?<version>\d+\.\d+\.\d+)"#
+        versions git "https://github.com/astral-sh/rye" \
+                tag=#"^(?<version>\d+\.\d+\.\d+)$"# require-asset=#true
+        default-version "0.44.0"
         provide host
         provide recipe {
             fetch "https://github.com/astral-sh/rye/releases/download/{version}/rye-{arch}-{os}.gz" {
@@ -415,11 +466,11 @@ profile python layer=ecosystem {
     // `error: cannot format PATH: …` or `error: cannot parse: PATH:L:C`
     // for one it cannot read, on stderr.
     parser black format=lines {
-        match #"^would reformat (?<path>.+)$"#
+        match "^would reformat (?<path>.+)$"
     }
     parser black-errors format=lines {
         match #"^error: cannot parse: (?<path>[^:]+):(?<line>\d+):(?<column>\d+)$"#
-        match #"^error: cannot format (?<path>[^:]+): (?<message>.*)$"#
+        match "^error: cannot format (?<path>[^:]+): (?<message>.*)$"
         message default="File does not parse"
     }
     // ty --output-format=concise: PATH:LINE:COLUMN: LEVEL[rule] MESSAGE.
@@ -438,22 +489,23 @@ profile python layer=ecosystem {
     // ruff's formatter.
     action black-format kind=format tool=python.black default=off {
         about "Formats Python sources with black"
-        concern format
         on files {
             classes python-source python-script python-test
             not-tags generated fixture
         }
-        subsumes python.ruff-format
+        concern format
         check "black" "--check" "--no-color" "{files}" {
             ok 0
             findings 1 123
             stream stderr
-            parse python.black rule="format" severity=error message="File is not formatted" fixable=#true
+            parse python.black rule="format" severity=error message="File is not formatted" \
+                    fixable=#true
             parse python.black-errors rule="syntax" severity=error
         }
         fix "black" "--quiet" "--no-color" "{files}" {
             ok 0 123
         }
+        subsumes python.ruff-format
     }
     // Verified against ty 0.0.103: exit 1 when an error was found. Off
     // unless a repository enables it.
@@ -462,7 +514,8 @@ profile python layer=ecosystem {
         on units {
             kinds python-project
         }
-        check "ty" "check" "--output-format=concise" "--no-progress" "--color=never" "." {
+        check "ty" "check" "--output-format=concise" "--no-progress" "--color=never" \
+                "." {
             ok 0
             findings 1
             parse python.ty
@@ -477,12 +530,12 @@ profile python layer=ecosystem {
             kinds python-project
         }
         config "poetry.lock" required=#true
-        network #true
         check "poetry" "check" "--lock"
         run "poetry" "sync" {
             ok 0
             parse core.exit
         }
+        network #true
     }
     action pixi-install kind=install tool=python.pixi {
         about "Installs a pixi workspace's environments from its lockfile"
@@ -493,11 +546,11 @@ profile python layer=ecosystem {
         // pixi installs the workspace as a whole.
         narrow widen
         config "pixi.lock" required=#true
-        network #true
         run "pixi" "install" "--locked" {
             ok 0
             parse core.exit
         }
+        network #true
     }
 
     // Each tool with the arguments given after `--`, from the repository
@@ -518,30 +571,30 @@ profile python layer=ecosystem {
         on units {
             kinds python-project
         }
-        cwd unit
         label publish
+        run "sh" "-c" #"uv build && exec uv publish "$@""# "sh" {
+            ok 0
+            parse core.exit
+        }
         network #true
+        cwd unit
         secret UV_PUBLISH_TOKEN
         secret UV_PUBLISH_PASSWORD {
             optional #true
-        }
-        run "sh" "-c" "uv build && exec uv publish \"$@\"" "sh" {
-            ok 0
-            parse core.exit
         }
     }
     action uv-run kind=run tool=python.uv {
         about "Runs the resolved uv with the arguments given"
         on repo
+        run "uv" {
+            ok 0
+            parse core.exit
+        }
         secret UV_PUBLISH_TOKEN {
             optional #true
         }
         secret UV_PUBLISH_PASSWORD {
             optional #true
-        }
-        run "uv" {
-            ok 0
-            parse core.exit
         }
     }
     action pixi-run kind=run tool=python.pixi {
@@ -555,15 +608,15 @@ profile python layer=ecosystem {
     action poetry-run kind=run tool=python.poetry {
         about "Runs the resolved Poetry with the arguments given"
         on repo
+        run "poetry" {
+            ok 0
+            parse core.exit
+        }
         secret POETRY_PYPI_TOKEN_PYPI {
             optional #true
         }
         secret POETRY_HTTP_BASIC_PYPI_PASSWORD {
             optional #true
-        }
-        run "poetry" {
-            ok 0
-            parse core.exit
         }
     }
     action rye-run kind=run tool=python.rye {

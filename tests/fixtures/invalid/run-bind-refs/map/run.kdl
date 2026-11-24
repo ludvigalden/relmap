@@ -15,8 +15,8 @@ repo tern {
         on files {
             classes rust-source
         }
-        needs tern.nothing
         check "linter" "{files}"
+        needs tern.nothing
     }
     // no parser is named so
     action unknown-parser kind=lint {

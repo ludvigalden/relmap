@@ -22,7 +22,9 @@ repo tern {
         }
         // units are no files; no var is named so; no such fact; the
         // tool has no such executable; no needed action is named so
-        check "probe" "{files}" "{var.channel}" "{fact.runtime}" "{tool.other}" "{capture.bins.probe}" "{unit.root}" "{fact.engine}" "{var.edition}" "{tool.probe}"
+        check "probe" "{files}" "{var.channel}" "{fact.runtime}" "{tool.other}" \
+                "{capture.bins.probe}" "{unit.root}" "{fact.engine}" "{var.edition}" \
+                "{tool.probe}"
     }
     action config-without-node kind=lint {
         on files {

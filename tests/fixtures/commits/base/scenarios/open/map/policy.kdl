@@ -3,10 +3,10 @@
 repo demo {
     commits {
         style conventional
+        types open
         max-subject 72
         body #false
         trailers #false
-        types open
         floor "main"
     }
 }

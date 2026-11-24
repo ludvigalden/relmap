@@ -38,8 +38,6 @@ repo demo {
         }
     }
     suite scenarios action=demo.scenarios {
-        // Every case runs against the stack the engine boots.
-        requires stack
         root "cases"
         discover engine {
             run "sh" "tools/list.sh"
@@ -48,7 +46,9 @@ repo demo {
         }
         select case
         protocol 1
-        checks required
+        // Every case runs against the stack the engine boots.
+        requires stack
         whole allow
+        checks required
     }
 }

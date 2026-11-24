@@ -17,7 +17,8 @@ profile php layer=ecosystem {
     tool php {
         about "The PHP command-line interpreter"
         version "php" "--version" match=#"PHP (?<version>\d+\.\d+\.\d+)"#
-        versions git "https://github.com/php/php-src" tag=#"^php-(?<version>\d+\.\d+\.\d+)$"# require-asset=#true
+        versions git "https://github.com/php/php-src" \
+                tag=#"^php-(?<version>\d+\.\d+\.\d+)$"# require-asset=#true
         default-version "8.5.8"
         pin line ".php-version" #"^\s*(?<version>\d+\.\d+(?:\.\d+)?)\s*$"# range=#true
         provide host
@@ -32,17 +33,20 @@ profile php layer=ecosystem {
     }
     tool composer {
         about "Composer, the PHP dependency manager"
-        version "composer" "--version" "--no-ansi" match=#"Composer version (?<version>\d+\.\d+\.\d+)"#
-        versions git "https://github.com/composer/composer" tag=#"^(?<version>\d+\.\d+\.\d+)$"# require-asset=#true
-        default-version "2.11.2"
         env COMPOSER_NO_INTERACTION "1"
         env COMPOSER_DISABLE_XDEBUG_WARN "1"
-        cache packages env=COMPOSER_CACHE_DIR scope=user
+        version "composer" "--version" "--no-ansi" \
+                match=#"Composer version (?<version>\d+\.\d+\.\d+)"#
+        versions git "https://github.com/composer/composer" \
+                tag=#"^(?<version>\d+\.\d+\.\d+)$"# require-asset=#true
+        default-version "2.11.2"
         prune "vendor"
+        cache packages env=COMPOSER_CACHE_DIR scope=user
         provide host
         // The phar, run by the resolved PHP.
         provide recipe {
-            fetch "https://getcomposer.org/download/{version}/composer.phar" as="composer.phar" {
+            fetch "https://getcomposer.org/download/{version}/composer.phar" \
+                    as="composer.phar" {
                 sha256-from "https://getcomposer.org/download/{version}/composer.phar.sha256sum"
             }
             bin composer "composer.phar" via=php.php
@@ -51,12 +55,15 @@ profile php layer=ecosystem {
     tool mago {
         about "Mago, the PHP linter, formatter and static analyzer"
         version "mago" "--version" match=#"mago (?<version>\d+\.\d+\.\d+)"#
-        versions git "https://github.com/carthage-software/mago" tag=#"^(?<version>\d+\.\d+\.\d+)$"# require-asset=#true
+        versions git "https://github.com/carthage-software/mago" \
+                tag=#"^(?<version>\d+\.\d+\.\d+)$"# require-asset=#true
         default-version "1.59.0"
         provide host
         provide recipe {
             fetch "https://github.com/carthage-software/mago/releases/download/{version}/mago-{version}-{triple}.tar.gz" {
-                triple linux-x64="x86_64-unknown-linux-musl" linux-arm64="aarch64-unknown-linux-musl" macos-x64="x86_64-apple-darwin" macos-arm64="aarch64-apple-darwin"
+                triple linux-x64="x86_64-unknown-linux-musl" \
+                        linux-arm64="aarch64-unknown-linux-musl" macos-x64="x86_64-apple-darwin" \
+                        macos-arm64="aarch64-apple-darwin"
             }
             unpack tar strip=1
             bin mago "mago"
@@ -87,7 +94,7 @@ profile php layer=ecosystem {
     // diff; a file that does not parse is an `ERROR Failed to parse file`
     // line.
     parser mago-format format=lines {
-        match #"^diff of '(?<path>[^']+)':$"#
+        match "^diff of '(?<path>[^']+)':$"
     }
     parser mago-parse-errors format=lines {
         match #"^\s*ERROR Failed to parse file '(?<path>[^']+)': (?<message>.*)$"#
@@ -105,8 +112,8 @@ profile php layer=ecosystem {
             classes php-source
             not-tags generated fixture
         }
-        config "mago.toml" required=#true
         group config
+        config "mago.toml" required=#true
         check "mago" "--colors" "never" "lint" "--reporting-format" "sarif" "{files}" {
             ok 0
             findings 1
@@ -116,18 +123,19 @@ profile php layer=ecosystem {
     }
     action mago-format kind=format tool=php.mago {
         about "Formats PHP sources with mago format"
-        concern format
         on files {
             classes php-source
             not-tags generated fixture
         }
-        config "mago.toml" required=#true
         group config
+        config "mago.toml" required=#true
+        concern format
         check "mago" "--colors" "never" "format" "--dry-run" "{files}" {
             ok 0
             findings 1
             stream both
-            parse php.mago-format rule="format" severity=error message="File is not formatted" fixable=#true
+            parse php.mago-format rule="format" severity=error \
+                    message="File is not formatted" fixable=#true
             parse php.mago-parse-errors
         }
         fix "mago" "--colors" "never" "format" "{files}"
@@ -144,7 +152,6 @@ profile php layer=ecosystem {
             parse core.sarif
         }
     }
-
 
     // A syntax check of each file, compiled but not run.
     action php-lint kind=lint tool=php.php {
@@ -171,12 +178,13 @@ profile php layer=ecosystem {
             kinds composer-package
         }
         config "composer.lock" required=#true
-        network #true
-        check "sh" "-c" #"composer install --dry-run --no-ansi 2>&1 | grep -q 'Nothing to install'"#
+        check "sh" "-c" \
+                "composer install --dry-run --no-ansi 2>&1 | grep -q 'Nothing to install'"
         run "composer" "install" "--no-ansi" "--no-progress" {
             ok 0
             parse core.exit
         }
+        network #true
     }
 
     // ---- test ---------------------------------------------------------------
@@ -199,13 +207,19 @@ profile php layer=ecosystem {
             kinds composer-package
         }
         config "phpunit.xml" "phpunit.xml.dist" "phpunit.dist.xml" required=#true
-        needs php.composer-install
-        run "sh" "-c" #"export RELMAP_PHPUNIT_JUNIT="$0"; r=vendor/bin/phpunit; if [ -f tests/Pest.php ] && [ -f vendor/bin/pest ]; then r=vendor/bin/pest; fi; if [ ! -f "$r" ]; then echo "$r is not installed" >&2; exit 77; fi; php -d display_errors=stderr "$r" --colors=never --do-not-cache-result --log-junit "$RELMAP_PHPUNIT_JUNIT" >&2; s=$?; cat "$RELMAP_PHPUNIT_JUNIT" 2>/dev/null; exit $s"# "{scratch}/junit.xml" {
+        run "sh" "-c" """
+            export RELMAP_PHPUNIT_JUNIT="$0"; r=vendor/bin/phpunit; if [ -f tests/Pest.php \
+            ] && [ -f vendor/bin/pest ]; then r=vendor/bin/pest; fi; if [ ! -f "$r" ]; \
+            then echo "$r is not installed" >&2; exit 77; fi; php -d display_errors=stderr \
+            "$r" --colors=never --do-not-cache-result --log-junit "$RELMAP_PHPUNIT_JUNIT" \
+            >&2; s=$?; cat "$RELMAP_PHPUNIT_JUNIT" 2>/dev/null; exit $s
+            """ "{scratch}/junit.xml" {
             ok 0
             findings 1
             parse core.junit
             outcome skip exit=77 reason="no-phpunit"
         }
+        needs php.composer-install
     }
 
     // ---- run --------------------------------------------------------------

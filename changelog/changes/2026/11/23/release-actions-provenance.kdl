@@ -4,5 +4,12 @@ change release-actions-provenance {
     impact public
     touches "@repo"
     commit "ae11ce699603318def61b81213b4531600d0d032"
-    detail "release-npm added --provenance whenever the job had an OIDC token, and npm refuses provenance from a private repository, so a private release failed to publish. A provenance input now decides: auto (the default) asks for it only when the event says the repository is public, and publishes without it, saying why, when it is private or the visibility is unknown; true always asks and fails without an OIDC token; false never asks."
+    detail """
+        release-npm added --provenance whenever the job had an OIDC token, and npm \
+        refuses provenance from a private repository, so a private release failed to \
+        publish. A provenance input now decides: auto (the default) asks for it only \
+        when the event says the repository is public, and publishes without it, saying \
+        why, when it is private or the visibility is unknown; true always asks and \
+        fails without an OIDC token; false never asks.
+        """
 }

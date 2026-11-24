@@ -11,7 +11,8 @@ profile house layer=structure {
         }
         check "grep" "-L" "SPDX-License-Identifier" "{files}" {
             ok 0 1
-            parse core.paths rule="licence-header" severity=warn message="File has no licence header"
+            parse core.paths rule="licence-header" severity=warn \
+                    message="File has no licence header"
         }
     }
     configure rust.rustfmt layer=structure {

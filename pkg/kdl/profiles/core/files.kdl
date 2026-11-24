@@ -22,13 +22,13 @@ profile core layer=core {
         about "Prettier's options"
         path ".prettierrc" ".prettierrc.json"
         for core.prettier
-        content #"""
+        content """
             {
               "printWidth": "{style.line-width}",
               "tabWidth": "{style.indent-width}",
               "endOfLine": "{style.end-of-line}"
             }
-            """#
+            """
     }
     // Paths Prettier leaves alone, beside .gitignore.
     file prettier-ignore format=lines default=off {
@@ -41,42 +41,42 @@ profile core layer=core {
         about "yamllint's rules: its defaults, lines as wide as the style"
         path ".yamllint" ".yamllint.yaml" ".yamllint.yml"
         for core.yamllint
-        content #"""
+        content """
             extends: default
             rules:
               line-length:
                 max: "{style.line-width}"
-            """#
+            """
     }
 
     file rumdl-config format=toml default=off {
         about "rumdl's settings: lines as wide as the style"
         path ".rumdl.toml" "rumdl.toml"
         for core.rumdl
-        content #"""
+        content """
             [global]
             line-length = "{style.markdown.line-width}"
-            """#
+            """
     }
 
     file taplo-config format=toml default=off {
         about "Taplo's formatting: lines as wide as the style"
         path ".taplo.toml" "taplo.toml"
         for core.taplo
-        content #"""
+        content """
             [formatting]
             column_width = "{style.line-width}"
-            """#
+            """
     }
 
     file hadolint-config format=yaml default=off {
         about "hadolint's settings: its defaults"
         path ".hadolint.yaml" ".hadolint.yml"
         for core.hadolint
-        content #"""
+        content """
             failure-threshold: info
             ignored: []
-            """#
+            """
     }
 
     // Directives, one per line (`disable=SC2034`).
@@ -90,13 +90,13 @@ profile core layer=core {
         about "dprint's settings: the style; plugins are the repository's"
         path "dprint.json" ".dprint.json" "dprint.jsonc" ".dprint.jsonc"
         for core.dprint
-        content #"""
+        content """
             {
               "lineWidth": "{style.line-width}",
               "indentWidth": "{style.indent-width}",
               "newLineKind": "{style.end-of-line}",
               "plugins": []
             }
-            """#
+            """
     }
 }

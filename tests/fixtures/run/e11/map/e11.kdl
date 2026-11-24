@@ -16,8 +16,8 @@ repo demo {
         on files {
             classes text
         }
-        label slow
         timeout "1s"
+        label slow
         check "stub" "stubborn" "30" {
             ok 0
             findings 1

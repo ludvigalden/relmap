@@ -13,14 +13,14 @@ repo tern {
     target ghcr kind=oci-registry registry="ghcr.io" repository="tern-dev/api"
 
     target api-run kind=deployment {
+        env staging name="tern-api-staging" channel=stable
         deploy kubernetes.helm-deploy
         setting chart "oci://ghcr.io/tern-dev/charts/api"
         setting namespace "tern"
-        env staging name="tern-api-staging" channel=stable
     }
     target api-worker kind=deployment {
-        deploy cloudflare.worker-deploy
         env staging name="tern-api-staging" channel=stable
+        deploy cloudflare.worker-deploy
     }
 
     artifact cli-tarball component="tools/tern" kind=tarball {
@@ -33,11 +33,13 @@ repo tern {
         to tap formula="tern" channel=stable
         to tap formula="tern-beta" channel=rc
     }
-    artifact carrier-darwin-arm64 component="pkg/es/carrier-darwin-arm64" kind=npm-tarball from=cli-tarball {
+    artifact carrier-darwin-arm64 component="pkg/es/carrier-darwin-arm64" \
+            kind=npm-tarball from=cli-tarball {
         platform "aarch64-apple-darwin"
         to npm
     }
-    artifact carrier-linux-x64 component="pkg/es/carrier-linux-x64" kind=npm-tarball from=cli-tarball {
+    artifact carrier-linux-x64 component="pkg/es/carrier-linux-x64" kind=npm-tarball \
+            from=cli-tarball {
         platform "x86_64-unknown-linux-gnu"
         to npm
     }
@@ -47,7 +49,8 @@ repo tern {
     artifact runtime-package component="pkg/es/runtime" kind=npm-tarball {
         to npm
     }
-    artifact console-dist component="apps/console" kind=static version-embedded=#false
+    artifact console-dist component="apps/console" kind=static \
+            version-embedded=#false
     artifact api-image component="services/api" kind=oci-image {
         name "api-{version}.oci.tar"
         to ghcr
@@ -62,7 +65,8 @@ repo tern {
     artifact notify-bundle component="services/notify" kind=worker-bundle {
         to github-release
     }
-    artifact docs-bundle component="content/docs" kind=static version-embedded=#false {
+    artifact docs-bundle component="content/docs" kind=static \
+            version-embedded=#false {
         to github-release
     }
     artifact go-module component="." kind=source-tag {

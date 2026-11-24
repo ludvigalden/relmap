@@ -5271,6 +5271,35 @@ case yamllint-config-is-not-formatted
     stdout no action selects .yamllint
     stdout plan: tasks=0 skipped=1 files=1 unchecked=0
 
+# core.kdl-format hands kdlith each KDL file under the schema its class
+# names, as an absolute path: an order under the map's shop schema, a
+# map document under relmap's own map schema (written out from the
+# binary), and a schema definition or any other document under none.
+case kdl-format-names-each-file-schema
+    kind relmap
+    fixture run/libs/core
+    layer valid/kdl-format-schemas
+    env KDLITH_BIN %tree%/tools/kdlith
+    run plan check --only core.kdl-format orders/pears.kdl schemas/shop.kdl notes.kdl map/kdl.kdl
+    exit 0
+    stdout kdlith fmt auto --check --schema=
+    stdout /schemas/map/root.kdl map/kdl.kdl --schema= notes.kdl --schema=
+    stdout /schemas/shop.kdl orders/pears.kdl --schema= schemas/shop.kdl
+    stdout plan: tasks=1 skipped=0 files=4 unchecked=0
+
+# A kdlith too old for `fmt auto` (one before `fmt`) leaves the files as
+# they are: the writer takes its usage error, and the check says why it
+# skipped, a skip that withholds nothing.
+case kdl-format-skips-kdlith-without-fmt-auto
+    kind relmap
+    fixture run/libs/core
+    layer valid/kdl-format-schemas
+    env KDLITH_BIN %tree%/tools/kdlith-without-fmt
+    run fix --only core.kdl-format
+    exit 0
+    stderr kdlith-without-fmt-auto: declared outcome for exit 2
+    file-holds orders/pears.kdl order "pears"
+
 # ==== end core classes ====
 
 # A changelog that holds only its configuration has released nothing:
@@ -33306,6 +33335,25 @@ case scan-authored-pattern-names
     exit 1
     stderr tracked path src/TKT-9.txt: ticket matches "TKT-9"
     stderr path src/TKT-9.txt: ticket matches "TKT-9"
+    stderr 2 error(s)
+
+# A pattern whose declaration continues onto a second line: that line
+# is the declaration's own, in the tree and in the commit that adds it,
+# so only the ticket in src/a.txt matches.
+case scan-pattern-continued-own-line
+    kind relmap
+    fixture scan/base
+    overlay ticket-wrapped
+    step stub cp variants/gitignore .gitignore
+    step stub cp variants/ticket.txt src/a.txt
+    step git init -q -b main
+    step git add -A
+    step git commit -q -m base
+    run check --only scan
+    exit 1
+    stderr src/a.txt:1: ticket matches "TKT-12"
+    stderr adds src/a.txt:1: ticket matches "TKT-12"
+    stderr-lacks map/scan.kdl:
     stderr 2 error(s)
 
 # A line one commit adds and the next removes: the tree is clean, and

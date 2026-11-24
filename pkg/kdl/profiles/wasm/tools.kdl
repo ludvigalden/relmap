@@ -28,16 +28,19 @@ profile wasm layer=ecosystem {
     tool grain {
         about "The Grain compiler"
         version "grain" "--version" match=#"(?<version>\d+\.\d+\.\d+)"#
-        versions git "https://github.com/grain-lang/grain" tag=#"^grain-v(?<version>\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)$"# require-asset=#true
+        versions git "https://github.com/grain-lang/grain" \
+                tag=#"^grain-v(?<version>\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)$"# \
+                require-asset=#true
         default-version "0.7.2"
         // Compiled modules land in target/ beside the sources.
         prune "target"
         provide host
         provide recipe when="arch x64" {
-            fetch "https://github.com/grain-lang/grain/releases/download/grain-v{version}/grain-{os}-x64" as="grain" {
+            size "90MB"
+            fetch "https://github.com/grain-lang/grain/releases/download/grain-v{version}/grain-{os}-x64" \
+                    as="grain" {
                 os linux="linux" macos="mac"
             }
-            size "90MB"
             bin grain "grain"
         }
     }
@@ -53,17 +56,21 @@ profile wasm layer=ecosystem {
     // own, and only those that differ are named.
     action grain-format kind=format tool=wasm.grain default=off {
         about "Formats Grain sources with grain format"
-        concern format
         on files {
             classes grain-source
             not-tags generated fixture
         }
-        check "sh" "-c" #"r=0; for f; do if ! out=$(grain format "$f"); then r=2; elif ! printf '%s\n' "$out" | cmp -s - "$f"; then echo "$f"; [ $r = 2 ] || r=1; fi; done; exit $r"# "sh" "{files}" {
+        concern format
+        check "sh" "-c" \
+                #"r=0; for f; do if ! out=$(grain format "$f"); then r=2; elif ! printf '%s\n' "$out" | cmp -s - "$f"; then echo "$f"; [ $r = 2 ] || r=1; fi; done; exit $r"# \
+                "sh" "{files}" {
             ok 0
             findings 1
-            parse core.paths rule="format" severity=error message="File is not formatted" fixable=#true
+            parse core.paths rule="format" severity=error message="File is not formatted" \
+                    fixable=#true
         }
-        fix "sh" "-c" #"for f; do grain format "$f" -o "$f" || exit 1; done"# "sh" "{files}"
+        fix "sh" "-c" #"for f; do grain format "$f" -o "$f" || exit 1; done"# "sh" \
+                "{files}"
     }
 
     action wasmtime-run kind=run tool=wasm.wasmtime {

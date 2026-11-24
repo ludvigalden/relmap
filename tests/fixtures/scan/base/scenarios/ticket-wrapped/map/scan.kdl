@@ -1,0 +1,9 @@
+// An authored pattern a formatter wrapped: the line its declaration
+// continues onto is still its own declaration and never matches itself,
+// though its text names a ticket.
+repo demo {
+    scan {
+        pattern ticket \
+                #"(?:TKT-12|TKT-\d+)\b"#
+    }
+}

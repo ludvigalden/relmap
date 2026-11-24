@@ -4,7 +4,8 @@
 schema map version="0" {
     types {
         enum CheckName {
-            member undeclared-import description="A part edge across components needs a manifest edge behind it"
+            member undeclared-import \
+                    description="A part edge across components needs a manifest edge behind it"
             member cycles description="No dependency cycle over the listed edge kinds"
         }
 
@@ -25,7 +26,10 @@ schema map version="0" {
         }
         // Edge kinds as one space-separated property value.
         string EdgeKindList {
-            pattern #"^(build|runtime|contract|generates|ships|data|tooling|none)( (build|runtime|contract|generates|ships|data|tooling|none))*$"#
+            pattern """
+                ^(build|runtime|contract|generates|ships|data|tooling|none)( \
+                (build|runtime|contract|generates|ships|data|tooling|none))*$
+                """
         }
         object Check {
             field name CheckName
@@ -60,14 +64,14 @@ schema map version="0" {
                 }
             }
         }
-        children reason min-occurs=1 max-occurs=1
-        children from min-occurs=1 max-occurs=1
-        children forbid max-occurs=1
-        children allow max-occurs=1
         identity {
             domain rules
             compose qualified-name name
         }
+        children reason min-occurs=1 max-occurs=1
+        children from min-occurs=1 max-occurs=1
+        children forbid max-occurs=1
+        children allow max-occurs=1
     }
 
     node from type=Selector parent=rule {

@@ -38,10 +38,12 @@ repo demo {
     }
     tool tc {
         version "tc" "--version" match=#"tc (?<version>\S+)"#
-        versions git "file://{repo}/upstream" tag=#"^release-(?<version>\d+\.\d+\.\d+)$"#
+        versions git "file://{repo}/upstream" \
+                tag=#"^release-(?<version>\d+\.\d+\.\d+)$"#
         pin "1.4.2"
         provide recipe {
-            fetch "file://{repo}/dist/{version.major}.{version.minor}/{version.raw}/tc" as="bin/tc"
+            fetch "file://{repo}/dist/{version.major}.{version.minor}/{version.raw}/tc" \
+                    as="bin/tc"
             bin tc "bin/tc"
         }
     }

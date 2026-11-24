@@ -1,6 +1,8 @@
 release notify version="1.1.0" channel=stable {
     summary "Digests in local time"
-    paragraph "Digests go out at 07:00 in each workspace's own time zone instead of UTC."
+    paragraph """
+        Digests go out at 07:00 in each workspace's own time zone instead of UTC.
+        """
     includes notify-digest-timezone
     section added {
         item "Digests follow the workspace time zone" covers=notify-digest-timezone

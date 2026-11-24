@@ -8,12 +8,17 @@ schema map version="0" {
     types {
         // How a claim reads the tool's configuration.
         enum ClaimForm {
-            member ignore-file description="An ignore file in gitignore syntax, relative to its directory"
-            member includes description="An include list: a file is claimed when the list admits it"
+            member ignore-file \
+                    description="An ignore file in gitignore syntax, relative to its directory"
+            member includes \
+                    description="An include list: a file is claimed when the list admits it"
             member excludes description="An exclude list in gitignore syntax"
-            member switch description="A value that turns the tool off for every file or some classes"
-            member extends description="The configuration extends another; the claims read them merged"
-            member probe description="The tool lists what it would touch; only vet --probe runs it"
+            member switch \
+                    description="A value that turns the tool off for every file or some classes"
+            member extends \
+                    description="The configuration extends another; the claims read them merged"
+            member probe \
+                    description="The tool lists what it would touch; only vet --probe runs it"
         }
         // Where a claim's file or patterns are read from.
         enum ClaimBase {
@@ -22,20 +27,30 @@ schema map version="0" {
             member group description="The directory of the task's group"
         }
         enum ClaimOrder {
-            member last-match description="In order; a ! entry excludes and the last entry that matches decides"
-            member any description="A file is admitted when an entry matches it and no ! entry does"
+            member last-match description="""
+                In order; a ! entry excludes and the last entry that matches decides
+                """
+            member any \
+                    description="A file is admitted when an entry matches it and no ! entry does"
         }
         enum ClaimThen {
-            member none description="The action claims nothing, or nothing of the classes named"
-            member drop description="The action claims none of the files of the classes or patterns named"
-            member keep description="The action claims only the files of the classes or patterns named"
+            member none \
+                    description="The action claims nothing, or nothing of the classes named"
+            member drop description="""
+                The action claims none of the files of the classes or patterns named
+                """
+            member keep \
+                    description="The action claims only the files of the classes or patterns named"
         }
         // What a library's preference reads in the repository, strongest
         // first.
         enum SignalKind {
             member config description="The action's configuration resolves for the file"
-            member dependency description="A declared dependency source names the package at or above the file"
-            member script description="A declared script source holds a command that matches"
+            member dependency description="""
+                A declared dependency source names the package at or above the file
+                """
+            member script \
+                    description="A declared script source holds a command that matches"
             member json description="A value in a JSON file at or above the file"
             member toml description="A value in a TOML file at or above the file"
             member yaml description="A value in a YAML file at or above the file"

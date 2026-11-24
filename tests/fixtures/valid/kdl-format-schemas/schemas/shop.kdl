@@ -1,0 +1,10 @@
+schema shop version="1" {
+    types {
+        record Order {
+            field name String
+        }
+    }
+    node order role=record type=Order {
+        field name arg=0
+    }
+}

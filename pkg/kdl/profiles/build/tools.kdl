@@ -17,30 +17,34 @@ profile build layer=ecosystem {
     tool bazel {
         about "Bazel, the build and test tool"
         version "bazel" "--version" match=#"bazel (?<version>\d+\.\d+\.\d+)"#
-        versions git "https://github.com/bazelbuild/bazel" tag=#"^(?<version>\d+\.\d+\.\d+(?:rc\d+)?)$"# require-asset=#true
+        versions git "https://github.com/bazelbuild/bazel" \
+                tag=#"^(?<version>\d+\.\d+\.\d+(?:rc\d+)?)$"# require-asset=#true
         default-version "9.3.2"
         pin line ".bazelversion" #"^\s*(?<version>\d+\.\d+\.\d+)\s*$"#
-        cache output env=TEST_TMPDIR scope=user
         prune "bazel-bin" "bazel-out" "bazel-testlogs"
+        cache output env=TEST_TMPDIR scope=user
         provide host
         provide recipe {
-            fetch "https://github.com/bazelbuild/bazel/releases/download/{version}/bazel-{version}-{os}-{arch}" as="bazel" {
+            size "60MB"
+            fetch "https://github.com/bazelbuild/bazel/releases/download/{version}/bazel-{version}-{os}-{arch}" \
+                    as="bazel" {
                 os linux="linux" macos="darwin"
                 arch x64="x86_64" arm64="arm64"
                 sha256-from "https://github.com/bazelbuild/bazel/releases/download/{version}/bazel-{version}-{os}-{arch}.sha256"
             }
-            size "60MB"
             bin bazel "bazel"
         }
     }
     tool buildifier {
         about "buildifier, the formatter and linter of Bazel files"
-        version "buildifier" "--version" match=#"buildifier version: (?<version>\d+\.\d+\.\d+)"#
+        version "buildifier" "--version" \
+                match=#"buildifier version: (?<version>\d+\.\d+\.\d+)"#
         versions git "https://github.com/bazelbuild/buildtools" require-asset=#true
         default-version "10.2.0"
         provide host
         provide recipe {
-            fetch "https://github.com/bazelbuild/buildtools/releases/download/v{version}/buildifier-{os}-{arch}" as="buildifier" {
+            fetch "https://github.com/bazelbuild/buildtools/releases/download/v{version}/buildifier-{os}-{arch}" \
+                    as="buildifier" {
                 os linux="linux" macos="darwin"
                 arch x64="amd64" arm64="arm64"
             }
@@ -54,11 +58,11 @@ profile build layer=ecosystem {
         default-version "4.5.0"
         provide host
         provide recipe when="os linux" {
+            size "55MB"
             fetch "https://github.com/Kitware/CMake/releases/download/v{version}/cmake-{version}-linux-{arch}.tar.gz" {
                 arch x64="x86_64" arm64="aarch64"
                 sha256-from "https://github.com/Kitware/CMake/releases/download/v{version}/cmake-{version}-SHA-256.txt"
             }
-            size "55MB"
             unpack tar strip=1
             bin cmake "bin/cmake"
             bin ctest "bin/ctest"
@@ -84,7 +88,8 @@ profile build layer=ecosystem {
         default-version "1.13.2"
         provide host
         provide recipe {
-            fetch linux="https://github.com/ninja-build/ninja/releases/download/v{version}/ninja-linux{arch}.zip" macos="https://github.com/ninja-build/ninja/releases/download/v{version}/ninja-mac.zip" {
+            fetch linux="https://github.com/ninja-build/ninja/releases/download/v{version}/ninja-linux{arch}.zip" \
+                    macos="https://github.com/ninja-build/ninja/releases/download/v{version}/ninja-mac.zip" {
                 arch x64="" arm64="-aarch64"
             }
             unpack unzip
@@ -94,31 +99,35 @@ profile build layer=ecosystem {
     tool conan {
         about "Conan, the C and C++ package manager"
         version "conan" "--version" match=#"Conan version (?<version>\d+\.\d+\.\d+)"#
-        versions git "https://github.com/conan-io/conan" tag=#"^(?<version>\d+\.\d+\.\d+)$"# require-asset=#true
+        versions git "https://github.com/conan-io/conan" \
+                tag=#"^(?<version>\d+\.\d+\.\d+)$"# require-asset=#true
         default-version "2.34.0"
         cache home env=CONAN_HOME scope=user
-        // Credentials: the user and password of a remote.
-        secret-name CONAN_LOGIN_USERNAME CONAN_PASSWORD
         provide host
         provide recipe {
+            size "30MB"
             fetch "https://github.com/conan-io/conan/releases/download/{version}/conan-{version}-{os}-{arch}.tgz" {
                 os linux="linux" macos="macos"
                 arch x64="x86_64" arm64="arm64"
             }
-            size "30MB"
             unpack tar
             bin conan "bin/conan"
         }
+        // Credentials: the user and password of a remote.
+        secret-name CONAN_LOGIN_USERNAME CONAN_PASSWORD
     }
     tool just {
         about "just, a command runner"
         version "just" "--version" match=#"just (?<version>\d+\.\d+\.\d+)"#
-        versions git "https://github.com/casey/just" tag=#"^(?<version>\d+\.\d+\.\d+)$"# require-asset=#true
+        versions git "https://github.com/casey/just" tag=#"^(?<version>\d+\.\d+\.\d+)$"# \
+                require-asset=#true
         default-version "1.59.0"
         provide host
         provide recipe {
             fetch "https://github.com/casey/just/releases/download/{version}/just-{version}-{triple}.tar.gz" {
-                triple linux-x64="x86_64-unknown-linux-musl" linux-arm64="aarch64-unknown-linux-musl" macos-x64="x86_64-apple-darwin" macos-arm64="aarch64-apple-darwin"
+                triple linux-x64="x86_64-unknown-linux-musl" \
+                        linux-arm64="aarch64-unknown-linux-musl" macos-x64="x86_64-apple-darwin" \
+                        macos-arm64="aarch64-apple-darwin"
                 sha256-from "https://github.com/casey/just/releases/download/{version}/SHA256SUMS"
             }
             unpack tar
@@ -163,15 +172,16 @@ profile build layer=ecosystem {
     tool moon {
         about "moon, a repository build system"
         version "moon" "--version" match=#"moon (?<version>\d+\.\d+\.\d+)"#
-        versions git "https://github.com/moonrepo/moon" tag=#"^v(?<version>\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)$"# require-asset=#true
+        versions git "https://github.com/moonrepo/moon" \
+                tag=#"^v(?<version>\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)$"# require-asset=#true
         default-version "2.6.5"
         prune ".moon"
-        // Credentials: the key of a remote cache.
-        secret-name MOONBASE_SECRET_KEY
         provide host
         provide recipe when="version >= 2.0.0" {
             fetch "https://github.com/moonrepo/moon/releases/download/v{version}/moon_cli-{triple}.tar.xz" {
-                triple linux-x64="x86_64-unknown-linux-gnu" linux-arm64="aarch64-unknown-linux-gnu" macos-x64="x86_64-apple-darwin" macos-arm64="aarch64-apple-darwin"
+                triple linux-x64="x86_64-unknown-linux-gnu" \
+                        linux-arm64="aarch64-unknown-linux-gnu" macos-x64="x86_64-apple-darwin" \
+                        macos-arm64="aarch64-apple-darwin"
                 sha256-from "https://github.com/moonrepo/moon/releases/download/v{version}/moon_cli-{triple}.tar.xz.sha256"
             }
             unpack tar strip=1
@@ -179,21 +189,30 @@ profile build layer=ecosystem {
             bin moonx "moonx"
         }
         provide recipe when="version < 2.0.0" {
-            fetch "https://github.com/moonrepo/moon/releases/download/v{version}/moon-{triple}" as="moon" {
-                triple linux-x64="x86_64-unknown-linux-gnu" linux-arm64="aarch64-unknown-linux-gnu" macos-x64="x86_64-apple-darwin" macos-arm64="aarch64-apple-darwin"
+            fetch "https://github.com/moonrepo/moon/releases/download/v{version}/moon-{triple}" \
+                    as="moon" {
+                triple linux-x64="x86_64-unknown-linux-gnu" \
+                        linux-arm64="aarch64-unknown-linux-gnu" macos-x64="x86_64-apple-darwin" \
+                        macos-arm64="aarch64-apple-darwin"
             }
             bin moon "moon"
         }
+        // Credentials: the key of a remote cache.
+        secret-name MOONBASE_SECRET_KEY
     }
     tool rattler-build {
         about "rattler-build, a conda package builder"
-        version "rattler-build" "--version" match=#"rattler-build (?<version>\d+\.\d+\.\d+)"#
+        version "rattler-build" "--version" \
+                match=#"rattler-build (?<version>\d+\.\d+\.\d+)"#
         versions git "https://github.com/prefix-dev/rattler-build" require-asset=#true
         default-version "0.80.1"
         provide host
         provide recipe {
-            fetch "https://github.com/prefix-dev/rattler-build/releases/download/v{version}/rattler-build-{triple}" as="rattler-build" {
-                triple linux-x64="x86_64-unknown-linux-musl" linux-arm64="aarch64-unknown-linux-musl" macos-x64="x86_64-apple-darwin" macos-arm64="aarch64-apple-darwin"
+            fetch "https://github.com/prefix-dev/rattler-build/releases/download/v{version}/rattler-build-{triple}" \
+                    as="rattler-build" {
+                triple linux-x64="x86_64-unknown-linux-musl" \
+                        linux-arm64="aarch64-unknown-linux-musl" macos-x64="x86_64-apple-darwin" \
+                        macos-arm64="aarch64-apple-darwin"
                 sha256-from "https://github.com/prefix-dev/rattler-build/releases/download/v{version}/sha256.sum"
             }
             bin rattler-build "rattler-build"
@@ -208,7 +227,9 @@ profile build layer=ecosystem {
         provide host
         provide recipe {
             fetch "https://github.com/mozilla/sccache/releases/download/v{version}/sccache-v{version}-{triple}.tar.gz" {
-                triple linux-x64="x86_64-unknown-linux-musl" linux-arm64="aarch64-unknown-linux-musl" macos-x64="x86_64-apple-darwin" macos-arm64="aarch64-apple-darwin"
+                triple linux-x64="x86_64-unknown-linux-musl" \
+                        linux-arm64="aarch64-unknown-linux-musl" macos-x64="x86_64-apple-darwin" \
+                        macos-arm64="aarch64-apple-darwin"
                 sha256-from "https://github.com/mozilla/sccache/releases/download/v{version}/sccache-v{version}-{triple}.tar.gz.sha256"
             }
             unpack tar strip=1
@@ -229,7 +250,8 @@ profile build layer=ecosystem {
                 arch x64="x86_64" arm64="aarch64"
             }
             unpack tar strip=1
-            run "sh" "-c" #"printf '#!/bin/sh\necho wizer %s\n' "$1" > "$0/wizer-version""# "{prefix}" "{version}"
+            run "sh" "-c" #"printf '#!/bin/sh\necho wizer %s\n' "$1" > "$0/wizer-version""# \
+                    "{prefix}" "{version}"
             bin wizer "wizer"
             bin wizer-version "wizer-version"
         }
@@ -262,7 +284,8 @@ profile build layer=ecosystem {
             ok 0
             findings 4
             stream stderr
-            parse build.buildifier-reformat rule="format" severity=error message="File is not formatted" fixable=#true
+            parse build.buildifier-reformat rule="format" severity=error \
+                    message="File is not formatted" fixable=#true
             parse build.buildifier-warnings
         }
         fix "buildifier" "--mode=fix" "--lint=fix" "{files}"
@@ -275,7 +298,6 @@ profile build layer=ecosystem {
         on units {
             kinds bazel-workspace
         }
-        network #true
         exclusive "bazel:{group.root}"
         run "bazel" "build" "--color=no" "--curses=no" "//..." {
             ok 0
@@ -283,19 +305,23 @@ profile build layer=ecosystem {
             stream stderr
             parse core.exit
         }
+        network #true
     }
     action bazel-test kind=test tool=build.bazel default=off {
         about "Runs every test of a Bazel workspace"
         on units {
             kinds bazel-workspace
         }
-        network #true
         exclusive "bazel:{group.root}"
-        run "sh" "-c" #"bazel test --color=no --curses=no --test_output=errors //... >&2; s=$?; find -L bazel-testlogs -name test.xml -exec cat {{}} + 2>/dev/null; exit $s"# {
+        run "sh" "-c" """
+            bazel test --color=no --curses=no --test_output=errors //... >&2; s=$?; find \
+            -L bazel-testlogs -name test.xml -exec cat {{}} + 2>/dev/null; exit $s
+            """ {
             ok 0
             findings 3 4
             parse core.junit
         }
+        network #true
     }
 
     // ---- install ------------------------------------------------------------
@@ -306,11 +332,11 @@ profile build layer=ecosystem {
         on units {
             kinds conan-package
         }
-        network #true
         run "conan" "install" "." "--build=missing" {
             ok 0
             parse core.exit
         }
+        network #true
     }
 
     // ---- run --------------------------------------------------------------
@@ -338,13 +364,13 @@ profile build layer=ecosystem {
     action conan-run kind=run tool=build.conan {
         about "Runs conan with the arguments given after --"
         on repo
+        run "conan"
         secret CONAN_LOGIN_USERNAME {
             optional #true
         }
         secret CONAN_PASSWORD {
             optional #true
         }
-        run "conan"
     }
     action just-run kind=run tool=build.just {
         about "Runs just with the arguments given after --"
@@ -364,10 +390,10 @@ profile build layer=ecosystem {
     action moon-run kind=run tool=build.moon {
         about "Runs moon with the arguments given after --"
         on repo
+        run "moon"
         secret MOONBASE_SECRET_KEY {
             optional #true
         }
-        run "moon"
     }
     action rattler-build-run kind=run tool=build.rattler-build {
         about "Runs rattler-build with the arguments given after --"

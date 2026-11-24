@@ -2,8 +2,8 @@
 // variable for a tool, a path left out and a time limit for an action.
 repo sample {
     configure terraform.terraform {
-        pin "1.16.0"
         env TF_LOG "off"
+        pin "1.16.0"
     }
     configure terraform.tflint-check {
         except "modules/net/**"

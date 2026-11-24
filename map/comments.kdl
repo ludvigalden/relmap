@@ -3,6 +3,5 @@
 // stay unlimited: the schemas and libraries document each node at
 // length.
 repo relmap {
-    comments {
-    }
+    comments {}
 }

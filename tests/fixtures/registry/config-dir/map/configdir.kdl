@@ -5,8 +5,8 @@ repo demo {
         on files {
             classes text
         }
-        config ".tooldir" required=#true
         group config
+        config ".tooldir" required=#true
         check "stub" "echo" "{config}" "{files}"
     }
 }

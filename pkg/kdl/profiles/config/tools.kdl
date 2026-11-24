@@ -35,11 +35,12 @@ profile config layer=ecosystem {
         cache packages env=PKL_HOME scope=user
         provide host
         provide recipe {
-            fetch "https://github.com/apple/pkl/releases/download/{version}/pkl-{os}-{arch}" as="pkl" {
+            size "100MB"
+            fetch "https://github.com/apple/pkl/releases/download/{version}/pkl-{os}-{arch}" \
+                    as="pkl" {
                 os linux="linux" macos="macos"
                 arch x64="amd64" arm64="aarch64"
             }
-            size "100MB"
             bin pkl "pkl"
         }
     }
@@ -68,8 +69,8 @@ profile config layer=ecosystem {
     // frame in the repository.
     parser pkl-errors format=lines {
         match #"^at \S+ \(file://(?<path>[^,]+), line (?<line>\d+)\)$"#
-        skip #"^(Value: |–– Pkl Error)"#
-        header #"^(?<message>[A-Z][^|]*)$"#
+        skip "^(Value: |–– Pkl Error)"
+        header "^(?<message>[A-Z][^|]*)$"
         path strip-prefix="{repo}/"
         rule default="pkl"
         severity default=error
@@ -95,16 +96,17 @@ profile config layer=ecosystem {
     }
     action cue-fmt kind=format tool=config.cue {
         about "Formats CUE sources with cue fmt"
-        concern format
         on files {
             classes cue-source
             not-tags generated fixture
         }
+        concern format
         check "cue" "fmt" "--check" "--files" "{files}" {
             ok 0
             findings 1
             stream both
-            parse core.paths rule="format" severity=error message="File is not formatted" fixable=#true
+            parse core.paths rule="format" severity=error message="File is not formatted" \
+                    fixable=#true
         }
         fix "cue" "fmt" "--files" "{files}"
     }
@@ -126,7 +128,10 @@ profile config layer=ecosystem {
         on files {
             classes pkl-test
         }
-        run "sh" "-c" #"pkl test --junit-reports "$0" "$@" >&2; s=$?; cat "$0"/*.xml 2>/dev/null; exit $s"# "{scratch}/junit" "{files}" {
+        run "sh" "-c" """
+            pkl test --junit-reports "$0" "$@" >&2; s=$?; cat "$0"/*.xml 2>/dev/null; exit \
+            $s
+            """ "{scratch}/junit" "{files}" {
             ok 0
             findings 1 10
             parse core.junit

@@ -2,6 +2,7 @@
 repo demo {
     scan {
         use core.work-ref
-        disable work-ref.work-id "src/ids.txt" reason="the sample ids are words of the format"
+        disable work-ref.work-id "src/ids.txt" \
+                reason="the sample ids are words of the format"
     }
 }

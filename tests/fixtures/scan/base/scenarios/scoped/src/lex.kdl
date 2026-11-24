@@ -1,2 +1,2 @@
 // TKT-1 in a comment.
-node "TKT-2 // in a string" #"TKT-2 // raw"# /* TKT-1 */
+node "TKT-2 // in a string" "TKT-2 // raw" /* TKT-1 */

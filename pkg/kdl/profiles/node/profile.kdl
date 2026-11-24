@@ -39,9 +39,12 @@ profile node layer=ecosystem {
     // them).
     class es-test {
         tags node code test
-        glob "*.test.ts" "*.test.tsx" "*.test.mts" "*.test.cts" "*.test.js" "*.test.jsx" "*.test.mjs" "*.test.cjs"
-        glob "*.spec.ts" "*.spec.tsx" "*.spec.mts" "*.spec.cts" "*.spec.js" "*.spec.jsx" "*.spec.mjs" "*.spec.cjs"
-        glob "*_test.ts" "*_test.tsx" "*_test.mts" "*_test.cts" "*_test.js" "*_test.jsx" "*_test.mjs" "*_test.cjs"
+        glob "*.test.ts" "*.test.tsx" "*.test.mts" "*.test.cts" "*.test.js" "*.test.jsx" \
+                "*.test.mjs" "*.test.cjs"
+        glob "*.spec.ts" "*.spec.tsx" "*.spec.mts" "*.spec.cts" "*.spec.js" "*.spec.jsx" \
+                "*.spec.mjs" "*.spec.cjs"
+        glob "*_test.ts" "*_test.tsx" "*_test.mts" "*_test.cts" "*_test.js" "*_test.jsx" \
+                "*_test.mjs" "*_test.cjs"
         overrides es-source
     }
     // The Node version a version manager installs, and the package
@@ -89,7 +92,7 @@ profile node layer=ecosystem {
         infer manifest json "package.json" "/optionalDependencies" kind=build
         infer manifest json "package.json" "/peerDependencies" kind=runtime
         infer manifest json "package.json" "/devDependencies" kind=tooling
-        infer imports lang=ts kind=build
+        infer imports kind=build lang=ts
     }
 
     // ---- git: what the ecosystem never commits, what it tracks ----------
@@ -98,9 +101,12 @@ profile node layer=ecosystem {
     ignore-set artifacts {
         about "installed packages and what the toolchain builds and caches"
         ignore "node_modules/" "dist/" "*.tsbuildinfo" ".turbo/" ".next/" ".nuxt/"
-        ignore ".svelte-kit/" ".output/" ".vite/" ".parcel-cache/" ".react-router/" ".eslintcache"
-        ignore "coverage/" ".pnpm-store/" "npm-debug.log*" "yarn-debug.log*" "yarn-error.log*"
-        ignore ".angular/" ".docusaurus/" ".rollup.cache/" "test-results/" "playwright-report/"
+        ignore ".svelte-kit/" ".output/" ".vite/" ".parcel-cache/" ".react-router/" \
+                ".eslintcache"
+        ignore "coverage/" ".pnpm-store/" "npm-debug.log*" "yarn-debug.log*" \
+                "yarn-error.log*"
+        ignore ".angular/" ".docusaurus/" ".rollup.cache/" "test-results/" \
+                "playwright-report/"
     }
     track "package.json" {
         when "file package.json"

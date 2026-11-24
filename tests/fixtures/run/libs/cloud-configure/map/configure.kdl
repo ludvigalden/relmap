@@ -2,8 +2,8 @@
 // pinned and given a profile, templates the formatter leaves alone.
 repo sample {
     configure cloud.awscli {
-        pin "2.40.0"
         env AWS_PROFILE "ci"
+        pin "2.40.0"
     }
     configure cloud.packer-fmt {
         except "images/vendor/**"

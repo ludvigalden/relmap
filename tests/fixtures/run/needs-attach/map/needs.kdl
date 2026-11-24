@@ -23,10 +23,10 @@ repo demo {
     }
     action harness kind=test tool=demo.stub {
         on repo
-        needs demo.build
         attach "a"
         run "stub" "echo" "ok 1 - harness" {
             parse demo.tap
         }
+        needs demo.build
     }
 }

@@ -6,8 +6,8 @@ repo demo {
         provide env "RT_BIN"
     }
     tool pm {
-        version "pm" "--version" match=#"pm (?<version>\S+)"#
         needs demo.rt
+        version "pm" "--version" match=#"pm (?<version>\S+)"#
         provide host
     }
     action pm-run kind=run tool=demo.pm {

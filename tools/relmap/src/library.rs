@@ -137,6 +137,51 @@ pub(crate) fn file(path: &str) -> Option<&'static str> {
         .map(|(_, text)| *text)
 }
 
+/// The embedded library written out as files, for a tool a task runs
+/// that reads one of relmap's own documents (kdlith, formatting a map
+/// under `$relmap/schemas/map/root.kdl`): `<store>/library/<digest>`,
+/// where the digest is that of the embedded bytes, so each build of
+/// relmap has its own copy and a copy is never rewritten. Written once,
+/// beside it and renamed into place, so a reader never sees half of one.
+pub(crate) fn written(env: &BTreeMap<String, String>) -> Option<PathBuf> {
+    let store = tool_store::location(None, env).ok()?;
+    let mut hasher = blake3::Hasher::new();
+    for (path, text) in FILES {
+        hasher.update(path.as_bytes());
+        hasher.update(&[0]);
+        hasher.update(&(text.len() as u64).to_le_bytes());
+        hasher.update(text.as_bytes());
+    }
+    let digest = hasher.finalize().to_hex();
+    let dir = store.join("library").join(&digest.as_str()[..16]);
+    if dir.is_dir() {
+        return Some(dir);
+    }
+    let staged = store.join("library").join(format!(
+        ".{}.{}",
+        &digest.as_str()[..16],
+        std::process::id()
+    ));
+    let write = || -> std::io::Result<()> {
+        for (path, text) in FILES {
+            let file = staged.join(path);
+            if let Some(parent) = file.parent() {
+                std::fs::create_dir_all(parent)?;
+            }
+            std::fs::write(file, text)?;
+        }
+        std::fs::rename(&staged, &dir)
+    };
+    match write() {
+        Ok(()) => Some(dir),
+        Err(_) => {
+            let _ = std::fs::remove_dir_all(&staged);
+            // Another relmap may have renamed its copy into place first.
+            dir.is_dir().then_some(dir)
+        }
+    }
+}
+
 /// The embedded library as a named source tree.
 pub(crate) fn tree() -> SourceTree {
     SourceTree::embedded(FILES.iter().copied())

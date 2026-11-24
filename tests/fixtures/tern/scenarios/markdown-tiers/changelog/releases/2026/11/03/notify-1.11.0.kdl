@@ -1,6 +1,9 @@
 release notify version="1.11.0" channel=stable {
     summary "Signed webhooks"
-    paragraph "Webhook payloads carry a signature made with the workspace secret, so receivers can verify them."
+    paragraph """
+        Webhook payloads carry a signature made with the workspace secret, so \
+        receivers can verify them.
+        """
     includes notify-webhook-signing
     section added {
         item "Signed webhook payloads" covers=notify-webhook-signing

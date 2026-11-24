@@ -17,9 +17,9 @@ repo demo {
         outside-runs #true
     }
     tool gr {
+        needs demo.helper
         version "gr" "--version" match=#"gr (?<version>\S+)"#
         pin "0.5.1"
-        needs demo.helper
         provide recipe {
             run "sh" "{repo}/tools/install.sh" "{prefix}" "gr" "0.5.1"
             bin gr "bin/gr"

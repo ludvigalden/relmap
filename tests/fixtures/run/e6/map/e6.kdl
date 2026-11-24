@@ -42,8 +42,8 @@ repo demo {
         check "stub" "replay" "replay/two" "{files}" {
             ok 0
             findings 1
-            outcome skip exit=2 reason="no-files-matched"
             parse demo.gcc
+            outcome skip exit=2 reason="no-files-matched"
         }
     }
     action opt kind=lint tool=demo.stub default=off {

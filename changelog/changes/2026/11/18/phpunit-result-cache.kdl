@@ -4,5 +4,8 @@ change phpunit-result-cache {
     impact public
     touches "input:library"
     commit "cc241d46a3fe675b8dd5f17ab4f8c2232eb71d8c"
-    detail "php.phpunit wrote .phpunit.result.cache into the package, and the tracked-write guard withheld the run; it now passes --do-not-cache-result."
+    detail """
+        php.phpunit wrote .phpunit.result.cache into the package, and the \
+        tracked-write guard withheld the run; it now passes --do-not-cache-result.
+        """
 }

@@ -2,7 +2,33 @@ change request-options {
     summary "Pass request options to actions: test filter, race, build tags, GOOS"
     category added
     impact public
-    touches "context" "input:library" "pkg/rs/diagnostics" "pkg/rs/map-kdl" "pkg/rs/run-exec" "pkg/rs/run-model" "tools/relmap"
+    touches "context" "input:library" "pkg/rs/diagnostics" "pkg/rs/map-kdl" \
+            "pkg/rs/run-exec" "pkg/rs/run-model" "tools/relmap"
     commit "e956af5c6bc4af66c625d458acb7721ed3a5b8e3"
-    detail "An action declares the options of the request it takes, option NAME [value=#true] about=TEXT, and check, fix, test, install, run and plan take --option NAME or --option NAME=VALUE; relmap test and plan test take --filter EXPR, the option filter, which --work refuses (RELMAP-REQ018). An action maps an option into its arguments (when=\"option NAME\", {option.NAME}), its requirements, or its environment: an action's env now takes when= and unless=. A tool's env-drop still keeps the caller's own variable from its tasks; only what the action sets on an option the request names reaches them. An option no action in effect takes, or none the request plans, is refused (RELMAP-REQ036), as is a switch given a value or an option that carries one given none (RELMAP-REQ037). vet map reports an option a condition or placeholder names and the action does not declare (RELMAP-RUN004, RELMAP-RUN003), an option declared twice or filter declared as a switch (RELMAP-RUN026), and a configure of a tool that writes a conditional env (RELMAP-RUN008). scoped #true keeps an action off a request that names no path: asked for there, by label or by name, the request is refused (RELMAP-REQ038), otherwise it is skipped unscoped. The go library maps filter to go test's -run, race to -race, tags to -tags (golangci-lint's --build-tags) and goos and goarch to GOOS and GOARCH, for go.build, go.vet, go.golangci, go.test and go.staticcheck-lint; go.go's version probe reads the host's platform, go.test refuses tests built for one the host cannot run (tool-unusable), and go.build compiles them for it. rust.test maps filter to libtest's filter, node.vitest to --testNamePattern. list actions ends each line with the action's labels, its options and, for a scoped one, scoped."
+    detail """
+        An action declares the options of the request it takes, option NAME \
+        [value=#true] about=TEXT, and check, fix, test, install, run and plan take \
+        --option NAME or --option NAME=VALUE; relmap test and plan test take --filter \
+        EXPR, the option filter, which --work refuses (RELMAP-REQ018). An action maps \
+        an option into its arguments (when="option NAME", {option.NAME}), its \
+        requirements, or its environment: an action's env now takes when= and unless=. \
+        A tool's env-drop still keeps the caller's own variable from its tasks; only \
+        what the action sets on an option the request names reaches them. An option no \
+        action in effect takes, or none the request plans, is refused (RELMAP-REQ036), \
+        as is a switch given a value or an option that carries one given none \
+        (RELMAP-REQ037). vet map reports an option a condition or placeholder names \
+        and the action does not declare (RELMAP-RUN004, RELMAP-RUN003), an option \
+        declared twice or filter declared as a switch (RELMAP-RUN026), and a configure \
+        of a tool that writes a conditional env (RELMAP-RUN008). scoped #true keeps an \
+        action off a request that names no path: asked for there, by label or by name, \
+        the request is refused (RELMAP-REQ038), otherwise it is skipped unscoped. The \
+        go library maps filter to go test's -run, race to -race, tags to -tags \
+        (golangci-lint's --build-tags) and goos and goarch to GOOS and GOARCH, for \
+        go.build, go.vet, go.golangci, go.test and go.staticcheck-lint; go.go's \
+        version probe reads the host's platform, go.test refuses tests built for one \
+        the host cannot run (tool-unusable), and go.build compiles them for it. \
+        rust.test maps filter to libtest's filter, node.vitest to --testNamePattern. \
+        list actions ends each line with the action's labels, its options and, for a \
+        scoped one, scoped.
+        """
 }

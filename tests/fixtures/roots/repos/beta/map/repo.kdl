@@ -27,11 +27,11 @@ repo demo {
     // path:line:column: severity: message
     parser gcc format=lines {
         match #"^(?<path>[^:\s]+):(?<line>\d+):(?<column>\d+): (?<severity>error|warning): (?<message>.*)$"#
+        rule default="diag"
         severity {
             map error error
             map warning warn
         }
-        rule default="diag"
     }
     // ok N - name / not ok N - name
     parser tap format=lines {

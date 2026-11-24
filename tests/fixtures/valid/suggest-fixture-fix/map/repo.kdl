@@ -15,8 +15,12 @@ repo heron {
         check "grep" "-nHE" "[[:blank:]]+$" "{files}" {
             ok 1
             findings 0
-            parse core.matched-lines rule="trailing-whitespace" severity=warn message="Trailing whitespace" fixable=#true
+            parse core.matched-lines rule="trailing-whitespace" severity=warn \
+                    message="Trailing whitespace" fixable=#true
         }
-        fix "sh" "-c" #"for f; do sed -e 's/[[:blank:]]*$//' "$f" > "$f.tmp" && cat "$f.tmp" > "$f" && rm -f "$f.tmp"; done"# "sh" "{files}"
+        fix "sh" "-c" """
+            for f; do sed -e 's/[[:blank:]]*$//' "$f" > "$f.tmp" && cat "$f.tmp" > "$f" && \
+            rm -f "$f.tmp"; done
+            """ "sh" "{files}"
     }
 }

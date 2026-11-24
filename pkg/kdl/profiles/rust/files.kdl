@@ -16,7 +16,9 @@ profile rust layer=ecosystem {
     }
 
     file rustfmt-config format=toml default=off {
-        about "rustfmt's settings: the style edition of the workspace's edition, and the style"
+        about """
+            rustfmt's settings: the style edition of the workspace's edition, and the style
+            """
         path "rustfmt.toml" ".rustfmt.toml"
         for rust.rustfmt
         var edition {
@@ -24,11 +26,11 @@ profile rust layer=ecosystem {
             read toml "Cargo.toml" "package.edition"
             default "2015"
         }
-        content #"""
+        content """
             style_edition = "{var.edition}"
             max_width = "{style.rust-source.line-width}"
             tab_spaces = "{style.rust-source.indent-width}"
-            """#
+            """
     }
 
     file clippy-config format=toml default=off {

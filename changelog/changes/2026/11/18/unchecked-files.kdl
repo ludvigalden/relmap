@@ -4,5 +4,9 @@ change unchecked-files {
     impact public
     touches "tools/relmap" "pkg/rs/run-exec" "pkg/rs/run-model"
     commit "18f71dc680cea7140572269209397cfb19bec5e6"
-    detail "check and fix note how many files of the request no action in effect selects, naming the first few, and their JSON summary carries the count as unchecked. A map that runs nothing over most of a repository is no longer silently complete."
+    detail """
+        check and fix note how many files of the request no action in effect selects, \
+        naming the first few, and their JSON summary carries the count as unchecked. A \
+        map that runs nothing over most of a repository is no longer silently complete.
+        """
 }

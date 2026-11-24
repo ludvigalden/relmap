@@ -52,8 +52,8 @@ repo demo {
             parse demo.tap
         }
         work {
-            project "sub/marker"
             test-names "probe"
+            project "sub/marker"
         }
     }
 }

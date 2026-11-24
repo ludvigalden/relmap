@@ -6,8 +6,8 @@ repo tern {
         on files {
             classes rust-source
         }
-        concern format
         config ".otherfmt.toml" required=#true
+        concern format
         check "otherfmt" "--check" "{files}"
         fix "otherfmt" "{files}"
     }

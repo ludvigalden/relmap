@@ -13,7 +13,8 @@ profile core layer=core {
         tag docs description="Prose for readers"
         tag generated description="Produced by a tool, never edited by hand"
         tag data description="Records and samples a program reads"
-        tag asset description="Media a build ships as it is: images, fonts, audio, video"
+        tag asset \
+                description="Media a build ships as it is: images, fonts, audio, video"
         // relmap gives this tag to every file of an area declared
         // role=fixture: data kept as it is, whatever its class.
         tag fixture parent=test description="Data of an area declared as fixture data"
@@ -42,10 +43,26 @@ profile core layer=core {
         tags config
         glob ".yamllint"
     }
-    // KDL documents, relmap's own map and changelog among them.
+    // KDL documents. A class that names a schema has its files read,
+    // and formatted (core.kdl-format), under it.
     class kdl-config {
         tags config
         glob "*.kdl"
+    }
+    // relmap's own documents at the root, under the schemas relmap
+    // carries: a map (and its local layer), and a changelog's
+    // configuration and records.
+    class relmap-map {
+        tags config
+        glob "map/**/*.kdl" "map.local/**/*.kdl"
+        overrides kdl-config
+        schema "$relmap/schemas/map/root.kdl"
+    }
+    class relmap-changelog {
+        tags config
+        glob "changelog/**/*.kdl"
+        overrides kdl-config
+        schema "$relmap/schemas/changelog/root.kdl"
     }
     class markdown {
         tags docs source
@@ -56,7 +73,8 @@ profile core layer=core {
     // a license written as markdown is license text first.
     class license-text {
         tags docs
-        glob "LICENSE" "LICENSE.*" "LICENSE-*" "LICENCE" "LICENCE.*" "LICENCE-*" "COPYING" "COPYING.*" "OFL.txt" "OFL-*.txt"
+        glob "LICENSE" "LICENSE.*" "LICENSE-*" "LICENCE" "LICENCE.*" "LICENCE-*" \
+                "COPYING" "COPYING.*" "OFL.txt" "OFL-*.txt"
         overrides markdown
     }
     class csv-data {
@@ -85,8 +103,8 @@ profile core layer=core {
     }
     class shell-executable {
         tags code source
-        content #"\A#!\s*(?:/usr)?/bin/(?:env\s+)?(?:ba|da|k)?sh\b"#
         overrides shell-script
+        content #"\A#!\s*(?:/usr)?/bin/(?:env\s+)?(?:ba|da|k)?sh\b"#
     }
     // Archives and ebooks, kept as they are: no text check reads them.
     class ebook {
@@ -146,7 +164,8 @@ profile core layer=core {
     // What git and editors read for the whole tree.
     class vcs-config {
         tags config
-        glob ".gitignore" ".gitattributes" ".gitmodules" ".mailmap" ".git-blame-ignore-revs"
+        glob ".gitignore" ".gitattributes" ".gitmodules" ".mailmap" \
+                ".git-blame-ignore-revs"
     }
     class editor-config {
         tags config
@@ -156,7 +175,8 @@ profile core layer=core {
     // configuration.
     class ignore-list {
         tags config
-        glob ".dockerignore" ".prettierignore" ".eslintignore" ".stylelintignore" ".npmignore" ".vercelignore" ".gcloudignore" ".vscodeignore"
+        glob ".dockerignore" ".prettierignore" ".eslintignore" ".stylelintignore" \
+                ".npmignore" ".vercelignore" ".gcloudignore" ".vscodeignore"
     }
     // Prettier's configuration without an extension, JSON or YAML.
     class prettier-config {
@@ -188,7 +208,9 @@ profile core layer=core {
     // Media is shipped as it is: no text check reads it.
     class media {
         tags asset
-        glob "*.png" "*.jpg" "*.jpeg" "*.gif" "*.webp" "*.avif" "*.ico" "*.bmp" "*.tif" "*.tiff" "*.svg" "*.mp4" "*.webm" "*.mov" "*.mp3" "*.wav" "*.ogg" "*.woff" "*.woff2" "*.ttf" "*.otf" "*.eot" "*.pdf"
+        glob "*.png" "*.jpg" "*.jpeg" "*.gif" "*.webp" "*.avif" "*.ico" "*.bmp" "*.tif" \
+                "*.tiff" "*.svg" "*.mp4" "*.webm" "*.mov" "*.mp3" "*.wav" "*.ogg" "*.woff" \
+                "*.woff2" "*.ttf" "*.otf" "*.eot" "*.pdf"
     }
 
     // ---- credentials ------------------------------------------------------
@@ -197,7 +219,9 @@ profile core layer=core {
     // task whose action does not declare one never sees it, under the
     // default --env inherit as under --env clean, unless --env-allow
     // passes it. Every run library reaches this document.
-    withhold "*_TOKEN" "*_TOKENS" "*_SECRET" "*_SECRET_KEY" "*_SECRETS" "*_API_KEY" "*_APIKEY"
-    withhold "*_ACCESS_KEY" "*_ACCESS_KEY_ID" "*_PRIVATE_KEY" "*_PASSWORD" "*_PASSWD" "*_PASSPHRASE"
+    withhold "*_TOKEN" "*_TOKENS" "*_SECRET" "*_SECRET_KEY" "*_SECRETS" "*_API_KEY" \
+            "*_APIKEY"
+    withhold "*_ACCESS_KEY" "*_ACCESS_KEY_ID" "*_PRIVATE_KEY" "*_PASSWORD" \
+            "*_PASSWD" "*_PASSPHRASE"
     withhold "*_CREDENTIALS" "*_LICENSE_KEY" "*_CLIENT_SECRET" "*_PAT"
 }

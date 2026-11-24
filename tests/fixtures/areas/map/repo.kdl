@@ -20,7 +20,7 @@ repo heron {
     class generated-rust {
         tags generated
         glob "*.rs"
-        content #"\A// @generated"#
         overrides rust-source
+        content #"\A// @generated"#
     }
 }

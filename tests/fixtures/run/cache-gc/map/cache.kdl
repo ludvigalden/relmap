@@ -7,7 +7,10 @@ repo demo {
     }
     action collect kind=lint tool=demo.stub {
         on repo
-        check "sh" "-c" "echo data > \"$STUB_CO_CACHE/f\"; echo data > \"$STUB_USER_CACHE/f\"; relmap store gc --older-than 0 > gc.log" {
+        check "sh" "-c" """
+            echo data > "$STUB_CO_CACHE/f"; echo data > "$STUB_USER_CACHE/f"; relmap store \
+            gc --older-than 0 > gc.log
+            """ {
             ok 0
         }
     }

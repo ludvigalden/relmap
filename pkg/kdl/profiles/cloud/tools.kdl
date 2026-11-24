@@ -13,8 +13,9 @@ profile cloud layer=ecosystem {
 
     tool python3 {
         about "The host's Python 3, which the Azure CLI is installed with"
+        require "{fact.version}" at-least="3.10" \
+                why="the Azure CLI supports Python 3.10 and later"
         version "python3" "--version" match=#"Python (?<version>\d+\.\d+\.\d+)"#
-        require "{fact.version}" at-least="3.10" why="the Azure CLI supports Python 3.10 and later"
         provide host
     }
     // Tags of version 2 only. The archive is signed with the key AWS
@@ -22,31 +23,26 @@ profile cloud layer=ecosystem {
     // 475C, valid until 2027-07-01), which the library carries.
     tool awscli {
         about "The AWS CLI, version 2"
-        version "aws" "--version" match=#"aws-cli/(?<version>\d+\.\d+\.\d+)"#
-        versions git "https://github.com/aws/aws-cli" tag=#"^(?<version>2\.\d+\.\d+)$"# require-asset=#true
-        default-version "2.40.2"
         env AWS_PAGER ""
-        // Credentials: access keys, or the profiles and single sign-on
-        // cache under ~/.aws.
-        secret-name AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY AWS_SESSION_TOKEN
-        login "~/.aws/credentials" {
-            hint "aws configure"
-        }
-        login "~/.aws/sso/cache" {
-            hint "aws sso login"
-        }
+        version "aws" "--version" match=#"aws-cli/(?<version>\d+\.\d+\.\d+)"#
+        versions git "https://github.com/aws/aws-cli" tag=#"^(?<version>2\.\d+\.\d+)$"# \
+                require-asset=#true
+        default-version "2.40.2"
         provide host
         // The installer the archive carries lays the CLI out under the
         // prefix, its launcher a link to where it was laid out; the
         // installer is removed once it ran.
         provide recipe relocatable=#false when="os linux" {
+            size "75MB"
             fetch "https://awscli.amazonaws.com/awscli-exe-linux-{arch}-{version}.zip" {
                 arch x64="x86_64" arm64="aarch64"
-                signature pgp "https://awscli.amazonaws.com/awscli-exe-linux-{arch}-{version}.zip.sig" keyring="$relmap/profiles/cloud/awscli.asc"
+                signature pgp \
+                        "https://awscli.amazonaws.com/awscli-exe-linux-{arch}-{version}.zip.sig" \
+                        keyring="$relmap/profiles/cloud/awscli.asc"
             }
-            size "75MB"
             unpack unzip
-            run "{prefix}/aws/install" "--install-dir" "{prefix}/aws-cli" "--bin-dir" "{prefix}/bin"
+            run "{prefix}/aws/install" "--install-dir" "{prefix}/aws-cli" "--bin-dir" \
+                    "{prefix}/bin"
             run "rm" "-rf" "{prefix}/aws"
             bin aws "bin/aws"
         }
@@ -56,85 +52,100 @@ profile cloud layer=ecosystem {
             unpack pkg
             bin aws "aws-cli.pkg/Payload/aws-cli/aws"
         }
+        // Credentials: access keys, or the profiles and single sign-on
+        // cache under ~/.aws.
+        secret-name AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY AWS_SESSION_TOKEN
+        login "~/.aws/credentials" {
+            hint "aws configure"
+        }
+        login "~/.aws/sso/cache" {
+            hint "aws sso login"
+        }
     }
     // Its tags are azure-cli-X.Y.Z; the package index serves every version.
     tool azure-cli {
         about "The Azure CLI"
-        version "az" "version" "--output" "json" match=#"\"azure-cli\":\s*\"(?<version>\d+\.\d+\.\d+)\""#
-        versions git "https://github.com/Azure/azure-cli" tag=#"^azure-cli-(?<version>\d+\.\d+\.\d+)$"#
-        default-version "2.92.0"
         env AZURE_CORE_COLLECT_TELEMETRY "false"
         env AZURE_CORE_NO_COLOR "true"
         env AZURE_CORE_ONLY_SHOW_ERRORS "true"
+        version "az" "version" "--output" "json" \
+                match=#"\"azure-cli\":\s*\"(?<version>\d+\.\d+\.\d+)\""#
+        versions git "https://github.com/Azure/azure-cli" \
+                tag=#"^azure-cli-(?<version>\d+\.\d+\.\d+)$"#
+        default-version "2.92.0"
+        provide host
+        // Linux has no release archive: the CLI is a Python package,
+        // installed into a virtual environment of its own whose scripts
+        // name the interpreter by its absolute path.
+        provide recipe relocatable=#false {
+            // What the environment holds once installed.
+            size "720MB"
+            run "python3" "-m" "venv" "{prefix}"
+            run "{prefix}/bin/python" "-m" "pip" "install" "--quiet" \
+                    "--disable-pip-version-check" "--no-cache-dir" "azure-cli=={version}"
+            bin az "bin/az"
+            requires cloud.python3
+        }
         // Credentials: the login az keeps under ~/.azure; the DevOps
         // extension reads a token.
         secret-name AZURE_DEVOPS_EXT_PAT
         login "~/.azure/msal_token_cache.json" {
             hint "az login"
         }
-        provide host
-        // Linux has no release archive: the CLI is a Python package,
-        // installed into a virtual environment of its own whose scripts
-        // name the interpreter by its absolute path.
-        provide recipe relocatable=#false {
-            requires cloud.python3
-            run "python3" "-m" "venv" "{prefix}"
-            run "{prefix}/bin/python" "-m" "pip" "install" "--quiet" "--disable-pip-version-check" "--no-cache-dir" "azure-cli=={version}"
-            // What the environment holds once installed.
-            size "720MB"
-            bin az "bin/az"
-        }
     }
     // Its calendar-versioned tags of 2023 are not releases of this line.
     tool flyctl {
         about "flyctl, the Fly.io CLI"
-        version "flyctl" "version" match=#"v(?<version>\d+\.\d+\.\d+)"#
-        versions git "https://github.com/superfly/flyctl" tag=#"^v(?<version>\d{1,3}\.\d+\.\d+)$"# require-asset=#true
-        default-version "0.5.10"
         env FLY_NO_UPDATE_CHECK "1"
-        // Credentials: an API token, or the login under ~/.fly.
-        secret-name FLY_API_TOKEN FLY_ACCESS_TOKEN
-        login "~/.fly/config.yml" {
-            hint "fly auth login"
-        }
+        version "flyctl" "version" match=#"v(?<version>\d+\.\d+\.\d+)"#
+        versions git "https://github.com/superfly/flyctl" \
+                tag=#"^v(?<version>\d{1,3}\.\d+\.\d+)$"# require-asset=#true
+        default-version "0.5.10"
         provide host
         provide recipe {
+            size "52MB"
             fetch "https://github.com/superfly/flyctl/releases/download/v{version}/flyctl_{version}_{os}_{arch}.tar.gz" {
                 os linux="Linux" macos="macOS"
                 arch x64="x86_64" arm64="arm64"
                 sha256-from "https://github.com/superfly/flyctl/releases/download/v{version}/flyctl_{version}_checksums.txt"
             }
-            size "52MB"
             unpack tar as="bin"
             bin flyctl "bin/flyctl"
+        }
+        // Credentials: an API token, or the login under ~/.fly.
+        secret-name FLY_API_TOKEN FLY_ACCESS_TOKEN
+        login "~/.fly/config.yml" {
+            hint "fly auth login"
         }
     }
     // Its channel names the current release only; the archive publishes no
     // digest. It runs on the host's Python.
     tool gcloud {
         about "The Google Cloud CLI"
-        version "gcloud" "version" match=#"Google Cloud SDK (?<version>\d+\.\d+\.\d+)"#
-        versions json "https://dl.google.com/dl/cloudsdk/channels/rapid/components-2.json" path="version"
-        default-version "593.0.0"
         env CLOUDSDK_CORE_DISABLE_PROMPTS "1"
         env CLOUDSDK_COMPONENT_MANAGER_DISABLE_UPDATE_CHECK "true"
         env CLOUDSDK_CORE_DISABLE_USAGE_REPORTING "true"
         needs cloud.python3
+        version "gcloud" "version" match=#"Google Cloud SDK (?<version>\d+\.\d+\.\d+)"#
+        versions json \
+                "https://dl.google.com/dl/cloudsdk/channels/rapid/components-2.json" \
+                path="version"
+        default-version "593.0.0"
+        provide host
+        provide recipe {
+            size "95MB"
+            fetch "https://dl.google.com/dl/cloudsdk/channels/rapid/downloads/google-cloud-cli-{version}-{os}-{arch}.tar.gz" {
+                os linux="linux" macos="darwin"
+                arch x64="x86_64" arm64="arm"
+            }
+            unpack tar strip=1
+            bin gcloud "bin/gcloud"
+        }
         // Credentials: the login gcloud keeps in its configuration
         // directory, or an access token.
         secret-name CLOUDSDK_AUTH_ACCESS_TOKEN
         login "~/.config/gcloud/credentials.db" {
             hint "gcloud auth login"
-        }
-        provide host
-        provide recipe {
-            fetch "https://dl.google.com/dl/cloudsdk/channels/rapid/downloads/google-cloud-cli-{version}-{os}-{arch}.tar.gz" {
-                os linux="linux" macos="darwin"
-                arch x64="x86_64" arm64="arm"
-            }
-            size "95MB"
-            unpack tar strip=1
-            bin gcloud "bin/gcloud"
         }
     }
     tool octopus {
@@ -142,36 +153,36 @@ profile cloud layer=ecosystem {
         version "octopus" "version" match=#"(?<version>\d+\.\d+\.\d+)"#
         versions git "https://github.com/OctopusDeploy/cli" require-asset=#true
         default-version "2.31.1"
-        // Credentials: an API key or access token beside OCTOPUS_URL.
-        secret-name OCTOPUS_API_KEY OCTOPUS_ACCESS_TOKEN
         provide host
         provide recipe {
+            size "6MB"
             fetch "https://github.com/OctopusDeploy/cli/releases/download/v{version}/octopus_{version}_{os}_{arch}.tar.gz" {
                 os linux="linux" macos="macOS"
                 arch x64="amd64" arm64="arm64"
                 sha256-from "https://github.com/OctopusDeploy/cli/releases/download/v{version}/octopus_{version}_SHA256SUMS"
             }
-            size "6MB"
             unpack tar as="bin"
             bin octopus "bin/octopus"
         }
+        // Credentials: an API key or access token beside OCTOPUS_URL.
+        secret-name OCTOPUS_API_KEY OCTOPUS_ACCESS_TOKEN
     }
     tool packer {
         about "Packer, machine images from templates"
+        env CHECKPOINT_DISABLE "1"
         version "packer" "version" match=#"Packer v(?<version>\d+\.\d+\.\d+)"#
         versions git "https://github.com/hashicorp/packer" require-asset=#true
         default-version "1.16.2"
-        env CHECKPOINT_DISABLE "1"
-        cache plugins env=PACKER_PLUGIN_PATH scope=user
         prune "packer_cache"
+        cache plugins env=PACKER_PLUGIN_PATH scope=user
         provide host
         provide recipe {
+            size "34MB"
             fetch "https://releases.hashicorp.com/packer/{version}/packer_{version}_{os}_{arch}.zip" {
                 os linux="linux" macos="darwin"
                 arch x64="amd64" arm64="arm64"
                 sha256-from "https://releases.hashicorp.com/packer/{version}/packer_{version}_SHA256SUMS"
             }
-            size "34MB"
             unpack unzip as="bin"
             bin packer "bin/packer"
         }
@@ -195,7 +206,7 @@ profile cloud layer=ecosystem {
     // `packer validate`: an `Error: SUMMARY` line, then `  on FILE line
     // N` where it is.
     parser packer-validate format=lines {
-        header #"^Error: (?<message>.+)$"#
+        header "^Error: (?<message>.+)$"
         match #"^\s+on (?<path>\S+) line (?<line>\d+)"#
         rule default="validate"
         severity default=error
@@ -206,15 +217,16 @@ profile cloud layer=ecosystem {
     // 3: templates differ, each listed; 1: one does not parse.
     action packer-fmt kind=format tool=cloud.packer {
         about "Formats Packer templates with packer fmt"
-        concern format
         on files {
             classes packer-template
             not-tags generated fixture
         }
+        concern format
         check "packer" "fmt" "-check" "{files}" {
             ok 0
             findings 1 3
-            parse cloud.packer-fmt rule="format" severity=error message="File is not formatted" fixable=#true
+            parse cloud.packer-fmt rule="format" severity=error \
+                    message="File is not formatted" fixable=#true
             parse cloud.packer-fmt-errors
         }
         fix "packer" "fmt" "{files}"
@@ -237,7 +249,6 @@ profile cloud layer=ecosystem {
         }
     }
 
-
     // ---- credentials ----------------------------------------------------------
 
     // A short-lived OAuth access token of the account gcloud is logged
@@ -246,8 +257,8 @@ profile cloud layer=ecosystem {
     // secret GOOGLE_OAUTH_ACCESS_TOKEN { from cloud.gcloud-token }.
     secret-source gcloud-token tool=cloud.gcloud {
         about "An access token of the gcloud login"
-        network #true
         run "gcloud" "auth" "print-access-token"
+        network #true
     }
     // ---- deployments ---------------------------------------------------------
 
@@ -312,15 +323,8 @@ profile cloud layer=ecosystem {
     action cloud-run-deploy kind=deploy tool=cloud.gcloud {
         about "Deploys a Cloud Run service per deployment by image digest"
         on repo
-        network #true
         timeout "20m"
-        secret "GOOGLE_*" {
-            optional #true
-        }
-        secret "CLOUDSDK_*" {
-            optional #true
-        }
-        probe "sh" "-c" #"""
+        probe "sh" "-c" """
             set -e
             service=$(gcloud run services describe "$RELMAP_DEPLOY_NAME" --region "$1" --format=json)
             SERVICE="$service" exec python3 -c '
@@ -338,11 +342,21 @@ profile cloud layer=ecosystem {
                 detail = "the newest revision %s is%s the ready one (Ready %s), and %s serves the traffic" % (
                     created, "" if created == served else " not", ready, ", ".join(str(t) for t in traffic) or "no revision")
             print(json.dumps({{"probe": {{"svc": svc, "state": state, "detail": detail}}}}))'
-            """# "sh" "{deploy.setting.region}" {
+            """ "sh" "{deploy.setting.region}" {
             parse cloud.cloud-run-live
-            outcome absent exit=1 match="Cannot find service|could not be found|NOT_FOUND" stream=stderr
+            outcome absent exit=1 match="Cannot find service|could not be found|NOT_FOUND" \
+                    stream=stderr
         }
-        apply "gcloud" "run" "deploy" "{deploy.deployment}" "--image" "{deploy.image}" "--region" "{deploy.setting.region}" "--update-env-vars" "RELMAP_VERSION={deploy.version},RELMAP_BUILD={deploy.build}" "--quiet"
+        apply "gcloud" "run" "deploy" "{deploy.deployment}" "--image" "{deploy.image}" \
+                "--region" "{deploy.setting.region}" "--update-env-vars" \
+                "RELMAP_VERSION={deploy.version},RELMAP_BUILD={deploy.build}" "--quiet"
+        network #true
+        secret "GOOGLE_*" {
+            optional #true
+        }
+        secret "CLOUDSDK_*" {
+            optional #true
+        }
     }
     // Lambda: the function's image updated, then tagged. The image must
     // be in ECR, in the function's region, and the repository's policy
@@ -350,8 +364,21 @@ profile cloud layer=ecosystem {
     action lambda-deploy kind=deploy tool=cloud.awscli {
         about "Updates a Lambda function's image per deployment and tags it"
         on repo
-        network #true
         timeout "20m"
+        probe "aws" "lambda" "get-function" "--function-name" "{deploy.deployment}" \
+                "--query" "{{fn: {{tags: Tags, modified: Configuration.LastModified}}}}" \
+                "--output" "json" {
+            parse cloud.lambda-live
+            outcome absent exit=254 match="ResourceNotFoundException" stream=stderr
+        }
+        apply "sh" "-c" """
+            arn=$(aws lambda update-function-code --function-name "$RELMAP_DEPLOY_NAME" \
+            --image-uri "$RELMAP_DEPLOY_IMAGE" --query FunctionArn --output text) && aws \
+            lambda wait function-updated --function-name "$RELMAP_DEPLOY_NAME" && exec aws \
+            lambda tag-resource --resource "$arn" --tags \
+            "relmap-version=$RELMAP_DEPLOY_VERSION,relmap-build=$RELMAP_DEPLOY_BUILD"
+            """
+        network #true
         secret "AWS_*" {
             optional #true
         }
@@ -361,11 +388,6 @@ profile cloud layer=ecosystem {
         secret ACTIONS_ID_TOKEN_REQUEST_URL {
             optional #true
         }
-        probe "aws" "lambda" "get-function" "--function-name" "{deploy.deployment}" "--query" "{{fn: {{tags: Tags, modified: Configuration.LastModified}}}}" "--output" "json" {
-            parse cloud.lambda-live
-            outcome absent exit=254 match="ResourceNotFoundException" stream=stderr
-        }
-        apply "sh" "-c" #"arn=$(aws lambda update-function-code --function-name "$RELMAP_DEPLOY_NAME" --image-uri "$RELMAP_DEPLOY_IMAGE" --query FunctionArn --output text) && aws lambda wait function-updated --function-name "$RELMAP_DEPLOY_NAME" && exec aws lambda tag-resource --resource "$arn" --tags "relmap-version=$RELMAP_DEPLOY_VERSION,relmap-build=$RELMAP_DEPLOY_BUILD""#
     }
     // ECS: a revision of the service's task definition with one
     // container's image replaced by the digest (the `container` setting,
@@ -376,24 +398,16 @@ profile cloud layer=ecosystem {
     // still stabilises, on the old revision, fails the check after it.
     // Either way the deploy fails, untagged.
     action ecs-deploy kind=deploy tool=cloud.awscli {
-        about "Moves an ECS service per deployment to a task definition of the image digest"
+        about """
+            Moves an ECS service per deployment to a task definition of the image digest
+            """
         on repo
-        network #true
         timeout "30m"
-        needs-tool cloud.python3
-        secret "AWS_*" {
-            optional #true
-        }
-        secret ACTIONS_ID_TOKEN_REQUEST_TOKEN {
-            optional #true
-        }
-        secret ACTIONS_ID_TOKEN_REQUEST_URL {
-            optional #true
-        }
-        probe "aws" "ecs" "describe-services" "--cluster" "{deploy.setting.cluster}" "--services" "{deploy.deployment}" "--include" "TAGS" "--output" "json" {
+        probe "aws" "ecs" "describe-services" "--cluster" "{deploy.setting.cluster}" \
+                "--services" "{deploy.deployment}" "--include" "TAGS" "--output" "json" {
             parse cloud.ecs-live
         }
-        apply "sh" "-c" #"""
+        apply "sh" "-c" """
             set -e
             cluster="$1"
             current=$(aws ecs describe-services --cluster "$cluster" --services "$RELMAP_DEPLOY_NAME" --query 'services[0].taskDefinition' --output text)
@@ -432,7 +446,18 @@ profile cloud layer=ecosystem {
               exit 1
             fi
             exec aws ecs tag-resource --resource-arn "$service" --tags "key=relmap-version,value=$RELMAP_DEPLOY_VERSION" "key=relmap-build,value=$RELMAP_DEPLOY_BUILD"
-            """# "sh" "{deploy.setting.cluster}"
+            """ "sh" "{deploy.setting.cluster}"
+        network #true
+        needs-tool cloud.python3
+        secret "AWS_*" {
+            optional #true
+        }
+        secret ACTIONS_ID_TOKEN_REQUEST_TOKEN {
+            optional #true
+        }
+        secret ACTIONS_ID_TOKEN_REQUEST_URL {
+            optional #true
+        }
     }
     // Container Apps: the app's image updated, then the stamp merged into
     // its tags (update --tags would replace them all). The probe reads
@@ -441,14 +466,7 @@ profile cloud layer=ecosystem {
     action container-app-deploy kind=deploy tool=cloud.azure-cli {
         about "Updates an Azure Container App per deployment by image digest"
         on repo
-        network #true
         timeout "20m"
-        secret "ARM_*" {
-            optional #true
-        }
-        secret "AZURE_*" {
-            optional #true
-        }
         probe "sh" "-c" #"""
             out=$(az containerapp show --name "$RELMAP_DEPLOY_NAME" --resource-group "$1" --query '{{app: {{tags: tags, modified: systemData.lastModifiedAt}}}}' --output json) || exit
             printf '%s\n' "$out" | sed -E 's/("modified":[[:space:]]*"[0-9]+-[0-9]+-[0-9]+T[0-9]+:[0-9]+:[0-9]+(\.[0-9]+)?)"/\1Z"/'
@@ -456,11 +474,18 @@ profile cloud layer=ecosystem {
             parse cloud.container-app-live
             outcome absent exit=3 match="ResourceNotFound|was not found" stream=stderr
         }
-        apply "sh" "-c" #"""
+        apply "sh" "-c" """
             set -e
             id=$(az containerapp update --name "$RELMAP_DEPLOY_NAME" --resource-group "$1" --image "$RELMAP_DEPLOY_IMAGE" --query id --output tsv)
             exec az tag update --resource-id "$id" --operation Merge --tags "relmap-version=$RELMAP_DEPLOY_VERSION" "relmap-build=$RELMAP_DEPLOY_BUILD" --output none
-            """# "sh" "{deploy.setting.resource-group}"
+            """ "sh" "{deploy.setting.resource-group}"
+        network #true
+        secret "ARM_*" {
+            optional #true
+        }
+        secret "AZURE_*" {
+            optional #true
+        }
     }
 
     // ---- run ----------------------------------------------------------------
@@ -468,6 +493,7 @@ profile cloud layer=ecosystem {
     action awscli-run kind=run tool=cloud.awscli {
         about "Runs aws with the arguments given after --"
         on repo
+        run "aws"
         secret AWS_ACCESS_KEY_ID {
             optional #true
         }
@@ -477,45 +503,44 @@ profile cloud layer=ecosystem {
         secret AWS_SESSION_TOKEN {
             optional #true
         }
-        run "aws"
     }
     action azure-cli-run kind=run tool=cloud.azure-cli {
         about "Runs az with the arguments given after --"
         on repo
+        run "az"
         secret AZURE_DEVOPS_EXT_PAT {
             optional #true
         }
-        run "az"
     }
     action flyctl-run kind=run tool=cloud.flyctl {
         about "Runs flyctl with the arguments given after --"
         on repo
+        run "flyctl"
         secret FLY_API_TOKEN {
             optional #true
         }
         secret FLY_ACCESS_TOKEN {
             optional #true
         }
-        run "flyctl"
     }
     action gcloud-run kind=run tool=cloud.gcloud {
         about "Runs gcloud with the arguments given after --"
         on repo
+        run "gcloud"
         secret CLOUDSDK_AUTH_ACCESS_TOKEN {
             optional #true
         }
-        run "gcloud"
     }
     action octopus-run kind=run tool=cloud.octopus {
         about "Runs octopus with the arguments given after --"
         on repo
+        run "octopus"
         secret OCTOPUS_API_KEY {
             optional #true
         }
         secret OCTOPUS_ACCESS_TOKEN {
             optional #true
         }
-        run "octopus"
     }
     action packer-run kind=run tool=cloud.packer {
         about "Runs packer with the arguments given after --"

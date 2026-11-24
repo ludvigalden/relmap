@@ -4,5 +4,12 @@ change empty-download-fails-closed {
     impact public
     touches "@repo"
     commit "1bf24cbaac344f578756fd3150ac09b57fc01a79"
-    detail "actions/download-artifact succeeds with nothing when its pattern matches no artifact. release-github's stage step, release-mint (for a release that names files), release-npm, release-oci, release-object-store, and deploy-apply's evidence and files directories now fail when such a directory holds no file, and the message names the download pattern as the likely cause. The deploy library's README no longer claims that such a download fails."
+    detail """
+        actions/download-artifact succeeds with nothing when its pattern matches no \
+        artifact. release-github's stage step, release-mint (for a release that names \
+        files), release-npm, release-oci, release-object-store, and deploy-apply's \
+        evidence and files directories now fail when such a directory holds no file, \
+        and the message names the download pattern as the likely cause. The deploy \
+        library's README no longer claims that such a download fails.
+        """
 }

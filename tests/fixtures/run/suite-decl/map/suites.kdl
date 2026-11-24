@@ -38,10 +38,10 @@ repo demo {
         root "cases"
         discover static files "*.txt"
         select case
-        requires stack
-        tags sign-in
         exercises "src"
         uses "worlds/**"
+        requires stack
+        tags sign-in
         whole allow
     }
 

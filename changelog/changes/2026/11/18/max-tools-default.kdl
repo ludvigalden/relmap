@@ -5,5 +5,10 @@ change max-tools-default {
     touches "tools/relmap" "pkg/rs/run-exec"
     commit "fd71ff96a65804cdb8b92eee119de13f2517d83d"
     commit "fd71ff96a65804cdb8b92eee119de13f2517d83d"
-    detail "At most two tool processes ran at once unless --max-tools said more. The default is now the processors the process may use (CPU affinity and a cgroup quota considered), 2 where that cannot be read, and --help shows it; exclusive keys, slots and memory claims still keep heavy tools apart."
+    detail """
+        At most two tool processes ran at once unless --max-tools said more. The \
+        default is now the processors the process may use (CPU affinity and a cgroup \
+        quota considered), 2 where that cannot be read, and --help shows it; exclusive \
+        keys, slots and memory claims still keep heavy tools apart.
+        """
 }

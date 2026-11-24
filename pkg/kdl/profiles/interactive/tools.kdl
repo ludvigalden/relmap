@@ -15,12 +15,16 @@ profile interactive layer=ecosystem {
     import "../core/parsers.kdl" repeated=coalesce
 
     tool claude-code {
-        about "Anthropic's agentic coding tool for the terminal; needs an account beyond --version"
-        version "claude" "--version" match=#"(?<version>\d+\.\d+\.\d+)"#
-        versions json "https://registry.npmjs.org/@anthropic-ai%2Fclaude-code" keys=#true path="versions" alias-path="dist-tags"
-        default-version "2.1.311"
+        about """
+            Anthropic's agentic coding tool for the terminal; needs an account beyond \
+            --version
+            """
         env DISABLE_AUTOUPDATER "1"
         env DISABLE_TELEMETRY "1"
+        version "claude" "--version" match=#"(?<version>\d+\.\d+\.\d+)"#
+        versions json "https://registry.npmjs.org/@anthropic-ai%2Fclaude-code" \
+                path="versions" alias-path="dist-tags" keys=#true
+        default-version "2.1.311"
         provide host
         // The package of the same name is a launcher that copies one of
         // these per-platform native packages into place on install; the
@@ -31,9 +35,10 @@ profile interactive layer=ecosystem {
                 os linux="linux" macos="darwin"
                 arch x64="x64" arm64="arm64"
                 libc gnu="" musl="-musl"
-                sha512-from "https://registry.npmjs.org/@anthropic-ai/claude-code-{os}-{arch}{libc}" format=json path="versions.{version}.dist.integrity" encoding=sri
+                sha512-from "https://registry.npmjs.org/@anthropic-ai/claude-code-{os}-{arch}{libc}" \
+                        format=json path="versions.{version}.dist.integrity" encoding=sri
             }
-            unpack tar strip=1 as="bin"
+            unpack tar as="bin" strip=1
             bin claude "bin/claude"
         }
     }
@@ -47,7 +52,9 @@ profile interactive layer=ecosystem {
         // recorded in the local lock and every later one checked.
         provide recipe {
             fetch "https://github.com/ClementTsang/bottom/releases/download/{version}/bottom_{triple}.tar.gz" {
-                triple linux-x64="x86_64-unknown-linux-gnu" linux-arm64="aarch64-unknown-linux-gnu" macos-x64="x86_64-apple-darwin" macos-arm64="aarch64-apple-darwin"
+                triple linux-x64="x86_64-unknown-linux-gnu" \
+                        linux-arm64="aarch64-unknown-linux-gnu" macos-x64="x86_64-apple-darwin" \
+                        macos-arm64="aarch64-apple-darwin"
             }
             unpack tar as="bin"
             bin btm "bin/btm"
@@ -105,10 +112,12 @@ profile interactive layer=ecosystem {
         provide host
         provide recipe {
             fetch "https://github.com/ynqa/jnv/releases/download/v{version}/jnv-{triple}.tar.xz" {
-                triple linux-x64="x86_64-unknown-linux-gnu" linux-arm64="aarch64-unknown-linux-gnu" macos-x64="x86_64-apple-darwin" macos-arm64="aarch64-apple-darwin"
+                triple linux-x64="x86_64-unknown-linux-gnu" \
+                        linux-arm64="aarch64-unknown-linux-gnu" macos-x64="x86_64-apple-darwin" \
+                        macos-arm64="aarch64-apple-darwin"
                 sha256-from "{url}.sha256"
             }
-            unpack tar strip=1 as="bin"
+            unpack tar as="bin" strip=1
             bin jnv "bin/jnv"
         }
     }
@@ -137,10 +146,13 @@ profile interactive layer=ecosystem {
         provide host
         provide recipe {
             fetch "https://github.com/nushell/nushell/releases/download/{version}/nu-{version}-{triple}.tar.gz" {
-                triple linux-x64="x86_64-unknown-linux-gnu" linux-arm64="aarch64-unknown-linux-gnu" macos-x64="x86_64-apple-darwin" macos-arm64="aarch64-apple-darwin"
-                sha256-from "https://github.com/nushell/nushell/releases/download/{version}/SHA256SUMS" format=list name="{file}"
+                triple linux-x64="x86_64-unknown-linux-gnu" \
+                        linux-arm64="aarch64-unknown-linux-gnu" macos-x64="x86_64-apple-darwin" \
+                        macos-arm64="aarch64-apple-darwin"
+                sha256-from "https://github.com/nushell/nushell/releases/download/{version}/SHA256SUMS" \
+                        format=list name="{file}"
             }
-            unpack tar strip=1 as="bin"
+            unpack tar as="bin" strip=1
             bin nu "bin/nu"
         }
     }
@@ -154,7 +166,9 @@ profile interactive layer=ecosystem {
         // recorded in the local lock and every later one checked.
         provide recipe {
             fetch "https://github.com/zellij-org/zellij/releases/download/v{version}/zellij-{triple}.tar.gz" {
-                triple linux-x64="x86_64-unknown-linux-musl" linux-arm64="aarch64-unknown-linux-musl" macos-x64="x86_64-apple-darwin" macos-arm64="aarch64-apple-darwin"
+                triple linux-x64="x86_64-unknown-linux-musl" \
+                        linux-arm64="aarch64-unknown-linux-musl" macos-x64="x86_64-apple-darwin" \
+                        macos-arm64="aarch64-apple-darwin"
             }
             unpack tar as="bin"
             bin zellij "bin/zellij"
@@ -169,56 +183,56 @@ profile interactive layer=ecosystem {
     action claude-code-run kind=run tool=interactive.claude-code {
         about "Runs the resolved claude-code with the arguments given"
         on repo
-        interactive #true
         run "claude" {
             ok 0
             parse core.exit
         }
+        interactive #true
     }
     action bottom-run kind=run tool=interactive.bottom {
         about "Runs the resolved bottom with the arguments given"
         on repo
-        interactive #true
         run "btm" {
             ok 0
             parse core.exit
         }
+        interactive #true
     }
     action gitui-run kind=run tool=interactive.gitui {
         about "Runs the resolved gitui with the arguments given"
         on repo
-        interactive #true
         run "gitui" {
             ok 0
             parse core.exit
         }
+        interactive #true
     }
     action hunk-run kind=run tool=interactive.hunk {
         about "Runs the resolved hunk with the arguments given"
         on repo
-        interactive #true
         run "hunk" {
             ok 0
             parse core.exit
         }
+        interactive #true
     }
     action jnv-run kind=run tool=interactive.jnv {
         about "Runs the resolved jnv with the arguments given"
         on repo
-        interactive #true
         run "jnv" {
             ok 0
             parse core.exit
         }
+        interactive #true
     }
     action neovim-run kind=run tool=interactive.neovim {
         about "Runs the resolved neovim with the arguments given"
         on repo
-        interactive #true
         run "nvim" {
             ok 0
             parse core.exit
         }
+        interactive #true
     }
     action nu-run kind=run tool=interactive.nu {
         about "Runs the resolved nu with the arguments given"
@@ -231,10 +245,10 @@ profile interactive layer=ecosystem {
     action zellij-run kind=run tool=interactive.zellij {
         about "Runs the resolved zellij with the arguments given"
         on repo
-        interactive #true
         run "zellij" {
             ok 0
             parse core.exit
         }
+        interactive #true
     }
 }

@@ -3,12 +3,12 @@ repo demo {
     accept-licence demo.tsz
     tool tl {
         version "tl" "--version" match=#"tl (?<version>\S+)"#
-        licence "Fixture EULA" url="https://example.invalid/eula" accept=required
         pin "1.0.0"
         provide recipe {
             fetch "file://{repo}/dist/tl" as="bin/tl"
             bin tl "bin/tl"
         }
+        licence "Fixture EULA" url="https://example.invalid/eula" accept=required
     }
     tool tsz {
         version "tsz" "--version" match=#"tsz (?<version>\S+)"#
