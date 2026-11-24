@@ -839,6 +839,14 @@ schema map version="0" {
             }
         }
         field version child=version
+        field versions child=versions
+        field default-version {
+            from {
+                child default-version {
+                    argument 0
+                }
+            }
+        }
         field env-drop {
             from {
                 children env-drop {
@@ -867,14 +875,6 @@ schema map version="0" {
         field providers {
             from {
                 children provide
-            }
-        }
-        field versions child=versions
-        field default-version {
-            from {
-                child default-version {
-                    argument 0
-                }
             }
         }
         field licence child=licence

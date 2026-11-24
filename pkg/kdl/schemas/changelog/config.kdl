@@ -147,6 +147,8 @@ schema changelog version="0" {
 
     node changelog role=contribution type=Config {
         field layer property=layer
+        field markdown child=markdown
+        field metadata child=metadata
         field categories {
             from {
                 entries category key="arg(0)" value=Category
@@ -183,8 +185,6 @@ schema changelog version="0" {
                 }
             }
         }
-        field metadata child=metadata
-        field markdown child=markdown
         children import
         children same-commit-code max-occurs=1
     }
