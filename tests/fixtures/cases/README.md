@@ -36,9 +36,12 @@ case libs-go-build-findings {
 - `table NAME { template { … }; row NAME … }`: one case per row, named
   `TABLE/ROW`. The template is a case whose texts may hold
   `%row.KEY%`, spelled from the row's `only=`, `target=`, `rec=`,
-  `verb=` and `layer=`; a row's `exit=` replaces the template's exit. A
-  placeholder the row leaves empty, and a row value the template never
-  uses, are refused.
+  `verb=`, `layer=`, `flags=`, `args=`, `tools=` and `stub-tools=`; a
+  row's `exit=` replaces the template's exit. A command word that is one
+  placeholder by itself becomes the value's words, split at spaces, or
+  no word when the row leaves it empty, and a `layer "%row.layer%"` the
+  row leaves empty is no layer. Any other placeholder the row leaves
+  empty, and a row value the template never uses, are refused.
 
 Names are lowercase letters and digits in words joined by `-` or `.`,
 unique within their file. Every argument is a string unless said

@@ -1,15 +1,32 @@
 defaults kind=relmap fixture="run/libs/go"
 
 // ---- go library ----
-
-// go.build: go list records: a compile error at its position, and the package importing it at its directory.
-case libs-go-build-findings {
-    env "STUB_TOOLS" "%tree%/rec/build-findings:%tree%/rec/versions"
-    env "STUB_ROOT" "%tree%"
-    step "stub" "link" "%case%/bin" "go" "gofmt" "gofumpt" "golangci-lint"
-    run "check" "--only" "go.build" "--json"
-    exit 1
-    records "expect/build-findings.jsonl"
+table parsers {
+    template {
+        step "stub" "link" "%case%/bin" "go" "gofmt" "gofumpt" "golangci-lint" "%row.tools%"
+        env "STUB_TOOLS" "%row.stub-tools%"
+        env "STUB_ROOT" "%tree%"
+        run "%row.verb%" "%row.flags%" "--only" "%row.only%" "%row.target%" "%row.args%" "--json"
+        exit 1
+        records "expect/%row.rec%.jsonl"
+    }
+    // go.build: go list records: a compile error at its position, and the package importing it at its directory.
+    row build-findings only=go.build rec=build-findings verb=check stub-tools="%tree%/rec/build-findings:%tree%/rec/versions"
+    // go.gofmt: gofmt -l names the file that differs.
+    row gofmt-findings only=go.gofmt target=lint rec=gofmt-findings verb=check stub-tools="%tree%/rec/gofmt-findings:%tree%/rec/versions"
+    // go.golangci: the JSON report at absolute paths; issues without a severity are warnings.
+    row golangci-findings only=go.golangci target=lint rec=golangci-findings verb=check stub-tools="%tree%/rec/golangci-findings:%tree%/rec/versions"
+    // go.mod-tidy: go mod tidy -diff names go.mod, its own finding kept, the gate's outside the request filtered.
+    row tidy-findings only=go.mod-tidy target=go.mod rec=tidy-findings verb=check stub-tools="%tree%/rec/tidy-findings:%tree%/rec/versions"
+    // go.test: go test -json: verdicts by package and test, a failure located in its output.
+    row test-findings only=go.test rec=test-findings verb=test args="lint good" stub-tools="%tree%/rec/test-findings:%tree%/rec/versions"
+    // go.govulncheck-lint: each call into a vulnerability at its call site,
+    // with the version that fixes it; exit 3 is its findings exit.
+    row govulncheck-findings only=go.govulncheck-lint target=good rec=govulncheck-findings verb=check tools=govulncheck flags="--with heavy" stub-tools="%tree%/rec/versions:%tree%/rec/vulncheck:%tree%/rec/build-clean"
+    // go.gremlins-test: each mutant a test of the package's tests, one that
+    // lived a failure and a finding at its position, one no test covers a
+    // skip; one task per package, from the module's root.
+    row gremlins-findings only=go.gremlins-test rec=gremlins-findings verb=test tools=gremlins flags="--with mutation" args="--max-tools 2 good" stub-tools="%tree%/rec/mutation:%tree%/rec/test-clean:%tree%/rec/versions"
 }
 
 // ---- profiles: go ----
@@ -86,23 +103,6 @@ case libs-go-golangci-error {
     records "expect/golangci-error.jsonl"
 }
 
-table parsers {
-    template {
-        step "stub" "link" "%case%/bin" "go" "gofmt" "gofumpt" "golangci-lint"
-        env "STUB_TOOLS" "%tree%/rec/%row.rec%:%tree%/rec/versions"
-        env "STUB_ROOT" "%tree%"
-        run "%row.verb%" "--only" "%row.only%" "%row.target%" "--json"
-        exit 1
-        records "expect/%row.rec%.jsonl"
-    }
-    // go.gofmt: gofmt -l names the file that differs.
-    row gofmt-findings only=go.gofmt target=lint rec=gofmt-findings verb=check
-    // go.golangci: the JSON report at absolute paths; issues without a severity are warnings.
-    row golangci-findings only=go.golangci target=lint rec=golangci-findings verb=check
-    // go.mod-tidy: go mod tidy -diff names go.mod, its own finding kept, the gate's outside the request filtered.
-    row tidy-findings only=go.mod-tidy target=go.mod rec=tidy-findings verb=check
-}
-
 // go.gofmt: gofmt -w rewrites the file; the check after it is clean.
 case libs-go-gofmt-fix {
     env "STUB_TOOLS" "%tree%/rec/gofmt-fix:%tree%/rec/versions"
@@ -113,16 +113,6 @@ case libs-go-gofmt-fix {
     exit 0
     records "expect/gofmt-fix.jsonl"
     file-holds "lint/lint.go" "func Spaced() int"
-}
-
-// go.test: go test -json: verdicts by package and test, a failure located in its output.
-case libs-go-test-findings {
-    env "STUB_TOOLS" "%tree%/rec/test-findings:%tree%/rec/versions"
-    env "STUB_ROOT" "%tree%"
-    step "stub" "link" "%case%/bin" "go" "gofmt" "gofumpt" "golangci-lint"
-    run "test" "--only" "go.test" "lint" "good" "--json"
-    exit 1
-    records "expect/test-findings.jsonl"
 }
 
 // ---- go library: the request's options, the heavy checks ----
@@ -162,29 +152,6 @@ case libs-go-filter-work {
     exit 2
     errors "RELMAP-REQ018"
     stderr "--filter does not go with --work"
-}
-
-// go.govulncheck-lint: each call into a vulnerability at its call site,
-// with the version that fixes it; exit 3 is its findings exit.
-case libs-go-govulncheck-findings {
-    env "STUB_TOOLS" "%tree%/rec/versions:%tree%/rec/vulncheck:%tree%/rec/build-clean"
-    env "STUB_ROOT" "%tree%"
-    step "stub" "link" "%case%/bin" "go" "gofmt" "gofumpt" "golangci-lint" "govulncheck"
-    run "check" "--with" "heavy" "--only" "go.govulncheck-lint" "good" "--json"
-    exit 1
-    records "expect/govulncheck-findings.jsonl"
-}
-
-// go.gremlins-test: each mutant a test of the package's tests, one that
-// lived a failure and a finding at its position, one no test covers a
-// skip; one task per package, from the module's root.
-case libs-go-gremlins-findings {
-    env "STUB_TOOLS" "%tree%/rec/mutation:%tree%/rec/test-clean:%tree%/rec/versions"
-    env "STUB_ROOT" "%tree%"
-    step "stub" "link" "%case%/bin" "go" "gofmt" "gofumpt" "golangci-lint" "gremlins"
-    run "test" "--with" "mutation" "--only" "go.gremlins-test" "--max-tools" "2" "good" "--json"
-    exit 1
-    records "expect/gremlins-findings.jsonl"
 }
 
 // go.gremlins-test is scoped: asked for on a request that names no path,

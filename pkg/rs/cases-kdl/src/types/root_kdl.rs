@@ -143,6 +143,10 @@ object_type! {
         "rec" => rec: ::core::option::Option<Text>,
         "verb" => verb: ::core::option::Option<Text>,
         "layer" => layer: ::core::option::Option<Text>,
+        "flags" => flags: ::core::option::Option<Text>,
+        "args" => args: ::core::option::Option<Text>,
+        "tools" => tools: ::core::option::Option<Text>,
+        "stub-tools" => stub_tools: ::core::option::Option<Text>,
         "exit" => exit: ::core::option::Option<i64>,
     }
 }

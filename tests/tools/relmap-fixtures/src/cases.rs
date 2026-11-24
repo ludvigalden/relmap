@@ -449,20 +449,6 @@ struct RawCheck {
     expects: Vec<Raw>,
 }
 
-impl RawCheck {
-    fn texts(&mut self) -> Vec<&mut String> {
-        let mut texts: Vec<&mut String> = self.command.iter_mut().flatten().collect();
-        for raw in &mut self.expects {
-            match raw {
-                Raw::Done(expect) => texts.extend(expect_texts(expect)),
-                Raw::Overlap(file, _) => texts.push(file),
-                Raw::Exit(_) => {}
-            }
-        }
-        texts
-    }
-}
-
 fn expect_texts(expect: &mut Expect) -> Vec<&mut String> {
     match expect {
         Expect::Exit(_) | Expect::Overlap { .. } => Vec::new(),
@@ -665,54 +651,146 @@ fn is_name(name: &str) -> bool {
         })
 }
 
-/// A table row's case: the template with every `%row.KEY%` spelled from
-/// the row, and the row's `exit` in place of the template's. An empty
-/// placeholder and an unused row value are refused.
+/// A table row's values by key, in the order a row is spelled.
+const ROW_KEYS: [&str; 9] = [
+    "only",
+    "target",
+    "rec",
+    "verb",
+    "layer",
+    "tools",
+    "flags",
+    "args",
+    "stub-tools",
+];
+
+/// The value a row gives a key: none when it gives none. A key that is
+/// no row value is an error.
+fn row_value<'a>(row: &'a kdl::Row, key: &str) -> Result<Option<&'a str>, String> {
+    let text = match key {
+        "only" => row.only.as_ref(),
+        "target" => row.target.as_ref(),
+        "rec" => row.rec.as_ref(),
+        "verb" => row.verb.as_ref(),
+        "layer" => row.layer.as_ref(),
+        "tools" => row.tools.as_ref(),
+        "flags" => row.flags.as_ref(),
+        "args" => row.args.as_ref(),
+        "stub-tools" => row.stub_tools.as_ref(),
+        _ => return Err(format!("%row.{key}% names no row value")),
+    };
+    Ok(text.map(|text| text.as_str()))
+}
+
+/// The key of a text that is one `%row.KEY%` and nothing else.
+fn alone(text: &str) -> Option<&str> {
+    text.strip_prefix("%row.")
+        .and_then(|rest| rest.strip_suffix('%'))
+        .filter(|key| !key.contains('%'))
+}
+
+/// `text` with every `%row.KEY%` spelled from the row, each key noted
+/// as used.
+fn spelled(text: &str, row: &kdl::Row, used: &mut BTreeSet<String>) -> Result<String, String> {
+    let mut out = String::new();
+    let mut rest = text;
+    while let Some(at) = rest.find("%row.") {
+        out.push_str(&rest[..at]);
+        let after = &rest[at + "%row.".len()..];
+        let end = after
+            .find('%')
+            .ok_or_else(|| format!("{text:?} opens a %row. placeholder it never closes"))?;
+        let key = &after[..end];
+        let Some(found) = row_value(row, key)? else {
+            return Err(format!("the row gives no {key} for %row.{key}%"));
+        };
+        used.insert(key.to_owned());
+        out.push_str(found);
+        rest = &after[end + 1..];
+    }
+    out.push_str(rest);
+    Ok(out)
+}
+
+fn spell(text: &mut String, row: &kdl::Row, used: &mut BTreeSet<String>) -> Result<(), String> {
+    *text = spelled(text, row, used)?;
+    Ok(())
+}
+
+/// A command's words with their placeholders spelled. A word that is a
+/// placeholder by itself becomes the value's words, split at spaces, and
+/// no word when the row gives none.
+fn command(
+    words: &mut Vec<String>,
+    row: &kdl::Row,
+    used: &mut BTreeSet<String>,
+) -> Result<(), String> {
+    let mut out = Vec::with_capacity(words.len());
+    for word in std::mem::take(words) {
+        if let Some(key) = alone(&word) {
+            let value = row_value(row, key)?;
+            used.insert(key.to_owned());
+            out.extend(
+                value
+                    .into_iter()
+                    .flat_map(str::split_whitespace)
+                    .map(str::to_owned),
+            );
+        } else {
+            out.push(spelled(&word, row, used)?);
+        }
+    }
+    *words = out;
+    Ok(())
+}
+
+/// A table row's case: the template spelled from the row, the row's
+/// `exit` in place of the template's. An unused row value is refused;
+/// so is an empty placeholder, but in a whole command word or layer.
 fn expand(
     row: &kdl::Row,
     mut setup: Setup,
     mut check: RawCheck,
 ) -> Result<(Setup, RawCheck), String> {
-    let values = [
-        ("only", row.only.as_ref()),
-        ("target", row.target.as_ref()),
-        ("rec", row.rec.as_ref()),
-        ("verb", row.verb.as_ref()),
-        ("layer", row.layer.as_ref()),
-    ];
     let mut used = BTreeSet::new();
-    let mut spell = |text: &mut String| -> Result<(), String> {
-        let mut out = String::new();
-        let mut rest = text.as_str();
-        while let Some(at) = rest.find("%row.") {
-            out.push_str(&rest[..at]);
-            let after = &rest[at + "%row.".len()..];
-            let end = after
-                .find('%')
-                .ok_or_else(|| format!("{text:?} opens a %row. placeholder it never closes"))?;
-            let key = &after[..end];
-            let value = values
-                .iter()
-                .find(|(name, _)| *name == key)
-                .ok_or_else(|| format!("%row.{key}% names no row value"))?
-                .1
-                .ok_or_else(|| format!("the row gives no {key} for %row.{key}%"))?;
-            used.insert(key.to_owned());
-            out.push_str(value.as_str());
-            rest = &after[end + 1..];
+    let mut layers = Vec::new();
+    for mut layer in std::mem::take(&mut setup.layers) {
+        if layer.dir == "%row.layer%" && layer.at.is_none() && row_value(row, "layer")?.is_none() {
+            used.insert("layer".to_owned());
+            continue;
         }
-        out.push_str(rest);
-        *text = out;
-        Ok(())
-    };
+        spell(&mut layer.dir, row, &mut used)?;
+        if let Some(at) = layer.at.as_mut() {
+            spell(at, row, &mut used)?;
+        }
+        layers.push(layer);
+    }
+    setup.layers = layers;
+    for step in &mut setup.steps {
+        command(&mut step.command, row, &mut used)?;
+    }
+    setup.steps.retain(|step| !step.command.is_empty());
+    command(
+        check.command.as_mut().expect("a template runs a command"),
+        row,
+        &mut used,
+    )?;
     for text in setup.texts() {
-        spell(text)?;
+        spell(text, row, &mut used)?;
     }
-    for text in check.texts() {
-        spell(text)?;
+    for raw in &mut check.expects {
+        match raw {
+            Raw::Done(expect) => {
+                for text in expect_texts(expect) {
+                    spell(text, row, &mut used)?;
+                }
+            }
+            Raw::Overlap(file, _) => spell(file, row, &mut used)?,
+            Raw::Exit(_) => {}
+        }
     }
-    for (key, value) in values {
-        if value.is_some() && !used.contains(key) {
+    for key in ROW_KEYS {
+        if row_value(row, key)?.is_some() && !used.contains(key) {
             return Err(format!("the template uses no %row.{key}%"));
         }
     }

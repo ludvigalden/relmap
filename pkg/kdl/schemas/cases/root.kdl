@@ -123,11 +123,20 @@ schema cases version="0" {
         // A fixed set of values, so a row's spelling is checked here.
         object Row {
             field name Name
+            // The action `--only` names, and what the command is
+            // pointed at after it.
             field only "optional<Text>"
             field target "optional<Text>"
             field rec "optional<Text>"
             field verb "optional<Text>"
             field layer "optional<Text>"
+            // The options before `--only`, and after the action.
+            field flags "optional<Text>"
+            field args "optional<Text>"
+            // The programs the stub links, and the value of its
+            // STUB_TOOLS.
+            field tools "optional<Text>"
+            field stub-tools "optional<Text>"
             // The row's expected exit status, in place of the template's.
             field exit "optional<Integer>"
         }
@@ -561,6 +570,10 @@ schema cases version="0" {
         field verb property=verb
         field layer property=layer
         field exit property=exit
+        field tools property=tools
+        field flags property=flags
+        field args property=args
+        field stub-tools property=stub-tools
     }
 
     // ---- setup ----------------------------------------------------------
