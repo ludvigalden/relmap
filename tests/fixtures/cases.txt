@@ -18151,6 +18151,9 @@ case work-libs-rust-crates-plan
     fixture run/libs/rust
     layer run/libs/rust-crates
     rename gitignore .gitignore
+    env STUB_TOOLS %tree%/rec/crates:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin cargo rustfmt cargo-clippy
     step stub cp .work-tests/variants/disable.kdl map/disable.kdl
     run plan test --work %tree%/.work-tests/crates
     exit 0
