@@ -1,0 +1,8 @@
+change setup-relmap-token-header {
+    summary "Send only the given token's header past a persisted one"
+    category fixed
+    impact public
+    touches "@repo"
+    commit "172236f183aaaaa4b4ee036d1b6e2e68e797b696"
+    detail "After actions/checkout, which persists its own authorization header for the host, setup-relmap's git calls with a given token sent that header instead: a working token was refused by the local action, and resolving a ref or cloning a revision failed. The token's header now goes under the repository's own URL, reset first, so it is the only one sent; no git config of the caller is changed."
+}
