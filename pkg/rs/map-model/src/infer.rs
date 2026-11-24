@@ -345,10 +345,9 @@ fn holder(classified: &Classification, path: &str) -> Option<String> {
 }
 
 /// The edges a topology input's stack files declare through the named
-/// inference: a binding block in a resource whose `name` is a worker's
-/// identifier, naming another worker by a literal `service`, becomes an
-/// edge of the binding's kind between the two. A binding naming no
-/// unit (a database, a namespace) makes no edge.
+/// inference: a binding naming a worker in its kind's `target`
+/// (`service` by default) is an edge of that kind. A worker is known by
+/// any id of its unit, the declared one included.
 pub(crate) fn bindings(
     input: &Input,
     definition: &InferenceDef,
@@ -358,10 +357,9 @@ pub(crate) fn bindings(
 ) -> Vec<Edge> {
     let mut by_id: BTreeMap<&str, BTreeSet<&str>> = BTreeMap::new();
     for (path, unit) in identities.units() {
-        for claim in &unit.claims {
-            if let Some(id) = &claim.id {
-                by_id.entry(id).or_default().insert(path);
-            }
+        let read = unit.claims.iter().filter_map(|claim| claim.id.as_ref());
+        for id in unit.declared.iter().chain(read) {
+            by_id.entry(id).or_default().insert(path);
         }
     }
     let files: Vec<&str> = tree
@@ -396,7 +394,9 @@ pub(crate) fn bindings(
             let Some(declared) = definition.bindings.get(&binding.kind) else {
                 continue;
             };
-            let (Some(caller), Some(callee)) = (&binding.caller, &binding.service) else {
+            let target = declared.target.as_deref().unwrap_or("service");
+            let (Some(caller), Some(callee)) = (&binding.caller, binding.attributes.get(target))
+            else {
                 continue;
             };
             for consumer in by_id.get(caller.as_str()).into_iter().flatten() {
@@ -419,41 +419,61 @@ pub(crate) fn bindings(
     edges
 }
 
-/// One binding block of a stack resource, by its kind: the first word
-/// of a block named `<kind>_…binding`.
+/// One binding of a stack's top-level block, by its kind: the first
+/// word of a block named `<kind>_…binding`, or of the literal `type` of
+/// an entry of the block's `bindings` attribute.
 struct Binding {
     kind: String,
     caller: Option<String>,
-    service: Option<String>,
+    /// The binding's literal attributes, by name.
+    attributes: BTreeMap<String, String>,
 }
 
-/// Every binding block of every top-level resource of a stack file,
-/// read from literal attributes only: a resource's own `name`, and a
-/// binding's `service`.
+/// Every binding of each top-level block of a stack file, from literals
+/// only, called by the block's `name` (else `script_name`): a nested
+/// `<kind>_…binding` block, or an entry of a `bindings` map or list.
 fn hcl_bindings(text: &str) -> Vec<Binding> {
     let mut found = Vec::new();
     let mut depth = 0usize;
-    let mut caller: Option<String> = None;
+    let mut name: Option<String> = None;
+    let mut script_name: Option<String> = None;
     let mut open: Option<Binding> = None;
     let mut first_in_resource = 0usize;
-    for line in text.lines().map(str::trim) {
+    let mut lines = text.lines().map(str::trim);
+    while let Some(line) = lines.next() {
         if line.is_empty() || line.starts_with('#') || line.starts_with("//") {
+            continue;
+        }
+        if depth == 1
+            && let Some((key, value)) = line.split_once('=')
+            && key.trim() == "bindings"
+            && value.trim_start().starts_with(['{', '['])
+        {
+            let mut value = value.to_owned();
+            while nesting(&value) > 0
+                && let Some(next) = lines.next()
+            {
+                value.push('\n');
+                value.push_str(next);
+            }
+            found.extend(entries(&value));
             continue;
         }
         if let Some(block) = line.strip_suffix('{').map(str::trim) {
             depth += 1;
             if depth == 1 {
-                caller = None;
+                name = None;
+                script_name = None;
                 first_in_resource = found.len();
             } else if depth == 2
-                && let Some(name) = block.split_whitespace().next()
-                && name.ends_with("binding")
+                && let Some(block) = block.split_whitespace().next()
+                && block.ends_with("binding")
             {
-                let kind = name.split('_').next().unwrap_or(name).to_owned();
+                let kind = block.split('_').next().unwrap_or(block).to_owned();
                 open = Some(Binding {
                     kind,
                     caller: None,
-                    service: None,
+                    attributes: BTreeMap::new(),
                 });
             }
             continue;
@@ -465,6 +485,7 @@ fn hcl_bindings(text: &str) -> Vec<Binding> {
                 found.push(binding);
             }
             if depth == 1 {
+                let caller = name.take().or_else(|| script_name.take());
                 for binding in &mut found[first_in_resource..] {
                     binding.caller.clone_from(&caller);
                 }
@@ -479,9 +500,129 @@ fn hcl_bindings(text: &str) -> Vec<Binding> {
             continue;
         };
         match (depth, key.trim(), open.as_mut()) {
-            (1, "name", _) => caller = Some(value),
-            (2, "service", Some(binding)) => binding.service = Some(value),
+            (1, "name", _) => name = Some(value),
+            (1, "script_name", _) => script_name = Some(value),
+            (2, key, Some(binding)) => {
+                binding.attributes.insert(key.to_owned(), value);
+            }
             _ => {}
+        }
+    }
+    found
+}
+
+/// Each character of an HCL expression outside its comments, with
+/// whether it sits inside a quoted string.
+fn code(text: &str) -> impl Iterator<Item = (usize, char, bool)> + '_ {
+    let mut chars = text.char_indices().peekable();
+    let mut quoted = false;
+    let mut escaped = false;
+    std::iter::from_fn(move || {
+        loop {
+            let (at, c) = chars.next()?;
+            if quoted {
+                if escaped {
+                    escaped = false;
+                } else if c == '\\' {
+                    escaped = true;
+                } else if c == '"' {
+                    quoted = false;
+                    return Some((at, c, false));
+                }
+                return Some((at, c, true));
+            }
+            let comment = c == '#' || (c == '/' && chars.peek().is_some_and(|&(_, n)| n == '/'));
+            if comment {
+                while chars.next_if(|&(_, n)| n != '\n').is_some() {}
+                continue;
+            }
+            if c == '"' {
+                quoted = true;
+            }
+            return Some((at, c, false));
+        }
+    })
+}
+
+/// How many brackets an expression leaves open.
+fn nesting(text: &str) -> usize {
+    let mut open = 0usize;
+    for (_, c, quoted) in code(text) {
+        match c {
+            '{' | '[' if !quoted => open += 1,
+            '}' | ']' if !quoted => open = open.saturating_sub(1),
+            _ => {}
+        }
+    }
+    open
+}
+
+/// The bindings a `bindings` attribute's value lists: each object
+/// literal one level inside it, a map's values or a list's items, with
+/// a literal `type`.
+fn entries(value: &str) -> Vec<Binding> {
+    let mut found = Vec::new();
+    let mut open = 0usize;
+    let mut start = 0usize;
+    for (at, c, quoted) in code(value) {
+        if quoted {
+            continue;
+        }
+        match c {
+            '{' | '[' => {
+                open += 1;
+                if open == 2 && c == '{' {
+                    start = at + 1;
+                }
+            }
+            '}' | ']' => {
+                if open == 2 && c == '}' {
+                    let attributes = attributes(&value[start..at]);
+                    if let Some(kind) = attributes.get("type") {
+                        let kind = kind.split('_').next().unwrap_or(kind).to_owned();
+                        found.push(Binding {
+                            kind,
+                            caller: None,
+                            attributes,
+                        });
+                    }
+                }
+                open = open.saturating_sub(1);
+            }
+            _ => {}
+        }
+    }
+    found
+}
+
+/// The literal attributes of an object literal's body, each `key =
+/// "value"` separated by commas or line breaks; a nested value and an
+/// expression are skipped.
+fn attributes(body: &str) -> BTreeMap<String, String> {
+    let mut found = BTreeMap::new();
+    let mut open = 0usize;
+    let mut item = String::new();
+    let mut items = Vec::new();
+    for (_, c, quoted) in code(body) {
+        if !quoted {
+            match c {
+                '{' | '[' => open += 1,
+                '}' | ']' => open = open.saturating_sub(1),
+                ',' | '\n' if open == 0 => {
+                    items.push(std::mem::take(&mut item));
+                    continue;
+                }
+                _ => {}
+            }
+        }
+        item.push(c);
+    }
+    items.push(item);
+    for item in items {
+        if let Some((key, value)) = item.split_once('=')
+            && let Some(value) = literal(value)
+        {
+            found.insert(key.trim().to_owned(), value);
         }
     }
     found

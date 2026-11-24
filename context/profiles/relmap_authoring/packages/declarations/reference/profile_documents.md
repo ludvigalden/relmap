@@ -120,6 +120,29 @@ infer terraform-bindings {
 }
 ```
 
+A binding belongs to a top-level block of a stack file, a resource or a
+module call, whose literal `name` (else `script_name`) is the calling
+worker. It is a nested block named `<kind>_…binding`, or an entry of the
+block's `bindings` attribute: a map or a list of object literals, each
+naming its kind in a literal `type`. A kind is the first word of the
+block's name or of the `type` (`kv_namespace` is `kv`). `target=ATTR`
+names the literal attribute that holds the bound worker, `service` when
+unset, as the provider writes it. A module that wraps the provider and
+names what it binds in another attribute is read by an inference of
+the map's own profile:
+
+```kdl
+profile stack layer=structure {
+    infer worker-bindings {
+        binding service kind=runtime ordering=callee-first target=ref
+    }
+}
+```
+
+The bound worker is the unit known by that name: by an identifier a
+kind reads (a wrangler config's `name`), or by the `id` the map
+declares for the unit. A binding that names no unit makes no edge.
+
 ## License texts
 
 The core profile's `license-text` class claims the license files a

@@ -133,6 +133,7 @@ object_type! {
     pub struct TfBinding {
         "kind" => kind: EdgeKind,
         "ordering" => ordering: ::core::option::Option<Ordering>,
+        "target" => target: ::core::option::Option<String>,
     }
 }
 
