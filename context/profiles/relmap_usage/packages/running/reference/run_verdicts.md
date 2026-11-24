@@ -24,8 +24,13 @@ malformed: it is `vacuous` (`no-targets`), exit 3. Findings are listed
 whatever the exit.
 
 Files of a `check` or `fix` request that no action in effect selects
-were checked by nothing. By default they do not change the state; the
-summary counts them (`unchecked`) and a note names the first few. A
+were checked by nothing. A file that an action on files or directories
+selects, but whose group of a kind holds it under no target, was not
+checked by that action either: a `.rs` file under no crate, for which
+the plan skips `rust.rustfmt` as `no-targets: 1 file(s) lie under no
+rust-crate`. Both are unchecked. By default they do not change the
+state; the summary counts them (`unchecked`) and a note names the
+first few, the second sort with each action and kind. A
 map that writes `policy { unchecked withhold }` has them withhold the
 verdict of `relmap check`: the run is `withheld` with the cause
 `unchecked`, exit 3, never `complete`, and each such file is named

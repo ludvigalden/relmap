@@ -3695,11 +3695,38 @@ pub fn unmet(require: &Require, values: &BTreeMap<String, String>) -> Option<Str
     None
 }
 
-/// The files in scope that no action in effect selects: by class, tag or
-/// glob for file and directory actions, by lying under a selected unit
-/// or workspace for the others. Nothing is silently unchecked if this is
-/// reported.
-pub fn unselected_files(decls: &Decls, index: &dyn Index, scope: &Scope) -> Vec<String> {
+/// A file of a request that nothing checked.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Unchecked {
+    pub path: String,
+    /// The actions in effect that select the file but whose groups of a
+    /// kind hold it under no target, each with that kind; empty when no
+    /// action in effect selects it at all.
+    pub untargeted: Vec<(String, String)>,
+}
+
+impl Unchecked {
+    /// Why nothing checked the file, after its path.
+    pub fn why(&self) -> String {
+        if self.untargeted.is_empty() {
+            return "is selected by no action in effect, so nothing checked it".to_string();
+        }
+        let each: Vec<String> = self
+            .untargeted
+            .iter()
+            .map(|(action, kind)| format!("under no {kind}, so {action} did not check it"))
+            .collect();
+        format!("lies {}", each.join(", and "))
+    }
+}
+
+/// The files in scope that nothing checks: those no action in effect
+/// selects (by class, tag or glob for file and directory actions, by
+/// lying under a selected unit or workspace for the others), and those
+/// a check of files or directories selects but, grouped by a kind,
+/// holds under no target of that kind. Nothing is silently unchecked if
+/// this is reported.
+pub fn unselected_files(decls: &Decls, index: &dyn Index, scope: &Scope) -> Vec<Unchecked> {
     let outputs: Vec<String> = generated_outputs(decls, index)
         .into_iter()
         .map(|(_, pattern)| pattern)
@@ -3740,16 +3767,45 @@ pub fn unselected_files(decls: &Decls, index: &dyn Index, scope: &Scope) -> Vec<
             On::Repo | On::Commits => {}
         }
     }
+    // A file a check selects but places under no target of its kind is
+    // one the plan skips as `no-targets`: that judge never reads it,
+    // whatever else does. A test or an opt-in action judges nothing here.
+    let untargeted = |path: &str| -> Vec<(String, String)> {
+        by_file
+            .iter()
+            .filter(|(action, _, _)| {
+                Verb::Check.kinds().contains(&action.kind)
+                    && pick_form(Verb::Check, action).is_some()
+                    && action.labels.is_empty()
+            })
+            .filter_map(|(action, globs, except)| {
+                let Some(Group::Kind(kind)) = &action.group else {
+                    return None;
+                };
+                let dir = parent(path);
+                let at = if action.on == On::Dirs { dir } else { path };
+                (cx.selects_file(action, globs, except, path)
+                    && cx.claimed(action, path)
+                    && cx.group_of(action, at, dir).is_none())
+                .then(|| (action.name.clone(), kind.clone()))
+            })
+            .collect()
+    };
     index
         .files()
         .iter()
         .filter(|file| scope.contains(&file.path))
-        .filter(|file| !roots.iter().any(|root| under(&file.path, root)))
-        .filter(|file| {
-            !by_file
-                .iter()
-                .any(|(action, globs, except)| cx.selects_file(action, globs, except, &file.path))
+        .filter_map(|file| {
+            let untargeted = untargeted(&file.path);
+            let unchecked = !untargeted.is_empty()
+                || (!roots.iter().any(|root| under(&file.path, root))
+                    && !by_file.iter().any(|(action, globs, except)| {
+                        cx.selects_file(action, globs, except, &file.path)
+                    }));
+            unchecked.then(|| Unchecked {
+                path: file.path.clone(),
+                untargeted,
+            })
         })
-        .map(|file| file.path.clone())
         .collect()
 }

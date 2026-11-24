@@ -1,0 +1,7 @@
+// A file of a check that an action selects but holds under no target
+// withholds the verdict.
+repo demo {
+    policy {
+        unchecked withhold
+    }
+}
