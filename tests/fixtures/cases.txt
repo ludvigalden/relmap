@@ -7398,16 +7398,42 @@ case run-fix-runs-only-called-for-fixers
     file-holds src/a.txt GOOD
     stderr note: fix: 1 fixer(s) not run, their check found nothing to fix: demo.lint@.
 
-# ---- engine: clean format verdicts are kept for the same inputs ----
-# A format check over files that are as they were when it last ended
-# clean is clean again and is not run.
-case run-format-clean-remembered
+# ---- engine: clean format verdicts are kept only when asked ----
+# By default every format check runs: a second check over the same
+# inputs runs the formatter again and takes no earlier verdict.
+case run-format-runs-again-by-default
     kind relmap
     fixture run/fix-staged
     layer run/base
     env FIXLOG %case%/fix.log
     step relmap check --only demo.fmt
     run check --only demo.fmt --json
+    exit 0
+    stderr-lacks clean on these inputs before
+    stdout-lacks not run again
+    stdout "id":"demo.fmt@.","action":"demo.fmt","form":"check","status":"clean","cause":null,"detail":null
+
+# A verdict kept under --remember-format is not taken by a run that
+# does not ask for it.
+case run-format-remembered-needs-the-flag
+    kind relmap
+    fixture run/fix-staged
+    layer run/base
+    env FIXLOG %case%/fix.log
+    step relmap check --only demo.fmt --remember-format
+    run check --only demo.fmt
+    exit 0
+    stderr-lacks clean on these inputs before
+
+# Under --remember-format, a format check over files that are as they
+# were when it last ended clean is clean again and is not run.
+case run-format-clean-remembered
+    kind relmap
+    fixture run/fix-staged
+    layer run/base
+    env FIXLOG %case%/fix.log
+    step relmap check --only demo.fmt --remember-format
+    run check --only demo.fmt --remember-format --json
     exit 0
     stderr clean on these inputs before: not run again
     stdout "id":"demo.fmt@.","action":"demo.fmt","form":"check","status":"clean","cause":null,"detail":"clean on these inputs before: not run again"
@@ -7418,9 +7444,9 @@ case run-format-member-changed-runs-again
     fixture run/fix-staged
     layer run/base
     env FIXLOG %case%/fix.log
-    step relmap check --only demo.fmt
+    step relmap check --only demo.fmt --remember-format
     step stub write src/b.txt BAD
-    run check --only demo.fmt
+    run check --only demo.fmt --remember-format
     exit 1
     stderr-lacks clean on these inputs before
     stderr File is not formatted
@@ -7432,9 +7458,9 @@ case run-format-config-beside-runs-again
     fixture run/fix-staged
     layer run/base
     env FIXLOG %case%/fix.log
-    step relmap check --only demo.fmt
+    step relmap check --only demo.fmt --remember-format
     step stub write .fmtrc width 80
-    run check --only demo.fmt
+    run check --only demo.fmt --remember-format
     exit 0
     stderr-lacks clean on these inputs before
 
@@ -7445,20 +7471,20 @@ case run-format-findings-not-remembered
     layer run/base
     env FIXLOG %case%/fix.log
     step stub write src/b.txt BAD
-    try relmap check --only demo.fmt
-    run check --only demo.fmt
+    try relmap check --only demo.fmt --remember-format
+    run check --only demo.fmt --remember-format
     exit 1
     stderr-lacks clean on these inputs before
     stderr File is not formatted
 
-# --no-cache runs every format check.
+# --no-cache runs every format check, over --remember-format.
 case run-format-no-cache
     kind relmap
     fixture run/fix-staged
     layer run/base
     env FIXLOG %case%/fix.log
-    step relmap check --only demo.fmt
-    run check --only demo.fmt --no-cache
+    step relmap check --only demo.fmt --remember-format
+    run check --only demo.fmt --remember-format --no-cache
     exit 0
     stderr-lacks clean on these inputs before
 

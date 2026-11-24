@@ -30,12 +30,14 @@ fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|byte| format!("{byte:02x}")).collect()
 }
 
-/// Whether the task's clean verdict may be kept and taken: a read-only
+/// Whether the task's clean verdict may be kept and taken: asked for
+/// with `--remember-format` and not refused with `--no-cache`, a read-only
 /// format check over files or directories, run by `check` (or the first
 /// check of a fix), with nothing in it that differs between runs of the
 /// same inputs.
 pub(crate) fn eligible(cx: &Cx<'_>, task: &Task) -> bool {
-    !cx.options.no_cache
+    cx.options.remember_format
+        && !cx.options.no_cache
         && cx.request.verb == Verb::Check
         && task.mode == Mode::Normal
         && task.form == FormName::Check

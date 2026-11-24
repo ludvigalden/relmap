@@ -178,8 +178,13 @@ pub(crate) struct RunFlags {
     /// Keep the run's scratch directory and print its path
     #[arg(long)]
     pub(crate) keep_scratch: bool,
-    /// Run every format check, taking no clean verdict an earlier run
-    /// kept for the same inputs
+    /// Remember each format check that ends clean, and take such a
+    /// verdict for a format check over the same inputs in place of
+    /// running it; off unless given
+    #[arg(long)]
+    pub(crate) remember_format: bool,
+    /// Run every format check, taking and keeping no clean verdict, even
+    /// beside --remember-format
     #[arg(long)]
     pub(crate) no_cache: bool,
     /// Leave the owned files alone: write none git does not keep before
@@ -235,6 +240,7 @@ impl RunFlags {
                 EnvArg::Clean => EnvMode::Clean,
             },
             keep_scratch: self.keep_scratch,
+            remember_format: self.remember_format,
             no_cache: self.no_cache,
             output_limit: usize::try_from(self.output_limit.saturating_mul(1024))
                 .unwrap_or(usize::MAX),
