@@ -274,7 +274,7 @@ the row says otherwise:
 | RELMAP-EXE023  | error   | a task needs the network (`network #true`) and the run is `--offline`: the skip `network-denied`                  |
 | RELMAP-EXE024  | error   | `relmap run` of an interactive action under `--json`, or where standard input or output is no terminal (exit 2)   |
 | RELMAP-EXE025  | error   | a task's output is not all there: longer than `--output-limit`, or a stream whose spill file could not be written |
-| RELMAP-EXE026  | error   | under `policy { unchecked withhold }`, a file of a `check` request no action in effect selects: `unchecked`       |
+| RELMAP-EXE026  | error   | under `policy { unchecked withhold }`, a `check` file no action selects or one holds under no target: `unchecked` |
 | RELMAP-EXE030  | error   | a secret a task requires is yielded by no source and its tool keeps no login: the skip `credentials-missing`      |
 | RELMAP-EXE031  | warning | a secret source's release failed: what it minted may still be valid                                               |
 | RELMAP-WORK004 | error   | a work test would be placed over a file that exists: `work-placed-exists`                                         |

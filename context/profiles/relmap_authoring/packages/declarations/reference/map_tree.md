@@ -215,11 +215,13 @@ declare what the repository checks, fixes, tests and runs;
   reference, with the `tests allow` exceptions a map declares beside
   it;
 - `unchecked withhold` — files of a `relmap check` request that no
-  action in effect selects withhold its verdict (cause `unchecked`,
-  exit 3, each file named with `RELMAP-EXE026`). Without the line
-  they are counted and noted and change nothing; `fix`, `plan` and the
-  pre-commit hook are unaffected. A line under `map.local/` stands on
-  that machine, as the one value only tightens the check.
+  action in effect selects, or that an action selects but holds under
+  no target of its kind (a `.rs` file under no crate), withhold its
+  verdict (cause `unchecked`, exit 3, each file named with
+  `RELMAP-EXE026`). Without the line they are counted and noted and
+  change nothing; `fix`, `plan` and the pre-commit hook are
+  unaffected. A line under `map.local/` stands on that machine, as the
+  one value only tightens the check.
 
 ## Facets, tags and file classes
 

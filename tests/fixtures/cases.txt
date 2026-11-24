@@ -24136,7 +24136,7 @@ case committed-test-allowed-path-excused-and-listed
     exit 1
     stderr committed-tests: allowed path "pkg/**": vectors of the wire format; cheaper than a scenario for each
     stderr src/fresh.rs is a new file holding test two_is_two
-    stderr-lacks add_test.go
+    stderr-lacks add_test.go is a new
     stderr 1 error(s)
 
 # Exceptions by language and by unit: a new Go test and a new test in
@@ -28890,6 +28890,63 @@ case run-unchecked-withhold-local
     exit 3
     stdout "state":"withheld","cause":"unchecked","exit":3,"skipped":[],"map_local":["map.local/withhold.kdl"],"unchecked":1
     stderr error[RELMAP-EXE026]: u/b.lst is selected by no action in effect
+
+# A file an action selects but holds under no target of its kind is
+# unchecked by that action, whatever else checks it: stray/b.txt lies
+# under no crate, so the formatter grouped by crate skips it as
+# no-targets while the lint of every text file checks it. The plan
+# counts it.
+case run-unchecked-untargeted-plan
+    kind relmap
+    fixture run/base
+    layer run/unchecked-untargeted
+    run plan check stray
+    exit 0
+    stdout demo.tlint@.
+    stdout no-targets: 1 file(s) lie under no rust-crate
+    stdout plan: tasks=1 skipped=1 files=1 unchecked=1
+
+# Without the policy the check stays complete: the summary counts the
+# file and a note names it with the action and the kind.
+case run-unchecked-untargeted-noted
+    kind relmap
+    fixture run/base
+    layer run/unchecked-untargeted
+    run check stray --json
+    exit 0
+    stdout "state":"complete","cause":null,"exit":0
+    stdout "unchecked":1
+    stderr note: 1 file(s) of the request lie under no target of an action that selects them, so that action left them unchecked: stray/b.txt (demo.ufmt: no rust-crate)
+    stderr-lacks RELMAP-EXE026
+
+# Under `unchecked withhold` it withholds the check, named with its
+# code and the action that left it.
+case run-unchecked-untargeted-withheld
+    kind relmap
+    fixture run/base
+    layer run/unchecked-untargeted
+    step stub cp alt/withhold.kdl map/withhold.kdl
+    run check stray --json
+    exit 3
+    stdout "state":"withheld","cause":"unchecked","exit":3
+    stdout "unchecked":1
+    stdout-lacks "state":"complete"
+    stderr error[RELMAP-EXE026]: stray/b.txt lies under no rust-crate, so demo.ufmt did not check it; the map's policy (unchecked withhold) withholds the verdict
+    stderr withheld (unchecked); exit 3
+
+# A file of a crate is judged by both actions: the policy changes
+# nothing.
+case run-unchecked-untargeted-judged
+    kind relmap
+    fixture run/base
+    layer run/unchecked-untargeted
+    step stub cp alt/withhold.kdl map/withhold.kdl
+    run check u/a.txt --json
+    exit 0
+    stdout "state":"complete","cause":null,"exit":0
+    stdout "unchecked":0
+    stderr-lacks RELMAP-EXE026
+    stderr-lacks lie under no target
 
 # ---- verdict stream: --dependents and actions on files ----
 # A format or lint of files reads the files it is given: --dependents

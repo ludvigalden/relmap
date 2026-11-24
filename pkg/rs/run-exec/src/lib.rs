@@ -81,7 +81,7 @@ pub struct Outcome {
     pub suites: Vec<String>,
     /// The files of the request nothing checked, where the map's
     /// `unchecked withhold` policy has them withhold the verdict.
-    pub withheld_unchecked: Vec<String>,
+    pub withheld_unchecked: Vec<plan::Unchecked>,
 }
 
 impl Outcome {
@@ -792,14 +792,42 @@ pub fn run(
     {
         notes.push(note);
     }
-    if let Some(files) = unchecked.as_ref().filter(|files| !files.is_empty()) {
-        let shown: Vec<&str> = files.iter().take(5).map(String::as_str).collect();
+    let (untargeted, unselected_only): (Vec<&plan::Unchecked>, Vec<&plan::Unchecked>) = unchecked
+        .iter()
+        .flatten()
+        .partition(|file| !file.untargeted.is_empty());
+    if !unselected_only.is_empty() {
+        let shown: Vec<&str> = unselected_only
+            .iter()
+            .take(5)
+            .map(|file| file.path.as_str())
+            .collect();
         notes.push(format!(
             "{} file(s) of the request are selected by no action in effect, so nothing checked them: {}{}; `relmap plan {} --explain` says what each action leaves out",
-            files.len(),
+            unselected_only.len(),
             shown.join(", "),
-            if files.len() > shown.len() { " …" } else { "" },
+            if unselected_only.len() > shown.len() { " …" } else { "" },
             session.request.verb.as_str(),
+        ));
+    }
+    if !untargeted.is_empty() {
+        let shown: Vec<String> = untargeted
+            .iter()
+            .take(5)
+            .map(|file| {
+                let by: Vec<String> = file
+                    .untargeted
+                    .iter()
+                    .map(|(action, kind)| format!("{action}: no {kind}"))
+                    .collect();
+                format!("{} ({})", file.path, by.join(", "))
+            })
+            .collect();
+        notes.push(format!(
+            "{} file(s) of the request lie under no target of an action that selects them, so that action left them unchecked: {}{}",
+            untargeted.len(),
+            shown.join(", "),
+            if untargeted.len() > shown.len() { " …" } else { "" },
         ));
     }
     let redactor = vault.redactor();

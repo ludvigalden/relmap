@@ -826,7 +826,8 @@ With `--json`, stdout carries a `task` record per task (`id`,
 `provenance`), a `finding` record per finding, and a closing `summary`
 record (`counts`, `tests`, `tasks`, `state`, `cause`, `exit`,
 `skipped`, `map_local`, and for `check` and `fix` `unchecked`, the
-number of files of the request no action in effect selects);
+number of files of the request no action in effect selects or an
+action that selects them holds under no target);
 `reference/run_verdicts.md` says how the summary is reached. Where
 that number is not 0 the human view says so in a note naming the first
 few, as `plan`'s `unchecked=` does: those files were checked by
