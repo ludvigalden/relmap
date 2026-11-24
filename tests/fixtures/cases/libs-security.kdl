@@ -1,33 +1,20 @@
 defaults kind=relmap fixture="run/libs/security"
 
-// ---- security library ----
-// security.gitleaks-check: a generic API key, redacted.
-case libs-security-gitleaks-findings {
-    env "STUB_TOOLS" "%tree%/rec/gitleaks-findings:%tree%/rec/versions"
-    env "STUB_ROOT" "%tree%"
-    step "stub" "link" "%case%/bin" "gitleaks"
-    run "check" "--only" "security.gitleaks-check" "secrets" "--json"
-    exit 1
-    records "expect/gitleaks-findings.jsonl"
-}
-
-// security.trufflehog-check: a connection string with a password, not verified: a warning.
-case libs-security-trufflehog-findings {
-    env "STUB_TOOLS" "%tree%/rec/trufflehog-findings:%tree%/rec/versions"
-    env "STUB_ROOT" "%tree%"
-    step "stub" "link" "%case%/bin" "trufflehog"
-    run "check" "--only" "security.trufflehog-check" "secrets" "--json"
-    exit 1
-    records "expect/trufflehog-findings.jsonl"
-}
-
-// security.betterleaks-check: the filesystem scan's report, one
-// redacted finding with its position.
-case libs-security-betterleaks-findings {
-    env "STUB_TOOLS" "%tree%/rec/betterleaks-findings:%tree%/rec/versions"
-    env "STUB_ROOT" "%tree%"
-    step "stub" "link" "%case%/bin" "betterleaks"
-    run "check" "--only" "security.betterleaks-check" "--json"
-    exit 1
-    records "expect/betterleaks-findings.jsonl"
+table parsers {
+    template {
+        step "stub" "link" "%case%/bin" "%row.tools%"
+        env "STUB_TOOLS" "%tree%/rec/%row.rec%:%tree%/rec/versions"
+        env "STUB_ROOT" "%tree%"
+        run "check" "--only" "%row.only%" "%row.target%" "--json"
+        exit 1
+        records "expect/%row.rec%.jsonl"
+    }
+    // ---- security library ----
+    // security.gitleaks-check: a generic API key, redacted.
+    row gitleaks-findings only=security.gitleaks-check target=secrets rec=gitleaks-findings tools=gitleaks
+    // security.trufflehog-check: a connection string with a password, not verified: a warning.
+    row trufflehog-findings only=security.trufflehog-check target=secrets rec=trufflehog-findings tools=trufflehog
+    // security.betterleaks-check: the filesystem scan's report, one
+    // redacted finding with its position.
+    row betterleaks-findings only=security.betterleaks-check rec=betterleaks-findings tools=betterleaks
 }
