@@ -23559,6 +23559,140 @@ case work-ref-zero-dirs-vacuous
     stdout "scope":"work","work":{"dirs":0,"tests":0,"boundary":null}
     stdout-lacks "type":"work-dir"
 
+# A reference may be the key of whoever owns the work tests: a work
+# item, or the session or agent that wrote them, nested as the resolver
+# keeps them. Naming owner a selects a and a/b beneath it, never its
+# sibling c; a nested key is handed unread, not taken for a path.
+case work-ref-owner-and-descendants
+    kind relmap
+    fixture run/base
+    layer run/work
+    rename gitignore .gitignore
+    env RUNNER %tree%/runner.sh
+    env SEEN %tree%/seen
+    env STUB_WORK_STORE %case%/store
+    env STUB_WORK_LOG %case%/resolve.log
+    step stub write seen/keep
+    step stub cp .work-tests/one/pkg/a/x.t %case%/owners/a/pkg/a/x.t
+    step stub cp .work-tests/one/pkg/a/data.dat %case%/owners/a/pkg/a/data.dat
+    step stub cp .work-tests/two/pkg/b/y.t %case%/owners/a-b/pkg/b/y.t
+    step stub cp .work-tests/two/pkg/b/y.t %case%/owners/c/pkg/b/y.t
+    step stub write %case%/store/items/a dir=%case%/owners/a
+    step stub write %case%/store/items/a-b name=a/b parent=a dir=%case%/owners/a-b
+    step stub write %case%/store/items/c dir=%case%/owners/c
+    run test --work a --only demo.ov --json
+    exit 0
+    errors
+    stdout {"type":"work-dir","dir":"%case%/owners/a","boundary":"outside-repository","ref":"a","label":"a","requested":true}
+    stdout {"type":"work-dir","dir":"%case%/owners/a-b","boundary":"outside-repository","ref":"a/b","label":"a/b","requested":false}
+    stdout "path":"%case%/owners/a/pkg/a/x.t","mirror":"pkg/a/x.t","placed":"pkg/a/zz_x.t","method":"overlay","task":"demo.ov@pkg/a","status":"passed"
+    stdout "path":"%case%/owners/a-b/pkg/b/y.t","mirror":"pkg/b/y.t","placed":"pkg/b/zz_y.t","method":"overlay","task":"demo.ov@pkg/b","status":"passed"
+    stdout "scope":"work","work":{"dirs":2,"tests":2,"boundary":"outside-repository"}
+    stdout-lacks owners/c
+    file-holds %case%/resolve.log work-resolve cwd=%tree% refs=a\n
+
+case work-ref-owner-nested-alone
+    kind relmap
+    fixture run/base
+    layer run/work
+    rename gitignore .gitignore
+    env RUNNER %tree%/runner.sh
+    env SEEN %tree%/seen
+    env STUB_WORK_STORE %case%/store
+    env STUB_WORK_LOG %case%/resolve.log
+    step stub write seen/keep
+    step stub cp .work-tests/one/pkg/a/x.t %case%/owners/a/pkg/a/x.t
+    step stub cp .work-tests/one/pkg/a/data.dat %case%/owners/a/pkg/a/data.dat
+    step stub cp .work-tests/two/pkg/b/y.t %case%/owners/a-b/pkg/b/y.t
+    step stub cp .work-tests/two/pkg/b/y.t %case%/owners/c/pkg/b/y.t
+    step stub write %case%/store/items/a dir=%case%/owners/a
+    step stub write %case%/store/items/a-b name=a/b parent=a dir=%case%/owners/a-b
+    step stub write %case%/store/items/c dir=%case%/owners/c
+    run test --work a/b --only demo.ov
+    exit 0
+    errors
+    stderr work-dir %case%/owners/a-b (a/b): outside-repository
+    stderr   work %case%/owners/a-b/pkg/b/y.t passed 1/1
+    stderr-lacks x.t
+    file-holds %case%/resolve.log refs=a/b\n
+
+# An owner that holds no work-test directory, nor does any owner
+# beneath it, selects nothing: the run plans nothing and is vacuous,
+# never a pass.
+case work-ref-owner-empty-vacuous
+    kind relmap
+    fixture run/base
+    layer run/work
+    rename gitignore .gitignore
+    env RUNNER %tree%/runner.sh
+    env SEEN %tree%/seen
+    env STUB_WORK_STORE %case%/store
+    env STUB_WORK_LOG %case%/resolve.log
+    step stub write seen/keep
+    step stub cp .work-tests/one/pkg/a/x.t %case%/owners/a/pkg/a/x.t
+    step stub cp .work-tests/one/pkg/a/data.dat %case%/owners/a/pkg/a/data.dat
+    step stub write %case%/store/items/a dir=%case%/owners/a
+    step stub write %case%/store/items/d label=d
+    step stub write %case%/store/items/d-e name=d/e parent=d
+    run test --work d --only demo.ov --json
+    exit 3
+    stdout "tasks":0,"state":"vacuous","cause":"no-tasks","exit":3
+    stdout "scope":"work","work":{"dirs":0,"tests":0,"boundary":null}
+    stdout-lacks "type":"work-dir"
+    file-holds %case%/resolve.log refs=d\n
+    no-file seen/overlay-a.json
+
+# A directory an owner resolves to is checked as one named by its path:
+# inside the repository, one git has a file of, or does not ignore,
+# refuses the run before anything runs, the owner's other directories
+# included.
+case work-ref-owner-dir-tracked
+    kind relmap
+    fixture run/base
+    layer run/work
+    rename gitignore .gitignore
+    env RUNNER %tree%/runner.sh
+    env SEEN %tree%/seen
+    env STUB_WORK_STORE %case%/store
+    env STUB_WORK_LOG %case%/resolve.log
+    step stub write seen/keep
+    step stub cp .work-tests/two/pkg/b/y.t %case%/owners/a-b/pkg/b/y.t
+    step stub write %case%/store/items/a dir=%tree%/.work-tests/one
+    step stub write %case%/store/items/a-b name=a/b parent=a dir=%case%/owners/a-b
+    step git init -q -b main
+    step git add -f .work-tests/one/pkg/a/x.t
+    step git commit -q -m base
+    run test --work a --only demo.ov --json
+    exit 2
+    errors RELMAP-WORK010
+    stderr .work-tests/one/pkg/a/x.t lies in the work-test directory .work-tests/one and git has it
+    stdout "cause":"usage","exit":2
+    stdout "scope":"work"
+    file-holds %case%/resolve.log refs=a\n
+    no-file seen/overlay-a.json
+    no-file seen/overlay-b.json
+
+case work-ref-owner-dir-not-ignored
+    kind relmap
+    fixture run/base
+    layer run/work
+    env RUNNER %tree%/runner.sh
+    env SEEN %tree%/seen
+    env STUB_WORK_STORE %case%/store
+    env STUB_WORK_LOG %case%/resolve.log
+    step stub write seen/keep
+    step stub cp .work-tests/two/pkg/b/y.t %case%/owners/a-b/pkg/b/y.t
+    step stub write %case%/store/items/a dir=%tree%/.work-tests/one
+    step stub write %case%/store/items/a-b name=a/b parent=a dir=%case%/owners/a-b
+    step git init -q -b main
+    run test --work a --only demo.ov
+    exit 2
+    errors RELMAP-WORK009
+    stderr the work-test directory .work-tests/one lies in the repository and git does not ignore it
+    file-holds %case%/resolve.log refs=a\n
+    no-file seen/overlay-a.json
+    no-file seen/overlay-b.json
+
 # No resolver declared: a reference is a usage error that names the
 # declaration to write, and an absolute path runs as ever.
 case work-ref-without-resolver
