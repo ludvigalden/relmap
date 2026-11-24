@@ -1217,7 +1217,7 @@ codes! {
     COMMENT_DECLARATION = "RELMAP-POL010", "comment-declaration", Error,
         "<declaration>: <why>";
 
-    // ---- what a discovery says of the declared relations (RELMAP-EXE090, 091)
+    // ---- what a discovery says of the declared relations (RELMAP-EXE090…092)
     /// A relation the map declares for cases whose engine, reporting
     /// every dependency, does not report it.
     RELATION_DRIFT = "RELMAP-EXE090", "relation-drift", Warning,
@@ -1225,6 +1225,10 @@ codes! {
     /// A relation the map declares that the engine reports itself.
     RELATION_REDUNDANT = "RELMAP-EXE091", "relation-redundant", Info,
         "<site> declares <relation> \"<path>\" for <cases>, which <engine> reports itself";
+    /// The bindings the map declares for a case are not the ones its
+    /// engine derives from the case's definition.
+    BINDING_DRIFT = "RELMAP-EXE092", "binding-drift", Error,
+        "<case> is bound by <site> to <declared>, and <engine> derives <derived> from its definition at <path>";
 
     // ---- the test layer's declarations (RELMAP-TST0xx) ---------------------
     /// A suite binds an action no document declares.

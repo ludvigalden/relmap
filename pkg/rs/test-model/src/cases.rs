@@ -45,6 +45,11 @@ pub enum Rel {
     Exercises,
     /// The case reads the path: test material.
     Uses,
+    /// The case is bound to the subject, as its own definition says:
+    /// a consumer to the job it takes. It reaches the case as
+    /// `exercises` does, and a declared binding must equal the one the
+    /// engine derives.
+    Binds,
 }
 
 impl Rel {
@@ -52,6 +57,17 @@ impl Rel {
         match self {
             Rel::Exercises => "exercises",
             Rel::Uses => "uses",
+            Rel::Binds => "binds",
+        }
+    }
+
+    /// The relation a protocol or a record names.
+    pub fn parse(text: &str) -> Option<Rel> {
+        match text {
+            "exercises" => Some(Rel::Exercises),
+            "uses" => Some(Rel::Uses),
+            "binds" => Some(Rel::Binds),
+            _ => None,
         }
     }
 }
@@ -217,6 +233,9 @@ pub enum Fault {
     Misplaced,
     /// The engine could not load a file that may hold cases.
     Load,
+    /// The bindings the map declares for a case are not the ones its
+    /// engine derives.
+    Binding,
 }
 
 impl Fault {
@@ -248,6 +267,7 @@ impl Fault {
             Fault::Undeclared => &diagnostics::NAME_UNDECLARED,
             Fault::Misplaced => &diagnostics::CASE_MISPLACED,
             Fault::Load => &diagnostics::DISCOVERY_LOAD,
+            Fault::Binding => &diagnostics::BINDING_DRIFT,
         }
     }
 
@@ -259,6 +279,7 @@ impl Fault {
             Fault::OutsideScope => "dep-outside-scope",
             Fault::Undeclared => "name-undeclared",
             Fault::Misplaced => "case-misplaced",
+            Fault::Binding => "binding-drift",
             _ => "not-discovered",
         }
     }

@@ -52,6 +52,9 @@ pub fn declare(suite: &Suite, index: &mut SuiteIndex) {
             for path in &relate.uses {
                 case.depend(Rel::Uses, path, None, &declared);
             }
+            for path in &relate.binds {
+                case.depend(Rel::Binds, path, None, &declared);
+            }
             case.requires.extend(relate.requires.iter().cloned());
             case.tags.extend(relate.tags.iter().cloned());
         }

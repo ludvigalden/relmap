@@ -173,6 +173,7 @@ object_type! {
         "cases" => cases: String,
         "exercises" => exercises: ::std::vec::Vec<String>,
         "uses" => uses: ::std::vec::Vec<String>,
+        "binds" => binds: ::std::vec::Vec<String>,
         "requires" => requires: ::std::vec::Vec<ProviderName>,
         "tags" => tags: ::std::vec::Vec<Name>,
     }

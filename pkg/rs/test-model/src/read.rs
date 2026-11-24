@@ -597,6 +597,7 @@ impl Reader<'_> {
                     cases: relate.cases.clone(),
                     exercises: relate.exercises.clone(),
                     uses: relate.uses.clone(),
+                    binds: relate.binds.clone(),
                     requires: refs(&relate.requires),
                     tags: relate
                         .tags

@@ -102,6 +102,7 @@ pub struct Relate {
     pub cases: String,
     pub exercises: Vec<String>,
     pub uses: Vec<String>,
+    pub binds: Vec<String>,
     pub requires: Vec<Ref>,
     pub tags: Vec<String>,
 }

@@ -408,6 +408,7 @@ The test layer's discovery (`list cases`, `vet map`, and for a suite its engine 
 | RELMAP-EXE050 | error   | a file that may hold cases could not be loaded                                                                                                                               |
 | RELMAP-EXE090 | warning | a `relate` declares a relation an engine that reports every dependency does not report: `relation-drift` (a finding of `discover`; said by `test`)                           |
 | RELMAP-EXE091 | info    | a `relate` declares a relation its engine reports itself: `relation-redundant`                                                                                               |
+| RELMAP-EXE092 | error   | an engine derives other bindings for a case than the `relate` rules matching it declare: `binding-drift`; the case is unresolved                                             |
 
 Selecting cases (`reference/suite_runs.md`; each refuses the request, exit 2):
 
