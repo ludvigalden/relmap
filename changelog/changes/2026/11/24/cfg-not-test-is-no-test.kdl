@@ -1,0 +1,8 @@
+change cfg-not-test-is-no-test {
+    summary "A cfg(not(test)) item is no committed test code"
+    category fixed
+    impact public
+    touches "input:library"
+    commit "7d48992a52c66994c059b1c0e52068ee81a6db66"
+    detail "The Rust test action's test-names took a fn under #[cfg(not(test))], or a compound holding not(test), for a test, so the committed-tests check refused production code that is compiled only outside tests. Only a cfg that holds test directly or under all(...) or any(...) names a test now."
+}
