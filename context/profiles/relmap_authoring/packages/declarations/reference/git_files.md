@@ -432,15 +432,27 @@ commit '…'`, `Merge tag '…'`, a forge's `Merge pull request #N …`;
   `RELMAP-COMMIT012`.
 
 The policy is checked by `relmap check`, as its `commits` task, over
-the commits of its window to `HEAD`, merges aside, against the committed
-map: each message, and each commit's author and committer against the
-committed lists. The window starts after an explicit `--base`, else
-after the declared `floor`, else after the merge base with the branch's
-upstream or `origin/HEAD`; without a start the task is skipped
-(`no-base`). The `commit-msg` hook checks the message being committed,
-and reads it with the map's scan patterns (`pattern_scans.md`); the
-`pre-commit` hook checks the identities the commit would be made as;
-`relmap commit check` does both before anything is staged, for a tool
+the commits of its window to `HEAD`, against the committed map: each
+message, merges aside, and the author and committer of each commit,
+merges included, against the committed lists. The window starts after
+an explicit `--base`, else after the declared `floor`, else after the
+merge base with the branch's upstream or `origin/HEAD`; without a start
+the task is skipped (`no-base`). `relmap check --from-root` reads every
+commit `HEAD` reaches instead, its root included: each one's
+identities, and the messages after the `floor` where one is declared.
+A window git cannot read (a `--base` naming nothing) withholds the
+verdict (exit 3, `incomplete`), never passes. The task's row names the
+window: `3 commit(s) since 1a2b3c4d5e6f, 1 merge(s) judged by identity
+alone`, `40 commit(s) from the root`.
+
+The `commit-msg` hook checks the message being committed, and reads it
+with the map's scan patterns (`pattern_scans.md`); the `pre-commit`
+hook checks the identities the commit would be made as; the `pre-push`
+hook checks the author and committer of every commit the pushed refs
+reach that the remote does not hold (what its remote-tracking refs
+reach, and each pushed ref's commit on the remote), merges included,
+against the committed lists, and refuses the push on any one they do
+not name; `relmap commit check` does both before anything is staged, for a tool
 that makes commits, and `relmap commit policy` states what the map
 declares (`reference/verbs.md` of the usage profile). The git library's
 `git.commit-lint` stays for repositories with a commitlint

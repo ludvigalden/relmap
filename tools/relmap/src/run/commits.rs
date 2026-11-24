@@ -52,6 +52,17 @@ pub(super) fn git(root: &Path, args: &[&str]) -> Option<String> {
         .then(|| String::from_utf8_lossy(&output.stdout).trim().to_owned())
 }
 
+/// Whether `git ARGS` in `root` succeeds.
+pub(crate) fn git_ok(root: &Path, args: &[&str]) -> bool {
+    crate::git::command(root)
+        .args(args)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()
+        .is_ok_and(|status| status.success())
+}
+
 /// The base of a run: `--base`, else the merge base of HEAD with the
 /// upstream of the current branch, else with `origin/HEAD`.
 pub(super) fn base(root: &Path, options: &Options) -> Option<String> {
@@ -140,11 +151,14 @@ fn floor(root: &Path, floor: &str) -> Floor {
 }
 
 /// The `commits` task of `relmap check`: each commit of the window the
-/// policy names (a merge aside) checked against the rules the committed
-/// map declares, and its author and committer against the committed
-/// lists. The window starts after an explicit `--base`, else after the
-/// declared floor, else after the merge base with the branch's upstream
-/// or `origin/HEAD`. `None` when the map declares neither rules nor
+/// policy names checked against the rules the committed map declares (a
+/// merge's message aside, as git writes it), and the author and
+/// committer of each, merges included, against the committed lists. The
+/// window starts after an explicit `--base`, else after the declared
+/// floor, else after the merge base with the branch's upstream or
+/// `origin/HEAD`; under `--from-root` it is every commit HEAD reaches,
+/// and the floor bounds the messages alone. A window git cannot read
+/// withholds the verdict. `None` when the map declares neither rules nor
 /// lists; a skipped task when no start is known.
 pub(crate) fn policy_task(
     root: &Path,
@@ -167,12 +181,24 @@ pub(crate) fn policy_task(
     let mut findings = Vec::new();
     // The commit the window starts after, and how its start was named.
     let mut from_floor = false;
-    let start = if let Some(base) = &options.base {
+    let declared_floor = policy.as_ref().and_then(|policy| policy.floor.as_ref());
+    let start = if options.from_root {
+        None
+    } else if let Some(base) = &options.base {
         Some(base.clone())
-    } else if let Some(declared) = policy.as_ref().and_then(|policy| policy.floor.as_ref()) {
-        from_floor = true;
+    } else if declared_floor.is_some() {
+        None
+    } else {
+        base(root, options)
+    };
+    // The floor, resolved where it names the window's start or, from
+    // the root, where the messages start.
+    let mut floor_at = None;
+    if let Some(declared) = declared_floor
+        && (options.from_root || options.base.is_none())
+    {
         match floor(root, declared) {
-            Floor::At(sha) => Some(sha),
+            Floor::At(sha) => floor_at = Some(sha),
             broken => {
                 let mut finding = run_model::record::Finding::new("commits", None);
                 finding.rule = Some(diagnostics::COMMIT_FLOOR.code().to_owned());
@@ -185,54 +211,86 @@ pub(crate) fn policy_task(
                     }
                 );
                 findings.push(finding);
-                base(root, options)
             }
         }
-    } else {
-        base(root, options)
-    };
-    let Some(start) = start else {
-        if findings.is_empty() {
-            record.status = TaskStatus::Skipped;
-            record.cause = Some(Cause::Skip(SkipReason::NoBase));
-            record.detail = Some(
-                "no --base was given and the branch has no upstream or origin/HEAD to start from"
-                    .to_owned(),
-            );
-            return Some((record, Vec::new()));
+    }
+    let start = match (options.from_root, start, &floor_at) {
+        (true, _, _) => None,
+        (false, Some(start), _) => Some(start),
+        (false, None, Some(floor)) => {
+            from_floor = true;
+            Some(floor.clone())
         }
-        record.detail =
-            Some("the floor broke and nothing else names where the window starts".to_owned());
-        record.findings = findings.len() as u64;
-        record.status = TaskStatus::Findings;
-        record.failed = true;
-        record.seconds = started.elapsed().as_secs_f64();
-        return Some((record, findings));
+        (false, None, None) => {
+            let fallback = if declared_floor.is_some() {
+                base(root, options)
+            } else {
+                None
+            };
+            if fallback.is_none() {
+                if findings.is_empty() {
+                    record.status = TaskStatus::Skipped;
+                    record.cause = Some(Cause::Skip(SkipReason::NoBase));
+                    record.detail = Some(
+                        "no --base was given and the branch has no upstream or origin/HEAD to start from"
+                            .to_owned(),
+                    );
+                    return Some((record, Vec::new()));
+                }
+                record.detail = Some(
+                    "the floor broke and nothing else names where the window starts".to_owned(),
+                );
+                record.findings = findings.len() as u64;
+                record.status = TaskStatus::Findings;
+                record.failed = true;
+                record.seconds = started.elapsed().as_secs_f64();
+                return Some((record, findings));
+            }
+            fallback
+        }
     };
-    let range = format!("{start}..HEAD");
-    let listed = git(root, &["rev-list", "--reverse", "--no-merges", &range]).unwrap_or_default();
-    let mut checked = 0;
-    for sha in listed.lines().filter(|line| !line.is_empty()) {
-        let Some(message) = git(root, &["log", "-1", "--format=%B", sha]) else {
-            continue;
-        };
-        checked += 1;
-        let short = &sha[..sha.len().min(12)];
+    let range = match &start {
+        Some(start) => format!("{start}..HEAD"),
+        None => "HEAD".to_owned(),
+    };
+    // The commits whose messages are read: the window's, or from the
+    // root those after the floor.
+    let messages: Option<std::collections::BTreeSet<String>> = match (&start, &floor_at) {
+        (None, Some(floor)) => match git(root, &["rev-list", &format!("{floor}..HEAD")]) {
+            Some(listed) => Some(listed.lines().map(str::to_owned).collect()),
+            None => return Some(unreadable(record, findings, &range, started)),
+        },
+        _ => None,
+    };
+    let Some(read) = window(root, &range) else {
+        return Some(unreadable(record, findings, &range, started));
+    };
+    let mut merges = 0;
+    for commit in &read {
+        let short = &commit.sha[..commit.sha.len().min(12)];
         let mut problems = Vec::new();
-        if let Some(policy) = &policy {
+        if commit.merge {
+            merges += 1;
+        } else if let Some(policy) = &policy
+            && messages
+                .as_ref()
+                .is_none_or(|messages| messages.contains(&commit.sha))
+        {
+            let Some(message) = git(root, &["log", "-1", "--format=%B", &commit.sha]) else {
+                return Some(unreadable(record, findings, &range, started));
+            };
             let message = run_model::commits::cleaned(&message);
             problems.extend(run_model::commits::check(policy, short, &message));
         }
-        for (role, list, format) in [
-            (Role::Author, &authors, "--format=%an <%ae>"),
-            (Role::Committer, &committers, "--format=%cn <%ce>"),
+        for (role, list, ident) in [
+            (Role::Author, &authors, &commit.author),
+            (Role::Committer, &committers, &commit.committer),
         ] {
             if list.is_empty() {
                 continue;
             }
-            let ident = git(root, &["log", "-1", format, sha]).unwrap_or_default();
             problems.extend(
-                run_model::commits::identity_problems(list, role, &format!("{short} was"), &ident)
+                run_model::commits::identity_problems(list, role, &format!("{short} was"), ident)
                     .into_iter()
                     .map(|(_, problem)| problem),
             );
@@ -245,11 +303,25 @@ pub(crate) fn policy_task(
             findings.push(finding);
         }
     }
-    record.detail = Some(format!(
-        "{checked} commit(s) since {}{}",
-        &start[..start.len().min(12)],
-        if from_floor { " (the floor)" } else { "" }
-    ));
+    let merged = if merges > 0 {
+        format!(", {merges} merge(s) judged by identity alone")
+    } else {
+        String::new()
+    };
+    record.detail = Some(match (&start, &floor_at) {
+        (Some(start), _) => format!(
+            "{} commit(s) since {}{}{merged}",
+            read.len(),
+            &start[..start.len().min(12)],
+            if from_floor { " (the floor)" } else { "" }
+        ),
+        (None, Some(floor)) => format!(
+            "{} commit(s) from the root, messages since {} (the floor){merged}",
+            read.len(),
+            &floor[..floor.len().min(12)]
+        ),
+        (None, None) => format!("{} commit(s) from the root{merged}", read.len()),
+    });
     record.findings = findings.len() as u64;
     if !findings.is_empty() {
         record.status = TaskStatus::Findings;
@@ -257,6 +329,86 @@ pub(crate) fn policy_task(
     }
     record.seconds = started.elapsed().as_secs_f64();
     Some((record, findings))
+}
+
+/// One commit of a window: its sha, whether it is a merge, and its
+/// author and committer as `Name <email>`.
+pub(crate) struct Read {
+    pub(crate) sha: String,
+    pub(crate) merge: bool,
+    pub(crate) author: String,
+    pub(crate) committer: String,
+}
+
+/// The commits git lists for `args` (a range, or revisions and
+/// exclusions), oldest first, merges included; `None` when git cannot
+/// list them.
+fn window(root: &Path, range: &str) -> Option<Vec<Read>> {
+    window_of(root, &[range])
+}
+
+/// As [`window`], for several revision arguments.
+pub(crate) fn window_of(root: &Path, revisions: &[&str]) -> Option<Vec<Read>> {
+    let mut args = vec![
+        "log",
+        "-z",
+        "--reverse",
+        "--format=%H%x00%P%x00%an%x00%ae%x00%cn%x00%ce",
+    ];
+    args.extend_from_slice(revisions);
+    args.push("--");
+    let output = crate::git::command(root)
+        .args(&args)
+        .stdin(Stdio::null())
+        .stderr(Stdio::null())
+        .output()
+        .ok()?;
+    if !output.status.success() {
+        return None;
+    }
+    let text = String::from_utf8_lossy(&output.stdout);
+    let fields: Vec<&str> = text.split('\0').collect();
+    let mut read = Vec::new();
+    for chunk in fields.chunks(6) {
+        let [sha, parents, an, ae, cn, ce] = chunk else {
+            // The empty field after the last terminator.
+            if chunk.iter().all(|field| field.trim().is_empty()) {
+                break;
+            }
+            return None;
+        };
+        let sha = sha.trim_start_matches('\n');
+        if sha.len() < 40 {
+            return None;
+        }
+        read.push(Read {
+            sha: sha.to_owned(),
+            merge: parents.split_whitespace().count() > 1,
+            author: format!("{an} <{ae}>"),
+            committer: format!("{cn} <{ce}>"),
+        });
+    }
+    Some(read)
+}
+
+/// The task withheld: the window git could not read.
+fn unreadable(
+    mut record: run_model::record::TaskRecord,
+    findings: Vec<run_model::record::Finding>,
+    range: &str,
+    started: std::time::Instant,
+) -> (
+    run_model::record::TaskRecord,
+    Vec<run_model::record::Finding>,
+) {
+    record.status = run_model::status::TaskStatus::Error;
+    record.cause = Some(run_model::status::Cause::Incomplete);
+    record.detail = Some(format!(
+        "not checked: git cannot read the commits of {range}"
+    ));
+    record.findings = findings.len() as u64;
+    record.seconds = started.elapsed().as_secs_f64();
+    (record, findings)
 }
 
 /// What the policy in effect for the commit being made says of the

@@ -175,6 +175,9 @@ pub struct Options {
     pub json: bool,
     /// `--base REF`: where the range of an action on commits starts.
     pub base: Option<String>,
+    /// `--from-root`: the `commits` task reads every commit HEAD
+    /// reaches, its root included, in place of a window after a base.
+    pub from_root: bool,
     /// `--allow-skip REASON`: prominent skips of these reasons are
     /// listed and do not withhold the verdict.
     pub allow_skip: Vec<String>,
@@ -263,6 +266,7 @@ impl Default for Options {
             notes: Vec::new(),
             json: false,
             base: None,
+            from_root: false,
             allow_skip: Vec::new(),
             hook: false,
             withhold_unchecked: false,

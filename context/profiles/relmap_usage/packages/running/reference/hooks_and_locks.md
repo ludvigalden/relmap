@@ -2,12 +2,12 @@
 
 ## Hooks
 
-relmap ships four git hooks. `relmap hook install` writes them into
+relmap ships five git hooks. `relmap hook install` writes them into
 git's hooks directory (`core.hooksPath` respected as a shared hooks
 directory below says; the default `--root` names the repository) and
 prints one `installed <path>` line per script. A hook file relmap did
 not write is never overwritten (`foreign-hook`). `relmap hook install
---print` writes the four scripts to stdout instead and installs
+--print` writes the five scripts to stdout instead and installs
 nothing:
 
     # pre-commit
@@ -16,7 +16,7 @@ nothing:
     exec relmap hook run pre-commit
 
 Each script is one `exec relmap hook run <hook>` line (commit-msg,
-post-rewrite and post-merge pass git's arguments through). `relmap
+post-rewrite, post-merge and pre-push pass git's arguments through). `relmap
 hook install --no-checks` writes a pre-commit script that runs `relmap
 hook run --no-checks pre-commit`; `--checks` names the default
 explicitly (`relmap hook run --checks pre-commit`).
@@ -70,6 +70,7 @@ commit is now checked and not tested, and tests run when someone runs
 | `commit-msg`   | checks the message file git names against the map's `commits` policy and its scan patterns, then runs the check actions declared `on commits` against it, with nothing installed; a finding refuses the commit (`{commit.sha}` is empty, `{commit.message-file}` is that file)                                                                                                                                                |
 | `post-rewrite` | records rewritten commits                                                                                                                                                                                                                                                                                                                                                                                                     |
 | `post-merge`   | refreshes standing locks and version files                                                                                                                                                                                                                                                                                                                                                                                    |
+| `pre-push`     | checks the author and committer of every commit the pushed refs reach that the remote does not hold, merges included, against the committed `commits` lists; one they do not name refuses the push                                                                                                                                                                                                                            |
 
 Where the map declares `commits { author … }` or `committer`, committed
 or under `map.local/`, pre-commit compares `git var GIT_AUTHOR_IDENT` and
@@ -156,15 +157,16 @@ repository has a `map/` and no hook of its own runs relmap, it runs
 them itself. Doing both runs relmap twice: a hook relmap installed holds
 the line `exec relmap hook run`, which tells the two apart.
 
-| Hook           | git passes                                  | relmap reads                      | Exit                                                                                                     |
-| -------------- | ------------------------------------------- | --------------------------------- | -------------------------------------------------------------------------------------------------------- |
-| `pre-commit`   | nothing                                     | the index, the work tree, the map | 0 the commit may go on; 1 refused (a finding); 2 a usage error; 3 a check could not run (`tool-missing`) |
-| `commit-msg`   | the file holding the message                | the file, the map                 | 0 the message holds; 1 refused; 2 no file given                                                          |
-| `post-rewrite` | `amend` or `rebase`; `<old> <new>` on stdin | stdin, the changelog              | 0; 1 the rewrite record could not be written (git ignores a post-rewrite hook's exit)                    |
-| `post-merge`   | `1` for a squash merge, else `0`            | the changelog                     | 0; 1 a lock or version file could not be refreshed (git ignores it)                                      |
+| Hook           | git passes                                                                                      | relmap reads                      | Exit                                                                                                     |
+| -------------- | ----------------------------------------------------------------------------------------------- | --------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| `pre-commit`   | nothing                                                                                         | the index, the work tree, the map | 0 the commit may go on; 1 refused (a finding); 2 a usage error; 3 a check could not run (`tool-missing`) |
+| `commit-msg`   | the file holding the message                                                                    | the file, the map                 | 0 the message holds; 1 refused; 2 no file given                                                          |
+| `post-rewrite` | `amend` or `rebase`; `<old> <new>` on stdin                                                     | stdin, the changelog              | 0; 1 the rewrite record could not be written (git ignores a post-rewrite hook's exit)                    |
+| `post-merge`   | `1` for a squash merge, else `0`                                                                | the changelog                     | 0; 1 a lock or version file could not be refreshed (git ignores it)                                      |
+| `pre-push`     | the remote's name and URL; `<local ref> <local sha> <remote ref> <remote sha>` per ref on stdin | stdin, the history, the map       | 0 the push may go on; 1 refused (an identity no list names, or a map or history that cannot be read)     |
 
-Any exit but 0 of `pre-commit` and `commit-msg` stops the commit, as git
-reads a hook's exit. A hook runs at the top of the work tree; `--root`
+Any exit but 0 of `pre-commit` and `commit-msg` stops the commit, and
+of `pre-push` the push, as git reads a hook's exit. A hook runs at the top of the work tree; `--root`
 names it explicitly. The hooks need git and `relmap` on `PATH`, write
 only what the table of hooks above says, and never commit. A hook that edits the
 message before relmap reads it (one that strips trailers an agent
