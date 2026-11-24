@@ -1,0 +1,10 @@
+change rust-check-target {
+    summary "Type-check rust.check for another target triple"
+    category added
+    impact public
+    touches "context" "input:library" "pkg/rs/run-exec" "pkg/rs/run-model" "pkg/rs/tool-store"
+    commit "038d7ca020131ea2a733d046a5caf6a22f91b1cd"
+    commit "65c44544330d77d36281e780746ff3888d0c4e20"
+    commit "7ce5896ffa49d4e586be584a189024c1b3d8864e"
+    detail "rust.check takes the request option target=TRIPLE and runs cargo check --target TRIPLE; a later --option target= replaces an earlier one. Such a request takes rust.cargo from the store alone, whose recipe adds the target's standard library to the pinned toolchain in an entry keyed by the triple (a recipe run step may name an {option.NAME} an action of its tool takes with a value; the lock does not record that entry). A task given an option the subsuming action does not take is no longer subsumed, so clippy does not subsume a targeted check, and a gating task gates only tasks given the same options: go's gremlins-test is no longer gated by a go.build run with goos or goarch. rust.check's time limit is 30 minutes."
+}
