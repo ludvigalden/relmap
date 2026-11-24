@@ -1,0 +1,23 @@
+change kdl-format {
+    summary """
+        Format every KDL document with kdlith, under the schema its class names
+        """
+    category added
+    impact public
+    touches "@repo" "context" "input:library" "pkg/rs/map-kdl" "pkg/rs/map-model" \
+            "pkg/rs/run-model" "tools/relmap"
+    commit "b1b4c23c6e7f11a3c935c52226c4f9827c7c9ca6"
+    detail """
+        core.kdl-format, in effect by default, writes every KDL document that is \
+        neither generated nor fixture data in kdlith's canonical layout, with a fix \
+        form: kdlith fmt auto reads each file under the schema its class names, a \
+        schema definition under the meta-schema, and any other document by the layout \
+        alone. A class names its schema with schema "PATH" (from the root, or $relmap/ \
+        for relmap's own), and {schema} in an action's member stands for it as an \
+        absolute path. The core profile classes the map's documents (relmap-map) and a \
+        changelog's (relmap-changelog) under relmap's own schemas, which relmap writes \
+        out from the binary for the task. kdlith is the one KDLITH_BIN names, else the \
+        host's, else its main branch built with cargo; one too old for fmt auto skips \
+        the check.
+        """
+}
