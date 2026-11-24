@@ -1,6 +1,6 @@
 # relmap's checks, tests and releases for any repository with a map/,
 # as a reusable workflow: a repository calls it from a workflow file of
-# a few lines (.github/app/onboarding/relmap.yml is that file) and gets
+# a few lines (.github/caller/relmap.yml is that file) and gets
 # what its own map declares. See README.md beside this file.
 #
 # `check` runs `relmap check` and `relmap test`. On a push to the

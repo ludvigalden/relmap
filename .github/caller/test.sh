@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Holds the caller file onboarding adds (relmap.yml beside this script)
-# to the reusable workflow it calls (.github/workflows/relmap.yml), so
+# Holds the caller file a repository copies (relmap.yml beside this
+# script) to the reusable workflow it calls (.github/workflows/relmap.yml), so
 # the two never drift apart: what the caller names, passes, shows and
 # grants against what the workflow takes and asks for. Then it breaks
 # a copy of the caller in each of those ways and checks each is caught.
@@ -9,17 +9,17 @@
 # inputs' names and types too. Needs jq and ruby or python3 with PyYAML;
 # talks to nothing.
 #
-#   .github/app/onboarding/test.sh
+#   .github/caller/test.sh
 #
 # Prints one line per case and exits nonzero when one fails.
 set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
-root="$(cd "$here/../../.." && pwd)"
+root="$(cd "$here/../.." && pwd)"
 caller="$here/relmap.yml"
 workflow="$root/.github/workflows/relmap.yml"
-# The ref onboarding's callers name: the moving tag of the newest
-# release (README.md beside the workflow says why).
+# The ref callers name: the moving tag of the newest release (README.md
+# beside the workflow says why).
 uses="ludvigalden/relmap/.github/workflows/relmap.yml@v0"
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
@@ -66,12 +66,12 @@ problems() {
     | (if ($jobs | length) != 1 then "the caller has \($jobs | length) jobs, not the one call" else empty end),
       (if $job.uses != $uses then "the call names \($job.uses), not \($uses)" else empty end),
       (if $job.secrets != "inherit" then "the call does not pass secrets: inherit" else empty end),
-      (if ($con | has("push") and has("pull_request")) | not then "the caller does not run on push and pull_request" else empty end),
+      (if ($con | has("push") and has("workflow_dispatch")) | not then "the caller does not run on push and by hand" else empty end),
       (($job.with // {}) | keys[] | . as $k | select(($call.inputs // {}) | has($k) | not)
         | "the call passes \(.), which the workflow does not take"),
       ($call.inputs // {} | to_entries[] | select(.value.required == true) | .key
         | . as $k | select(($job.with // {}) | has($k) | not) | "the call does not pass the required \(.)"),
-      (if ($job.with // {})["app-id"] != "{{app-id}}" then "app-id is not the {{app-id}} placeholder onboarding fills in" else empty end),
+      (if ($job.with // {})["app-id"] != "${{ vars.RELMAP_APP_ID }}" then "app-id is not the RELMAP_APP_ID variable" else empty end),
       # What the jobs ask for, all of it granted to the call, and no more.
       ([$w.jobs[] | .permissions // {} | to_entries[]] | group_by(.key)
         | map({key: .[0].key, value: (map(.value) | max_by(rank))}) | from_entries) as $need
@@ -85,7 +85,7 @@ problems() {
       # The caller holds the run to one per ref; the workflow sets none
       # of its own, which would cancel or deadlock the caller run.
       (if $c.concurrency.group != "${{ github.workflow }}-${{ github.ref }}" then "the caller sets no concurrency group per workflow and ref" else empty end),
-      (if $c.concurrency["cancel-in-progress"] != "${{ github.event_name == '"'"'pull_request'"'"' }}" then "the caller does not cancel pull requests alone" else empty end),
+      (if $c.concurrency["cancel-in-progress"] != false then "the caller cancels a run that may be publishing" else empty end),
       (if $w.concurrency != null or any($w.jobs[]; .concurrency != null) then "the workflow sets a concurrency of its own" else empty end)
   '
   # Every input is passed or shown, and a shown one with its default.
@@ -107,11 +107,10 @@ problems() {
       echo "the caller shows $name: $value, not its default"
     fi
   done <"$work/shown"
-  # The one placeholder onboarding fills in, and no other: a {{...}}
-  # that is no ${{ }} expression of GitHub's.
-  { grep -o '\(^\|[^$]\){{[^}]*}}' "$file" || true; } | sed 's/^[^{]//' | LC_ALL=C sort | uniq -c | awk '
-    $2 != "{{app-id}}" { print "the caller holds the placeholder " $2 ", which onboarding does not fill in" }
-    $2 == "{{app-id}}" && $1 != 1 { print "the caller holds {{app-id}} " $1 " times" }'
+  # No placeholder to fill in: a {{...}} that is no ${{ }} expression of
+  # GitHub's. The file is copied as it is.
+  { grep -o '\(^\|[^$]\){{[^}]*}}' "$file" || true; } | sed 's/^[^{]//' | LC_ALL=C sort -u |
+    awk '{ print "the caller holds the placeholder " $1 ", which nothing fills in" }'
 }
 
 report() {
@@ -154,10 +153,11 @@ broken "a permission a job needs" "grants id-token: none, and a job asks for wri
 broken "a permission no job needs" "grants pages: write, more than any job" 's|^      contents: write.*|&\n      pages: write|'
 broken "a read where a job writes" "grants contents: read, and a job asks for write" 's|^      contents: write|      contents: read|'
 broken "no secrets: inherit" "secrets: inherit" '/^    secrets: inherit/d'
-broken "app-id without its placeholder" "is not the {{app-id}} placeholder" 's|"{{app-id}}"|"12345"|'
-broken "a second placeholder" "placeholder {{repo}}" 's|^      # version: ""|      # version: "{{repo}}"|'
+broken "app-id written in" "is not the RELMAP_APP_ID variable" 's|^      app-id: .*|      app-id: "12345"|'
+broken "a placeholder" "placeholder {{repo}}" 's|^      # version: ""|      # version: "{{repo}}"|'
 broken "no concurrency" "no concurrency group" '/^concurrency:/,/^  cancel-in-progress:/d'
-broken "push builds cancelled" "cancel pull requests alone" 's|^  cancel-in-progress: .*|  cancel-in-progress: true|'
+broken "a publish cancelled" "cancels a run that may be publishing" 's|^  cancel-in-progress: .*|  cancel-in-progress: true|'
+broken "no run by hand" "on push and by hand" '/^  workflow_dispatch:/d'
 
 # actionlint over the pair, the call made local (./.github/workflows)
 # so that actionlint holds its inputs to the workflow's.
@@ -170,7 +170,7 @@ if [ -n "$actionlint" ]; then
   git -C "$work/lint" init -q
   cp "$root/.github/actionlint.yaml" "$work/lint/.github/"
   cp "$workflow" "$work/lint/.github/workflows/relmap.yml"
-  sed -e "s|uses: $uses|uses: ./.github/workflows/relmap.yml|" -e 's|"{{app-id}}"|"12345"|' \
+  sed -e "s|uses: $uses|uses: ./.github/workflows/relmap.yml|" \
     "$caller" >"$work/lint/.github/workflows/caller.yml"
   if (cd "$work/lint" && "$actionlint" -no-color .github/workflows/caller.yml .github/workflows/relmap.yml) >"$work/lint.out" 2>&1; then
     report "actionlint passes the caller and the workflow" ok
