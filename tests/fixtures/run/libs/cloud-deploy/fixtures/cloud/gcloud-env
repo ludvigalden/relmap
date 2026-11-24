@@ -1,0 +1,24 @@
+#!/bin/sh
+# Puts a gcloud at the directory named that answers as the recorded one
+# after writing what it was given of the caller's Google Cloud
+# variables, a NAME=VALUE line each, to gcloud-env there and to its
+# standard error. With GCLOUD_ENV_FAIL set, `run deploy` then exits 1,
+# so relmap shows that standard error.
+set -e
+mkdir -p "$1/.real"
+stub link "$1/.real" gcloud
+cat > "$1/gcloud" <<SCRIPT
+#!/bin/sh
+for name in CLOUDSDK_AUTH_ACCESS_TOKEN CLOUDSDK_AUTH_ACCESS_TOKEN_FILE \\
+        CLOUDSDK_AUTH_CREDENTIAL_FILE_OVERRIDE GOOGLE_APPLICATION_CREDENTIALS \\
+        CLOUDSDK_CORE_PROJECT CLOUDSDK_COMPUTE_REGION; do
+    if value=\$(printenv "\$name"); then
+        echo "\$name=\$value" | tee -a "$1/gcloud-env" >&2
+    fi
+done
+if [ -n "\${GCLOUD_ENV_FAIL:-}" ] && [ "\$1 \$2" = "run deploy" ]; then
+    exit 1
+fi
+exec "$1/.real/gcloud" "\$@"
+SCRIPT
+chmod +x "$1/gcloud"

@@ -35671,6 +35671,102 @@ case libs-cloud-run-apply-token-in-argv
     stderr the apply form did not run: secret-in-argv: argument 3 would carry the value of a secret
     file-lacks %case%/log gcloud run deploy
 
+# A login with a key file, as a CI login exports it: the client
+# libraries' variable, which relmap shows masked, beside gcloud's own
+# credential file override and token file, which match no withhold
+# pattern. Each reaches the deploy's gcloud.
+case libs-cloud-run-apply-key-file
+    kind relmap
+    fixture tern
+    overlay sealed-releases
+    layer valid/deploy
+    layer run/libs/cloud-deploy
+    layer contract/deploy at=expected/contract
+    in-history
+    remote-tags fixtures/deploy-tags.txt
+    env STUB_TOOLS %tree%/fixtures/rec/run-apply:%tree%/fixtures/rec/ca-apply:%tree%/fixtures/rec/versions
+    env STUB_STATE %case%/stub-applied
+    env STUB_LOG %case%/log
+    env GOOGLE_APPLICATION_CREDENTIALS %case%/login-key.json
+    env CLOUDSDK_AUTH_CREDENTIAL_FILE_OVERRIDE %case%/override-key.json
+    env CLOUDSDK_AUTH_ACCESS_TOKEN_FILE %case%/token-file.txt
+    step stub link %case%/bin az
+    step sh fixtures/cloud/gcloud-env %case%/bin
+    step sh fixtures/cloud/relmap-into fixtures/live/live-staging.json deploy probe --env staging --now 2026-11-22T11:58:02Z --json
+    step sh fixtures/cloud/relmap-into fixtures/plan.json deploy plan --branch main --env staging --live fixtures/live --now 2026-11-22T12:00:00Z --json
+    run deploy apply --plan fixtures/plan.json --env staging --now 2026-11-22T12:03:10Z
+    exit 0
+    errors
+    stdout deployment api-bundle@api-worker/staging deployed version 3.0.0
+    stdout-lacks login-key
+    stderr-lacks login-key
+    stderr-lacks GOOGLE_APPLICATION_CREDENTIALS
+    file-holds %case%/bin/gcloud-env GOOGLE_APPLICATION_CREDENTIALS=%case%/login-key.json
+    file-holds %case%/bin/gcloud-env CLOUDSDK_AUTH_CREDENTIAL_FILE_OVERRIDE=%case%/override-key.json
+    file-holds %case%/bin/gcloud-env CLOUDSDK_AUTH_ACCESS_TOKEN_FILE=%case%/token-file.txt
+    file-holds %case%/log gcloud run deploy tern-api-staging --image
+
+# What the deploy's gcloud prints of the key file's path, shown when its
+# apply fails, is masked.
+case libs-cloud-run-apply-key-file-masked
+    kind relmap
+    fixture tern
+    overlay sealed-releases
+    layer valid/deploy
+    layer run/libs/cloud-deploy
+    layer contract/deploy at=expected/contract
+    in-history
+    remote-tags fixtures/deploy-tags.txt
+    env STUB_TOOLS %tree%/fixtures/rec/run-apply:%tree%/fixtures/rec/ca-apply:%tree%/fixtures/rec/versions
+    env STUB_STATE %case%/stub-applied
+    env STUB_LOG %case%/log
+    env GOOGLE_APPLICATION_CREDENTIALS %case%/login-key.json
+    env GCLOUD_ENV_FAIL 1
+    step stub link %case%/bin az
+    step sh fixtures/cloud/gcloud-env %case%/bin
+    step sh fixtures/cloud/relmap-into fixtures/live/live-staging.json deploy probe --env staging --now 2026-11-22T11:58:02Z --json
+    step sh fixtures/cloud/relmap-into fixtures/plan.json deploy plan --branch main --env staging --live fixtures/live --now 2026-11-22T12:00:00Z --json
+    run deploy apply --plan fixtures/plan.json --env staging --now 2026-11-22T12:03:10Z
+    exit 3
+    stderr GOOGLE_APPLICATION_CREDENTIALS=***
+    stderr the apply form exited 1
+    stdout-lacks login-key
+    stderr-lacks login-key
+
+# The key-file login with a project and a region set: both reach gcloud
+# as settings, and the apply's --region carries the region's value
+# without being refused.
+case libs-cloud-run-apply-key-file-with-settings
+    kind relmap
+    fixture tern
+    overlay sealed-releases
+    layer valid/deploy
+    layer run/libs/cloud-deploy
+    layer contract/deploy at=expected/contract
+    in-history
+    remote-tags fixtures/deploy-tags.txt
+    env STUB_TOOLS %tree%/fixtures/rec/run-apply:%tree%/fixtures/rec/ca-apply:%tree%/fixtures/rec/versions
+    env STUB_STATE %case%/stub-applied
+    env STUB_LOG %case%/log
+    env GOOGLE_APPLICATION_CREDENTIALS %case%/login-key.json
+    env CLOUDSDK_CORE_PROJECT tern
+    env CLOUDSDK_COMPUTE_REGION europe-north1
+    step stub link %case%/bin az
+    step sh fixtures/cloud/gcloud-env %case%/bin
+    step sh fixtures/cloud/relmap-into fixtures/live/live-staging.json deploy probe --env staging --now 2026-11-22T11:58:02Z --json
+    step sh fixtures/cloud/relmap-into fixtures/plan.json deploy plan --branch main --env staging --live fixtures/live --now 2026-11-22T12:00:00Z --json
+    run deploy apply --plan fixtures/plan.json --env staging --now 2026-11-22T12:03:10Z
+    exit 0
+    errors
+    stdout deployment api-bundle@api-worker/staging deployed version 3.0.0
+    stderr-lacks secret-in-argv
+    stdout-lacks login-key
+    stderr-lacks login-key
+    file-holds %case%/bin/gcloud-env GOOGLE_APPLICATION_CREDENTIALS=%case%/login-key.json
+    file-holds %case%/bin/gcloud-env CLOUDSDK_CORE_PROJECT=tern
+    file-holds %case%/bin/gcloud-env CLOUDSDK_COMPUTE_REGION=europe-north1
+    file-holds %case%/log --region europe-north1 --update-env-vars
+
 # The cloudflare and kubernetes libraries' deploy probes and applies,
 # run as shipped against recorded wrangler and helm answers.
 
