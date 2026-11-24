@@ -1,0 +1,8 @@
+change work-owner-selection {
+    summary "Describe selecting work tests by owner through the work resolver"
+    category changed
+    impact public
+    touches "context"
+    commit "0003089646bb3232e4ab370c7a277fbe69effced"
+    detail "The work tests reference says how work tests are selected by owner: a work reference may be the key of the session or agent that wrote the work tests, relmap test --work KEY is that selection with no separate flag, a resolver that nests keys answers for a with the directories of a and of a/b beneath it and never a sibling's, an owner with no directory nor any beneath it is vacuous with exit 3, and a directory an owner resolves to is checked as one named by its path, so one git does not ignore (RELMAP-WORK009) or has a file of (RELMAP-WORK010) refuses the run. Fixture cases prove each of these on the owner route."
+}
