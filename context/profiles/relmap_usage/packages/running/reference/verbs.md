@@ -691,10 +691,11 @@ the style; `["open"]` under `types open`), `scopes`, `subjects` and
 `trailers`, `require_trailers`, `forbid_trailers`, `trailer_values`
 (`key`, `values`, `layer`) and `floor` (`null` without one);
 `authors` and `committers` (`layer`, `name` or `null` for any,
-`emails`); and `scan`, the names of the patterns in effect. A tool
-composes from it: the trailers it must add, with their value where one
-value is named, and the identity to commit as where one is. Neither verb
-writes anything.
+`emails`, `until`: the bound's full hash, or `null` without one); and
+`scan`, the names of the patterns in effect. A tool composes from it:
+the trailers it must add, with their value where one value is named,
+and the identity to commit as where one is, never a bounded one, which
+names no new commit. Neither verb writes anything.
 
 ## The run verbs
 

@@ -40,7 +40,9 @@ use tool_store::Store;
 use crate::Exit;
 use crate::vet::{self, Mapped};
 
-pub(crate) use commits::{git_ok, identity_problems, message_problems, pending_ident, window_of};
+pub(crate) use commits::{
+    Bounds, git_ok, identity_problems, judged, message_problems, pending_ident, window_of,
+};
 pub(crate) use discover::{DiscoverFlags, discover};
 pub(crate) use plan::plan;
 pub(crate) use probe::probe;

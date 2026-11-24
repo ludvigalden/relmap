@@ -17,10 +17,10 @@
     "floor": null
   },
   "authors": [
-    { "layer": "map", "name": "A Fixture", "emails": ["fixture@example.invalid"] }
+    { "layer": "map", "name": "A Fixture", "emails": ["fixture@example.invalid"], "until": null }
   ],
   "committers": [
-    { "layer": "map.local", "name": "A Fixture", "emails": [] }
+    { "layer": "map.local", "name": "A Fixture", "emails": [], "until": null }
   ],
   "scan": ["ticket"]
 }

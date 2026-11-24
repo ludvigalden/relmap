@@ -445,8 +445,8 @@ fn author(run: &mut Run) -> Step {
 
 /// The pre-push duty: each commit the pushed refs reach that the remote
 /// does not hold, merges included, judged against the committed
-/// identity lists. A deletion pushes nothing; an unreadable map or
-/// history refuses the push.
+/// identity lists. A map, history or bound that does not read refuses
+/// the push.
 fn pushed_identities(run: &mut Run) -> Step {
     use run_model::commits::{Reach, Role};
     if !run.root.join("map").is_dir() {
@@ -513,27 +513,41 @@ fn pushed_identities(run: &mut Run) -> Step {
         );
         return Step::Stop(Exit::Findings);
     };
+    let (bounds, broken) = crate::run::Bounds::read(
+        &run.root,
+        &[
+            (Role::Author, authors.as_slice()),
+            (Role::Committer, committers.as_slice()),
+        ],
+    );
+    for problem in broken {
+        run.refuse(problem.code, &problem.message, "map");
+    }
+    let mut bounded = 0;
     for commit in &read {
         let short = &commit.sha[..commit.sha.len().min(12)];
-        for (role, list, ident) in [
-            (Role::Author, &authors, &commit.author),
-            (Role::Committer, &committers, &commit.committer),
-        ] {
-            for (_, problem) in
-                run_model::commits::identity_problems(list, role, &format!("{short} was"), ident)
-            {
-                run.refuse(problem.code, &problem.message, "map");
-            }
+        let (problems, by_bound) =
+            crate::run::judged(&authors, &committers, &bounds, commit, short);
+        for problem in problems {
+            run.refuse(problem.code, &problem.message, "map");
+        }
+        if by_bound {
+            bounded += 1;
         }
     }
     eprintln!(
-        "hook pre-push: {} commit(s) of {} that {} does not hold, each author and committer judged",
+        "hook pre-push: {} commit(s) of {} that {} does not hold, each author and committer judged{}",
         read.len(),
         refs.join(", "),
         if remote.is_empty() {
             "the remote"
         } else {
             &remote
+        },
+        if bounded > 0 {
+            format!(", {bounded} named by an identity bounded by until")
+        } else {
+            String::new()
         }
     );
     if run.refusals > 0 {

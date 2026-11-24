@@ -142,6 +142,7 @@ fn identity_json(identity: &Identity) -> Value {
         "layer": if identity.local { "map.local" } else { "map" },
         "name": identity.name,
         "emails": identity.emails,
+        "until": identity.until,
     })
 }
 

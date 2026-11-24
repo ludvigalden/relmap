@@ -168,6 +168,10 @@ pub struct Identity {
     pub emails: Vec<String>,
     /// Declared under `map.local/`.
     pub local: bool,
+    /// The full hash of the last commit the identity names (`until`):
+    /// it names that commit and the commits it reaches, and no other,
+    /// the commit being made never.
+    pub until: Option<String>,
 }
 
 impl Identity {
@@ -180,14 +184,37 @@ impl Identity {
                     .any(|held| held.eq_ignore_ascii_case(email)))
     }
 
-    /// The identity as a message names it.
-    pub fn shown(&self) -> String {
+    /// The identity by its name and addresses, without its bound.
+    pub fn who(&self) -> String {
         let name = self.name.as_deref().unwrap_or("any name");
         match self.emails.as_slice() {
             [] => name.to_owned(),
             emails => format!("{name} <{}>", emails.join("|")),
         }
     }
+
+    /// The identity as a message names it, with its bound.
+    pub fn shown(&self) -> String {
+        match &self.until {
+            Some(until) => format!("{} until {}", self.who(), &until[..until.len().min(12)]),
+            None => self.who(),
+        }
+    }
+}
+
+/// What the commit being made is within: no bound, as it is no commit
+/// a bound reaches.
+pub fn unbounded(_: &str) -> bool {
+    false
+}
+
+/// Whether `until` is what a bound must be: a commit's full hash, 40
+/// lowercase hexadecimal digits, which no move of a ref changes.
+pub fn full_hash(until: &str) -> bool {
+    until.len() == 40
+        && until
+            .bytes()
+            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
 }
 
 /// One rule a message or an identity breaks.
@@ -313,6 +340,7 @@ pub fn identities(declared: &Declarations, role: Role, reach: Reach) -> Vec<Iden
                     name: identity.name.as_ref().map(|name| name.as_str().to_owned()),
                     emails: identity.emails.clone(),
                     local: layer == Layer::Local,
+                    until: identity.until.clone(),
                 })
         })
         .collect()
@@ -328,7 +356,11 @@ pub fn parse_ident(ident: &str) -> (String, String) {
 
 /// What the identity lists of `role` say of `ident` (`Name <email>`, or
 /// empty when git can tell none): every list in effect, the committed
-/// one and this machine's, must name it. Each problem with whether the
+/// one and this machine's, must name it. A bounded identity names it
+/// only where `within` holds for its bound: the commit judged is the
+/// bound or one it reaches, never the commit being made (which passes
+/// [`unbounded`]). A list of bounded identities alone stays in effect
+/// and names nothing past its bounds. Each problem with whether the
 /// list that does not name it is this machine's; `commit` names the
 /// commit in the problem.
 pub fn identity_problems(
@@ -336,12 +368,17 @@ pub fn identity_problems(
     role: Role,
     commit: &str,
     ident: &str,
+    within: &dyn Fn(&str) -> bool,
 ) -> Vec<(bool, Problem)> {
     let (name, email) = parse_ident(ident);
     let mut found = Vec::new();
     for local in [false, true] {
         let list: Vec<&Identity> = identities.iter().filter(|i| i.local == local).collect();
-        if list.is_empty() || list.iter().any(|identity| identity.names(&name, &email)) {
+        if list.is_empty()
+            || list.iter().any(|identity| {
+                identity.names(&name, &email) && identity.until.as_deref().is_none_or(within)
+            })
+        {
             continue;
         }
         let identity = if ident.trim().is_empty() {
@@ -664,6 +701,41 @@ pub fn vet(declared: &Declarations) -> Vec<Finding> {
                     &mut findings,
                     "commits: an author or committer with neither a name nor an email names every identity; name one, or drop the line".to_owned(),
                 );
+            }
+            let Some(until) = &identity.until else {
+                continue;
+            };
+            if layer == Layer::Local {
+                say(
+                    &mut findings,
+                    format!(
+                        "commits in map.local/: until=\"{until}\" bounds an identity over the history, which only the committed map judges; declare the bounded identity in map/"
+                    ),
+                );
+            } else if !full_hash(until) {
+                say(
+                    &mut findings,
+                    format!(
+                        "commits: until=\"{until}\" is no full commit hash; a bound is the 40 lowercase hexadecimal digits of the last commit the identity names, which no move of a ref changes"
+                    ),
+                );
+            }
+        }
+        if layer != Layer::Local {
+            for (word, list) in [("author", &value.authors), ("committer", &value.committers)] {
+                if !list.is_empty() && list.iter().all(|identity| identity.until.is_some()) {
+                    say(
+                        &mut findings,
+                        format!(
+                            "commits: every {word} is bounded by until, so no new commit can be {}; name the {word} new commits are made as beside the bounded ones",
+                            if word == "author" {
+                                "authored"
+                            } else {
+                                "committed"
+                            }
+                        ),
+                    );
+                }
             }
         }
         for trailer in &value.trailer_values {
