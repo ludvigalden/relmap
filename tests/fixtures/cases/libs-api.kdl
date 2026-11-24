@@ -1,50 +1,32 @@
 defaults kind=relmap fixture="run/libs/api"
 
 // ---- api library ----
-
-// api.buf-lint: buf's JSON annotations, one a line, under the module.
-case libs-api-buflint-findings {
-    env "STUB_TOOLS" "%tree%/rec/buf-lint-findings:%tree%/rec/versions"
-    env "STUB_ROOT" "%tree%"
-    step "stub" "link" "%case%/bin" "buf" "protoc" "hurl" "hurlfmt" "k6" "openapi-changes"
-    run "check" "--only" "api.buf-lint" "--json"
-    exit 1
-    records "expect/buflint-findings.jsonl"
-}
-
-// api.buf-format: the diff's +++ header names each file.
-case libs-api-buffmt-findings {
-    env "STUB_TOOLS" "%tree%/rec/buf-format-findings:%tree%/rec/versions"
-    env "STUB_ROOT" "%tree%"
-    step "stub" "link" "%case%/bin" "buf" "protoc" "hurl" "hurlfmt" "k6" "openapi-changes"
-    run "check" "--only" "api.buf-format" "--json"
-    exit 1
-    records "expect/buffmt-findings.jsonl"
-}
-
 table parsers {
     template {
-        step "stub" "link" "%case%/bin" "buf" "protoc" "hurl" "hurlfmt" "k6" "openapi-changes"
-        env "STUB_TOOLS" "%tree%/rec/%row.rec%:%tree%/rec/versions"
+        layer "%row.layer%"
+        step "stub" "link" "%case%/bin" "%row.tools%"
+        env "STUB_TOOLS" "%row.stub-tools%"
         env "STUB_ROOT" "%tree%"
         run "%row.verb%" "--only" "%row.only%" "--json"
         exit 1
         records "expect/%row.rec%.jsonl"
     }
+    // api.buf-lint: buf's JSON annotations, one a line, under the module.
+    row buflint-findings only=api.buf-lint rec=buflint-findings verb=check tools="buf protoc hurl hurlfmt k6 openapi-changes" stub-tools="%tree%/rec/buf-lint-findings:%tree%/rec/versions"
+    // api.buf-format: the diff's +++ header names each file.
+    row buffmt-findings only=api.buf-format rec=buffmt-findings verb=check tools="buf protoc hurl hurlfmt k6 openapi-changes" stub-tools="%tree%/rec/buf-format-findings:%tree%/rec/versions"
     // api.hurlfmt: the files hurlfmt would reformat (exit 3).
-    row hurlfmt-findings only=api.hurlfmt rec=hurlfmt-findings verb=check
+    row hurlfmt-findings only=api.hurlfmt rec=hurlfmt-findings verb=check tools="buf protoc hurl hurlfmt k6 openapi-changes" stub-tools="%tree%/rec/hurlfmt-findings:%tree%/rec/versions"
     // api.protoc-compile: protoc's positions.
-    row protoc-findings only=api.protoc-compile rec=protoc-findings verb=check
-}
-
-// api.hurl-test: Hurl's JUnit report (exit 3: a request failed).
-case libs-api-hurl-findings {
-    env "STUB_TOOLS" "%tree%/rec/hurl-findings:%tree%/rec/versions"
-    env "STUB_ROOT" "%tree%"
-    step "stub" "link" "%case%/bin" "buf" "protoc" "hurl" "hurlfmt" "k6" "openapi-changes" "sh"
-    run "test" "--only" "api.hurl-test" "--json"
-    exit 1
-    records "expect/hurl-findings.jsonl"
+    row protoc-findings only=api.protoc-compile rec=protoc-findings verb=check tools="buf protoc hurl hurlfmt k6 openapi-changes" stub-tools="%tree%/rec/protoc-findings:%tree%/rec/versions"
+    // api.hurl-test: Hurl's JUnit report (exit 3: a request failed).
+    row hurl-findings only=api.hurl-test rec=hurl-findings verb=test tools="buf protoc hurl hurlfmt k6 openapi-changes sh" stub-tools="%tree%/rec/hurl-findings:%tree%/rec/versions"
+    // api.buf-breaking: the annotations against the main branch.
+    row bufbreaking-findings only=api.buf-breaking rec=bufbreaking-findings verb=check tools="buf protoc hurl hurlfmt k6 openapi-changes" stub-tools="%tree%/rec/buf-breaking-findings:%tree%/rec/versions"
+    // api.spectral-lint: the standalone Spectral under the ruleset beside
+    // the document, read as SARIF: the ruleset's error and the bundled
+    // rules' warnings.
+    row spectral-findings only=api.spectral-lint rec=spectral-findings verb=check layer="run/libs/api-tools" tools=spectral stub-tools="%tree%/rec/spectral-findings:%tree%/rec/versions"
 }
 
 // api.k6-load: a load run, asked for by name; a crossed threshold exits
@@ -67,16 +49,6 @@ case libs-api-k6-clean {
     records "expect/k6-clean.jsonl"
 }
 
-// api.buf-breaking: the annotations against the main branch.
-case libs-api-bufbreaking-findings {
-    env "STUB_TOOLS" "%tree%/rec/buf-breaking-findings:%tree%/rec/versions"
-    env "STUB_ROOT" "%tree%"
-    step "stub" "link" "%case%/bin" "buf" "protoc" "hurl" "hurlfmt" "k6" "openapi-changes"
-    run "check" "--only" "api.buf-breaking" "--json"
-    exit 1
-    records "expect/bufbreaking-findings.jsonl"
-}
-
 // api.buf-generate: what buf generate writes (the recording's files)
 // compared with the committed outputs buf.gen.yaml names under the
 // module; a stale one is drift.
@@ -89,17 +61,4 @@ case libs-api-bufgen-findings {
     run "check" "--only" "api.buf-generate" "--json"
     exit 1
     records "expect/bufgen-findings.jsonl"
-}
-
-// api.spectral-lint: the standalone Spectral under the ruleset beside
-// the document, read as SARIF: the ruleset's error and the bundled
-// rules' warnings.
-case libs-api-spectral-findings {
-    layer "run/libs/api-tools"
-    env "STUB_TOOLS" "%tree%/rec/spectral-findings:%tree%/rec/versions"
-    env "STUB_ROOT" "%tree%"
-    step "stub" "link" "%case%/bin" "spectral"
-    run "check" "--only" "api.spectral-lint" "--json"
-    exit 1
-    records "expect/spectral-findings.jsonl"
 }
