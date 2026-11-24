@@ -11828,7 +11828,7 @@ case libs-node-tsc-incremental-direct
     env STUB_ROOT %tree%
     env STUB_LOG %case%/log
     step stub link %case%/bin node pnpm biome
-    step stub write node_modules/.pnpm/lock.yaml installed
+    step stub cp pnpm-lock.yaml node_modules/.pnpm/lock.yaml
     run check --only node.tsc packages/broken
     exit 1
     stderr TS2322
@@ -11846,7 +11846,7 @@ case libs-node-tsc-incremental-script
     env STUB_ROOT %tree%
     env STUB_LOG %case%/log
     step stub link %case%/bin node pnpm biome
-    step stub write node_modules/.pnpm/lock.yaml installed
+    step stub cp pnpm-lock.yaml node_modules/.pnpm/lock.yaml
     run check --only node.tsc packages/scripted
     exit 0
     file-holds %case%/log pnpm run typecheck --incremental --tsBuildInfoFile
@@ -11864,7 +11864,7 @@ case libs-node-tsc-incremental-fallback
     env STUB_STATE %case%/stub-applied
     env STUB_LOG %case%/log
     step stub link %case%/bin node pnpm biome
-    step stub write node_modules/.pnpm/lock.yaml installed
+    step stub cp pnpm-lock.yaml node_modules/.pnpm/lock.yaml
     run check --only node.tsc packages/broken
     exit 1
     stderr TS2322
@@ -12132,31 +12132,76 @@ case libs-node-install-run
     records expect/install-run.jsonl
 
 
-# node.install: pnpm's copy of the lockfile, in pnpm's own style, never
-# equals a committed lockfile a formatter keeps; the probe holds when the
-# copy is no older and pnpm's own check of the manifests holds.
+# node.install: the probe compares what the lockfiles say, not how they
+# say it. A lockfile a formatter keeps, with the package manager's own
+# document first as pnpm 12 writes it, says what pnpm's copy in its own
+# style says; an optional dependency pnpm skipped (fsevents, of another
+# platform) may be absent from node_modules.
 case libs-node-install-styled-lock
     kind relmap
     fixture run/libs/node
     env STUB_TOOLS %tree%/rec/install-styled:%tree%/rec/versions
     env STUB_ROOT %tree%
     step stub link %case%/bin node pnpm biome
-    step stub write node_modules/.pnpm/lock.yaml lockfileVersion:_'9.0'
+    step stub cp rec/install-content/pnpm-lock.yaml pnpm-lock.yaml
+    step stub cp rec/install-content/lock.yaml node_modules/.pnpm/lock.yaml
+    step mkdir -p node_modules/is-number packages/good/node_modules/is-odd
     run install --only node.install
     exit 0
     errors
     stderr node.install@.  run   clean
     stderr already satisfied
 
-# node.install: a lockfile newer than pnpm's copy of it needs an install.
+# node.install: an install that finds nothing to do rewrites neither
+# lockfile, so pnpm's copy stays older than a lockfile a checkout wrote
+# since. What they say is the same: the probe holds, and no install runs.
+case libs-node-install-noop-older-copy
+    kind relmap
+    fixture run/libs/node
+    env STUB_TOOLS %tree%/rec/install-styled:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin node pnpm biome
+    step stub cp rec/install-content/pnpm-lock.yaml pnpm-lock.yaml
+    step stub cp rec/install-content/lock.yaml node_modules/.pnpm/lock.yaml
+    step mkdir -p node_modules/is-number packages/good/node_modules/is-odd
+    step touch -d 2000-01-01 node_modules/.pnpm/lock.yaml
+    run install --only node.install
+    exit 0
+    errors
+    stderr node.install@.  run   clean
+    stderr already satisfied
+
+# node.install: a lockfile that says another thing than pnpm's copy, a
+# pull that changed it without an install, needs an install however old
+# the lockfile is.
 case libs-node-install-stale-lock
     kind relmap
     fixture run/libs/node
     env STUB_TOOLS %tree%/rec/install-styled:%tree%/rec/versions
     env STUB_ROOT %tree%
     step stub link %case%/bin node pnpm biome
-    step stub write node_modules/.pnpm/lock.yaml lockfileVersion:_'9.0'
-    step touch -d 2099-01-01 pnpm-lock.yaml
+    step stub cp rec/install-content/pnpm-lock.yaml pnpm-lock.yaml
+    step stub cp rec/install-content/lock.yaml node_modules/.pnpm/lock.yaml
+    step mkdir -p node_modules/is-number packages/good/node_modules/is-odd
+    step stub subst pnpm-lock.yaml 6.0.0 6.0.1
+    step touch -d 2000-01-01 pnpm-lock.yaml
+    run check --only node.tsc packages/good
+    exit 3
+    errors RELMAP-EXE021 RELMAP-EXE021
+    stderr node.install@. is not satisfied
+
+# node.install: a direct dependency of an importer taken out of
+# node_modules needs an install, though the lockfiles say the same.
+case libs-node-install-dependency-removed
+    kind relmap
+    fixture run/libs/node
+    env STUB_TOOLS %tree%/rec/install-styled:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin node pnpm biome
+    step stub cp rec/install-content/pnpm-lock.yaml pnpm-lock.yaml
+    step stub cp rec/install-content/lock.yaml node_modules/.pnpm/lock.yaml
+    step mkdir -p node_modules/is-number packages/good/node_modules/is-odd
+    step stub rm packages/good/node_modules/is-odd
     run check --only node.tsc packages/good
     exit 3
     errors RELMAP-EXE021 RELMAP-EXE021
