@@ -351,10 +351,11 @@ profile cloud layer=ecosystem {
                 "--region" "{deploy.setting.region}" "--update-env-vars" \
                 "RELMAP_VERSION={deploy.version},RELMAP_BUILD={deploy.build}" "--quiet"
         network #true
-        secret "GOOGLE_*" {
-            optional #true
-        }
-        secret "CLOUDSDK_*" {
+        // gcloud reads one credential from its environment, its access
+        // token. Its project and region are settings, not credentials: a
+        // pattern over CLOUDSDK_* or GOOGLE_* would declare them secrets,
+        // and the apply above would refuse its own --region and --image.
+        secret CLOUDSDK_AUTH_ACCESS_TOKEN {
             optional #true
         }
     }
