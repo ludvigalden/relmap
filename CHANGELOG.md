@@ -1,5 +1,53 @@
 # Changelog
 
+## 0.5.0 (2026-11-24)
+
+Identities over history, test binds, work crates
+
+check judges commit identities over merges, pushes and the whole history, a test
+case binds the unit its definition names, a work-test directory's own crates run
+as crates, and rust.check type-checks for another target triple.
+
+### Added
+
+- Judge commit identities in merges, pushes and the whole history
+- Bind a test case to a unit, held against what its engine derives
+- Run a work-test directory's standalone crates as crates
+- Type-check rust.check for another target triple
+- Find more test shapes, links and unread test files in committed-tests
+- Say what an uncommitted owned write changes; leave them with a flag
+- Read worker bindings written as a bindings attribute
+- Let a class inherit the classes it is read as
+- Refuse a homebrew-tap delivery with no formula in vet map
+- Create the GitHub App from a headless host
+
+### Changed
+
+- Describe selecting work tests by owner through the work resolver
+- Refuse a token the local setup-relmap action cannot use
+- Document the immutable OIDC subject form for deploy identities
+
+### Fixed
+
+- Count a file its kind's judge cannot place as unchecked
+- Take no cfg(not(test)) item for committed test code
+- Lint an OpenAPI document when a file it references is asked for
+- Read a YAML pin from the document of the file that holds it
+- Install the first release of a go.mod go line without a patch
+- Refuse an empty artifact download directory
+- Request npm provenance only from public repositories
+- Name the refused release call; document private Homebrew assets
+- Trust the checkout in a container job
+- Say saved plans only when the deploy probe saved one
+
+### Migration
+
+- relmap hook install now writes a pre-push hook as well, which does nothing
+  where the committed map declares no author or committer list; a shared
+  core.hooksPath without a pre-push hook draws RELMAP-HOOK008 for it. A history
+  with merges made by an identity the lists do not name now fails the commits
+  task.
+
 ## 0.4.0 (2026-11-23)
 
 Deployments, commit policy, tools outside runs
@@ -86,17 +134,7 @@ git-lfs, and runs no longer open with a dir-source note.
 
 Dependency rules, more test runners, faster runs
 
-decide exits 3 when it cannot decide. vet map evaluates dependency rules, relmap
-runs Maven, PHPUnit, RSpec and Minitest tests and runs a verb over several
-roots, release state is answered per channel, and each task starts once it is
-ready.
-
-### Breaking
-
 - Exit 3 from decide when it could not decide
-
-### Added
-
 - Draft and place change records, and write rewrite records
 - Bound coverage at a base: only a branch's own commits
 - Run Maven projects' tests: jvm.maven and jvm.maven-test
@@ -111,9 +149,6 @@ ready.
 - Let a tool say what makes the host provide it
 - Use the tools a map resolves from a shell: tools path, exec, shims
 - Say which files of a check nothing selected
-
-### Changed
-
 - Hold every change record to the date folder of its newest commit
 - Pass a test run whose every test action the map disables
 - Write every --json document with keys in byte order
@@ -121,9 +156,6 @@ ready.
 - Answer release state per channel in every verb
 - List many like skips of one action as one row
 - Give the tools verbs one versioned JSON record stream
-
-### Fixed
-
 - Mark an owned file fixable only where fix writes it
 - Word the index-option refusal truly for config and latest
 - Read every JUnit report a test action prints, and place JVM failures
@@ -146,9 +178,6 @@ ready.
 - Widen a task whose form hands its tool no file
 - Make a test run that executed no test vacuous
 - Bump a 0.x line by zero-major for a breaking category too
-
-### Performance
-
 - Start each task as soon as what it waits for is done
 - Keep formats and lints of files on the request under --dependents
 - Remember clean format verdicts of unchanged inputs; --no-cache runs all
@@ -158,24 +187,7 @@ ready.
 - Scan the files asked for with betterleaks as one directory
 - Format without waiting for the type checker
 - Run only the fixers a check calls for, and re-check only what they wrote
-
-### Internal
-
 - Bring the profile library fixes together with the run verdicts
-
-### Migration
-
-- A pipeline that reads relmap version for a default (stable) build may now see
-  +unknown with a hash where it saw a bare version: release the changes on that
-  channel, or name the channel that released them with --channel.
-- Run relmap changes place --write once to move every misfiled record, then
-  commit the moves.
-- A reader of tools list, install or doctor --json skips the first line (type
-  header), and reads state recorded on the records of tools list, which had no
-  state.
-- A pipeline that treats any non-zero decide exit as failure needs no change.
-  One that tells the two cases apart by exit, or that accepts exit 1 alone as a
-  decided run, must read 3 as no decision.
 
 ## 0.1.1 (2026-11-17)
 
