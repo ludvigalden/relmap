@@ -1,0 +1,8 @@
+// The repository's own fallback: a configure that writes the pin
+// sources and a default version takes that default where the lockfile
+// names nothing.
+repo demo {
+    configure house.fmt {
+        default-version "1.2.3"
+    }
+}

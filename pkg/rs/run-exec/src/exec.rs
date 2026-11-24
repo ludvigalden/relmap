@@ -89,15 +89,18 @@ impl Cx<'_> {
 pub fn tool_skip(unresolved: &Unresolved) -> (SkipReason, String) {
     let reason = match unresolved.kind {
         Failure::PinMismatch => SkipReason::ToolPinMismatch,
-        Failure::Unusable | Failure::Declaration | Failure::LicenceRefused => {
-            SkipReason::ToolUnusable
-        }
+        Failure::Unusable
+        | Failure::Declaration
+        | Failure::LicenceRefused
+        | Failure::PinUnresolved => SkipReason::ToolUnusable,
         Failure::Missing
         | Failure::OfflineRefused
         | Failure::LockMismatch
         | Failure::ChecksumMismatch
         | Failure::StoreCorrupt
         | Failure::InstallFailed
+        | Failure::InputUndeclared
+        | Failure::BuildFailed
         | Failure::SignatureInvalid
         | Failure::VerifierMissing
         | Failure::NoVersion => SkipReason::ToolMissing,

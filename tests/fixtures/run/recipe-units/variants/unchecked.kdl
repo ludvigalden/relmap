@@ -1,0 +1,23 @@
+// A tool built from the repository's own crates: app depends on the
+// path crate lib, and its main includes a file outside both crates.
+// The recipe's inputs name app's files alone, and the dep-info check
+// says what the build read beside them.
+repo demo {
+    import "$relmap/profiles/core/profile.kdl"
+    import "$relmap/profiles/rust/profile.kdl"
+
+    area "."
+
+    class text {
+        glob "*.txt"
+    }
+
+    tool app {
+        version "app" "--version" match=#"^app (?<version>\S+)"#
+        provide recipe {
+            run "sh" "{repo}/tools/build.sh" "{repo}" "{prefix}" "{work}"
+            bin app "bin/app"
+            inputs "app/**"
+        }
+    }
+}

@@ -1,0 +1,18 @@
+// The map takes the library's pin sources as they are.
+repo demo {
+    import "../profiles/house/tools.kdl"
+
+    action format kind=lint tool=house.fmt {
+        on files {
+            classes text
+        }
+        check "stub" "replay" "replay/clean" "{files}" {
+            ok 0
+            findings 1
+            parse demo.gcc
+        }
+    }
+    exclude "the house library is read as a library, not as files of the map" {
+        path "profiles"
+    }
+}

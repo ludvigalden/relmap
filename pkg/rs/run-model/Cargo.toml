@@ -15,4 +15,5 @@ map-model = { path = "../map-model" }
 map-kdl = { path = "../map-kdl" }
 regex = { workspace = true }
 serde_json = { workspace = true }
+sha2 = { workspace = true }
 toml = { workspace = true }

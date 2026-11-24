@@ -138,7 +138,7 @@ pub fn unmatched_inputs(globs: &[String], listing: &[String]) -> Vec<String> {
         .collect()
 }
 
-/// The hash of the files `globs` select under `root`, and their number.
+/// The hash of the files `globs` select under `root`, and the files.
 ///
 /// Paths are sorted and each contributes its path and the BLAKE3 of its
 /// content (a symbolic link: its target text), so a touch changes
@@ -150,7 +150,7 @@ pub(crate) fn inputs_hash(
     root: &Path,
     globs: &[String],
     listing: Option<&[String]>,
-) -> Result<(String, usize), String> {
+) -> Result<(String, BTreeSet<String>), String> {
     let patterns = globs
         .iter()
         .map(|glob| glob_regex(glob))
@@ -194,7 +194,7 @@ pub(crate) fn inputs_hash(
         hasher.update(content.as_bytes());
         hasher.update(b"\n");
     }
-    Ok((hasher.finalize().to_hex().to_string(), selected.len()))
+    Ok((hasher.finalize().to_hex().to_string(), selected))
 }
 
 fn walk(root: &Path, rel: &str, pattern: &Regex, selected: &mut BTreeSet<String>) {

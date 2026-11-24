@@ -290,6 +290,14 @@ impl Catalog {
             .collect()
     }
 
+    /// The classes a kind names as its manifests.
+    pub fn kind_manifests(&self, name: &str) -> BTreeSet<String> {
+        self.kinds
+            .get(name)
+            .map(|kind| kind.manifests.clone())
+            .unwrap_or_default()
+    }
+
     /// Every kind's name.
     pub fn kind_names(&self) -> impl Iterator<Item = &str> {
         self.kinds.keys().map(String::as_str)

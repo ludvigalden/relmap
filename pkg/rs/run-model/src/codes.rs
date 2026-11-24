@@ -10,7 +10,7 @@ use crate::status::{Cause, SkipReason};
 
 /// What a tool failure calls itself in a skip's evidence, with the code
 /// of each. A failure whose name is its skip reason is listed too.
-const TOOL_FAILURES: [(&str, &Code); 13] = [
+const TOOL_FAILURES: [(&str, &Code); 16] = [
     ("tool-missing", &diagnostics::TOOL_MISSING),
     ("tool-pin-mismatch", &diagnostics::TOOL_PIN_MISMATCH),
     ("tool-unusable", &diagnostics::TOOL_UNUSABLE),
@@ -30,6 +30,9 @@ const TOOL_FAILURES: [(&str, &Code); 13] = [
     ),
     ("tool-verifier-missing", &diagnostics::TOOL_VERIFIER_MISSING),
     ("tool-no-version", &diagnostics::TOOL_NO_VERSION),
+    ("tool-pin-unresolved", &diagnostics::TOOL_PIN_UNRESOLVED),
+    ("tool-input-undeclared", &diagnostics::TOOL_INPUT_UNDECLARED),
+    ("tool-build-failed", &diagnostics::TOOL_BUILD_FAILED),
 ];
 
 /// The code of a tool failure by its name.

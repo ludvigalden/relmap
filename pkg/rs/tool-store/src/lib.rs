@@ -39,6 +39,22 @@ pub use store::{
 };
 pub use versions::{Listed, Listing, Outdated};
 
+/// Why a tool's pin could not be had.
+#[derive(Clone, Debug)]
+pub struct PinError {
+    /// `Declaration` for a source that cannot be read as written,
+    /// `PinUnresolved` for sources that yield nothing.
+    pub kind: Failure,
+    /// What happened.
+    pub cause: String,
+}
+
+impl fmt::Display for PinError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.cause)
+    }
+}
+
 /// An error of the store itself (not of one tool).
 #[derive(Clone, Debug)]
 pub struct StoreError {
@@ -71,6 +87,11 @@ pub type LockReader = Arc<dyn Fn(&std::path::Path, &str) -> Result<LockFile, Str
 
 /// A line of progress, such as waiting for another installer.
 pub type Progress = Arc<dyn Fn(&str) + Send + Sync>;
+
+/// Runs a build action of the map for a tool that `provide build`s:
+/// the store, the action and the key of its capture in; the path of
+/// the executable it built out, or why it built none.
+pub type Builder = Arc<dyn Fn(&Store, &str, &str) -> Result<PathBuf, String> + Send + Sync>;
 
 /// How a store is opened and how it behaves.
 #[derive(Clone)]
@@ -127,6 +148,9 @@ pub struct Options {
     /// `corrupt-after-install:<tool>` damages each freshly installed
     /// entry of that tool.
     pub fault: Option<String>,
+    /// What runs the build of a `provide build`; without it such a
+    /// provider cannot be had.
+    pub builder: Option<Builder>,
 }
 
 impl Options {
@@ -157,6 +181,7 @@ impl Options {
             progress: None,
             accepted_licences: Vec::new(),
             fault: None,
+            builder: None,
         }
     }
 }
@@ -170,6 +195,8 @@ pub enum Provenance {
     Env(String),
     /// The store entry with this key.
     Store(String),
+    /// Built in the checkout by this build action.
+    Build(String),
 }
 
 impl fmt::Display for Provenance {
@@ -178,6 +205,7 @@ impl fmt::Display for Provenance {
             Self::Host(path) => write!(f, "host:{}", path.display()),
             Self::Env(var) => write!(f, "env:{var}"),
             Self::Store(key) => write!(f, "store:{key}"),
+            Self::Build(action) => write!(f, "build:{action}"),
         }
     }
 }
@@ -211,6 +239,18 @@ pub struct Resolved {
     pub size: Option<u64>,
     /// How long resolving took.
     pub seconds: f64,
+    /// The repository files that keyed a store entry built from them:
+    /// how many, and the digest over their paths and content.
+    pub inputs: Option<InputsKey>,
+}
+
+/// The repository files a recipe's entry is keyed by.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct InputsKey {
+    /// How many files the inputs select.
+    pub files: usize,
+    /// BLAKE3 over each file's path and content, in path order.
+    pub digest: String,
 }
 
 impl Resolved {
@@ -268,6 +308,15 @@ pub enum Failure {
     /// No listed version satisfies the pin, or the versions cannot be
     /// listed.
     NoVersion,
+    /// A pin source the repository declares yields no value, and the
+    /// repository gives no default version to fall back to.
+    PinUnresolved,
+    /// A recipe's build read a repository file its `inputs` do not
+    /// select: the entry key would not change when that file does.
+    InputUndeclared,
+    /// The build action a `provide build` names did not build the
+    /// executable.
+    BuildFailed,
 }
 
 impl Failure {
@@ -287,6 +336,9 @@ impl Failure {
             Self::SignatureInvalid => "tool-signature-invalid",
             Self::VerifierMissing => "tool-verifier-missing",
             Self::NoVersion => "tool-no-version",
+            Self::PinUnresolved => "tool-pin-unresolved",
+            Self::InputUndeclared => "tool-input-undeclared",
+            Self::BuildFailed => "tool-build-failed",
         }
     }
 }
