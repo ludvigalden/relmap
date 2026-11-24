@@ -8,26 +8,20 @@ defaults kind=relmap fixture="run/libs/core-extra"
 // under each tool's name, replaying output recorded from the real tool
 // at the version the library pins: rec/SCENARIO holds each command the
 // run made, the version probe among them.
-
-// ---- core: dprint and shfmt ----
-// core.dprint-format: a file that differs, by absolute path, and one
-// that does not parse, on stderr; exit 1.
-case libs-core-extra-dprint-findings {
-    env "STUB_TOOLS" "%tree%/rec/dprint-findings"
-    env "STUB_ROOT" "%tree%"
-    step "stub" "link" "%case%/bin" "dprint"
-    run "check" "--only" "core.dprint-format" "--json"
-    exit 1
-    records "expect/dprint-findings.jsonl"
-}
-
-// core.shell-format: a file that differs on stdout, one that does not
-// parse on stderr; exit 1.
-case libs-core-extra-shfmt-findings {
-    env "STUB_TOOLS" "%tree%/rec/shfmt-findings"
-    env "STUB_ROOT" "%tree%"
-    step "stub" "link" "%case%/bin" "shfmt"
-    run "check" "--only" "core.shell-format" "--json"
-    exit 1
-    records "expect/shfmt-findings.jsonl"
+table parsers {
+    template {
+        step "stub" "link" "%case%/bin" "%row.tools%"
+        env "STUB_TOOLS" "%tree%/rec/%row.rec%"
+        env "STUB_ROOT" "%tree%"
+        run "check" "--only" "%row.only%" "--json"
+        exit 1
+        records "expect/%row.rec%.jsonl"
+    }
+    // ---- core: dprint and shfmt ----
+    // core.dprint-format: a file that differs, by absolute path, and one
+    // that does not parse, on stderr; exit 1.
+    row dprint-findings only=core.dprint-format rec=dprint-findings tools=dprint
+    // core.shell-format: a file that differs on stdout, one that does not
+    // parse on stderr; exit 1.
+    row shfmt-findings only=core.shell-format rec=shfmt-findings tools=shfmt
 }
