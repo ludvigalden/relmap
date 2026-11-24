@@ -428,13 +428,17 @@ profile rust layer=ecosystem {
             test-names #"#\[(?:[\w:]+::)?(?:\w+_)?(?:test|test_case|rstest|bench)\b[^\n]*?(?:\n(?:\s*#\[[^\n]*\n)*)?\s*(?:pub(?:\([^)]*\))?\s+)?(?:async\s+)?fn\s+(\w+)"# \
                     class=rust-test
             // A test the cfg gates name, with no #[test] of its own:
-            // cfg(test) and its compounds (not a cfg(not(test))), an
-            // inner #![cfg(test)] over a whole file, the fn or the
-            // module they gate, named by the module's name: a test
-            // module is test code whatever it holds.
-            test-names #"#!?\[cfg\((?:[^\]\n]*(?:[ ,]|\b(?:all|any)\())?test(?:[^\]\w][^\]\n]*)?\)\][^\n]*?(?:\n(?:\s*#!?\[[^\n]*\n)*)?\s*(?:pub(?:\([^)]*\))?\s+)?(?:(?:async\s+)?fn|mod)\s+(\w+)"# \
+            // cfg(test) and the all and any compounds that hold it (not
+            // under a not, which gates the opposite; their other members
+            // may nest two levels), an inner #![cfg(test)] over a whole
+            // file, the fn (const, async, unsafe or extern too) or the
+            // module they gate, named by the module's name: a test module
+            // is test code whatever it holds. Only attributes or a comment
+            // may follow the gate on its line; an item there, such as a
+            // gated use, is what it gates.
+            test-names #"#!?\[cfg\(\s*(?:(?:all|any)\(\s*(?:(?:\w+\((?:[^()\]\n]|\w+\([^()\]\n]*\))*\)|[^(),\]\n]+)\s*,\s*)*)*test(?:[^\]\w][^\]\n]*)?\)\](?:[ \t]*#!?\[[^\n]*?\])*(?:[ \t]*//[^\n]*)?(?:\n(?:\s*#!?\[[^\n]*\n)*)?\s*(?:pub(?:\([^)]*\))?\s+)?(?:(?:(?:const|async|unsafe)\s+|extern\s+(?:"[^"]*"\s+)?)*fn|mod)\s+(\w+)"# \
                     class=rust-source
-            test-names #"#!?\[cfg\((?:[^\]\n]*(?:[ ,]|\b(?:all|any)\())?test(?:[^\]\w][^\]\n]*)?\)\][^\n]*?(?:\n(?:\s*#!?\[[^\n]*\n)*)?\s*(?:pub(?:\([^)]*\))?\s+)?(?:(?:async\s+)?fn|mod)\s+(\w+)"# \
+            test-names #"#!?\[cfg\(\s*(?:(?:all|any)\(\s*(?:(?:\w+\((?:[^()\]\n]|\w+\([^()\]\n]*\))*\)|[^(),\]\n]+)\s*,\s*)*)*test(?:[^\]\w][^\]\n]*)?\)\](?:[ \t]*#!?\[[^\n]*?\])*(?:[ \t]*//[^\n]*)?(?:\n(?:\s*#!?\[[^\n]*\n)*)?\s*(?:pub(?:\([^)]*\))?\s+)?(?:(?:(?:const|async|unsafe)\s+|extern\s+(?:"[^"]*"\s+)?)*fn|mod)\s+(\w+)"# \
                     class=rust-test
             place copy {
                 when "path tests/**"
