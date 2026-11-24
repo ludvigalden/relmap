@@ -1,6 +1,6 @@
-// What a task is given of the caller's cluster variables. The
-// library's run actions declare no secret; helm-deploy declares
-// KUBECONFIG, which withholds it from every other action.
+// What a task is given of an exported KUBECONFIG beside the library's
+// cluster clients, which declare it: withheld from an action that
+// does not.
 repo sample {
     tool stub {
         about "The stand-in the cases run instead of a real tool"
@@ -8,12 +8,9 @@ repo sample {
         provide host
     }
 
-    action kubeconfig-declared kind=run tool=sample.stub {
-        about "Prints the kubeconfig an action that declares it receives"
+    action kubeconfig-undeclared kind=run tool=sample.stub {
+        about "Prints the kubeconfig an action that declares none receives"
         on repo
         run "stub" "env" "KUBECONFIG" "HOME"
-        secret KUBECONFIG {
-            optional #true
-        }
     }
 }

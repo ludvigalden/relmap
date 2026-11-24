@@ -879,6 +879,9 @@ version and release recipes with published digests; each is runnable
 as `relmap run kubernetes.TOOL-run -- ARGS`, k9s's as an `interactive`
 session on the terminal. Only the two checks below
 read the repository alone; the rest talk to a cluster.
+`kubectl-run` and `helm-run` declare `KUBECONFIG`, optional: an
+exported one reaches the cluster it names, and without one the tool
+reads its default kubeconfig under `HOME` (`reference/credentials.md`).
 
 | Action                       | Kind   | Selects                                                                                          | Default | Labels | Notes                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | ---------------------------- | ------ | ------------------------------------------------------------------------------------------------ | ------- | ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

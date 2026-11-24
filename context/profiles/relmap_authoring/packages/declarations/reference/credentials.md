@@ -184,7 +184,10 @@ terraform library's deploy actions declare `secret "AWS_*"`,
 and `ACTIONS_ID_TOKEN_REQUEST_URL`, each optional; the cloud library's
 declare their own cloud's; `kubernetes.helm-deploy` declares all of
 them and `KUBECONFIG`, which the exec plugins of managed clusters'
-kubeconfigs read; a map adds others with `configure`
+kubeconfigs read, as `kubernetes.kubectl-run` and
+`kubernetes.helm-run` declare `KUBECONFIG` alone: an exported one
+reaches the cluster it names, not the default kubeconfig under `HOME`,
+and without one they run as they are; a map adds others with `configure`
 (`reference/deployments.md`). A value of six characters or more under
 a matched name is masked wherever relmap shows it, a non-secret one
 too, on stdout as on stderr: `AWS_REGION=eu-north-1` reads

@@ -462,15 +462,24 @@ profile kubernetes layer=ecosystem {
         }
     }
 
+    // An exported KUBECONFIG reaches the cluster clients, as it reaches
+    // helm-deploy: withheld, they would read the default kubeconfig
+    // under HOME and so reach another cluster than the one it names.
     action kubectl-run kind=run tool=kubernetes.kubectl {
         about "Runs kubectl with the arguments given after --"
         on repo
         run "kubectl"
+        secret KUBECONFIG {
+            optional #true
+        }
     }
     action helm-run kind=run tool=kubernetes.helm {
         about "Runs helm with the arguments given after --"
         on repo
         run "helm"
+        secret KUBECONFIG {
+            optional #true
+        }
     }
     action helmfile-run kind=run tool=kubernetes.helmfile {
         about "Runs helmfile with the arguments given after --"

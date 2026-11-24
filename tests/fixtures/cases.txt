@@ -17038,11 +17038,11 @@ case libs-kubernetes-configure
     exit 0
     stdout action kubernetes.helm-lint kind lint state on tool kubernetes.helm on units forms [check] except [charts/vendor/**] timeout - configured [repo]
 
-# kubernetes.kubectl-run declares no secret, and helm-deploy declares
-# KUBECONFIG: exported by the caller, it is withheld from the kubectl
-# task, which does not receive it, and the run's note names it. HOME
-# passes, so the tool would read its default kubeconfig under it.
-case libs-kubernetes-kubectl-run-withholds-kubeconfig
+# kubernetes.kubectl-run declares KUBECONFIG, optional: exported by
+# the caller, the task receives it, masked where relmap shows the
+# value, and the run's note does not name it. The cloud login beside
+# it is withheld still.
+case libs-kubernetes-kubectl-run-kubeconfig
     kind relmap
     fixture run/libs/kubernetes
     layer run/libs/kubernetes-env
@@ -17051,17 +17051,31 @@ case libs-kubernetes-kubectl-run-withholds-kubeconfig
     step sh rec/env/install %case%/bin
     run run kubernetes.kubectl-run -- config view
     exit 0
-    stdout KUBECONFIG is not set
+    stdout KUBECONFIG=***
     stdout GOOGLE_APPLICATION_CREDENTIALS is not set
     stdout HOME=%case%/home
     stdout-lacks exported-kubeconfig
     stdout-lacks login-key
     stderr from the tasks that do not declare them:
     stderr GOOGLE_APPLICATION_CREDENTIALS
-    stderr KUBECONFIG; --env-allow NAME passes one
+    stderr-lacks KUBECONFIG
 
-# The same for kubernetes.helm-run.
-case libs-kubernetes-helm-run-withholds-kubeconfig
+# Without a KUBECONFIG in the caller's environment the run is not
+# refused for a missing credential: the tool runs as it is.
+case libs-kubernetes-kubectl-run-without-kubeconfig
+    kind relmap
+    fixture run/libs/kubernetes
+    layer run/libs/kubernetes-env
+    step sh rec/env/install %case%/bin
+    run run kubernetes.kubectl-run -- config view
+    exit 0
+    stdout KUBECONFIG is not set
+    stdout HOME=%case%/home
+    stderr-lacks KUBECONFIG
+    stderr-lacks credentials-missing
+
+# The same two for kubernetes.helm-run.
+case libs-kubernetes-helm-run-kubeconfig
     kind relmap
     fixture run/libs/kubernetes
     layer run/libs/kubernetes-env
@@ -17070,29 +17084,42 @@ case libs-kubernetes-helm-run-withholds-kubeconfig
     step sh rec/env/install %case%/bin
     run run kubernetes.helm-run -- list
     exit 0
-    stdout KUBECONFIG is not set
+    stdout KUBECONFIG=***
     stdout GOOGLE_APPLICATION_CREDENTIALS is not set
     stdout HOME=%case%/home
     stdout-lacks exported-kubeconfig
     stdout-lacks login-key
     stderr from the tasks that do not declare them:
     stderr GOOGLE_APPLICATION_CREDENTIALS
-    stderr KUBECONFIG; --env-allow NAME passes one
+    stderr-lacks KUBECONFIG
 
-# An action that declares KUBECONFIG, as helm-deploy does, receives it
-# from the caller's environment; what it prints of the value is masked,
-# and nothing is noted as withheld.
-case libs-kubernetes-run-declared-kubeconfig
+case libs-kubernetes-helm-run-without-kubeconfig
+    kind relmap
+    fixture run/libs/kubernetes
+    layer run/libs/kubernetes-env
+    step sh rec/env/install %case%/bin
+    run run kubernetes.helm-run -- list
+    exit 0
+    stdout KUBECONFIG is not set
+    stdout HOME=%case%/home
+    stderr-lacks KUBECONFIG
+    stderr-lacks credentials-missing
+
+# An action of the repository that declares no secret does not receive
+# an exported KUBECONFIG: helm-deploy and the cluster clients declare
+# it, so it is withheld from every other task, and the note names it.
+case libs-kubernetes-run-withheld-kubeconfig
     kind relmap
     fixture run/libs/kubernetes
     layer run/libs/kubernetes-env
     env KUBECONFIG %case%/exported-kubeconfig
-    run run sample.kubeconfig-declared
+    run run sample.kubeconfig-undeclared
     exit 0
-    stdout KUBECONFIG=***
+    stdout KUBECONFIG is not set
     stdout HOME=%case%/home
     stdout-lacks exported-kubeconfig
-    stderr-lacks KUBECONFIG
+    stderr from the tasks that do not declare them:
+    stderr KUBECONFIG; --env-allow NAME passes one
 
 
 # ---- security library ----
