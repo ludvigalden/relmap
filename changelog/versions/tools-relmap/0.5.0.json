@@ -1,0 +1,139 @@
+{
+  "artifacts": [
+    "relmap-archive"
+  ],
+  "bump": "minor",
+  "changes": [
+    {
+      "commits": [
+        "7d48992a52c66994c059b1c0e52068ee81a6db66"
+      ],
+      "id": "cfg-not-test-is-no-test",
+      "via": [
+        "input:library",
+        "data",
+        "tools/relmap"
+      ]
+    },
+    {
+      "commits": [
+        "3c3ebf30ed4cd261425ae90736fcbe872c9a3c05"
+      ],
+      "id": "commit-identities-history",
+      "via": [
+        "tools/relmap"
+      ]
+    },
+    {
+      "commits": [
+        "7d48992a52c66994c059b1c0e52068ee81a6db66"
+      ],
+      "id": "committed-tests-shapes",
+      "via": [
+        "tools/relmap"
+      ]
+    },
+    {
+      "commits": [
+        "7047db75948196eb0ca51913d76d303e3bf4627f"
+      ],
+      "id": "go-toolchain-patchless-line",
+      "via": [
+        "input:library",
+        "data",
+        "tools/relmap"
+      ]
+    },
+    {
+      "commits": [
+        "7eba73bc5428a672d386869664244224fb46a465"
+      ],
+      "id": "owned-write-notes",
+      "via": [
+        "tools/relmap"
+      ]
+    },
+    {
+      "commits": [
+        "038d7ca020131ea2a733d046a5caf6a22f91b1cd",
+        "65c44544330d77d36281e780746ff3888d0c4e20",
+        "7ce5896ffa49d4e586be584a189024c1b3d8864e"
+      ],
+      "id": "rust-check-target",
+      "via": [
+        "input:library",
+        "data",
+        "tools/relmap"
+      ]
+    },
+    {
+      "commits": [
+        "53f2957202f5ea1211f1e88c0b63a10b2858f121",
+        "6ed5ed71089bff8d904340d7d6e980da782dfc8b"
+      ],
+      "id": "rust-work-crate-tests",
+      "via": [
+        "tools/relmap"
+      ]
+    },
+    {
+      "commits": [
+        "06c434da81b583818ca25acb2684cd228891548d"
+      ],
+      "id": "test-binds-relation",
+      "via": [
+        "tools/relmap"
+      ]
+    },
+    {
+      "commits": [
+        "ece94cc7b35ab130d5d68e73a97dae5ce6f81617"
+      ],
+      "id": "unchecked-untargeted",
+      "via": [
+        "tools/relmap"
+      ]
+    },
+    {
+      "commits": [
+        "5f26b3de1b532eee782fd2b553094709875e962c"
+      ],
+      "id": "vet-homebrew-formula",
+      "via": [
+        "tools/relmap"
+      ]
+    },
+    {
+      "commits": [
+        "c7ac788e97d7b1b2568100a19e7c60fd92cb4fe4"
+      ],
+      "id": "worker-bindings-attribute",
+      "via": [
+        "input:library",
+        "data",
+        "tools/relmap"
+      ]
+    }
+  ],
+  "channel": "stable",
+  "component": "tools-relmap",
+  "heads": [
+    "06c434da81b583818ca25acb2684cd228891548d",
+    "3c3ebf30ed4cd261425ae90736fcbe872c9a3c05",
+    "7ce5896ffa49d4e586be584a189024c1b3d8864e",
+    "7d48992a52c66994c059b1c0e52068ee81a6db66",
+    "c7ac788e97d7b1b2568100a19e7c60fd92cb4fe4",
+    "ece94cc7b35ab130d5d68e73a97dae5ce6f81617"
+  ],
+  "id": "relmap",
+  "identity": "blake3:157ff09b8c1e84335113c70b008d5809d2059d6cf47deebf86d89c7ee69570dc",
+  "line": "relmap",
+  "path": "tools/relmap",
+  "promotes": null,
+  "reason": "affected",
+  "rebuilt_at": null,
+  "rebuilt_at_reason": "divergent-heads",
+  "release": "changelog/releases/2026/11/24/relmap-0.5.0.kdl",
+  "schema": 1,
+  "version": "0.5.0"
+}
