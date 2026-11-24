@@ -25564,6 +25564,10 @@ case committed-test-class-without-inherits-formats-nothing
     kind relmap
     fixture committed/base
     overlay inherits
+    layer run/libs/rust/rec/versions at=rec/versions
+    env STUB_TOOLS %tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin cargo rustfmt cargo-clippy
     step stub cp variants/runner-alone.kdl map/runner.kdl
     run plan check --only rust.rustfmt tests/tools/runner
     exit 0
@@ -25571,11 +25575,17 @@ case committed-test-class-without-inherits-formats-nothing
     stdout plan: tasks=0 skipped=1
 
 # An action that selects the source class selects its heir's files: the
-# runner's sources are rustfmt's members, with no action restated.
+# runner's sources are rustfmt's members, with no action restated. The
+# toolchain is the stub answering as the profile's pinned cargo, so the
+# plan does not hang on the host's Rust and rustup.
 case committed-test-inherited-class-formatted
     kind relmap
     fixture committed/base
     overlay inherits
+    layer run/libs/rust/rec/versions at=rec/versions
+    env STUB_TOOLS %tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin cargo rustfmt cargo-clippy
     run plan check --only rust.rustfmt tests/tools/runner
     exit 0
     stdout rust.rustfmt@tests/tools/runner
