@@ -231,7 +231,7 @@ profile node layer=ecosystem {
     action biome-format kind=format tool=node.biome {
         about "Formats JavaScript, TypeScript, JSON, CSS and GraphQL where Biome is configured"
         on files {
-            classes es-source package-manifest json-config stylesheet graphql-source
+            classes es-source es-test package-manifest json-config stylesheet graphql-source
             not-tags generated fixture
         }
         group config
@@ -255,7 +255,7 @@ profile node layer=ecosystem {
         claim switch "/javascript/formatter/enabled" {
             equals #false
             then drop
-            classes es-source
+            classes es-source es-test
         }
         claim switch "/json/formatter/enabled" {
             equals #false
@@ -292,7 +292,7 @@ profile node layer=ecosystem {
     action biome-lint kind=lint tool=node.biome {
         about "Lints JavaScript, TypeScript, JSON, CSS and GraphQL where Biome is configured"
         on files {
-            classes es-source package-manifest json-config stylesheet graphql-source
+            classes es-source es-test package-manifest json-config stylesheet graphql-source
             not-tags generated fixture
         }
         group config
@@ -316,7 +316,7 @@ profile node layer=ecosystem {
         claim switch "/javascript/linter/enabled" {
             equals #false
             then drop
-            classes es-source
+            classes es-source es-test
         }
         claim switch "/json/linter/enabled" {
             equals #false
@@ -355,7 +355,7 @@ profile node layer=ecosystem {
     action biome-assist kind=lint tool=node.biome {
         about "Reports imports and keys out of the order Biome's assist keeps"
         on files {
-            classes es-source package-manifest json-config stylesheet graphql-source
+            classes es-source es-test package-manifest json-config stylesheet graphql-source
             not-tags generated fixture
         }
         group config
@@ -391,7 +391,7 @@ profile node layer=ecosystem {
     action eslint kind=lint tool=node.pnpm default=off {
         about "Lints JavaScript and TypeScript with the package's ESLint"
         on files {
-            classes es-source
+            classes es-source es-test
             not-tags generated fixture
         }
         group node-package
@@ -440,7 +440,7 @@ profile node layer=ecosystem {
         group config
         config "tsconfig.json" required=#true
         concern typecheck
-        covers es-source
+        covers es-source es-test
         needs node.install node.npm-install node.yarn-install
         var script {
             read json "package.json" "/scripts/typecheck"
@@ -497,7 +497,14 @@ profile node layer=ecosystem {
         // work spec from the directory it mirrors when its own directory has
         // no such file.
         work {
-            test-names #"^\s*(?:test|it)(?:\.\w+)*\(\s*(?:'([^']+)'|"([^"]+)"|`([^`]+)`)"# class=es-source
+            // A test or suite a call names: test, it and describe with
+            // their modifiers (test.skip, it.only), a table's
+            // .each(...)(...) or .each`...`(...), and Deno.test, by a
+            // name first or by the name of its options or function.
+            test-names #"^\s*(?:test|it|describe|Deno\.test)(?:\.\w+)*(?:\([^\n]*?\)|`[^`]*`)?\(\s*(?:'([^']+)'|"([^"]+)"|`([^`]+)`)"# class=es-source
+            test-names #"^\s*(?:test|it|describe|Deno\.test)(?:\.\w+)*(?:\([^\n]*?\)|`[^`]*`)?\(\s*(?:'([^']+)'|"([^"]+)"|`([^`]+)`)"# class=es-test
+            test-names #"^\s*Deno\.test(?:\.\w+)*\(\s*(?:\{[^}]*?\bname:\s*(?:'([^']+)'|"([^"]+)"|`([^`]+)`)|(?:async\s+)?function\s*\*?\s*(\w+))"# class=es-source
+            test-names #"^\s*Deno\.test(?:\.\w+)*\(\s*(?:\{[^}]*?\bname:\s*(?:'([^']+)'|"([^"]+)"|`([^`]+)`)|(?:async\s+)?function\s*\*?\s*(\w+))"# class=es-test
             place template {
                 file "vitest.work.config.mjs" "import path from 'node:path'" "import base from \"{%config%}\"" "const mirror = {%work.mirror%}" "const config = typeof base === 'function' ? await base({ command: 'serve', mode: 'test' }) : base" "const work = {" "  name: 'relmap-work-mirror'," "  enforce: 'pre'," "  async resolveId(source, importer, options) {" "    if (!importer || !source.startsWith('.')) return null" "    const real = mirror[path.dirname(importer)]" "    if (!real) return null" "    const own = await this.resolve(source, importer, { ...options, skipSelf: true })" "    if (own) return own" "    return this.resolve(path.resolve(real, source), importer, { ...options, skipSelf: true })" "  }," "}" "export default {" "  ...config," "  root: \"{%group.root%}\"," "  plugins: [...(config.plugins || []), work]," "  test: { ...(config.test || {}), include: {%work.files%} }," "}"
             }
@@ -760,7 +767,7 @@ profile node layer=ecosystem {
     action oxlint-lint kind=lint tool=node.oxlint default=off {
         about "Lints JavaScript and TypeScript with oxlint"
         on files {
-            classes es-source
+            classes es-source es-test
             not-tags generated fixture
         }
         group config
@@ -838,7 +845,7 @@ profile node layer=ecosystem {
     action oxfmt-format kind=format tool=node.oxfmt default=off {
         about "Formats sources, JSON, stylesheets, Markdown, YAML and TOML with oxfmt"
         on files {
-            classes es-source package-manifest json-config stylesheet graphql-source markdown yaml-config github-workflow toml-config html-markup
+            classes es-source es-test package-manifest json-config stylesheet graphql-source markdown yaml-config github-workflow toml-config html-markup
             not-tags generated fixture
         }
         group config
@@ -895,28 +902,28 @@ profile node layer=ecosystem {
     // then ESLint, then Biome; Biome keeps its lint of JSON, CSS and
     // GraphQL whichever lints the sources.
     prefer lint node.oxlint-lint node.eslint node.biome-lint {
-        classes es-source
+        classes es-source es-test
         signal config
     }
     prefer lint node.oxlint-lint {
-        classes es-source
+        classes es-source es-test
         signal dependency "oxlint"
         signal script #"\boxlint\b"#
     }
     prefer lint node.eslint {
-        classes es-source
+        classes es-source es-test
         signal dependency "eslint"
         signal script #"\beslint\b"#
     }
     prefer lint node.biome-lint {
-        classes es-source
+        classes es-source es-test
         signal dependency "@biomejs/biome"
         signal script #"\bbiome\s+(lint|check|ci)\b"#
     }
     // Type-checking: oxlint where its configuration turns typeCheck on,
     // else tsc.
     prefer typecheck node.oxlint-lint node.tsc {
-        classes es-source
+        classes es-source es-test
         signal config
     }
     // Import order follows the formatter's tool.

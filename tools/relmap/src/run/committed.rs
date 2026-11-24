@@ -352,6 +352,12 @@ struct Rule<'a> {
     suite_uses: Vec<Glob>,
     /// The requested paths; empty for the whole repository.
     scope: &'a [String],
+    /// Each path a symbolic link of the change or the tree shows a file
+    /// of the map at, with that file's path.
+    links: BTreeMap<String, String>,
+    /// Each such link, with the paths it shows: itself, or what lies
+    /// under the directory it names.
+    shown: BTreeMap<String, Vec<String>>,
 }
 
 impl<'a> Rule<'a> {
@@ -387,7 +393,76 @@ impl<'a> Rule<'a> {
             suite_roots,
             suite_uses,
             scope,
+            links: BTreeMap::new(),
+            shown: BTreeMap::new(),
         }
+    }
+
+    /// Read the symbolic links among `paths` that lie in the map and
+    /// resolve inside the repository to a file of the map, or to a
+    /// directory holding some. Any other link is no file the rule reads.
+    fn read_links<'p>(&mut self, paths: impl IntoIterator<Item = &'p String>) {
+        let mapped = &self.world.mapped;
+        let Ok(root) = self.world.root.canonicalize() else {
+            return;
+        };
+        for path in paths {
+            if mapped.index.file(path).is_some() || !self.placed(path) {
+                continue;
+            }
+            let on_disk = self.world.root.join(path);
+            let linked =
+                std::fs::symlink_metadata(&on_disk).is_ok_and(|meta| meta.file_type().is_symlink());
+            let Some(target) = linked
+                .then(|| on_disk.canonicalize().ok())
+                .flatten()
+                .and_then(|real| Some(real.strip_prefix(&root).ok()?.to_str()?.replace('\\', "/")))
+            else {
+                continue;
+            };
+            let mut shown = Vec::new();
+            if mapped.index.file(&target).is_some() {
+                shown.push((path.clone(), target));
+            } else {
+                for file in mapped.index.files() {
+                    if let Some(rest) = file.path.strip_prefix(&format!("{target}/")) {
+                        shown.push((format!("{path}/{rest}"), file.path.clone()));
+                    }
+                }
+            }
+            for (at, file) in &shown {
+                self.links.insert(at.clone(), file.clone());
+            }
+            if !shown.is_empty() {
+                self.shown
+                    .insert(path.clone(), shown.into_iter().map(|(at, _)| at).collect());
+            }
+        }
+    }
+
+    /// Whether the map holds `path`: in an area, neither excluded nor
+    /// declared untracked.
+    fn placed(&self, path: &str) -> bool {
+        let mapped = &self.world.mapped;
+        mapped.index.in_area(path)
+            && matches!(
+                map_model::status(&mapped.model, path),
+                map_model::FileClass::Placed
+            )
+    }
+
+    /// The paths the rule reads for `path`: those a link shows, else
+    /// the path itself.
+    fn reads<'p>(&'p self, path: &'p String) -> Vec<&'p String> {
+        match self.shown.get(path) {
+            Some(shown) => shown.iter().collect(),
+            None => vec![path],
+        }
+    }
+
+    /// The file whose text `path` holds: what a link shows there.
+    fn text_path<'p>(&'p self, path: &'p str) -> &'p str {
+        self.links.get(path).map_or(path, String::as_str)
     }
 
     fn in_scope(&self, path: &str) -> bool {
@@ -399,14 +474,82 @@ impl<'a> Rule<'a> {
     /// suite's roots or declared scope.
     fn subject<'p>(&'p self, path: &'p str) -> Option<Subject<'p>> {
         let mapped = &self.world.mapped;
-        let file = mapped.index.file(path)?;
-        if file.fixture
-            || self.suite_roots.iter().any(|root| under(path, root))
+        if self.suite_roots.iter().any(|root| under(path, root))
             || self.suite_uses.iter().any(|glob| glob.matches(path))
         {
             return None;
         }
+        // A link is read as the file it shows, where it shows it.
+        if let Some(target) = self.links.get(path) {
+            let fixture = mapped
+                .index
+                .areas()
+                .any(|(root, fixture)| fixture && under(path, root));
+            if fixture {
+                return None;
+            }
+            let mut subject = Subject::of(&mapped.index, &mapped.catalog, target)?;
+            subject.path = path;
+            return Some(subject);
+        }
+        if mapped.index.file(path)?.fixture {
+            return None;
+        }
         Subject::of(&mapped.index, &mapped.catalog, path)
+    }
+
+    /// How a file of test code is named in a finding, and the link it
+    /// is read through.
+    fn held(&self, subject: &Subject<'_>, names: &[String]) -> String {
+        let held = held(subject, names);
+        match self.links.get(subject.path) {
+            Some(target) => format!("{held}, through a link to {target}"),
+            None => held,
+        }
+    }
+
+    /// The languages whose test files lie here unread: an unclassified
+    /// file among `paths` that a test class of a library not in effect
+    /// would claim, by that library, unless an exception covers it.
+    fn dormant<'p>(
+        &self,
+        paths: impl IntoIterator<Item = &'p String>,
+    ) -> BTreeMap<String, Vec<String>> {
+        let mapped = &self.world.mapped;
+        let mut found: BTreeMap<String, Vec<String>> = BTreeMap::new();
+        for path in paths {
+            let Some(file) = mapped.index.file(path) else {
+                continue;
+            };
+            if file.class.is_some()
+                || file.fixture
+                || !self.in_scope(path)
+                || self.suite_roots.iter().any(|root| under(path, root))
+                || self.suite_uses.iter().any(|glob| glob.matches(path))
+            {
+                continue;
+            }
+            for language in mapped.catalog.dormant_test_profiles(path) {
+                let subject = Subject {
+                    path,
+                    class: None,
+                    tagged: false,
+                    language: Some(language),
+                    units: file
+                        .units
+                        .iter()
+                        .map(|(kind, root)| (kind.as_str(), root.as_str()))
+                        .collect(),
+                };
+                if !self.excepted(&subject) {
+                    found
+                        .entry(language.to_owned())
+                        .or_default()
+                        .push(path.clone());
+                }
+            }
+        }
+        found
     }
 
     fn excepted(&self, subject: &Subject<'_>) -> bool {
@@ -487,8 +630,10 @@ pub(crate) fn assess(
         tracked.dedup();
         tracked
     };
-    let rule = Rule::new(world, scope);
+    let mut rule = Rule::new(world, scope);
     let (basis, entries) = change_of(&world.root, &change, &tracked);
+    rule.read_links(tracked.iter().chain(entries.keys()));
+    let rule = rule;
     let staged = matches!(basis, Basis::Staged);
     let mut blobs = Blobs::new(&world.root);
     // The paths said something about, so nothing is said twice.
@@ -500,6 +645,7 @@ pub(crate) fn assess(
     // What the file holds as the change leaves it: the index for a
     // commit being made, the work tree otherwise.
     let now_text = |blobs: &mut Blobs<'_>, path: &str| -> String {
+        let path = rule.text_path(path);
         if staged {
             blobs
                 .text("", path)
@@ -509,8 +655,23 @@ pub(crate) fn assess(
         }
     };
 
+    // A link the change makes or points elsewhere shows each file anew;
+    // one only renamed shows what it showed.
+    let changed: Vec<(&String, Origin)> = entries
+        .iter()
+        .flat_map(|(path, origin)| {
+            let linked = rule.shown.contains_key(path);
+            let origin = match origin {
+                Origin::Edited | Origin::Renamed { edited: true, .. } if linked => Origin::Created,
+                origin => origin.clone(),
+            };
+            rule.reads(path)
+                .into_iter()
+                .map(move |path| (path, origin.clone()))
+        })
+        .collect();
     if mode == Mode::Changed {
-        for (path, origin) in &entries {
+        for (path, origin) in changed.iter().map(|(path, origin)| (*path, origin)) {
             if !rule.in_scope(path) {
                 continue;
             }
@@ -533,7 +694,7 @@ pub(crate) fn assess(
                         code: &diagnostics::COMMITTED_TEST,
                         message: format!(
                             "{path} is a new file holding {}; {REMEDY}",
-                            held(&subject, &now)
+                            rule.held(&subject, &now)
                         ),
                         path: path.clone(),
                     });
@@ -590,7 +751,7 @@ pub(crate) fn assess(
                         code: &diagnostics::COMMITTED_TEST,
                         message: format!(
                             "{path} holds {}, all of it counted as new: its earlier content could not be read ({why})",
-                            held(&subject, &now)
+                            rule.held(&subject, &now)
                         ),
                         path: path.clone(),
                     });
@@ -612,7 +773,7 @@ pub(crate) fn assess(
     };
     let reads = mode == Mode::Strict || strict_flag;
     let mut strict_found = 0;
-    for path in whole {
+    for path in whole.into_iter().flat_map(|path| rule.reads(path)) {
         if !rule.in_scope(path) || said.contains(path) {
             continue;
         }
@@ -638,7 +799,7 @@ pub(crate) fn assess(
             code: &diagnostics::COMMITTED_TEST,
             message: format!(
                 "{path} holds committed test code ({}); {REMEDY}",
-                held(&subject, &now)
+                rule.held(&subject, &now)
             ),
             path: path.clone(),
         };
@@ -739,6 +900,16 @@ pub(crate) fn assess(
         report.lines.push(format!(
             "{TASK}: unchecked for {}: no library of theirs declares a test class or test-names",
             unchecked.join(", ")
+        ));
+    }
+    let mut candidates: Vec<&String> = tracked.iter().chain(entries.keys()).collect();
+    candidates.sort();
+    candidates.dedup();
+    for (language, paths) in rule.dormant(candidates) {
+        report.lines.push(format!(
+            "{TASK}: unchecked for {language}: its library is not in effect, so {} file(s) its test classes would claim are not read ({}); import it, or exclude them",
+            paths.len(),
+            committed::listed(&paths)
         ));
     }
 

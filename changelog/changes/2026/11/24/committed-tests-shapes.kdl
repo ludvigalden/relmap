@@ -1,0 +1,8 @@
+change committed-tests-shapes {
+    summary "committed-tests finds more test shapes, links and unread test files"
+    category added
+    impact public
+    touches "context" "input:library" "pkg/rs/map-model" "tools/relmap"
+    commit "7d48992a52c66994c059b1c0e52068ee81a6db66"
+    detail "The Rust test action's test-names find a fn under any attribute whose path ends in test (#[tokio::test(...)], #[wasm_bindgen_test]), #[test_case(...)], #[rstest] or #[bench], with the attribute on the fn's line or above it, and a module cfg(test) gates, by its name, whatever it holds. A new es-test class takes a JavaScript or TypeScript file named *.test.*, *.spec.* or *_test.* as test code whatever it holds, overriding es-source; every node and deno action that selects es-source selects it too. The vitest work block's test-names also find describe calls, .each(...)(...) and .each`...`(...) tables and Deno.test by a name, its options' name or its function's name. A tracked symbolic link is read as the file it shows at the link's own path, so a link to an excused test file, or to a directory of them, is test code where it lies. A file a test class of a library not in effect would claim (test_*.py where the map imports no python library) is named in a committed-tests: unchecked for LANGUAGE note instead of passing in silence."
+}

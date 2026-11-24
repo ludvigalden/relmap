@@ -24,7 +24,7 @@ profile deno layer=ecosystem {
         tags deno
         marker "deno.json"
         marker "deno.jsonc"
-        contains es-source
+        contains es-source es-test
         manifests deno-config deno-lock
         identity {
             id json "deno.json" "/name"

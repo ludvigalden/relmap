@@ -532,6 +532,31 @@ fn anchors(path: &str, in_dir: Option<&str>, tier: Tier) -> Vec<String> {
     found
 }
 
+impl Catalog {
+    /// The library profiles other than the base one with a test class
+    /// whose globs alone would claim the file at `path`: what an
+    /// unclassified file would be, were those profiles in effect.
+    pub fn dormant_test_profiles(&self, path: &str) -> BTreeSet<&str> {
+        self.classes
+            .iter()
+            .filter(|(name, class)| class.content.is_none() && self.tests(name))
+            .filter(|(_, class)| {
+                class.globs.iter().any(|(patterns, in_dir)| {
+                    anchors(path, in_dir.as_deref(), class.tier)
+                        .iter()
+                        .any(|anchor| {
+                            patterns
+                                .iter()
+                                .any(|pattern| glob::file(pattern, anchor, path))
+                        })
+                })
+            })
+            .filter_map(|(_, class)| class.profile.as_deref())
+            .filter(|profile| *profile != BASE_PROFILE)
+            .collect()
+    }
+}
+
 /// Places single files once the tree's components and workspaces are
 /// known.
 struct Placer<'a> {

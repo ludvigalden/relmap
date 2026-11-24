@@ -33,15 +33,33 @@ work test:
 So a file relmap would run as a work test is one it refuses as a
 committed one, per language, from the same declarations: the test
 classes of the libraries (`*_test.go`, `test_*.py`, a Rust file under a
-`tests/` directory, …) and the `test-names` of their test actions'
-`work` blocks, which also find tests inside ordinary sources (a
-`#[test]` function in any Rust source, one its `cfg` gates name
-without a `#[test]` of its own — `#[tokio::test]`, `cfg(all(test, …))`,
-an inner `#![cfg(test)]` —, a `test(` or `it(` call in a JavaScript or
-TypeScript source). The expressions of every test action the map's
-libraries declare are read, whether or not the map runs the action: a
-repository that disables its language's test action because it holds no
-test is checked all the same.
+`tests/` directory, a JavaScript or TypeScript file named `*.test.*`,
+`*.spec.*` or `*_test.*`, …), which hold test code whatever they
+contain, and the `test-names` of their test actions' `work` blocks,
+which also find tests inside ordinary sources:
+
+- in Rust, a function under `#[test]` or an attribute whose path ends
+  in `test` (`#[tokio::test(…)]`, `#[wasm_bindgen_test]`), under
+  `#[test_case(…)]`, `#[rstest]` or `#[bench]`, with the attribute above
+  it or on its line; and a function or module its `cfg` gates for tests
+  (`#[cfg(test)] mod tests`, `cfg(all(test, …))`, an inner
+  `#![cfg(test)]`), a test module counting whatever it holds. A
+  `cfg(not(test))` gates the opposite, and a `cfg_attr(test, …)` only
+  changes an item's attributes: neither is test code;
+- in JavaScript and TypeScript, a `test(`, `it(` or `describe(` call
+  with its modifiers (`test.skip`, `it.only`) and tables
+  (`test.each([…])(…)`), and `Deno.test`.
+
+The expressions of every test action the map's libraries declare are
+read, whether or not the map runs the action: a repository that
+disables its language's test action because it holds no test is
+checked all the same.
+
+A tracked symbolic link is read as the file it shows, at the link's
+path: a link to a test file, or to a directory holding one, is test
+code where the link lies, though the file it names is excused or is
+fixture data. A link that leaves the repository, or names nothing the
+map holds, is not read.
 
 Not test code, by construction:
 
@@ -55,9 +73,16 @@ Not test code, by construction:
 A language in use (a library whose classes claim code of the
 repository) whose library declares neither a test class nor
 `test-names` cannot be looked into, and every check says so:
-`committed-tests: unchecked for swift: …`. A test written so that its
-library's expression misses it is not found; the expression is the
-library's, and improving it improves work tests and this rule together.
+`committed-tests: unchecked for swift: …`. So can a language whose
+library is not in effect (the map does not import it, and none of its
+markers is in the tree): a file one of that library's test classes
+would claim lies unclassified, and the check names the library and the
+files (`committed-tests: unchecked for python: its library is not in
+effect, so 2 file(s) its test classes would claim are not read …`).
+Importing the library, or excluding the files, settles it. A test
+written so that its library's expression misses it is not found; the
+expression is the library's, and improving it improves work tests and
+this rule together.
 
 ## `policy { committed-tests … }`
 

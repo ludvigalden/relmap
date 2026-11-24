@@ -24735,7 +24735,7 @@ case committed-test-new-code-refused
     exit 1
     stderr committed-tests      check findings       0     5
     stderr pkg/add_test.go is a new file holding test TestAdd
-    stderr src/lib.rs gains test code it did not hold before (two_is_two)
+    stderr src/lib.rs gains test code it did not hold before (two_is_two, tests)
     stderr src/fresh.rs is a new file holding test two_is_two
     stderr src/test_calc.py gains test code it did not hold before (test_two)
     stderr src/one.spec.js is a new file holding test one is one
@@ -25524,7 +25524,134 @@ case committed-test-staged-content-is-what-is-judged
     run hook run pre-commit
     exit 1
     errors RELMAP-POL001
-    stderr src/lib.rs gains test code it did not hold before (two_is_two)
+    stderr src/lib.rs gains test code it did not hold before (two_is_two, tests)
+
+# ---- the shapes of test code (committed/base, shapes) ----------------
+#
+# The overlay's shapes/ holds near misses no case may report: a
+# cfg(not(test)) and a cfg_attr(test, ...) item, attributes and calls
+# that only look like a test's, Python and Go files that are no tests,
+# and an excused directory of tests. variants/shapes/ holds the shapes
+# a case copies in: the Rust attribute forms on a fn's line or above
+# it, test modules whatever they hold, the ES calls with their tables
+# and Deno.test, ES files named as tests whatever they hold, and Python
+# and Go tests whose libraries are not in effect.
+
+# The near misses alone are no test code, and no language is unread.
+case committed-test-shapes-near-misses-pass
+    kind relmap
+    fixture committed/base
+    overlay shapes
+    step git init -q -b main
+    step git add -A
+    step git commit -q -m base
+    run check
+    exit 0
+    stderr strict, every tracked file: 0 file(s) of test code
+    stderr-lacks RELMAP-POL001
+    stderr-lacks unchecked for
+
+# Every shape is refused under strict, by its names or by its class,
+# beside the near misses; the Python and Go tests, which no library in
+# effect classes, are named unread, by language.
+case committed-test-shapes-found
+    kind relmap
+    fixture committed/base
+    overlay shapes
+    step stub cp variants/shapes/rs/tokio_args.rs shapes/rs/src/tokio_args.rs
+    step stub cp variants/shapes/rs/one_line.rs shapes/rs/src/one_line.rs
+    step stub cp variants/shapes/rs/rstest_case.rs shapes/rs/src/rstest_case.rs
+    step stub cp variants/shapes/rs/test_case.rs shapes/rs/src/test_case.rs
+    step stub cp variants/shapes/rs/bench.rs shapes/rs/src/bench.rs
+    step stub cp variants/shapes/rs/wasm_bindgen.rs shapes/rs/src/wasm_bindgen.rs
+    step stub cp variants/shapes/rs/bare_module.rs shapes/rs/src/bare_module.rs
+    step stub cp variants/shapes/rs/module_decl.rs shapes/rs/src/module_decl.rs
+    step stub cp variants/shapes/web/each.test.ts shapes/web/src/each.test.ts
+    step stub cp variants/shapes/web/table.ts shapes/web/src/table.ts
+    step stub cp variants/shapes/web/callless.test.mjs shapes/web/src/callless.test.mjs
+    step stub cp variants/shapes/web/suite_only.ts shapes/web/src/suite_only.ts
+    step stub cp variants/shapes/web/deno.ts shapes/web/src/deno.ts
+    step stub cp variants/shapes/web/deno_options.ts shapes/web/src/deno_options.ts
+    step stub cp variants/shapes/web/deno_function.ts shapes/web/src/deno_function.ts
+    step stub cp variants/shapes/web/plain.spec.js shapes/web/src/plain.spec.js
+    step stub cp variants/shapes/web/plain_test.mts shapes/web/src/plain_test.mts
+    step stub cp variants/shapes/py/test_x.py shapes/py/test_x.py
+    step stub cp variants/shapes/py/conftest.py shapes/py/conftest.py
+    step stub cp variants/shapes/go/x_test.go shapes/go/x_test.go
+    step git init -q -b main
+    step git add -A
+    step git commit -q -m base
+    run check
+    exit 1
+    stderr strict, every tracked file: 17 file(s) of test code
+    stderr shapes/rs/src/tokio_args.rs holds committed test code (test polls and 1 more)
+    stderr shapes/rs/src/one_line.rs holds committed test code (test one_line and 1 more)
+    stderr shapes/rs/src/rstest_case.rs holds committed test code (test cases)
+    stderr shapes/rs/src/test_case.rs holds committed test code (test numbered)
+    stderr shapes/rs/src/bench.rs holds committed test code (test measures)
+    stderr shapes/rs/src/wasm_bindgen.rs holds committed test code (test in_browser)
+    stderr shapes/rs/src/bare_module.rs holds committed test code (test bare)
+    stderr shapes/rs/src/module_decl.rs holds committed test code (test declared)
+    stderr shapes/web/src/each.test.ts holds committed test code (test n %i)
+    stderr shapes/web/src/table.ts holds committed test code (test table $a)
+    stderr shapes/web/src/callless.test.mjs holds committed test code (a file of the test class es-test)
+    stderr shapes/web/src/suite_only.ts holds committed test code (test only a suite)
+    stderr shapes/web/src/deno.ts holds committed test code (test by its name)
+    stderr shapes/web/src/deno_options.ts holds committed test code (test by its options)
+    stderr shapes/web/src/deno_function.ts holds committed test code (test byItsFunction)
+    stderr shapes/web/src/plain.spec.js holds committed test code (a file of the test class es-test)
+    stderr shapes/web/src/plain_test.mts holds committed test code (a file of the test class es-test)
+    stderr-lacks shapes/rs/src/cfg_not_test.rs holds
+    stderr-lacks shapes/rs/src/cfg_attr_test.rs holds
+    stderr-lacks shapes/rs/src/lookalike_attrs.rs holds
+    stderr-lacks shapes/web/src/lookalike.ts holds
+    stderr-lacks shapes/web/src/contest.mjs holds
+    stderr-lacks shapes/web/src/testing.ts holds
+    stderr-lacks shapes/allowed/real.test.ts holds
+    stderr-lacks shapes/allowed/suite/inner.test.ts holds
+    stderr committed-tests: unchecked for go: its library is not in effect, so 1 file(s) its test classes would claim are not read (shapes/go/x_test.go); import it, or exclude them
+    stderr committed-tests: unchecked for python: its library is not in effect, so 2 file(s) its test classes would claim are not read (shapes/py/conftest.py, shapes/py/test_x.py); import it, or exclude them
+    stderr 17 error(s)
+
+# A tracked link is read as the file it shows, at the link's own path:
+# a link to an excused test file, and one to an excused directory of
+# them, are test code where they lie, while the files they name stay
+# excused.
+case committed-test-shapes-links-read-as-their-files
+    kind relmap
+    fixture committed/base
+    overlay shapes
+    symlink shapes/link.test.ts allowed/real.test.ts
+    symlink shapes/linked allowed/suite
+    step git init -q -b main
+    step git add -A
+    step git commit -q -m base
+    run check
+    exit 1
+    stderr shapes/link.test.ts holds committed test code (test excused, through a link to shapes/allowed/real.test.ts)
+    stderr shapes/linked/inner.test.ts holds committed test code (test inner, through a link to shapes/allowed/suite/inner.test.ts)
+    stderr-lacks shapes/allowed/real.test.ts holds
+    stderr-lacks shapes/allowed/suite/inner.test.ts holds
+    stderr 2 error(s)
+
+# Under the default rule, a test module an edit adds is refused by its
+# name, and a link the change makes by the names of the file it shows.
+case committed-test-shapes-changed-module-and-link-refused
+    kind relmap
+    fixture committed/base
+    overlay shapes
+    remove map/policy.kdl
+    symlink shapes/link.test.ts allowed/real.test.ts
+    step git init -q -b main
+    step git add -A
+    step git rm -q --cached shapes/link.test.ts
+    step git commit -q -m base
+    step stub cp variants/shapes/rs/bare_module.rs shapes/rs/src/cfg_attr_test.rs
+    run check
+    exit 1
+    stderr shapes/rs/src/cfg_attr_test.rs gains test code it did not hold before (bare)
+    stderr shapes/link.test.ts is a new file holding test excused, through a link to shapes/allowed/real.test.ts
+    stderr 2 error(s)
 
 # Where relmap writes the .gitignore, a tracked file its rendering hides
 # is the owned-files task's finding, and is not said a second time.
