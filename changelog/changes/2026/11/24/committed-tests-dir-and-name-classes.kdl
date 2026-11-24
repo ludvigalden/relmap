@@ -1,0 +1,17 @@
+change committed-tests-dir-and-name-classes {
+    summary "benches/, __tests__/ and Deno's test.ts are committed test code"
+    category added
+    impact public
+    touches "context" "input:library"
+    commit "d27478dd98dac1abe0df500d97147e9950c7a40f"
+    detail """
+        rust-test now also takes any Rust file under a benches directory, the \
+        benchmark targets cargo discovers, beside those under tests. es-test also \
+        takes any JavaScript or TypeScript source under a __tests__ directory, which \
+        Jest collects whatever the file is named. The deno profile declares deno-test, \
+        the bare test.ts (and test.tsx, test.mts, test.js, test.jsx, test.mjs) deno \
+        test collects; it overrides es-test and inherits it, so every action that \
+        selects es-test selects it too. Each is test code by construction, so \
+        committed-tests refuses it under strict and when a change adds one.
+        """
+}
