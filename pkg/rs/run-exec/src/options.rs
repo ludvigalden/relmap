@@ -331,6 +331,13 @@ impl Options {
         options.offline = self.offline;
         options.no_install = self.no_install;
         options.frozen = self.frozen;
+        // A recipe installs for the options a request gives with a value
+        // (a Rust target's standard library).
+        options.options = self
+            .options
+            .iter()
+            .filter_map(|(name, value)| Some((name.clone(), value.clone()?)))
+            .collect();
         options
     }
 }

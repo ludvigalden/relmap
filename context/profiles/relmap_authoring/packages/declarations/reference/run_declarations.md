@@ -177,6 +177,18 @@ digest source's URL, `name` and `path` also take `{url}` and `{file}`
 (the fetched file's name). In a JSON path a placeholder is one key,
 whatever it holds (`path="{version}.{arch}-linux.shasum"`).
 
+A `run` step may also name `{option.NAME}`, an option an action of the
+tool takes with a value (`RELMAP-RUN003` otherwise). The step runs
+only where the request gives that option, and its value keys the
+entry: `run "rustup" "target" "add" "--toolchain" "{version}"
+"{option.target}"` adds a target's standard library to a toolchain
+for `--option target=TRIPLE`, in an entry of its own, while the entry
+of a request without the option is the same as before. Where the
+request gives such an option, the tool comes from that recipe alone
+(no `host` or `env` provider stands in, as nothing says what they
+hold), for every task of the run, and the local lock neither records
+that entry nor, `--frozen`, refuses it.
+
 A `when` condition joins with `and` any of `version OP V`, `os
 linux|macos`, `arch x64|arm64`, `libc gnu|musl`, `distro VALUE` (the
 os-release `ID`, or it and its version), `cpu FEATURE` (a flag of the
@@ -664,6 +676,15 @@ value or an option that carries one none (`RELMAP-REQ037`). A tool's
 what the action declares, on the option the request names, reaches
 them. A `configure` of a tool writes no conditional `env`
 (`RELMAP-RUN008`): a tool's environment holds for each of its tasks.
+
+An option changes what an action proves, so it bounds what the action
+stands in for. An action given an option that the action subsuming it
+does not take is not subsumed (rust.check for another target stays
+beside rust.clippy, which lints for the host). A gating task blocks,
+and orders before it, only a task that was given every option it was,
+with the same value: a check for another target withholds no lint or
+test for the host, while go.build with `goos=darwin` still gates
+go.vet given the same.
 
 `scoped #true` keeps an action off a request that names no path (a
 whole repository): a mutation run re-runs a package's tests once per

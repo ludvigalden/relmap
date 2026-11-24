@@ -3,7 +3,7 @@
 //! action's granularity, and units built from it; a tool failure blocks
 //! nothing.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use crate::glob::{parent, under};
 use crate::index::{self, Index};
@@ -35,6 +35,9 @@ struct Block {
     action: String,
     /// The finding's severity, when it is among the reported ones.
     reported: Option<Severity>,
+    /// The options the gating task was given: it blocks only a task
+    /// given the same.
+    options: BTreeMap<String, String>,
 }
 
 /// What the gating tasks finished so far have blocked.
@@ -186,6 +189,7 @@ impl GateState {
                                     origin: root.clone(),
                                     action: task.action.clone(),
                                     reported,
+                                    options: task.options.clone(),
                                 });
                             }
                         }
@@ -201,6 +205,7 @@ impl GateState {
                         origin,
                         action: task.action.clone(),
                         reported,
+                        options: task.options.clone(),
                     });
                 }
             }
@@ -214,6 +219,12 @@ impl GateState {
             .blocks
             .iter()
             .filter(|block| block.action != task.action)
+            .filter(|block| {
+                block
+                    .options
+                    .iter()
+                    .all(|(name, value)| task.options.get(name) == Some(value))
+            })
             .filter(|block| {
                 decls
                     .gate(&block.library, block.kind)

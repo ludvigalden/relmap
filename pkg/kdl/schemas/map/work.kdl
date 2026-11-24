@@ -40,6 +40,9 @@ schema map version="0" {
         object WorkSpec {
             field test-names "list<TestNames>"
             field places "list<Place>"
+            // `project "FILE"`: a directory of a work-test directory that
+            // holds FILE is a project of its own, run where it lies.
+            field projects "list<String>"
             // Read at the root of each work test's unit, for its placed
             // name and edits.
             field vars "map<Name, Var>"
@@ -156,6 +159,13 @@ schema map version="0" {
         field places {
             from {
                 children place
+            }
+        }
+        field projects {
+            from {
+                children project {
+                    argument 0
+                }
             }
         }
         field vars {

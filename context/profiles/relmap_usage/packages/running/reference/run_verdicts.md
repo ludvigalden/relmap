@@ -113,7 +113,12 @@ failed. One that executed none is a tool error (`vacuous`,
 skipped, or a warning printed beside `running 0 tests`, do not make it
 green. Its findings are still listed. A test action must therefore
 read test verdicts; one whose parsers cannot (an `exit` parser alone)
-is refused by `vet map` (`RELMAP-RUN023`).
+is refused by `vet map` (`RELMAP-RUN023`). A parser that declares the
+tool's total and reads neither a verdict nor that total makes the
+output unreadable (`unparseable-output`), unless the exit says findings
+and the task's other parsers read an error: the tool stopped before
+any test ran (a test build that failed, a lock `--locked` refused),
+and the task is `vacuous` with those findings listed.
 
 A test action may pass itself by where its engine says there is
 nothing to run (an `outcome skip`, such as pytest's exit 5, "no tests
@@ -145,13 +150,17 @@ test counts and in the findings alike.
 `relmap test --work` reports a `work` record after each task that
 placed work tests, one per work test: its `path` (the work file),
 `mirror` (the repository path it mirrors), `placed`, `method`
-(`overlay`, `template`, `copy`), `task`, `status` and `tests`, and a
+(`overlay`, `template`, `copy`, `project`), `task`, `status` and `tests`, and a
 `detail`. The human view lists them under their task. A work test is
 `passed` or `failed` by the tests attributed to it (by the file a
 record names, else by the names it declares); one with no executed
 test attributed is `vacuous`, and makes its task the tool error
 `vacuous`; one that does not compile is `error`, its task
-`work-not-compiled`, and the others of its group `vacuous`. A task
+`work-not-compiled`, and the others of its group `vacuous`. A work
+project (a standalone crate, run as a whole where it lies) has one row,
+named by its file (`Cargo.toml`): every test its task ran is its own,
+and one that does not build is `error`, its task `work-not-compiled`.
+A task
 whose placement failed is `work-placed-exists` or
 `work-placement-failed`. Every finding and test record names the work
 file, not where it was placed.

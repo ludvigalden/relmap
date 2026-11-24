@@ -51,6 +51,10 @@ pub struct Parsed {
 pub enum ParseError {
     /// The output is not what the declared format reads.
     Unreadable(String),
+    /// A test parser that declares a total read no verdict and no
+    /// summary: the tool ran no test, which is a verdict only where it
+    /// says why (a test build that failed) in what another parser reads.
+    NoTestRan(String),
     /// The tool's own total differs from the verdicts read.
     CountMismatch { read: u64, reported: u64 },
     /// The declaration cannot be used.
@@ -60,7 +64,7 @@ pub enum ParseError {
 impl std::fmt::Display for ParseError {
     fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            ParseError::Unreadable(why) => out.write_str(why),
+            ParseError::Unreadable(why) | ParseError::NoTestRan(why) => out.write_str(why),
             ParseError::CountMismatch { read, reported } => {
                 write!(
                     out,
@@ -428,6 +432,9 @@ fn cross_check(parser: &Parser, text: &str, tests: &[TestRecord]) -> Result<(), 
         }
     }
     match reported {
+        None if tests.is_empty() => Err(ParseError::NoTestRan(
+            "the tool printed no summary line where its parser declares a total".to_string(),
+        )),
         None => Err(ParseError::Unreadable(
             "the tool printed no summary line where its parser declares a total".to_string(),
         )),

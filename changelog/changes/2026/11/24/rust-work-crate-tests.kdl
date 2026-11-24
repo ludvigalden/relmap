@@ -1,0 +1,9 @@
+change rust-work-crate-tests {
+    summary "Run a work-test directory's standalone crates as crates"
+    category added
+    impact public
+    touches "context" "input:library" "pkg/rs/map-kdl" "pkg/rs/run-exec" "pkg/rs/run-model" "tests/tools/relmap-stub" "tools/relmap"
+    commit "6ed5ed71089bff8d904340d7d6e980da782dfc8b"
+    commit "53f2957202f5ea1211f1e88c0b63a10b2858f121"
+    detail "A new rust.crate-tests action runs each directory of a requested work-test directory that holds a Cargo.toml (a work block's new project node) as a crate of its own: cargo test --locked --no-fail-fast --manifest-path from the crate's directory, against its own Cargo.lock, one task per crate, whether or not rust.test is in effect, and only under relmap test --work. A crate that does not build is work-not-compiled with the compiler's findings at its files, and a stale lock is a lockfile finding at that crate's Cargo.lock. Files of such a crate are no longer placed into the repository's crates by rust.test. A test action whose test parser reads nothing from a failing run, while another parser read an error finding, is now vacuous with those findings rather than unparseable-output."
+}

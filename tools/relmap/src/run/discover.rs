@@ -425,7 +425,11 @@ pub(crate) fn discover(flags: &DiscoverFlags, named: &[String]) -> Exit {
         .collect();
     // Owned files git does not keep are relmap's to write, before the
     // tree is recorded.
-    crate::files::prepare(&world.mapped, &world.root);
+    crate::files::prepare(
+        &world.mapped,
+        &world.root,
+        &crate::files::Prepare::default(),
+    );
     let before = guard::snapshot(&world.root);
     let head = clean_head(&world);
     let tree = if flags.no_evidence {

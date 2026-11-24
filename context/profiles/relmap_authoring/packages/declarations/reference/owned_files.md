@@ -54,7 +54,11 @@ configure node.biome-config {
   enables the file itself; `relmap files explain` shows the link, and
   the action finds the file through its own `config` names.
 - `commit #true` (default) or `#false`. An uncommitted file is written
-  by every run verb, when missing or stale, before it plans, saying so.
+  by every run verb, when missing or stale, before it plans, saying
+  what the write removed and added (and, under `--json`, the whole
+  diff in a `write` record); `relmap plan` lists the write as a task
+  of its own with the same summary. `--no-owned-writes` leaves it as
+  it is and reports it as not current (`RELMAP-FILE001`).
 - `header "TEXT"`: comment lines at the top of a file rendered whole, in
   formats that have comments. The built-in libraries write none.
 - `when "COND"` (repeatable; all must hold): `units KIND`, `workspaces

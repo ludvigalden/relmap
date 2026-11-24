@@ -182,6 +182,11 @@ pub(crate) struct RunFlags {
     /// kept for the same inputs
     #[arg(long)]
     pub(crate) no_cache: bool,
+    /// Leave the owned files alone: write none git does not keep before
+    /// the run plans, and none in fix; one that is not current is
+    /// reported instead (RELMAP-FILE001, RELMAP-FILE002)
+    #[arg(long)]
+    pub(crate) no_owned_writes: bool,
     /// The most of one output stream of a task read back to judge it, in
     /// KiB; a task whose output is longer is withheld (output-truncated)
     #[arg(long, value_name = "KIB", default_value_t = 256 * 1024, value_parser = clap::value_parser!(u64).range(1..))]
@@ -641,17 +646,6 @@ fn run_verb(flags: &RunFlags, request: Request, strict_tests: bool) -> Exit {
     options.withhold_unchecked = request.verb == Verb::Check
         && run_model::policy::unchecked(&world.mapped.declared).value
             == run_model::policy::Unchecked::Withhold;
-    // Owned files: those git does not keep are written before any verb
-    // plans; fix writes the others it may before its fixers run, and
-    // check and fix report the `files` task.
-    crate::files::prepare(&world.mapped, &world.root);
-    // A test run's suites: their cases found and selected, and the
-    // work tree recorded, before anything of the repository runs.
-    if request.verb == Verb::Test
-        && let Err(exit) = suites::prepare(&world, &mut options, &request, &sourced, false)
-    {
-        return exit;
-    }
     let from_root: Vec<String> = request
         .paths
         .iter()
@@ -665,10 +659,30 @@ fn run_verb(flags: &RunFlags, request: Request, strict_tests: bool) -> Exit {
     };
     let all = options.only.is_empty() && options.kinds.is_empty() && !options.prelude_only;
     let wants = |name: &str| all || named.contains(name);
-    if request.verb == Verb::Fix && wants("files") {
+    let files_task_runs = matches!(request.verb, Verb::Check | Verb::Fix) && wants("files");
+    // Owned files git does not keep are written before any verb plans;
+    // fix writes the others before its fixers, and check and fix report
+    // the `files` task. --no-owned-writes writes none.
+    crate::files::prepare(
+        &world.mapped,
+        &world.root,
+        &crate::files::Prepare {
+            leave: flags.no_owned_writes,
+            json: flags.json,
+            covered: files_task_runs.then(|| from_root.clone()),
+        },
+    );
+    // A test run's suites: their cases found and selected, and the
+    // work tree recorded, before anything of the repository runs.
+    if request.verb == Verb::Test
+        && let Err(exit) = suites::prepare(&world, &mut options, &request, &sourced, false)
+    {
+        return exit;
+    }
+    if request.verb == Verb::Fix && files_task_runs && !flags.no_owned_writes {
         crate::files::fix(&world.mapped, &world.root, &from_root);
     }
-    if matches!(request.verb, Verb::Check | Verb::Fix) && wants("files") {
+    if files_task_runs {
         // Without an owned file in effect there is nothing to check,
         // and no task.
         let (record, findings) = files_task(&world, &from_root);

@@ -795,7 +795,14 @@ impl Store {
         let mut detail = String::new();
         let mut found = None;
         let mut installable = false;
+        // An option the request gives that the recipe installs for (a
+        // target's standard library) is known to be had by that recipe's
+        // entry only: no host or variable stands in for it.
+        let options = self.recipe_options(decl);
         for provide in provides {
+            if !options.is_empty() && !matches!(provide, Provide::Recipe(_)) {
+                continue;
+            }
             let when = match provide {
                 Provide::Host { when, .. } | Provide::Env { when, .. } => when.as_deref(),
                 Provide::Recipe(recipe) => recipe.when.as_deref(),
@@ -894,7 +901,14 @@ impl Store {
             size: draft.size,
             resolved: draft.resolved.clone(),
         };
-        {
+        if !options.is_empty() {
+            draft
+                .notes
+                .push(format!("the entry for the option {}", options.join(", ")));
+        }
+        // The lock records the tool as every request resolves it; an
+        // entry an option asked for is not that.
+        if options.is_empty() {
             let mut lock = self.lock.lock().unwrap_or_else(PoisonError::into_inner);
             let recorded = lock.file.get(tool, &entry.platform);
             if recorded != Some(&entry) {

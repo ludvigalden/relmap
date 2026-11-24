@@ -1065,6 +1065,7 @@ pub fn work_spec(work: &read::WorkSpec) -> crate::work::WorkSpec {
                     .collect(),
             })
             .collect(),
+        projects: work.projects.clone(),
         vars: work
             .vars
             .iter()

@@ -51,6 +51,7 @@ object_type! {
     pub struct WorkSpec {
         "test-names" => test_names: ::std::vec::Vec<TestNames>,
         "places" => places: ::std::vec::Vec<Place>,
+        "projects" => projects: ::std::vec::Vec<String>,
         "vars" => vars: ::std::collections::BTreeMap<Name, Var>,
         "env" => env: ::std::collections::BTreeMap<EnvName, EnvValue>,
         "args" => args: ::std::vec::Vec<ArgGroup>,

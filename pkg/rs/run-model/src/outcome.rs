@@ -394,6 +394,10 @@ pub fn interpret(
     let mut findings: Vec<Finding> = Vec::new();
     let mut exit_only = true;
     let mut reads_tests = false;
+    // A test parser that read no test and no summary, held until the
+    // other parsers have read: a failure exit whose error findings say
+    // why no test ran (a test build that failed) is their verdict.
+    let mut no_test_ran: Option<ParseError> = None;
     for parse_use in &form.parses {
         let Some(parser) = cx.decls.parsers.get(&parse_use.parser) else {
             return settle_error(
@@ -422,15 +426,30 @@ pub fn interpret(
             }
             // What a killed task printed may end anywhere.
             Err(_) if killed.is_some() => {}
+            Err(error @ ParseError::NoTestRan(_)) if failure => {
+                no_test_ran.get_or_insert(error);
+            }
             Err(error) => {
                 let cause = match error {
-                    ParseError::Unreadable(_) => Cause::UnparseableOutput,
+                    ParseError::Unreadable(_) | ParseError::NoTestRan(_) => {
+                        Cause::UnparseableOutput
+                    }
                     ParseError::CountMismatch { .. } => Cause::TestCountMismatch,
                     ParseError::Declaration(_) => Cause::ParserInvalid,
                 };
                 return settle_error(task, result.fail(cause, error.to_string()));
             }
         }
+    }
+    if let Some(error) = no_test_ran
+        && !findings
+            .iter()
+            .any(|finding| finding.severity == crate::model::Severity::Error)
+    {
+        return settle_error(
+            task,
+            result.fail(Cause::UnparseableOutput, error.to_string()),
+        );
     }
     let mut findings = dedup(findings);
     // Findings of a concern another action serves on the file are not

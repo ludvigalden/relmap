@@ -105,6 +105,9 @@ struct RecipeNames {
     tools: BTreeSet<String>,
     args: BTreeSet<String>,
     resolved: BTreeSet<String>,
+    /// The options an action of the tool takes with a value: a run
+    /// step may name them, and runs only where the request gives them.
+    options: BTreeSet<String>,
     /// A step before these fetched a file.
     fetched: bool,
 }
@@ -702,6 +705,7 @@ impl Vet<'_> {
                 tools: required,
                 args: BTreeSet::new(),
                 resolved,
+                options: self.tool_options(tool),
                 fetched: !steps.is_empty(),
             },
             &place,
@@ -901,7 +905,14 @@ impl Vet<'_> {
                     }
                 }
                 RecipeStep::Run(command) => {
-                    let here = names(&known, &["prefix", "work"]);
+                    let options: Vec<String> = known
+                        .options
+                        .iter()
+                        .map(|option| format!("option.{option}"))
+                        .collect();
+                    let mut extra = vec!["prefix", "work"];
+                    extra.extend(options.iter().map(String::as_str));
+                    let here = names(&known, &extra);
                     self.command(command, place, &here, site);
                 }
             }
@@ -910,6 +921,23 @@ impl Vet<'_> {
         for path in bins {
             self.placeholders(path.path.as_str(), place, &here, site);
         }
+    }
+
+    /// The options the actions of the tool `name` take with a value.
+    fn tool_options(&self, name: &str) -> BTreeSet<String> {
+        self.declared
+            .actions()
+            .filter(|(_, action)| {
+                action
+                    .value
+                    .tool
+                    .as_ref()
+                    .is_some_and(|tool| tool.written() == name)
+            })
+            .flat_map(|(_, action)| &action.value.options)
+            .filter(|option| option.value)
+            .map(|option| option.name.as_str().to_owned())
+            .collect()
     }
 
     /// A recipe template: its steps may name its own arguments.
@@ -929,6 +957,7 @@ impl Vet<'_> {
                     .map(|arg| arg.as_str().to_owned())
                     .collect(),
                 resolved: BTreeSet::new(),
+                options: BTreeSet::new(),
                 fetched: false,
             },
             &format!("the recipe template {name}"),
@@ -1617,9 +1646,35 @@ impl Vet<'_> {
                     .to_owned(),
             );
         }
+        // A project runs where it lies, as a whole, and its tool names
+        // its tests: it needs no test names and no place rule, and takes
+        // neither.
+        let projects = !work.projects.is_empty();
+        for project in &work.projects {
+            if project.is_empty() || project.contains('/') || project == "." || project == ".." {
+                shape(
+                    self,
+                    format!(
+                        "project \"{project}\" is not a file name; a project is the directory that holds a file of that name"
+                    ),
+                );
+            }
+        }
+        if projects && (!work.test_names.is_empty() || !work.places.is_empty()) {
+            shape(
+                self,
+                "a project runs where it lies and its tool names its tests: drop the test-names and place rules beside project, or move them to an action of their own".to_owned(),
+            );
+        }
+        if projects && !self.declared.suites_of(name).is_empty() {
+            shape(
+                self,
+                "the action is bound to a suite, whose engine is handed work cases: it runs no project".to_owned(),
+            );
+        }
         // A suite-bound action takes work cases, which its suite's
         // discovery finds: it needs no test names.
-        if work.test_names.is_empty() && self.declared.suites_of(name).is_empty() {
+        if !projects && work.test_names.is_empty() && self.declared.suites_of(name).is_empty() {
             shape(
                 self,
                 "it declares no test-names, so no work file is ever a work test of it".to_owned(),
@@ -1635,7 +1690,7 @@ impl Vet<'_> {
                 None,
             );
         }
-        if work.places.is_empty() {
+        if !projects && work.places.is_empty() {
             shape(
                 self,
                 "it declares no place rule, so no work test of it is ever placed".to_owned(),

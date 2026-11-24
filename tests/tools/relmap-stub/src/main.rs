@@ -146,8 +146,9 @@ fn overlay(from: &Path, to: &Path) -> Result<(), String> {
 }
 
 /// Answers as tool `name`: replays ROOT/NAME/KEY from the first
-/// STUB_TOOLS root holding it, applies `apply/` and prefers KEY.after.
-/// KEY is the first three `/`-free arguments (else fewer, else `_`).
+/// STUB_TOOLS root holding it, applies `apply/`, prefers KEY.after and
+/// KEY@DIR in a directory DIR. KEY is the first three `/`-free
+/// arguments (else fewer, else `_`).
 fn as_tool(name: &str, args: &[String]) -> Result<u8, String> {
     let roots =
         std::env::var("STUB_TOOLS").map_err(|_| format!("{name}: STUB_TOOLS is not set"))?;
@@ -185,12 +186,26 @@ fn as_tool(name: &str, args: &[String]) -> Result<u8, String> {
     }
     candidates.push(first.to_owned());
     candidates.push("_".to_owned());
+    // KEY@DIR answers before KEY where the tool runs in a directory
+    // named DIR: one recording for each of the places a tool is run in
+    // with the same arguments.
+    let here = std::env::current_dir().ok().and_then(|dir| {
+        dir.file_name()
+            .map(|name| name.to_string_lossy().into_owned())
+    });
     let mut keys = Vec::new();
     for key in candidates {
+        let mut forms = Vec::new();
         if applied {
-            keys.push(format!("{key}.after"));
+            forms.push(format!("{key}.after"));
         }
-        keys.push(key);
+        forms.push(key);
+        for form in forms {
+            if let Some(here) = &here {
+                keys.push(format!("{form}@{here}"));
+            }
+            keys.push(form);
+        }
     }
     for root in roots.split(':').filter(|root| !root.is_empty()) {
         for key in &keys {

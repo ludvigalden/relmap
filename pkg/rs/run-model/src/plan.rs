@@ -1481,6 +1481,16 @@ fn gate_keys(decls: &Decls, action: &Action) -> Vec<(String, ActionKind)> {
     keys
 }
 
+/// Whether `gated` was given every option `gating` was, with the same
+/// value: a task for another target than the host's (rust.check with
+/// the option target) vouches for nothing a task for the host does.
+pub fn gives_options_of(gating: &Task, gated: &Task) -> bool {
+    gating
+        .options
+        .iter()
+        .all(|(name, value)| gated.options.get(name) == Some(value))
+}
+
 /// Whether a gate applies to a task: the gate's library declares the
 /// task's action, or the task is a repository-level action attached to
 /// units (which any library's gate may block).
@@ -1702,6 +1712,21 @@ pub fn plan(decls: &Decls, index: &dyn Index, req: &PlanRequest) -> Plan {
                 skip(
                     SkipReason::Disabled,
                     "declared default=off and not enabled".to_string(),
+                );
+            }
+            continue;
+        }
+        // An action that runs work projects has nothing of its own in
+        // the tree: it runs only under `test --work`.
+        if action
+            .work
+            .as_ref()
+            .is_some_and(|work| !work.projects.is_empty())
+        {
+            if named {
+                skip(
+                    SkipReason::NoTargets,
+                    "runs only the work projects of relmap test --work".to_string(),
                 );
             }
             continue;
@@ -2011,6 +2036,14 @@ pub fn plan(decls: &Decls, index: &dyn Index, req: &PlanRequest) -> Plan {
         .collect();
     for (by, group, members, form) in &covering {
         for target in &cx.action(by).subsumes {
+            // An action given an option the one that subsumes it does
+            // not take does something else than that one reports (a
+            // check for another target than the host's): it stays.
+            if req.options.keys().any(|option| {
+                cx.action(target).option(option).is_some() && cx.action(by).option(option).is_none()
+            }) {
+                continue;
+            }
             // A write form replaces a write form; it reports nothing, so
             // it cannot replace a read form.
             let replaces = |task: &Task| {
@@ -2649,6 +2682,9 @@ fn relate(cx: &Cx<'_>, tasks: &mut [Task], errors: &mut Vec<PlanError>) {
                 || other.form == FormName::Fix
                 || !covers(task, other)
             {
+                continue;
+            }
+            if !gives_options_of(other, task) {
                 continue;
             }
             let gates: Vec<&Gate> = other

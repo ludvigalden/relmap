@@ -13,7 +13,8 @@ use std::time::Instant;
 use serde_json::{Value, json};
 
 use crate::decl::{
-    DigestFormat, Recipe, Resolve, ResolveMethod, SignatureKind, Step, ToolDecl, UnpackKind,
+    DigestFormat, Provide, Recipe, Resolve, ResolveMethod, Run, SignatureKind, Step, ToolDecl,
+    UnpackKind,
 };
 use crate::lock::Origin;
 use crate::pin::{self, Pin};
@@ -381,7 +382,57 @@ struct Spell<'a> {
     libc: &'a [(String, String)],
 }
 
+/// The options a run step names, as `{option.NAME}`.
+pub(crate) fn run_options(run: &Run) -> Vec<String> {
+    let mut names: Vec<String> = run
+        .argv
+        .iter()
+        .chain(run.env.iter().map(|(_, value)| value))
+        .chain(run.cwd.iter())
+        .filter_map(|text| Template::parse(text).ok())
+        .flat_map(|template| {
+            template
+                .vars()
+                .filter_map(|name| name.strip_prefix("option."))
+                .map(str::to_owned)
+                .collect::<Vec<_>>()
+        })
+        .collect();
+    names.sort();
+    names.dedup();
+    names
+}
+
 impl Store {
+    /// The options of the request that a recipe of the tool runs a step
+    /// for: where there is one, the tool comes from that recipe alone,
+    /// as an entry the lock does not record.
+    pub(crate) fn recipe_options(&self, decl: &ToolDecl) -> Vec<String> {
+        let mut names: Vec<String> = decl
+            .provides
+            .iter()
+            .filter_map(|provide| match provide {
+                Provide::Recipe(recipe) => Some(recipe),
+                _ => None,
+            })
+            .flat_map(|recipe| &recipe.steps)
+            .filter_map(|step| match step {
+                Step::Run(run) => Some(run_options(run)),
+                _ => None,
+            })
+            .filter(|named| {
+                !named.is_empty()
+                    && named
+                        .iter()
+                        .all(|name| self.opts.options.contains_key(name))
+            })
+            .flatten()
+            .collect();
+        names.sort();
+        names.dedup();
+        names
+    }
+
     /// Whether a provider's condition holds for `version` on this
     /// platform; conditions are joined by ` and `.
     pub(crate) fn holds(&self, when: &str, version: Option<&str>) -> Result<bool, String> {
@@ -789,7 +840,20 @@ impl Store {
                     if run.argv.is_empty() {
                         return Err(declaration("a run step has no command".to_owned()));
                     }
-                    let late = |text: &str| bind(text, recipe_spelling, &none, true);
+                    // A step that names an option the request does not
+                    // give is not run, and keys nothing; one it gives is
+                    // bound here, so its value keys the entry.
+                    if run_options(run)
+                        .iter()
+                        .any(|name| !self.opts.options.contains_key(name))
+                    {
+                        continue;
+                    }
+                    let given = |name: &str| {
+                        name.strip_prefix("option.")
+                            .and_then(|option| self.opts.options.get(option).cloned())
+                    };
+                    let late = |text: &str| bind(text, recipe_spelling, &given, true);
                     let argv = run
                         .argv
                         .iter()
@@ -1100,7 +1164,8 @@ impl Store {
             return Err(fail);
         }
         let locked = self.locked(tool);
-        if self.opts.frozen {
+        // An entry an option asked for is no lock's.
+        if self.opts.frozen && self.recipe_options(decl).is_empty() {
             let pin_value = pin.map(|pin| pin.value.as_str());
             match &locked {
                 Some(entry)

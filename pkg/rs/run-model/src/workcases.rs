@@ -147,6 +147,9 @@ pub(crate) fn drafts(
         .filter(|resolved| resolved.enabled && resolved.action.kind == ActionKind::Test)
         .filter_map(|resolved| resolved.action.work.as_ref())
         .collect();
+    // Nor is a file of a work project, which its own task is handed.
+    let projects =
+        crate::work::project_dirs(&request.index, &crate::work::project_markers(cx.decls));
     let mut out = Vec::new();
     for (name, sites) in by_action {
         let Some(resolved) = cx.decls.actions.get(name) else {
@@ -219,6 +222,7 @@ pub(crate) fn drafts(
                 if held.contains(file.path.as_str())
                     || !dirs.contains(file.dir.as_str())
                     || request.cases.claims(&file.path)
+                    || crate::work::project_of(&projects, &file.path).is_some()
                     || WorkIndex::is_test(file, specs.iter().copied())
                 {
                     continue;

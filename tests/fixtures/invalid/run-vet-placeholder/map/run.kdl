@@ -7,6 +7,8 @@ repo tern {
         provide recipe {
             // a recipe step knows the prefix it fills, not a scratch
             run "installer" "--into" "{scratch}"
+            // an option no action of the tool takes
+            run "installer" "--for" "{option.target}"
             bin probe "bin/probe"
         }
     }

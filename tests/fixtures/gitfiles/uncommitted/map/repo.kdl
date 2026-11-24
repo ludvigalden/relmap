@@ -1,0 +1,11 @@
+// A repository whose generated .gitignore git does not keep: every run
+// verb writes it before it plans, saying what the write changes, unless
+// the run leaves owned files alone.
+repo demo {
+    import "$relmap/profiles/core/profile.kdl"
+    import "$relmap/profiles/core/git.kdl"
+    area "map" "notes.txt"
+    configure core.gitignore {
+        commit #false
+    }
+}
