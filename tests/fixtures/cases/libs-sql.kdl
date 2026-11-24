@@ -1,45 +1,23 @@
 defaults kind=relmap fixture="run/libs/sql"
 
 // ---- sql library ----
-
-// sql.sqlc-generate: `sqlc diff` on stderr names the generated file that is stale.
-case libs-sql-sqlcgen-findings {
-    env "STUB_TOOLS" "%tree%/rec/sqlcgen-findings:%tree%/rec/versions"
-    env "STUB_ROOT" "%tree%"
-    step "stub" "link" "%case%/bin" "sqlc"
-    run "check" "--only" "sql.sqlc-generate" "db/stale" "--json"
-    exit 1
-    records "expect/sqlcgen-findings.jsonl"
-}
-
-// sql.sqlc-vet: a query breaks the configuration's vet rule.
-case libs-sql-sqlcvet-findings {
-    env "STUB_TOOLS" "%tree%/rec/sqlcvet-findings:%tree%/rec/versions"
-    env "STUB_ROOT" "%tree%"
-    step "stub" "link" "%case%/bin" "sqlc"
-    run "check" "--only" "sql.sqlc-vet" "db/bad" "--json"
-    exit 1
-    records "expect/sqlcvet-findings.jsonl"
-}
-
-// sql.sqruff-lint: the JSON report keyed by file name, read from its entries.
-case libs-sql-sqruff-findings {
-    env "STUB_TOOLS" "%tree%/rec/sqruff-findings:%tree%/rec/versions"
-    env "STUB_ROOT" "%tree%"
-    step "stub" "link" "%case%/bin" "sqruff"
-    run "check" "--only" "sql.sqruff-lint" "lint/bad.sql" "--json"
-    exit 1
-    records "expect/sqruff-findings.jsonl"
-}
-
-// sql.atlas-migrate-lint: the newest migration drops a table, on the environment the project's atlas.hcl declares.
-case libs-sql-atlas-findings {
-    env "STUB_TOOLS" "%tree%/rec/atlas-findings:%tree%/rec/versions"
-    env "STUB_ROOT" "%tree%"
-    step "stub" "link" "%case%/bin" "atlas"
-    run "check" "--only" "sql.atlas-migrate-lint" "atlas/dropping" "--json"
-    exit 1
-    records "expect/atlas-findings.jsonl"
+table parsers {
+    template {
+        step "stub" "link" "%case%/bin" "%row.tools%"
+        env "STUB_TOOLS" "%tree%/rec/%row.rec%:%tree%/rec/versions"
+        env "STUB_ROOT" "%tree%"
+        run "check" "--only" "%row.only%" "%row.target%" "--json"
+        exit 1
+        records "expect/%row.rec%.jsonl"
+    }
+    // sql.sqlc-generate: `sqlc diff` on stderr names the generated file that is stale.
+    row sqlcgen-findings only=sql.sqlc-generate target="db/stale" rec=sqlcgen-findings tools=sqlc
+    // sql.sqlc-vet: a query breaks the configuration's vet rule.
+    row sqlcvet-findings only=sql.sqlc-vet target="db/bad" rec=sqlcvet-findings tools=sqlc
+    // sql.sqruff-lint: the JSON report keyed by file name, read from its entries.
+    row sqruff-findings only=sql.sqruff-lint target="lint/bad.sql" rec=sqruff-findings tools=sqruff
+    // sql.atlas-migrate-lint: the newest migration drops a table, on the environment the project's atlas.hcl declares.
+    row atlas-findings only=sql.atlas-migrate-lint target="atlas/dropping" rec=atlas-findings tools=atlas
 }
 
 // sql.sqruff-lint fix: sqruff fix rewrites the file, then it checks clean.
