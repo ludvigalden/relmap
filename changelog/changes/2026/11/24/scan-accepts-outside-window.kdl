@@ -4,5 +4,9 @@ change scan-accepts-outside-window {
     impact internal
     touches "@repo"
     commit "78abce7607fedf3cd068ab60a0a99e71dd742a7c"
-    detail "Two acceptances of the repository's scan named commits that the window of the last 100 commits no longer reaches, so each excused nothing and failed relmap check as stale. They are removed; nothing a relmap user sees changes."
+    detail """
+        Two acceptances of the repository's scan named commits that the window of the \
+        last 100 commits no longer reaches, so each excused nothing and failed relmap \
+        check as stale. They are removed; nothing a relmap user sees changes.
+        """
 }
