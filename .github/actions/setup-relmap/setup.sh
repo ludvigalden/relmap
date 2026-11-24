@@ -127,6 +127,23 @@ repo_url() {
   echo "${GITHUB_SERVER_URL:-https://github.com}/$1"
 }
 
+# The config key the token's header goes under: scoped to the
+# repository's URL, so it outranks a header actions/checkout persists
+# for the whole host, which git would otherwise send as well or instead.
+# An empty value set first drops every header configured for that URL.
+token_key() {
+  echo "http.$(repo_url "$1").extraheader"
+}
+
+# git with the token as the only header sent to the repository $1,
+# whatever the configs name; no config is written.
+git_with_token() {
+  local key
+  key="$(token_key "$1")"
+  shift
+  git -c "$key=" -c "$key=$(auth_header)" "$@"
+}
+
 # The commit a ref of a remote repository names: a full hash as it is,
 # else a tag (peeled) before a branch.
 resolve_ref() {
@@ -135,7 +152,7 @@ resolve_ref() {
     echo "$ref"
     return
   fi
-  refs="$(git -c http.extraheader="$(auth_header)" ls-remote "$(repo_url "$repository")" \
+  refs="$(git_with_token "$repository" ls-remote "$(repo_url "$repository")" \
     "refs/tags/$ref^{}" "refs/tags/$ref" "refs/heads/$ref")" ||
     fail "could not read the refs of $repository with the token given;" \
       "while that repository is private, token must be one that can read it"
@@ -158,7 +175,7 @@ refuse_unusable_token() {
   why="the token given cannot read $repository; with the local action or source,"
   why="$why relmap is built from that checkout and needs no token, so leave token out or give one that reads $repository"
   [ -n "${GH_TOKEN:-}" ] || fail "token is given but empty (an unset secret?); leave it out, or set the secret"
-  GIT_TERMINAL_PROMPT=0 git -c http.extraheader="$(auth_header)" ls-remote "$(repo_url "$repository")" HEAD \
+  GIT_TERMINAL_PROMPT=0 git_with_token "$repository" ls-remote "$(repo_url "$repository")" HEAD \
     >/dev/null 2>&1 || fail "$why"
 }
 
@@ -385,7 +402,8 @@ clone_commit() {
   local dir="${RUNNER_TEMP:?}/relmap-ci/src"
   command rm -rf "$dir"
   git init -q "$dir"
-  git -C "$dir" config http.extraheader "$(auth_header)"
+  git -C "$dir" config "$(token_key "$PLAN_REPOSITORY")" ""
+  git -C "$dir" config --add "$(token_key "$PLAN_REPOSITORY")" "$(auth_header)"
   git -C "$dir" remote add origin "$(repo_url "$PLAN_REPOSITORY")"
   git -C "$dir" fetch -q --filter=blob:none --tags origin "$PLAN_COMMIT" ||
     fail "could not fetch $PLAN_COMMIT of $PLAN_REPOSITORY with the token given"
@@ -394,7 +412,7 @@ clone_commit() {
 }
 
 forget_token() {
-  git -C "$1" config --unset-all http.extraheader 2>/dev/null || true
+  git -C "$1" config --unset-all "$(token_key "$PLAN_REPOSITORY")" 2>/dev/null || true
 }
 
 # The release a revision is exactly, if any: its workspace version when

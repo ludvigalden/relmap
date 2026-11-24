@@ -525,3 +525,15 @@ includes has no version of its own: `relmap version <component>`
 presents `unknown` for it. Name such builds by the commit
 (`pr-${{ github.event.number }}`, `${{ github.sha }}`) and keep the
 changelog's versions for what `decide` releases.
+
+## Testing
+
+`test.sh` runs the token paths of `setup.sh` against a git server on
+127.0.0.1 that reads its repository with one token only, behind a
+stale header persisted for the server as `actions/checkout` persists
+its own: the local action taking a working token and refusing a broken
+one, a ref resolved, and a revision cloned and built by a stub `cargo`.
+
+```sh
+.github/actions/setup-relmap/test.sh
+```
