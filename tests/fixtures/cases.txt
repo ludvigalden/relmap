@@ -33282,6 +33282,25 @@ case scan-authored-pattern-names
     stderr path src/TKT-9.txt: ticket matches "TKT-9"
     stderr 2 error(s)
 
+# A pattern whose declaration continues onto a second line: that line
+# is the declaration's own, in the tree and in the commit that adds it,
+# so only the ticket in src/a.txt matches.
+case scan-pattern-continued-own-line
+    kind relmap
+    fixture scan/base
+    overlay ticket-wrapped
+    step stub cp variants/gitignore .gitignore
+    step stub cp variants/ticket.txt src/a.txt
+    step git init -q -b main
+    step git add -A
+    step git commit -q -m base
+    run check --only scan
+    exit 1
+    stderr src/a.txt:1: ticket matches "TKT-12"
+    stderr adds src/a.txt:1: ticket matches "TKT-12"
+    stderr-lacks map/scan.kdl:
+    stderr 2 error(s)
+
 # A line one commit adds and the next removes: the tree is clean, and
 # the history still fails.
 case scan-added-line-in-history
