@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.6.0 (2026-11-24)
+
+Identities bounded by history, KDL formatting
+
+An author or committer line takes until="SHA" to name only the history an old
+identity made, every KDL document is formatted under the schema its class names,
+and the pnpm install probe reads what the lockfiles say.
+
+### Added
+
+- Bound an old commit identity to the history it made
+- Format every KDL document under the schema its class names
+
+### Fixed
+
+- Probe a pnpm install by what its lockfiles say, never by their times
+- Read a wrapped scan pattern line as its declaration's own
+- Send only the given token's header past a persisted one
+
 ## 0.5.0 (2026-11-24)
 
 Identities over history, test binds, work crates
@@ -97,38 +116,16 @@ outside its runs.
 
 Pattern scans, graph exports, quieter runs
 
-check scans files and history for declared patterns, export writes the graph and
-delivery documents under named schemas, an lfs rule sends large files through
-git-lfs, and runs no longer open with a dir-source note.
-
-### Breaking
-
 - Name the changelog exports' schemas
-
-### Added
-
 - Export the graph and delivery documents
 - Send files over a size through git-lfs with an lfs rule
 - Scan tracked files and history for declared patterns
 - Let a map policy withhold a check that leaves files unchecked
 - Evaluate check undeclared-import in vet map
-
-### Changed
-
 - Accept changelog as a type under the conventional commit style
 - Say the scan's excuses for one target and reason in one line
-
-### Fixed
-
 - Stop noting a dir source as unpinned before every verb
 - Install relmap from the releases of its own repository
-
-### Migration
-
-- A reader that checks for schema 1 must accept the named identity instead:
-  compare the name and the major (relmap.changelog/1, relmap.changelog-index/1,
-  relmap.changelog-metadata/1) and ignore members it does not know. --json
-  documents keep schema 1.
 
 ## 0.2.0 (2026-11-20)
 

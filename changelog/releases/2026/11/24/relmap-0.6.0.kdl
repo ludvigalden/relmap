@@ -1,0 +1,25 @@
+release relmap version="0.6.0" channel=stable {
+    summary "Identities bounded by history, KDL formatting"
+    paragraph """
+        An author or committer line takes until="SHA" to name only the history an old \
+        identity made, every KDL document is formatted under the schema its class \
+        names, and the pnpm install probe reads what the lockfiles say.
+        """
+    includes commit-identity-until kdl-format node-install-content \
+            scan-accepts-outside-window scan-continued-pattern setup-relmap-token-header
+    section added {
+        item "Bound an old commit identity to the history it made" \
+                covers=commit-identity-until
+        item "Format every KDL document under the schema its class names" \
+                covers=kdl-format
+    }
+    section fixed {
+        item "Probe a pnpm install by what its lockfiles say, never by their times" \
+                covers=node-install-content
+        item "Read a wrapped scan pattern line as its declaration's own" \
+                covers=scan-continued-pattern
+        item "Send only the given token's header past a persisted one" \
+                covers=setup-relmap-token-header
+    }
+    sealed at="aa0ce08a97687bc3c8e330350697ea61dd46421a"
+}
