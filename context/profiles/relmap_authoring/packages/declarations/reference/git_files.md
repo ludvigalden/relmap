@@ -317,6 +317,9 @@ commits {
     author {
         email "agent@example.org"
     }
+    author until="0123456789abcdef0123456789abcdef01234567" {
+        email "old@example.org"
+    }
 }
 // map.local/ only, or map/ where the repository commits them
 commits {
@@ -396,6 +399,24 @@ commit as, `git var GIT_AUTHOR_IDENT` and `GIT_COMMITTER_IDENT`, which
 `GIT_AUTHOR_*` and `GIT_COMMITTER_*` steer: an author no list in effect
 names is `RELMAP-COMMIT005`, a committer `RELMAP-COMMIT011`.
 
+`until="SHA"` on an `author` or `committer` line bounds it to history:
+the identity names the commit `SHA` and every commit it reaches, and no
+other, so a repository that changed the identity it commits as keeps
+its history valid without allowing the old identity for a new commit.
+A commit after the bound, on any branch, is judged against the
+unbounded lines alone, and the commit being made is always after it
+(the hooks, `relmap commit check`). The bound is the commit's full
+hash, 40 lowercase hexadecimal digits, which no move of a ref changes;
+anything else is `RELMAP-COMMIT006`. A bound stands in the committed
+map only (in `map.local/` it is `RELMAP-COMMIT006`: that layer judges
+no history), and a role whose committed lines are all bounded would
+name no new commit, which is `RELMAP-COMMIT006` too. Where the history
+is read (the `commits` task, the `pre-push` hook), a bound that names
+no commit of the repository, or one `HEAD` does not descend from, is
+`RELMAP-COMMIT013`, and its line then names no commit at all. A
+failure past the bound lists the bounded line with it (`any name
+<old@example.org> until 0123456789ab`).
+
 ### Layers
 
 The rules (`style`, `types`, `scopes`, `subject`, `refuse-subject`,
@@ -444,10 +465,13 @@ merge base with the branch's upstream or `origin/HEAD`; without a start
 the task is skipped (`no-base`). `relmap check --from-root` reads every
 commit `HEAD` reaches instead, its root included: each one's
 identities, and the messages after the `floor` where one is declared.
+The `floor` bounds the messages alone; an old identity is bounded by
+`until` on its own line (above).
 A window git cannot read (a `--base` naming nothing) withholds the
 verdict (exit 3, `incomplete`), never passes. The task's row names the
 window: `3 commit(s) since 1a2b3c4d5e6f, 1 merge(s) judged by identity
-alone`, `40 commit(s) from the root`.
+alone`, `40 commit(s) from the root`, and how many of its commits only
+a bounded line names (`, 36 named by an identity bounded by until`).
 
 The `commit-msg` hook checks the message being committed, and reads it
 with the map's scan patterns (`pattern_scans.md`); the `pre-commit`
@@ -455,8 +479,9 @@ hook checks the identities the commit would be made as; the `pre-push`
 hook checks the author and committer of every commit the pushed refs
 reach that the remote does not hold (what its remote-tracking refs
 reach, and each pushed ref's commit on the remote), merges included,
-against the committed lists, and refuses the push on any one they do
-not name; `relmap commit check` does both before anything is staged, for a tool
+against the committed lists, its bounds read as the `commits` task
+reads them, and refuses the push on any one they do not name or a
+bound that does not read; `relmap commit check` does both before anything is staged, for a tool
 that makes commits, and `relmap commit policy` states what the map
 declares (`reference/verbs.md` of the usage profile). The git library's
 `git.commit-lint` stays for repositories with a commitlint

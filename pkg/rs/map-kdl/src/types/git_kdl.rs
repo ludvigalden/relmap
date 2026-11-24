@@ -123,6 +123,7 @@ object_type! {
     pub struct CommitAuthor {
         "name" => name: ::core::option::Option<Text>,
         "emails" => emails: ::std::vec::Vec<String>,
+        "until" => until: ::core::option::Option<String>,
     }
 }
 

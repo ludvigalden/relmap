@@ -20141,6 +20141,301 @@ case commits-identities-push-remote-held
     stderr hook pre-push: 1 commit(s) of refs/heads/main that origin does not hold
     stderr-lacks RELMAP-COMMIT
 
+# ---- identities bounded by until ----------------------------------------
+#
+# An identity the repository no longer commits as is named with
+# until="SHA": it names that commit and the commits it reaches, and no
+# other. The cases write the map after the history, as the bound is a
+# commit of it (variants/until.sh BOUND).
+
+# From the root: the old author's and the old committer's commits up to
+# the bound pass, and the current identity's after it.
+case commits-identity-until-from-root
+    kind relmap
+    fixture gitfiles/base
+    overlay commits-identities-until
+    step git init -q -b main
+    step git add -f --pathspec-from-file=tracked.txt
+    step env GIT_AUTHOR_EMAIL=old@example.invalid git commit -q -m base
+    step env GIT_COMMITTER_NAME=Elder git commit -q --allow-empty -m Second
+    step git commit -q --allow-empty -m Current
+    step sh variants/until.sh HEAD~1
+    run check --only commits --from-root
+    exit 0
+    stderr 1 task(s): 0 error(s)
+    stderr 3 commit(s) from the root, 2 named by an identity bounded by until
+
+# The old author after the bound is refused, the bound named in what the
+# list holds; the old committer too.
+case commits-identity-until-after-bound-author
+    kind relmap
+    fixture gitfiles/base
+    overlay commits-identities-until
+    step git init -q -b main
+    step git add -f --pathspec-from-file=tracked.txt
+    step env GIT_AUTHOR_EMAIL=old@example.invalid git commit -q -m base
+    step env GIT_AUTHOR_EMAIL=old@example.invalid git commit -q --allow-empty -m Later
+    step sh variants/until.sh HEAD~1
+    run check --only commits --from-root
+    exit 1
+    stderr error    RELMAP-COMMIT005
+    stderr 1 task(s): 1 error(s)
+    stderr 2 commit(s) from the root, 1 named by an identity bounded by until
+    stderr was authored as A Fixture <old@example.invalid>, which the committed commits block does not name (any name <fixture@example.invalid>, any name <old@example.invalid> until
+case commits-identity-until-after-bound-committer
+    kind relmap
+    fixture gitfiles/base
+    overlay commits-identities-until
+    step git init -q -b main
+    step git add -f --pathspec-from-file=tracked.txt
+    step env GIT_COMMITTER_NAME=Elder git commit -q -m base
+    step env GIT_COMMITTER_NAME=Elder git commit -q --allow-empty -m Later
+    step sh variants/until.sh HEAD~1
+    run check --only commits --from-root
+    exit 1
+    stderr error    RELMAP-COMMIT011
+    stderr 1 task(s): 1 error(s)
+    stderr was committed as Elder <fixture@example.invalid>, which the committed commits block does not name (A Fixture, Elder until
+
+# A bound names one identity: an address no line names is refused before
+# it as after it.
+case commits-identity-until-names-only-its-identity
+    kind relmap
+    fixture gitfiles/base
+    overlay commits-identities-until
+    step git init -q -b main
+    step git add -f --pathspec-from-file=tracked.txt
+    step env GIT_AUTHOR_EMAIL=stranger@example.invalid git commit -q -m base
+    step git commit -q --allow-empty -m Later
+    step sh variants/until.sh HEAD
+    run check --only commits --from-root
+    exit 1
+    stderr error    RELMAP-COMMIT005
+    stderr 1 task(s): 1 error(s)
+    stderr was authored as A Fixture <stranger@example.invalid>
+
+# The window after a base reads the bound the same way.
+case commits-identity-until-window
+    kind relmap
+    fixture gitfiles/base
+    overlay commits-identities-until
+    step git init -q -b main
+    step git add -f --pathspec-from-file=tracked.txt
+    step git commit -q -m base
+    step env GIT_AUTHOR_EMAIL=old@example.invalid git commit -q --allow-empty -m Old
+    step git commit -q --allow-empty -m Current
+    step sh variants/until.sh HEAD~1
+    run check --only commits --base HEAD~2
+    exit 0
+    stderr 1 task(s): 0 error(s)
+    stderr 2 commit(s) since
+    stderr 1 named by an identity bounded by until
+case commits-identity-until-window-after-bound
+    kind relmap
+    fixture gitfiles/base
+    overlay commits-identities-until
+    step git init -q -b main
+    step git add -f --pathspec-from-file=tracked.txt
+    step env GIT_AUTHOR_EMAIL=old@example.invalid git commit -q -m base
+    step git commit -q --allow-empty -m Current
+    step env GIT_AUTHOR_EMAIL=old@example.invalid git commit -q --allow-empty -m Old
+    step sh variants/until.sh HEAD~2
+    run check --only commits --base HEAD~2
+    exit 1
+    stderr error    RELMAP-COMMIT005
+    stderr 1 task(s): 1 error(s)
+    stderr 2 commit(s) since
+    stderr was authored as A Fixture <old@example.invalid>
+
+# A bound HEAD does not descend from is a finding, and names nothing:
+# the old identity's commits are refused with it.
+case commits-identity-until-not-ancestor
+    kind relmap
+    fixture gitfiles/base
+    overlay commits-identities-until
+    step git init -q -b main
+    step git add -f --pathspec-from-file=tracked.txt
+    step env GIT_AUTHOR_EMAIL=old@example.invalid git commit -q -m base
+    step git switch -q -c side
+    step git commit -q --allow-empty -m Side
+    step git switch -q main
+    step git commit -q --allow-empty -m Current
+    step sh variants/until.sh side
+    run check --only commits --from-root
+    exit 1
+    stderr error    RELMAP-COMMIT013
+    stderr error    RELMAP-COMMIT005
+    stderr 1 task(s): 3 error(s)
+    stderr of the author any name <old@example.invalid> names a commit HEAD does not descend from
+    stderr of the committer Elder names a commit HEAD does not descend from
+    stderr was authored as A Fixture <old@example.invalid>
+
+# A bound that names no commit of the repository is a finding too.
+case commits-identity-until-unknown
+    kind relmap
+    fixture gitfiles/base
+    overlay commits-identities-until
+    step git init -q -b main
+    step git add -f --pathspec-from-file=tracked.txt
+    step env GIT_AUTHOR_EMAIL=old@example.invalid git commit -q -m base
+    step sh variants/until.sh 0123456789abcdef0123456789abcdef01234567
+    run check --only commits --from-root
+    exit 1
+    stderr error    RELMAP-COMMIT013
+    stderr error    RELMAP-COMMIT005
+    stderr 1 task(s): 3 error(s)
+    stderr the bound 0123456789abcdef0123456789abcdef01234567 of the author any name <old@example.invalid> names no commit of this repository
+    stderr the bound 0123456789abcdef0123456789abcdef01234567 of the committer Elder names no commit of this repository
+
+# A bound is a full hash: a ref or a short hash moves or grows
+# ambiguous, so vet refuses it.
+case commits-identity-until-not-a-hash
+    kind relmap
+    fixture gitfiles/base
+    overlay commits-identities-until
+    step git init -q -b main
+    step git add -f --pathspec-from-file=tracked.txt
+    step git commit -q -m base
+    step sh variants/until.sh HEAD as-written
+    run vet map
+    exit 1
+    errors RELMAP-COMMIT006 RELMAP-COMMIT006
+    stderr until="HEAD" is no full commit hash
+
+# A list of bounded identities alone could name no new commit; vet
+# refuses it.
+case commits-identity-until-all-bounded
+    kind relmap
+    fixture gitfiles/base
+    overlay commits-identities-until
+    step stub cp variants/all-bounded.kdl map/commits.kdl
+    run vet map
+    exit 1
+    errors RELMAP-COMMIT006
+    stderr every author is bounded by until, so no new commit can be authored
+
+# map.local/ judges only the commit being made, which no bound reaches.
+case commits-identity-until-local
+    kind relmap
+    fixture gitfiles/base
+    overlay commits-identities-until
+    step git init -q -b main
+    step git add -f --pathspec-from-file=tracked.txt
+    step git commit -q -m base
+    step sh variants/until.sh HEAD
+    step stub cp variants/local-bounded.kdl map.local/commits.kdl
+    run vet map
+    exit 1
+    errors RELMAP-COMMIT006
+    stderr commits in map.local/: until="0123456789abcdef0123456789abcdef01234567" bounds an identity over the history
+
+# The commit being made is past every bound: the old identity is refused
+# there, the current one passes, and the policy states the bound.
+case commits-identity-until-new-commit
+    kind relmap
+    fixture gitfiles/base
+    overlay commits-identities-until
+    step git init -q -b main
+    step git add -f --pathspec-from-file=tracked.txt
+    step env GIT_AUTHOR_EMAIL=old@example.invalid git commit -q -m base
+    step sh variants/until.sh HEAD
+    run commit check --author Someone<old@example.invalid>
+    exit 1
+    errors RELMAP-COMMIT005
+    stderr the commit would be authored as Someone <old@example.invalid>, which the committed commits block does not name (any name <fixture@example.invalid>, any name <old@example.invalid> until
+case commits-identity-until-new-commit-current
+    kind relmap
+    fixture gitfiles/base
+    overlay commits-identities-until
+    step git init -q -b main
+    step git add -f --pathspec-from-file=tracked.txt
+    step env GIT_AUTHOR_EMAIL=old@example.invalid git commit -q -m base
+    step sh variants/until.sh HEAD
+    run commit check
+    exit 0
+    errors
+    stdout ok: commit check
+case commits-identity-until-pre-commit
+    kind relmap
+    fixture gitfiles/base
+    overlay commits-identities-until
+    env GIT_AUTHOR_EMAIL old@example.invalid
+    step git init -q -b main
+    step git add -f --pathspec-from-file=tracked.txt
+    step git commit -q -m base
+    step sh variants/until.sh HEAD
+    run hook run --no-checks pre-commit
+    exit 1
+    errors RELMAP-COMMIT005
+    stderr the commit would be authored as A Fixture <old@example.invalid>
+case commits-identity-until-policy
+    kind relmap
+    fixture gitfiles/base
+    overlay commits-identities-until
+    step git init -q -b main
+    step git add -f --pathspec-from-file=tracked.txt
+    step git commit -q -m base
+    step sh variants/until.sh HEAD
+    run commit policy
+    exit 0
+    stdout author any name <old@example.invalid> until
+    stdout committer Elder until
+
+# The pre-push hook: the old identity's commits the remote does not
+# hold pass up to the bound, and are refused after it, or where the
+# bound does not read.
+case commits-identity-until-push
+    kind program
+    fixture gitfiles/base
+    overlay commits-identities-until
+    step git init -q -b main
+    step git add -f --pathspec-from-file=tracked.txt
+    step env GIT_AUTHOR_EMAIL=old@example.invalid git commit -q -m base
+    step git init -q --bare remote.git
+    step git remote add origin remote.git
+    step git commit -q --allow-empty -m Current
+    step sh variants/until.sh HEAD~1
+    step relmap hook install
+    run git push -q origin main
+    exit 0
+    stderr hook pre-push: 2 commit(s) of refs/heads/main that origin does not hold, each author and committer judged, 1 named by an identity bounded by until
+    stderr-lacks RELMAP-COMMIT
+case commits-identity-until-push-after-bound
+    kind program
+    fixture gitfiles/base
+    overlay commits-identities-until
+    step git init -q -b main
+    step git add -f --pathspec-from-file=tracked.txt
+    step git commit -q -m base
+    step git init -q --bare remote.git
+    step git remote add origin remote.git
+    step git push -q origin main
+    step env GIT_AUTHOR_EMAIL=old@example.invalid git commit -q --allow-empty -m Old
+    step sh variants/until.sh HEAD~1
+    step relmap hook install
+    run git push -q origin main
+    exit 1
+    stderr error[RELMAP-COMMIT005]
+    stderr was authored as A Fixture <old@example.invalid>
+    stdout hook pre-push: refused
+case commits-identity-until-push-unknown
+    kind program
+    fixture gitfiles/base
+    overlay commits-identities-until
+    step git init -q -b main
+    step git add -f --pathspec-from-file=tracked.txt
+    step env GIT_AUTHOR_EMAIL=old@example.invalid git commit -q -m base
+    step git init -q --bare remote.git
+    step git remote add origin remote.git
+    step sh variants/until.sh 0123456789abcdef0123456789abcdef01234567
+    step relmap hook install
+    run git push -q origin main
+    exit 1
+    stderr error[RELMAP-COMMIT013]
+    stderr names no commit of this repository
+    stderr error[RELMAP-COMMIT005]
+    stdout hook pre-push: refused
+
 # The commit-msg hook reads the message with the scan's patterns, as the
 # history reads a commit's; a disable for some paths excuses nothing in
 # a message, which has none.
