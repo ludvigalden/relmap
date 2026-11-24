@@ -197,7 +197,7 @@ impl<'a> Subject<'a> {
             path,
             class,
             tagged: file.tags.contains(TEST_TAG),
-            language: class.and_then(|class| catalog.class_profile(class)),
+            language: class.and_then(|class| catalog.class_language(class)),
             units: file
                 .units
                 .iter()
@@ -299,7 +299,7 @@ pub fn unchecked<'s>(
         if file.fixture || !file.tags.contains(CODE_TAG) || !seen.insert(class) {
             continue;
         }
-        if let Some(language) = catalog.class_profile(class)
+        if let Some(language) = catalog.class_language(class)
             && !catalog.is_base_profile(language)
         {
             in_use.insert(language);
@@ -378,7 +378,7 @@ pub fn vet(declared: &Declarations, catalog: &Catalog, index: &Index) -> Vec<Fin
                 index.files().any(|file| {
                     file.class
                         .as_deref()
-                        .and_then(|class| catalog.class_profile(class))
+                        .and_then(|class| catalog.class_language(class))
                         == Some(kind.as_str())
                         || file.units.contains_key(kind)
                 })

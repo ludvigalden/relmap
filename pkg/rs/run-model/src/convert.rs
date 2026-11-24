@@ -15,8 +15,9 @@ use crate::model::{
 };
 use crate::secret;
 
-/// The declarations in effect for a map.
-pub fn decls(declared: &Declarations) -> Decls {
+/// The declarations in effect for a map, with every class `catalog`
+/// declares named wherever a class it inherits is.
+pub fn decls(declared: &Declarations, catalog: &map_model::Catalog) -> Decls {
     let mut out = Decls::default();
     for (name, _) in declared.actions() {
         let (Some(effective), Some(state)) = (declared.action(name), declared.state(name)) else {
@@ -143,7 +144,74 @@ pub fn decls(declared: &Declarations) -> Decls {
                 .collect()
         })
         .unwrap_or_default();
+    inherit(&mut out, catalog);
     out
+}
+
+/// Names each class that inherits a class wherever a declaration names
+/// that class: an action's selection, claims and covers, the classes of
+/// `choose` and `prefer`, and a work block's `test-names class=`.
+fn inherit(decls: &mut Decls, catalog: &map_model::Catalog) {
+    let heirs: Vec<(&str, Vec<&str>)> = catalog
+        .class_names()
+        .map(|class| (class, catalog.class_lineage(class).split_off(1)))
+        .filter(|(_, inherited)| !inherited.is_empty())
+        .collect();
+    if heirs.is_empty() {
+        return;
+    }
+    let heirs_of = |named: &str| -> Vec<&str> {
+        heirs
+            .iter()
+            .filter(|(_, inherited)| inherited.contains(&named))
+            .map(|(class, _)| *class)
+            .collect()
+    };
+    let widen = |classes: &mut Vec<String>| {
+        let added: Vec<String> = heirs
+            .iter()
+            .filter(|(class, inherited)| {
+                !classes.iter().any(|named| named == class)
+                    && inherited
+                        .iter()
+                        .any(|one| classes.iter().any(|named| named == one))
+            })
+            .map(|(class, _)| (*class).to_owned())
+            .collect();
+        classes.extend(added);
+    };
+    for resolved in decls.actions.values_mut() {
+        let action = &mut resolved.action;
+        widen(&mut action.select.classes);
+        widen(&mut action.covers);
+        for claim in &mut action.claims {
+            widen(&mut claim.classes);
+        }
+        if let Some(work) = &mut action.work {
+            let mut names = Vec::with_capacity(work.test_names.len());
+            for written in &work.test_names {
+                names.push(written.clone());
+                for heir in written.class.as_deref().map(heirs_of).unwrap_or_default() {
+                    let named = work.test_names.iter().any(|one| {
+                        one.pattern == written.pattern && one.class.as_deref() == Some(heir)
+                    });
+                    if !named {
+                        names.push(crate::work::TestNames {
+                            pattern: written.pattern.clone(),
+                            class: Some(heir.to_owned()),
+                        });
+                    }
+                }
+            }
+            work.test_names = names;
+        }
+    }
+    for choose in &mut decls.chooses {
+        widen(&mut choose.classes);
+    }
+    for prefer in &mut decls.prefers {
+        widen(&mut prefer.classes);
+    }
 }
 
 /// The credential declarations: every source, each name's sources (a

@@ -175,7 +175,7 @@ pub(crate) fn list_cases(root: Option<PathBuf>, named: &[String]) -> Exit {
     if usage {
         return Exit::Usage;
     }
-    let decls = run_model::convert::decls(&mapped.declared);
+    let decls = run_model::convert::decls(&mapped.declared, &mapped.catalog);
     let statics = statics(&mapped, &root, &decls);
     let cache = crate::discovery::Cache::of(&root, &std::env::vars().collect());
     let mut exit = Exit::Clean;

@@ -2794,7 +2794,7 @@ impl Vet<'_> {
     /// decides, configurations no claim can read, and classes no action
     /// claims for a concern its actions serve.
     fn choices(&mut self) {
-        let mut decls = crate::convert::decls(self.declared);
+        let mut decls = crate::convert::decls(self.declared, self.catalog);
         let prefix = format!("{}/", self.root.display());
         for choose in &mut decls.chooses {
             if let Some(shown) = choose.site.strip_prefix(&prefix) {

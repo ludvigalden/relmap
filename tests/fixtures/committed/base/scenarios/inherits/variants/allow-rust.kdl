@@ -1,0 +1,5 @@
+// The runner keeps its tests: Rust, the language of the class its
+// sources inherit, is allowed.
+repo demo {
+    tests allow kind=rust reason="the runner keeps its own tests"
+}

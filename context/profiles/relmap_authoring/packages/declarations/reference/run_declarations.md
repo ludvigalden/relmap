@@ -29,6 +29,10 @@ both parts, in the declaring document too: `tool=rust.cargo`,
   parser may share a name with either.
 - A repository is not named like a library it imports
   (`RELMAP-RUN014`).
+- A class named in a declaration (`classes`, `covers`,
+  `test-names class=`) names every class that `inherits` it as well
+  (`map_tree.md`), so a map's class reaches a library's actions
+  without restating them.
 - Syntax throughout: a node with arguments for every field of several
   values (`classes rust-source markdown`), one value per property, a
   placeholder as `{name}`, a literal brace doubled (`{{`, `}}`).

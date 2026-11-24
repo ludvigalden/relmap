@@ -25390,6 +25390,98 @@ case committed-test-new-crate-tests-file-refused
     stderr tests/new.rs is a new file holding a file of the test class rust-test
     stderr-lacks src/gated.rs holds committed test code
 
+# A class that displaces the test class under tests/ (a runner's crate
+# under tests/tools) and inherits the source class is named wherever
+# the source class is: a test planted in its files is found by the
+# source class's test names, and the crate's kind holds its files as
+# modules.
+case committed-test-inherited-class-planted-test-refused
+    kind relmap
+    fixture committed/base
+    overlay inherits
+    step git init -q -b main
+    step git add -A
+    step git commit -q -m base
+    step stub cp variants/lane_with_test.rs tests/tools/runner/src/lane.rs
+    run check --only committed-tests
+    exit 1
+    stderr tests/tools/runner/src/lane.rs gains test code it did not hold before (planted)
+    stderr 1 error(s)
+
+case committed-test-inherited-class-clean-passes
+    kind relmap
+    fixture committed/base
+    overlay inherits
+    step git init -q -b main
+    step git add -A
+    step git commit -q -m base
+    step stub write tests/tools/runner/src/lane.rs pub
+    run check --only committed-tests
+    exit 0
+    stderr 1 changed file(s), 0 with test code
+
+case committed-test-inherited-class-classified-as-a-module
+    kind relmap
+    fixture committed/base
+    overlay inherits
+    run classify tests/tools/runner/src/lane.rs
+    exit 0
+    stdout file tests/tools/runner/src/lane.rs class runner-source part tests/tools/runner/src/lane.rs components [tests/tools/runner]
+
+# The language an exception names covers the class through what it
+# inherits: the heir of a Rust class is Rust.
+case committed-test-inherited-class-allowed-by-its-language
+    kind relmap
+    fixture committed/base
+    overlay inherits
+    step stub cp variants/allow-rust.kdl map/allow.kdl
+    step git init -q -b main
+    step git add -A
+    step git commit -q -m base
+    step stub cp variants/lane_with_test.rs tests/tools/runner/src/lane.rs
+    run check --only committed-tests
+    exit 0
+    stderr committed-tests: allowed kind rust (the rule is off for it): the runner keeps its own tests
+    stderr-lacks RELMAP-POL001
+
+# Without inherits the class is named by nothing that names the source
+# class: the planted test passes unseen, and rustfmt selects none of its
+# files.
+case committed-test-class-without-inherits-reads-no-test-names
+    kind relmap
+    fixture committed/base
+    overlay inherits
+    step stub cp variants/runner-alone.kdl map/runner.kdl
+    step git init -q -b main
+    step git add -A
+    step git commit -q -m base
+    step stub cp variants/lane_with_test.rs tests/tools/runner/src/lane.rs
+    run check --only committed-tests
+    exit 0
+    stderr 1 changed file(s), 0 with test code
+
+case committed-test-class-without-inherits-formats-nothing
+    kind relmap
+    fixture committed/base
+    overlay inherits
+    step stub cp variants/runner-alone.kdl map/runner.kdl
+    run plan check --only rust.rustfmt tests/tools/runner
+    exit 0
+    stdout no-targets
+    stdout plan: tasks=0 skipped=1
+
+# An action that selects the source class selects its heir's files: the
+# runner's sources are rustfmt's members, with no action restated.
+case committed-test-inherited-class-formatted
+    kind relmap
+    fixture committed/base
+    overlay inherits
+    run plan check --only rust.rustfmt tests/tools/runner
+    exit 0
+    stdout rust.rustfmt@tests/tools/runner
+    stdout --edition "$e" "$@" sh 2021 src/lane.rs src/main.rs
+    stdout plan: tasks=1 skipped=0
+
 # In the pre-commit hook the change is what is staged: a staged test
 # file refuses the commit from the check duty, and no test runs.
 case committed-test-staged-refused-by-hook

@@ -815,7 +815,7 @@ impl DocumentSet {
                 .iter()
                 .any(|finding| finding.level() == Level::Error)
             {
-                let decls = run_model::convert::decls(&declared);
+                let decls = run_model::convert::decls(&declared, &catalog);
                 findings.extend(crate::test_layer::vet_findings(
                     &declared,
                     &crate::test_layer::Statics {
@@ -832,7 +832,7 @@ impl DocumentSet {
             findings.extend(map_model::target::formulas(&model));
             findings.extend(crate::deploy::vet::findings(
                 &model,
-                &run_model::convert::decls(&declared),
+                &run_model::convert::decls(&declared, &catalog),
             ));
             findings.extend(crate::run::input_findings(
                 &declared, &model, &index, &self.root,
