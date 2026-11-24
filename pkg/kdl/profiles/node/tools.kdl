@@ -233,182 +233,184 @@ profile node layer=ecosystem {
         config "pnpm-lock.yaml" "pnpm-workspace.yaml" required=#true
         args locked "--frozen-lockfile" when="file pnpm-lock.yaml"
         args unlocked "--no-frozen-lockfile" unless="file pnpm-lock.yaml"
-        check "sh" "-c" #"l=node_modules/.pnpm/lock.yaml; if [ -f "$l" ]; then deps=$(awk "$0" pnpm-lock.yaml "$l") || exit 1; else awk -v none=1 "$0" pnpm-lock.yaml || exit 1; deps=; fi; h=; grep -Eq "^nodeLinker: *[\"']?hoisted" node_modules/.modules.yaml 2>/dev/null && h=1; printf '%s\n' "$deps" | while read -r n i; do [ -z "$n" ] || [ -e "$i/node_modules/$n" ] || {{ [ -n "$h" ] && [ -e "node_modules/$n" ]; }} || {{ echo "$n, a dependency of $i, is not installed" >&2; exit 1; }}; done || exit 1; exec pnpm --config.verify-deps-before-run=error exec node -e 0"# ##"""
-            BEGIN {{ Q = sprintf("%c", 39); D = sprintf("%c", 34); E = sprintf("%c", 92); G = "\034" }}
-            FNR == 1 {{ if (NR > 1) commit(); f++; reset() }}
-            {{ sub(/\r$/, "") }}
-            /^(---|\.\.\.)([ \t]|$)/ {{ if (j != "") bad("an unclosed flow collection"); commit(); reset(); if ($0 ~ /^---[ \t]+[^ \t#]/) bad("content after ---"); next }}
-            {{
-                if (j != "") j = j " " trim($0); else j = $0
-                if (open(j)) next
-                line(j); j = ""
-            }}
-            END {{
-                if (failed) exit failed
-                if (j != "") bad("an unclosed flow collection")
-                commit()
-                if (none) {{
-                    for (k in A) if (dep(k)) {{ print "pnpm-lock.yaml lists dependencies, and none are installed" > "/dev/stderr"; exit 1 }}
-                    exit 0
-                }}
-                m = ""
-                for (k in A) if (A[k] != B[k] && (m == "" || k < m)) m = k
-                for (k in B) if (A[k] != B[k] && (m == "" || k < m)) m = k
-                if (m != "") {{
-                    split(m, w, "\t"); gsub(G, " ", w[1])
-                    print "pnpm-lock.yaml is not what node_modules/.pnpm/lock.yaml says pnpm installed: " w[1] " differs" > "/dev/stderr"
-                    exit 1
-                }}
-                for (k in B) if (dep(k)) print dn " " di
-            }}
-            function trim(s) {{ sub(/^[ \t]+/, "", s); sub(/[ \t]+$/, "", s); return s }}
-            function bad(why) {{ print FILENAME ": not compared, it holds " why > "/dev/stderr"; failed = 2; exit 2 }}
-            function reset() {{ d = 0; split("", cur); split("", sn); n = 0 }}
-            function commit(   k) {{
-                while (d > 0) pop()
-                if (n == 0) return
-                if (f == 1) {{ split("", A); for (k in cur) A[k] = cur[k] }} else {{ split("", B); for (k in cur) B[k] = cur[k] }}
-            }}
-            function emit(p, v) {{ cur[p "\t" v]++; n++ }}
-            function pop() {{ if (pd[d]) emit(sp[d], "~"); d-- }}
-            function push(i, p, t, pending) {{ d++; si[d] = i; sp[d] = p; st[d] = t; pd[d] = pending }}
-            function dep(k,   w, q, c) {{
-                split(k, w, "\t"); c = split(w[1], q, G)
-                if (c < 4 || q[1] != "importers" || (q[3] != "dependencies" && q[3] != "devDependencies" && q[3] != "optionalDependencies")) return 0
-                if (!none && q[3] == "optionalDependencies") return 0
-                if (c > 4 && q[5] != "version") return 0
-                di = q[2]; dn = q[4]; return 1
-            }}
-            function open(s,   i, c, z, b, x) {{
-                z = 0; x = ""
-                for (i = 1; i <= length(s); i++) {{
-                    c = substr(s, i, 1)
-                    if (x != "") {{
-                        if (x == D && c == E) {{ i++; continue }}
-                        if (c == x) {{ if (x == Q && substr(s, i + 1, 1) == Q) {{ i++; continue }} x = "" }}
-                        continue
+        check "sh" "-c" \
+                #"l=node_modules/.pnpm/lock.yaml; if [ -f "$l" ]; then deps=$(awk "$0" pnpm-lock.yaml "$l") || exit 1; else awk -v none=1 "$0" pnpm-lock.yaml || exit 1; deps=; fi; h=; grep -Eq "^nodeLinker: *[\"']?hoisted" node_modules/.modules.yaml 2>/dev/null && h=1; printf '%s\n' "$deps" | while read -r n i; do [ -z "$n" ] || [ -e "$i/node_modules/$n" ] || {{ [ -n "$h" ] && [ -e "node_modules/$n" ]; }} || {{ echo "$n, a dependency of $i, is not installed" >&2; exit 1; }}; done || exit 1; exec pnpm --config.verify-deps-before-run=error exec node -e 0"# \
+                #"""
+                    BEGIN {{ Q = sprintf("%c", 39); D = sprintf("%c", 34); E = sprintf("%c", 92); G = "\034" }}
+                    FNR == 1 {{ if (NR > 1) commit(); f++; reset() }}
+                    {{ sub(/\r$/, "") }}
+                    /^(---|\.\.\.)([ \t]|$)/ {{ if (j != "") bad("an unclosed flow collection"); commit(); reset(); if ($0 ~ /^---[ \t]+[^ \t#]/) bad("content after ---"); next }}
+                    {{
+                        if (j != "") j = j " " trim($0); else j = $0
+                        if (open(j)) next
+                        line(j); j = ""
                     }}
-                    b = i == 1 ? " " : substr(s, i - 1, 1)
-                    if ((c == Q || c == D) && index(" \t[{{,:", b)) x = c
-                    else if (c == "#" && index(" \t", b)) break
-                    else if (c == "{{" || c == "[") z++
-                    else if (c == "}}" || c == "]") z--
-                }}
-                return x != "" || z > 0
-            }}
-            function line(s,   i, t, dash, k) {{
-                t = s; sub(/^ +/, "", t); i = length(s) - length(t)
-                if (t == "" || substr(t, 1, 1) == "#") return
-                if (substr(t, 1, 1) == "\t") bad("a tab in an indentation")
-                dash = t == "-" || substr(t, 1, 2) == "- "
-                while (d > 0 && (si[d] > i || si[d] == i && !(dash && (st[d] == "k" && pd[d] || st[d] == "s")))) pop()
-                if (d > 0 && st[d] == "v" && si[d] < i) bad("a scalar over more than one line")
-                if (dash) {{
-                    if (d > 0 && si[d] == i && st[d] == "k") st[d] = "s"
-                    if (d > 0) pd[d] = 0
-                    k = (d > 0 ? sp[d] G : "") "#" (sn[d > 0 ? sp[d] : ""]++)
-                    t = substr(t, 2); sub(/^ +/, "", t)
-                    if (t == "" || substr(t, 1, 1) == "#") {{ push(i, k, "i", 1); return }}
-                    push(i, k, "i", 1)
-                    if (t == "-" || substr(t, 1, 2) == "- ") {{ line(sprintf("%" (length(s) - length(t)) "s", "") t); return }}
-                    pd[d] = 0
-                    if (iskey(t)) {{ entry(length(s) - length(t), t); return }}
-                    value(k, t); return
-                }}
-                if (iskey(t)) {{ entry(i, t); return }}
-                if (d > 0 && st[d] == "k" && pd[d] && si[d] < i) {{ pd[d] = 0; st[d] = "v"; value(sp[d], t); return }}
-                bad("a line that is no key or value: " t)
-            }}
-            function iskey(t) {{ S = t; P = 1; return fkey(0) != "" || substr(S, P, 1) == ":" && K }}
-            function entry(i, t,   k, p) {{
-                S = t; P = 1; k = fkey(0)
-                if (substr(S, P, 1) != ":") bad("a key without a colon: " S)
-                P++
-                p = (d > 0 ? sp[d] G : "") k
-                if (d > 0) pd[d] = 0
-                ws()
-                if (P > length(S) || substr(S, P, 1) == "#") {{ push(i, p, "k", 1); return }}
-                rest(p)
-            }}
-            function value(p, t) {{ S = t; P = 1; rest(p) }}
-            function rest(p) {{ scan(p, 0); ws(); if (P <= length(S) && substr(S, P, 1) != "#") bad("text after a value: " S) }}
-            function ws() {{ while (P <= length(S) && index(" \t", substr(S, P, 1))) P++ }}
-            function fkey(fl,   c, s) {{
-                K = 0; ws(); c = substr(S, P, 1)
-                if (c == Q || c == D) {{ s = quoted(); ws(); K = substr(S, P, 1) == ":"; if (!K) return ""; return s }}
-                if (!fl && (c == "{{" || c == "[")) return ""
-                if (index("?&*!|>%@`", c) && c != "") bad("a key with an anchor, alias, tag or explicit indicator: " S)
-                s = ""
-                while (P <= length(S)) {{
-                    c = substr(S, P, 1)
-                    if (c == ":" && (P == length(S) || index(" \t" (fl ? ",}}]" : ""), substr(S, P + 1, 1)))) {{ K = 1; break }}
-                    if (fl && index(",}}]", c)) break
-                    s = s c; P++
-                }}
-                s = trim(s)
-                if (!fl && !K) return ""
-                return s
-            }}
-            function quoted(   x, c, s) {{
-                x = substr(S, P, 1); P++; s = ""
-                while (P <= length(S)) {{
-                    c = substr(S, P, 1)
-                    if (c == x) {{
-                        if (x == Q && substr(S, P + 1, 1) == Q) {{ s = s Q; P += 2; continue }}
-                        P++; return s
+                    END {{
+                        if (failed) exit failed
+                        if (j != "") bad("an unclosed flow collection")
+                        commit()
+                        if (none) {{
+                            for (k in A) if (dep(k)) {{ print "pnpm-lock.yaml lists dependencies, and none are installed" > "/dev/stderr"; exit 1 }}
+                            exit 0
+                        }}
+                        m = ""
+                        for (k in A) if (A[k] != B[k] && (m == "" || k < m)) m = k
+                        for (k in B) if (A[k] != B[k] && (m == "" || k < m)) m = k
+                        if (m != "") {{
+                            split(m, w, "\t"); gsub(G, " ", w[1])
+                            print "pnpm-lock.yaml is not what node_modules/.pnpm/lock.yaml says pnpm installed: " w[1] " differs" > "/dev/stderr"
+                            exit 1
+                        }}
+                        for (k in B) if (dep(k)) print dn " " di
                     }}
-                    if (x == D && c == E) {{
-                        c = substr(S, P + 1, 1); P += 2
-                        if (c == "n") s = s "\n"; else if (c == "t") s = s "\t"; else if (index(E D "/ ", c)) s = s c; else s = s E c
-                        continue
+                    function trim(s) {{ sub(/^[ \t]+/, "", s); sub(/[ \t]+$/, "", s); return s }}
+                    function bad(why) {{ print FILENAME ": not compared, it holds " why > "/dev/stderr"; failed = 2; exit 2 }}
+                    function reset() {{ d = 0; split("", cur); split("", sn); n = 0 }}
+                    function commit(   k) {{
+                        while (d > 0) pop()
+                        if (n == 0) return
+                        if (f == 1) {{ split("", A); for (k in cur) A[k] = cur[k] }} else {{ split("", B); for (k in cur) B[k] = cur[k] }}
                     }}
-                    s = s c; P++
-                }}
-                bad("an unclosed quote")
-            }}
-            function scan(p, fl,   c, k, x, s) {{
-                ws(); c = substr(S, P, 1)
-                if (c == "{{") {{
-                    P++; x = 0
-                    while (1) {{
-                        ws(); if (substr(S, P, 1) == "}}") {{ P++; if (!x) emit(p, "{{}}"); return }}
-                        k = fkey(1); ws()
-                        if (substr(S, P, 1) == ":") {{ P++; ws(); if (index(",}}", substr(S, P, 1))) emit(p G k, "~"); else scan(p G k, 1) }}
-                        else emit(p G k, "~")
-                        x++; ws(); c = substr(S, P, 1)
-                        if (c == ",") {{ P++; continue }}
-                        if (c == "}}") {{ P++; return }}
-                        bad("a flow mapping it cannot close: " S)
+                    function emit(p, v) {{ cur[p "\t" v]++; n++ }}
+                    function pop() {{ if (pd[d]) emit(sp[d], "~"); d-- }}
+                    function push(i, p, t, pending) {{ d++; si[d] = i; sp[d] = p; st[d] = t; pd[d] = pending }}
+                    function dep(k,   w, q, c) {{
+                        split(k, w, "\t"); c = split(w[1], q, G)
+                        if (c < 4 || q[1] != "importers" || (q[3] != "dependencies" && q[3] != "devDependencies" && q[3] != "optionalDependencies")) return 0
+                        if (!none && q[3] == "optionalDependencies") return 0
+                        if (c > 4 && q[5] != "version") return 0
+                        di = q[2]; dn = q[4]; return 1
                     }}
-                }}
-                if (c == "[") {{
-                    P++; x = 0
-                    while (1) {{
-                        ws(); if (substr(S, P, 1) == "]") {{ P++; if (!x) emit(p, "[]"); return }}
-                        scan(p G "#" x, 1); x++; ws(); c = substr(S, P, 1)
-                        if (c == ",") {{ P++; continue }}
-                        if (c == "]") {{ P++; return }}
-                        bad("a flow sequence it cannot close: " S)
+                    function open(s,   i, c, z, b, x) {{
+                        z = 0; x = ""
+                        for (i = 1; i <= length(s); i++) {{
+                            c = substr(s, i, 1)
+                            if (x != "") {{
+                                if (x == D && c == E) {{ i++; continue }}
+                                if (c == x) {{ if (x == Q && substr(s, i + 1, 1) == Q) {{ i++; continue }} x = "" }}
+                                continue
+                            }}
+                            b = i == 1 ? " " : substr(s, i - 1, 1)
+                            if ((c == Q || c == D) && index(" \t[{{,:", b)) x = c
+                            else if (c == "#" && index(" \t", b)) break
+                            else if (c == "{{" || c == "[") z++
+                            else if (c == "}}" || c == "]") z--
+                        }}
+                        return x != "" || z > 0
                     }}
-                }}
-                if (c == Q || c == D) {{ emit(p, "s" quoted()); return }}
-                if (index("&*!|>%@`", c) && c != "") bad("an anchor, alias, tag or block scalar: " S)
-                s = ""
-                while (P <= length(S)) {{
-                    c = substr(S, P, 1)
-                    if (fl && index(",}}]", c)) break
-                    if (c == "#" && index(" \t", substr(S, P - 1, 1))) break
-                    s = s c; P++
-                }}
-                emit(p, plain(trim(s)))
-            }}
-            function plain(s) {{
-                if (s ~ /^(~|null|Null|NULL)?$/) return "~"
-                if (s ~ /^(true|True|TRUE|false|False|FALSE)$/) return "b" tolower(s)
-                if (s ~ /^[-+]?([0-9]+|[0-9]*\.[0-9]+|[0-9]+\.[0-9]*)([eE][-+]?[0-9]+)?$/) return "n" s
-                return "s" s
-            }}
-            """##
+                    function line(s,   i, t, dash, k) {{
+                        t = s; sub(/^ +/, "", t); i = length(s) - length(t)
+                        if (t == "" || substr(t, 1, 1) == "#") return
+                        if (substr(t, 1, 1) == "\t") bad("a tab in an indentation")
+                        dash = t == "-" || substr(t, 1, 2) == "- "
+                        while (d > 0 && (si[d] > i || si[d] == i && !(dash && (st[d] == "k" && pd[d] || st[d] == "s")))) pop()
+                        if (d > 0 && st[d] == "v" && si[d] < i) bad("a scalar over more than one line")
+                        if (dash) {{
+                            if (d > 0 && si[d] == i && st[d] == "k") st[d] = "s"
+                            if (d > 0) pd[d] = 0
+                            k = (d > 0 ? sp[d] G : "") "#" (sn[d > 0 ? sp[d] : ""]++)
+                            t = substr(t, 2); sub(/^ +/, "", t)
+                            if (t == "" || substr(t, 1, 1) == "#") {{ push(i, k, "i", 1); return }}
+                            push(i, k, "i", 1)
+                            if (t == "-" || substr(t, 1, 2) == "- ") {{ line(sprintf("%" (length(s) - length(t)) "s", "") t); return }}
+                            pd[d] = 0
+                            if (iskey(t)) {{ entry(length(s) - length(t), t); return }}
+                            value(k, t); return
+                        }}
+                        if (iskey(t)) {{ entry(i, t); return }}
+                        if (d > 0 && st[d] == "k" && pd[d] && si[d] < i) {{ pd[d] = 0; st[d] = "v"; value(sp[d], t); return }}
+                        bad("a line that is no key or value: " t)
+                    }}
+                    function iskey(t) {{ S = t; P = 1; return fkey(0) != "" || substr(S, P, 1) == ":" && K }}
+                    function entry(i, t,   k, p) {{
+                        S = t; P = 1; k = fkey(0)
+                        if (substr(S, P, 1) != ":") bad("a key without a colon: " S)
+                        P++
+                        p = (d > 0 ? sp[d] G : "") k
+                        if (d > 0) pd[d] = 0
+                        ws()
+                        if (P > length(S) || substr(S, P, 1) == "#") {{ push(i, p, "k", 1); return }}
+                        rest(p)
+                    }}
+                    function value(p, t) {{ S = t; P = 1; rest(p) }}
+                    function rest(p) {{ scan(p, 0); ws(); if (P <= length(S) && substr(S, P, 1) != "#") bad("text after a value: " S) }}
+                    function ws() {{ while (P <= length(S) && index(" \t", substr(S, P, 1))) P++ }}
+                    function fkey(fl,   c, s) {{
+                        K = 0; ws(); c = substr(S, P, 1)
+                        if (c == Q || c == D) {{ s = quoted(); ws(); K = substr(S, P, 1) == ":"; if (!K) return ""; return s }}
+                        if (!fl && (c == "{{" || c == "[")) return ""
+                        if (index("?&*!|>%@`", c) && c != "") bad("a key with an anchor, alias, tag or explicit indicator: " S)
+                        s = ""
+                        while (P <= length(S)) {{
+                            c = substr(S, P, 1)
+                            if (c == ":" && (P == length(S) || index(" \t" (fl ? ",}}]" : ""), substr(S, P + 1, 1)))) {{ K = 1; break }}
+                            if (fl && index(",}}]", c)) break
+                            s = s c; P++
+                        }}
+                        s = trim(s)
+                        if (!fl && !K) return ""
+                        return s
+                    }}
+                    function quoted(   x, c, s) {{
+                        x = substr(S, P, 1); P++; s = ""
+                        while (P <= length(S)) {{
+                            c = substr(S, P, 1)
+                            if (c == x) {{
+                                if (x == Q && substr(S, P + 1, 1) == Q) {{ s = s Q; P += 2; continue }}
+                                P++; return s
+                            }}
+                            if (x == D && c == E) {{
+                                c = substr(S, P + 1, 1); P += 2
+                                if (c == "n") s = s "\n"; else if (c == "t") s = s "\t"; else if (index(E D "/ ", c)) s = s c; else s = s E c
+                                continue
+                            }}
+                            s = s c; P++
+                        }}
+                        bad("an unclosed quote")
+                    }}
+                    function scan(p, fl,   c, k, x, s) {{
+                        ws(); c = substr(S, P, 1)
+                        if (c == "{{") {{
+                            P++; x = 0
+                            while (1) {{
+                                ws(); if (substr(S, P, 1) == "}}") {{ P++; if (!x) emit(p, "{{}}"); return }}
+                                k = fkey(1); ws()
+                                if (substr(S, P, 1) == ":") {{ P++; ws(); if (index(",}}", substr(S, P, 1))) emit(p G k, "~"); else scan(p G k, 1) }}
+                                else emit(p G k, "~")
+                                x++; ws(); c = substr(S, P, 1)
+                                if (c == ",") {{ P++; continue }}
+                                if (c == "}}") {{ P++; return }}
+                                bad("a flow mapping it cannot close: " S)
+                            }}
+                        }}
+                        if (c == "[") {{
+                            P++; x = 0
+                            while (1) {{
+                                ws(); if (substr(S, P, 1) == "]") {{ P++; if (!x) emit(p, "[]"); return }}
+                                scan(p G "#" x, 1); x++; ws(); c = substr(S, P, 1)
+                                if (c == ",") {{ P++; continue }}
+                                if (c == "]") {{ P++; return }}
+                                bad("a flow sequence it cannot close: " S)
+                            }}
+                        }}
+                        if (c == Q || c == D) {{ emit(p, "s" quoted()); return }}
+                        if (index("&*!|>%@`", c) && c != "") bad("an anchor, alias, tag or block scalar: " S)
+                        s = ""
+                        while (P <= length(S)) {{
+                            c = substr(S, P, 1)
+                            if (fl && index(",}}]", c)) break
+                            if (c == "#" && index(" \t", substr(S, P - 1, 1))) break
+                            s = s c; P++
+                        }}
+                        emit(p, plain(trim(s)))
+                    }}
+                    function plain(s) {{
+                        if (s ~ /^(~|null|Null|NULL)?$/) return "~"
+                        if (s ~ /^(true|True|TRUE|false|False|FALSE)$/) return "b" tolower(s)
+                        if (s ~ /^[-+]?([0-9]+|[0-9]*\.[0-9]+|[0-9]+\.[0-9]*)([eE][-+]?[0-9]+)?$/) return "n" s
+                        return "s" s
+                    }}
+                    """#
         run "pnpm" "install" "{locked}" "{unlocked}" {
             ok 0
             parse core.exit

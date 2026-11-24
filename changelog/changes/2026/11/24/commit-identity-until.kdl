@@ -2,7 +2,23 @@ change commit-identity-until {
     summary "Bound an old commit identity to the history it made"
     category added
     impact public
-    touches "context" "input:library" "pkg/rs/diagnostics" "pkg/rs/map-kdl" "pkg/rs/run-model" "tools/relmap"
+    touches "context" "input:library" "pkg/rs/diagnostics" "pkg/rs/map-kdl" \
+            "pkg/rs/run-model" "tools/relmap"
     commit "8037dc7252111bea3e314a4da51554fdcb8b8ffe"
-    detail "An author or committer line of the committed commits block takes until=\"SHA\", the full hash of a commit: the line then names that commit and every commit it reaches, and no other, so a repository that changed the identity it commits as keeps relmap check --from-root, the commits task's window and the pre-push hook green over its history without allowing the old identity for a new commit. A commit after the bound is judged against the unbounded lines alone, and the commit being made (the pre-commit hook, relmap commit check) is never within a bound. Where the history is read, a bound that names no commit of the repository, or one HEAD does not descend from, is the new RELMAP-COMMIT013, and its line names no commit. vet refuses (RELMAP-COMMIT006) a bound that is no full hash, one under map.local/, and a role whose committed lines are all bounded. The task's row and the pre-push line say how many commits only a bounded line named, a refusal lists the bounded line with its bound, and relmap commit policy states it (until in its JSON)."
+    detail """
+        An author or committer line of the committed commits block takes until="SHA", \
+        the full hash of a commit: the line then names that commit and every commit it \
+        reaches, and no other, so a repository that changed the identity it commits as \
+        keeps relmap check --from-root, the commits task's window and the pre-push \
+        hook green over its history without allowing the old identity for a new \
+        commit. A commit after the bound is judged against the unbounded lines alone, \
+        and the commit being made (the pre-commit hook, relmap commit check) is never \
+        within a bound. Where the history is read, a bound that names no commit of the \
+        repository, or one HEAD does not descend from, is the new RELMAP-COMMIT013, \
+        and its line names no commit. vet refuses (RELMAP-COMMIT006) a bound that is \
+        no full hash, one under map.local/, and a role whose committed lines are all \
+        bounded. The task's row and the pre-push line say how many commits only a \
+        bounded line named, a refusal lists the bounded line with its bound, and \
+        relmap commit policy states it (until in its JSON).
+        """
 }
