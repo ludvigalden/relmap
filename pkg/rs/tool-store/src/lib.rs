@@ -102,6 +102,12 @@ pub struct Options {
     pub pins: BTreeMap<String, String>,
     /// Values of `{var.NAME}` in `require` nodes.
     pub vars: BTreeMap<String, String>,
+    /// The request's options that carry a value, by name: what
+    /// `{option.NAME}` stands for in a recipe's `run` step. A step that
+    /// names an option not given here is not run, and a tool whose
+    /// recipe runs such a step comes from that recipe alone, in an
+    /// entry of its own that the lock does not record.
+    pub options: BTreeMap<String, String>,
     /// Rewrites of fetch and checksum URLs, tried in order.
     pub mirrors: Vec<Mirror>,
     /// The platform to provision for. `None` detects the host's.
@@ -143,6 +149,7 @@ impl Options {
             refresh: false,
             pins: BTreeMap::new(),
             vars: BTreeMap::new(),
+            options: BTreeMap::new(),
             mirrors: Vec::new(),
             platform: None,
             fetcher: None,

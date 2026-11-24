@@ -105,6 +105,9 @@ struct RecipeNames {
     tools: BTreeSet<String>,
     args: BTreeSet<String>,
     resolved: BTreeSet<String>,
+    /// The options an action of the tool takes with a value: a run
+    /// step may name them, and runs only where the request gives them.
+    options: BTreeSet<String>,
     /// A step before these fetched a file.
     fetched: bool,
 }
@@ -702,6 +705,7 @@ impl Vet<'_> {
                 tools: required,
                 args: BTreeSet::new(),
                 resolved,
+                options: self.tool_options(tool),
                 fetched: !steps.is_empty(),
             },
             &place,
@@ -901,7 +905,14 @@ impl Vet<'_> {
                     }
                 }
                 RecipeStep::Run(command) => {
-                    let here = names(&known, &["prefix", "work"]);
+                    let options: Vec<String> = known
+                        .options
+                        .iter()
+                        .map(|option| format!("option.{option}"))
+                        .collect();
+                    let mut extra = vec!["prefix", "work"];
+                    extra.extend(options.iter().map(String::as_str));
+                    let here = names(&known, &extra);
                     self.command(command, place, &here, site);
                 }
             }
@@ -910,6 +921,23 @@ impl Vet<'_> {
         for path in bins {
             self.placeholders(path.path.as_str(), place, &here, site);
         }
+    }
+
+    /// The options the actions of the tool `name` take with a value.
+    fn tool_options(&self, name: &str) -> BTreeSet<String> {
+        self.declared
+            .actions()
+            .filter(|(_, action)| {
+                action
+                    .value
+                    .tool
+                    .as_ref()
+                    .is_some_and(|tool| tool.written() == name)
+            })
+            .flat_map(|(_, action)| &action.value.options)
+            .filter(|option| option.value)
+            .map(|option| option.name.as_str().to_owned())
+            .collect()
     }
 
     /// A recipe template: its steps may name its own arguments.
@@ -929,6 +957,7 @@ impl Vet<'_> {
                     .map(|arg| arg.as_str().to_owned())
                     .collect(),
                 resolved: BTreeSet::new(),
+                options: BTreeSet::new(),
                 fetched: false,
             },
             &format!("the recipe template {name}"),
