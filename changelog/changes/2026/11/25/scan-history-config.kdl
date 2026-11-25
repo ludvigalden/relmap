@@ -1,0 +1,13 @@
+change scan-history-config {
+    summary "Read the history scan's diffs the same under any git configuration"
+    category fixed
+    impact public
+    touches "tools/relmap"
+    commit "55a9fd4d5a13b342199e47c66a328b62dd3e0e7a"
+    detail """
+        With diff.noprefix=true, diff.mnemonicPrefix=true or log.showRoot=false, the \
+        history scan read no diff and its gate passed on history it never read. The \
+        diff format is now pinned on the command line. A path git quotes, such as one \
+        holding a quote, is unescaped, so acceptances and disables match it.
+        """
+}

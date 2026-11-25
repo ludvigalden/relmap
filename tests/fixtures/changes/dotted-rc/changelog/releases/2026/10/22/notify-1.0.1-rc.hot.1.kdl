@@ -1,0 +1,5 @@
+// A candidate on a channel whose prerelease tag is two identifiers.
+release notify version="1.0.1-rc.hot.1" channel=rc {
+    summary "Digest timezone fix (candidate)"
+    paragraph "A candidate of the digest's timezone fix."
+}

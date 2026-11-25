@@ -202,10 +202,14 @@ impl Value {
 /// A float as JSON spells it: always with a fraction or an exponent, so
 /// it reads back as a float.
 pub fn float_text(number: f64) -> String {
-    if number.is_finite() && number.fract() == 0.0 && number.abs() < 1e16 {
+    if !number.is_finite() || number.fract() != 0.0 {
+        number.to_string()
+    } else if number.abs() < 1e16 {
         format!("{number:.1}")
     } else {
-        number.to_string()
+        // Written out, a whole number this large reads back as an
+        // integer: an exponent keeps it a float.
+        format!("{number:e}")
     }
 }
 

@@ -768,10 +768,7 @@ fn site(declared: &Declarations, name: &str) -> String {
     let Some(action) = declared.declared_action(name) else {
         return String::new();
     };
-    match action.site.position() {
-        Some((line, column)) => format!("{}:{line}:{column}", action.site.path()),
-        None => action.site.path().to_owned(),
-    }
+    shown_site(&action.site)
 }
 
 fn action(effective: &EffectiveAction, state: State, site: &str) -> Action {
@@ -827,11 +824,13 @@ fn action(effective: &EffectiveAction, state: State, site: &str) -> Action {
         accepts: declared
             .accepts
             .iter()
-            .filter_map(|accept| {
+            .zip(&effective.accept_sites)
+            .filter_map(|(accept, at)| {
                 Some(crate::model::FindingAccept {
                     file: accept.file.as_ref()?.as_str().to_owned(),
                     sha256: accept.sha256.as_ref()?.as_str().to_owned(),
                     reason: accept.reason.as_ref()?.as_str().to_owned(),
+                    site: shown_site(at),
                 })
             })
             .collect(),

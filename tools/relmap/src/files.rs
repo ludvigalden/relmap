@@ -967,35 +967,9 @@ fn inside(root: &Path, path: &str) -> Result<(), String> {
     Ok(())
 }
 
-/// Writes `bytes` to `path` through a temporary sibling and a rename.
+/// Writes `bytes` to `path` as [`crate::paths::write_replacing`] does.
 fn replace(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
-    if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent)?;
-    }
-    let mut temporary = path.as_os_str().to_owned();
-    temporary.push(".relmap-tmp");
-    let temporary = PathBuf::from(temporary);
-    // A temporary left by an interrupted write is removed only when it
-    // is a regular file; the new one is created, never opened through a
-    // link.
-    if let Ok(meta) = std::fs::symlink_metadata(&temporary) {
-        if !meta.is_file() {
-            return Err(std::io::Error::other(format!(
-                "{} exists and is not a regular file",
-                temporary.display()
-            )));
-        }
-        std::fs::remove_file(&temporary)?;
-    }
-    {
-        use std::io::Write as _;
-        let mut file = std::fs::OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .open(&temporary)?;
-        file.write_all(bytes)?;
-    }
-    std::fs::rename(&temporary, path)
+    crate::paths::write_replacing(path, bytes)
 }
 
 /// git's lines of output, split on NUL, empty without git.

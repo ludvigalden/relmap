@@ -1,0 +1,5 @@
+// Filed under a month and no day: no release record lies there.
+release notify version="1.0.9" channel=stable {
+    summary "Digest timezone fix"
+    paragraph "Digests are sent at local midnight."
+}

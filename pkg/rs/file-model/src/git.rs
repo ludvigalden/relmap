@@ -13,6 +13,29 @@ pub struct Level {
     rules: Gitignore,
 }
 
+/// A `.gitignore` or `.gitattributes` pattern as the matcher must read it
+/// to match as git does: git's wildmatch knows no braces, so `{` and `}`
+/// are characters of a name (`*.{js,ts}` names a file of that name, not
+/// two extensions). An escaped one stays as written.
+pub fn literal_braces(pattern: &str) -> std::borrow::Cow<'_, str> {
+    if !pattern.contains(['{', '}']) {
+        return std::borrow::Cow::Borrowed(pattern);
+    }
+    let mut out = String::with_capacity(pattern.len() + 2);
+    let mut escaped = false;
+    for c in pattern.chars() {
+        if escaped {
+            escaped = false;
+        } else if c == '\\' {
+            escaped = true;
+        } else if c == '{' || c == '}' {
+            out.push('\\');
+        }
+        out.push(c);
+    }
+    std::borrow::Cow::Owned(out)
+}
+
 impl Level {
     /// The rules `lines` make for the directory `dir` (`.` for the
     /// root). A line that is no valid pattern never matches, as in git.
@@ -20,7 +43,7 @@ impl Level {
         let dir = if dir.is_empty() { "." } else { dir };
         let mut builder = GitignoreBuilder::new(dir);
         for line in lines {
-            let _never_matches = builder.add_line(None, line.as_ref());
+            let _never_matches = builder.add_line(None, &literal_braces(line.as_ref()));
         }
         let rules = builder.build().unwrap_or_else(|_| Gitignore::empty());
         Level {
@@ -293,7 +316,8 @@ impl Attributes {
     /// nothing.
     pub fn new(text: &str) -> Attributes {
         let mut lines = Vec::new();
-        for line in text.lines() {
+        // git reads past a byte-order mark.
+        for line in text.strip_prefix('\u{feff}').unwrap_or(text).lines() {
             let line = line.trim();
             if line.is_empty() || line.starts_with('#') || line.starts_with('!') {
                 continue;
@@ -303,7 +327,7 @@ impl Attributes {
             };
             let words: Vec<&str> = rest.split_whitespace().collect();
             let mut builder = GitignoreBuilder::new(".");
-            if builder.add_line(None, &pattern).is_err() {
+            if builder.add_line(None, &literal_braces(&pattern)).is_err() {
                 continue;
             }
             let Ok(pattern) = builder.build() else {

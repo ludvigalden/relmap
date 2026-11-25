@@ -24,6 +24,9 @@ const LFS: &str = "lfs";
 /// One `.gitattributes` line that sets or unsets either attribute:
 /// `None` where it leaves one as it was.
 struct Rule {
+    /// The directory of the `.gitattributes` the line is in: it speaks
+    /// for what lies below it alone.
+    dir: String,
     pattern: Gitignore,
     generated: Option<bool>,
     lfs: Option<bool>,
@@ -59,7 +62,10 @@ impl Marks {
             let Ok(bytes) = fs::read(&file) else {
                 continue;
             };
-            for line in String::from_utf8_lossy(&bytes).lines() {
+            let text = String::from_utf8_lossy(&bytes);
+            // git reads past a byte-order mark.
+            let text = text.strip_prefix('\u{feff}').unwrap_or(&text);
+            for line in text.lines() {
                 if let Some(rule) = rule(dir, line) {
                     rules.push(rule);
                 }
@@ -85,7 +91,11 @@ impl Marks {
         self.rules
             .iter()
             .rev()
-            .filter(|rule| matches!(rule.pattern.matched(path, false), Match::Ignore(_)))
+            .filter(|rule| {
+                glob::below(path, &rule.dir).is_some_and(|inside| {
+                    matches!(rule.pattern.matched(inside, false), Match::Ignore(_))
+                })
+            })
             .find_map(says)
             .unwrap_or(false)
     }
@@ -96,7 +106,12 @@ impl Marks {
 /// directory; attributes have no negated pattern.
 fn rule(dir: &str, line: &str) -> Option<Rule> {
     let line = line.trim();
-    if line.is_empty() || line.starts_with('#') || line.starts_with('!') {
+    // A macro definition (`[attr]NAME …`) marks no file.
+    if line.is_empty()
+        || line.starts_with('#')
+        || line.starts_with('!')
+        || line.starts_with("[attr]")
+    {
         return None;
     }
     let (pattern, rest) = file_model::git::attribute_pattern(line)?;
@@ -115,10 +130,14 @@ fn rule(dir: &str, line: &str) -> Option<Rule> {
     if generated.is_none() && lfs.is_none() {
         return None;
     }
-    let mut builder = GitignoreBuilder::new(dir);
-    builder.add_line(None, &pattern).ok()?;
+    // Matched against the path from the file's own directory.
+    let mut builder = GitignoreBuilder::new("");
+    builder
+        .add_line(None, &file_model::git::literal_braces(&pattern))
+        .ok()?;
     let pattern = builder.build().ok()?;
     Some(Rule {
+        dir: dir.to_owned(),
         pattern,
         generated,
         lfs,

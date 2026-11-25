@@ -1,0 +1,15 @@
+change archive-link-escape {
+    summary """
+        Refuse an archive link that leaves its store entry through another link
+        """
+    category fixed
+    impact public
+    touches "pkg/rs/tool-store"
+    commit "7e68169c68f84027824ac0460e4060fc8aaf0b1c"
+    detail """
+        The check that an unpacked archive's symbolic links stay inside the entry \
+        resolved each target lexically, so t -> x/s/../.. with x/s -> .. passed while \
+        it pointed outside the entry. Each link is now resolved component by \
+        component, following the links it passes through as the kernel does.
+        """
+}

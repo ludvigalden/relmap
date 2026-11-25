@@ -16,6 +16,15 @@ pub(crate) struct Snapshot(BTreeMap<String, String>);
 /// The state of the work tree at `root`; `None` where it is no git work
 /// tree or git cannot be run: there is then nothing to compare.
 pub(crate) fn snapshot(root: &Path) -> Option<Snapshot> {
+    // A root below the work tree's top (a map in a directory of a larger
+    // repository) sees its own paths alone, and git names them from the
+    // top: the root's own prefix is taken off each.
+    let prefix = crate::git::command(root)
+        .args(["rev-parse", "--show-prefix"])
+        .output()
+        .ok()
+        .filter(|output| output.status.success())
+        .map(|output| String::from_utf8_lossy(&output.stdout).trim().to_owned())?;
     let output = crate::git::command(root)
         .args([
             "status",
@@ -23,6 +32,8 @@ pub(crate) fn snapshot(root: &Path) -> Option<Snapshot> {
             "-z",
             "--untracked-files=all",
             "--no-renames",
+            "--",
+            ".",
         ])
         .output()
         .ok()?;
@@ -34,6 +45,7 @@ pub(crate) fn snapshot(root: &Path) -> Option<Snapshot> {
         let Some(path) = entry
             .get(3..)
             .and_then(|path| std::str::from_utf8(path).ok())
+            .map(|path| path.strip_prefix(prefix.as_str()).unwrap_or(path))
         else {
             continue;
         };

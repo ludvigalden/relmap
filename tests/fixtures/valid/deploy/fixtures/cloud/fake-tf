@@ -22,8 +22,10 @@
 # instead, and with FAKE_WORKER_MISSING=1 an empty worker's answer is
 # an error that the probe's `outcome absent` reads; with
 # FAKE_CLOUD_LEAK=1 the stack's plan and output print the AWS secret
-# they were given; since comes from FAKE_CLOUD_NOW. Every call is
-# logged to $FAKE_CLOUD/calls.
+# they were given; with FAKE_CLOUD_HANG=FILE `output` writes FILE, waits
+# three seconds and then writes survived.marker beside it, so a case
+# can interrupt it and see whether it was ended; since comes from
+# FAKE_CLOUD_NOW. Every call is logged to $FAKE_CLOUD/calls.
 set -eu
 cloud=${FAKE_CLOUD:-fixtures/cloud/state}
 mkdir -p "$cloud"
@@ -58,6 +60,11 @@ live_doc() {
 }
 
 command=$1
+if [ "$command" = output ] && [ -n "${FAKE_CLOUD_HANG:-}" ]; then
+    : > "$FAKE_CLOUD_HANG"
+    sleep 3
+    : > "$(dirname "$FAKE_CLOUD_HANG")/survived.marker"
+fi
 shift
 case $command in
 seed)

@@ -2660,16 +2660,19 @@ fn choose_tools(cx: &Cx<'_>, drafts: &mut Vec<Task>, plan: &mut Plan) {
 /// by count when declared. A batch never crosses a group.
 fn batches(cx: &Cx<'_>, task: Task) -> Vec<Task> {
     let action = cx.action(&task.action);
-    let takes_members = action.form(task.form).is_some_and(|form| {
-        let direct = |argv: &[String]| {
-            argv.iter()
-                .any(|arg| arg == "{files}" || arg == "{members}")
-        };
-        direct(&form.argv)
-            || action.args.iter().any(|group| {
-                form.argv.contains(&format!("{{{}}}", group.name)) && direct(&group.argv)
-            })
-    });
+    // `{dirs}` hands an action on directories its members as `{files}`
+    // hands one on files: both are split.
+    let takes_members = action.hands_members(task.form)
+        || action.form(task.form).is_some_and(|form| {
+            let direct = |argv: &[String]| {
+                argv.iter()
+                    .any(|arg| arg == "{files}" || arg == "{members}")
+            };
+            direct(&form.argv)
+                || action.args.iter().any(|group| {
+                    form.argv.contains(&format!("{{{}}}", group.name)) && direct(&group.argv)
+                })
+        });
     if task.on == On::Repo || !takes_members || task.members.is_empty() {
         return vec![task];
     }
@@ -3491,9 +3494,10 @@ pub fn generated_outputs(decls: &Decls, index: &dyn Index) -> Vec<(String, Strin
 }
 
 /// Whether an output pattern is placed by the task's group: read from
-/// its directory (`./PATTERN`), or under its unit (`{unit.path}`).
+/// its directory (`./PATTERN`), under its unit (`{unit.path}`), or by
+/// the values a variable of the group reads (`{var.NAME}`).
 fn group_placed(pattern: &str) -> bool {
-    pattern.starts_with("./") || pattern.contains("{unit.path}")
+    pattern.starts_with("./") || pattern.contains("{unit.path}") || pattern.contains("{var.")
 }
 
 /// Output patterns with the ones relative to the task's group
@@ -3531,7 +3535,8 @@ fn expand_outputs(outputs: &[String], vars: &[(String, String)], group: &str) ->
                         value
                             .split(MANY)
                             .map(|one| {
-                                let one = one.trim_matches('/').strip_prefix("./").unwrap_or(one);
+                                let trimmed = one.trim_matches('/');
+                                let one = trimmed.strip_prefix("./").unwrap_or(trimmed);
                                 pattern.replace(&placeholder, one)
                             })
                             .collect()

@@ -297,6 +297,17 @@ case invalid-bare-version-release-dir
     errors RELMAP-PATH001
     stderr --> changelog/releases/2026/10/23/notify/1.0.1/release.kdl
 
+# A release record above any day directory is read by nothing that
+# dates releases: vet reports it, never passes over it.
+case invalid-release-not-dated
+    kind relmap
+    fixture tern
+    layer invalid/release-not-dated
+    run vet changelog
+    exit 1
+    errors RELMAP-PATH003
+    stderr release record changelog/releases/2026/10/notify-1.0.9.kdl is not at changelog/releases/YYYY/MM/DD/<slug>.kdl
+
 # Changelog configuration lives only at changelog/config.kdl.
 case invalid-config-file-name
     kind relmap
@@ -1139,6 +1150,18 @@ case identity-two-dimensions-differ
     stdout unit services/notify id - - claims [cloudflare:cf-worker=tern-notify node:node-package=@tern/notify-worker] binaries []
     errors
 
+# A worker manifest in JSONC, a block comment first, comments between
+# members and trailing commas, reads as the same identity.
+case identity-jsonc-worker
+    kind relmap
+    fixture tern
+    overlay jsonc-worker
+    layer valid/identity-two-dimensions
+    run identity services/notify
+    exit 0
+    stdout unit services/notify id - - claims [cloudflare:cf-worker=tern-notify node:node-package=@tern/notify-worker] binaries []
+    errors
+
 case identity-two-dimensions-differ-vet
     kind relmap
     fixture tern
@@ -1631,6 +1654,18 @@ case affected-category-breaking-zero-major
     stdout "stable": "0.10.0"
     stdout-lacks "bump": "major"
     stdout-lacks 1.0.0
+
+# A prerelease tag of two identifiers (rc.hot) continues its number: the
+# candidate after 1.0.1-rc.hot.1 is .2, not .1 again.
+case affected-dotted-prerelease-tag
+    kind relmap
+    fixture tern
+    layer changes/dotted-rc
+    step stub subst changelog/config.kdl prerelease="rc" prerelease="rc.hot"
+    run affected --path services/notify/src/digest.ts --impact public --category fixed
+    exit 0
+    stdout "line": "notify",
+    stdout "rc": "1.0.1-rc.hot.2"
 
 # The same category on notify, released at 1.0.0, takes the category's
 # own major bump: 2.0.0.
@@ -2682,6 +2717,19 @@ case tern-refs-check
     stdout head c0ffee0000000000000000000000000000000030
     stdout refs check total=27 resolved=27 unresolved=0 unused=0
 
+# A record no commit has added yet (a draft, before its changelog:
+# commit) that names a commit the history does not hold fails refs
+# check as a committed one does.
+case refs-check-uncommitted-record
+    kind relmap
+    fixture tern
+    layer changes/draft-broken-ref
+    in-history
+    run refs check
+    exit 1
+    stdout unresolved=1
+    stdout deadbeefdeadbeefdeadbeefdeadbeefdeadbeef
+
 # Before the correction: the four refs the squash orphaned, each with
 # the record that would resolve it, compared against the committed
 # combined expectation's refs-check parts.
@@ -3343,6 +3391,30 @@ case hook-post-merge-regenerates
     errors
     stdout wrote changelog/versions/
     stdout hook post-merge: ok touched=1
+
+# The first commit of a repository has no history for a change to
+# cover: pre-commit lets it through.
+case hook-pre-commit-first-commit
+    kind relmap
+    fixture valid/no-releases-dir
+    step git init -q -b main
+    step git add -A
+    run hook run --no-checks pre-commit
+    exit 0
+    stdout hook pre-commit: ok
+    stderr-lacks HEAD names no commit
+
+# A commit that adds a file whose name is not UTF-8 is read all the
+# same: coverage judges the history around it.
+case coverage-non-utf8-path
+    kind relmap
+    fixture valid/no-releases-dir
+    layer changes/latin1-path
+    step sh latin1.sh
+    run coverage
+    exit 0
+    stdout coverage verdict=pass
+    stderr-lacks non-UTF-8
 
 # Every hook needs git: without it each fails closed, naming git.
 case hook-pre-commit-without-git
@@ -4304,6 +4376,17 @@ case export-delivery-promotion-build
     exit 0
     errors
     written out/delivery.json expected/delivery-promotion.json
+
+# A release that reaches an earlier one by two routes, its base and the
+# prerelease it promotes, is no circle.
+case pending-promotion-two-routes
+    kind relmap
+    fixture tern
+    layer valid/promotion-two-routes
+    run pending
+    exit 0
+    stderr-lacks reaches itself
+    stdout pending 6 changes
 
 # In a repository the documents name the commit HEAD names, read from
 # .git without git: detached, and through a branch's loose ref.
@@ -6478,6 +6561,19 @@ case run-e4-all-skipped
     stdout "tests":{"passed":0,"failed":0,"skipped":2}
     stdout "state":"withheld","cause":"vacuous","exit":3
 
+# A JSON test parser that declares a total and read nothing, where the
+# build failed first, is no test run: the compiler's error is kept and
+# says why, as for a summary line.
+case run-e4-json-total-no-test-ran
+    kind relmap
+    fixture run/base
+    layer run/json-total
+    run test --only demo.suite --json
+    exit 3
+    errors RELMAP-EXE004
+    stderr no test ran; 1 finding(s) kept
+    stdout "message":"the test build does not compile"
+
 # A suite that ran no test and printed a warning executed none,
 # whatever the threshold: the warning is listed, the verdict withheld.
 case run-e4-zero-tests-with-finding
@@ -6797,6 +6893,19 @@ case run-fail-on-flag-over-map
     step stub cp variants/fail-on.kdl map/fail-on.kdl
     run check --fail-on warn
     exit 1
+
+# E7. A widened test task keeps a failing test wherever it lies, and
+# filters what else it reports as any task: a warning of a file outside
+# the request is left out.
+case run-e7-widened-test-filters-other-findings
+    kind relmap
+    fixture run/base
+    layer run/e7-tests
+    layer run/e7-tests-widened
+    run test a/f.txt --only demo.whole --json
+    exit 1
+    stdout "rule":"test-failed"
+    stdout-lacks "message":"unused value"
 
 # E7a. The request filter applies to findings, never to task status. A
 # task widened to its group whose tool failed is unverified, not clean.
@@ -7871,6 +7980,17 @@ case run-big-output-over-limit
     stdout "status":"error","cause":"output-truncated"
     stdout "state":"partial","cause":"output-truncated","exit":3
 
+# The spill file holds no more than is read back: the rest of a stream
+# that runs on is counted, not stored.
+case run-big-output-spill-bounded
+    kind program
+    fixture run/base
+    layer run/big-output
+    layer run/big-output-kept
+    run sh spill-size.sh
+    exit 0
+    stdout spill bytes: 1048576
+
 # A stream whose spill file cannot be written loses what does not fit in
 # memory: the task says so, and is withheld.
 case run-big-output-spill-lost
@@ -8020,6 +8140,31 @@ case run-adapter
     exit 1
     errors
     stdout "type":"finding","tool":"demo.stub","action":"demo.lint","rule":"adapted","severity":"warn","message":"needs-love","detail":null,"path":"src/a.txt"
+
+# An adapter declares no secret: it is handed none of those its action
+# receives.
+case run-adapter-secrets-withheld
+    kind relmap
+    fixture run/base
+    layer run/adapter
+    env DEMO_LINT_TOKEN lint-t0ken-value-4242
+    run run demo.secretive
+    exit 1
+    file-holds adapter-env.txt unset
+    file-lacks adapter-env.txt lint-t0ken
+
+# A JSON stream is read value by value, whatever white space is between
+# them: an indented first value and two values on one line are each a
+# finding.
+case run-parse-json-stream-spacing
+    kind relmap
+    fixture run/base
+    layer run/json-stream
+    run check --only demo.objs --json
+    exit 1
+    stdout "message":"first"
+    stdout "message":"second"
+    stdout "message":"third"
 
 # Parsers. An adapter that fails leaves nothing to read: the task is a
 # tool error, not a pass.
@@ -8365,16 +8510,29 @@ case run-store-gc-keeps-recent
     exit 0
     stdout store: removed=0 busy=0
 
-# `relmap store gc --older-than DAYS` removes what was not used for that long.
+# `relmap store gc --older-than DAYS` removes what was not used for that
+# long, where no lock records it.
 case run-store-gc-removes-old
+    kind relmap
+    fixture run/base
+    layer run/provision
+    step relmap tools install
+    step stub rm map.local/tools.lock.kdl
+    run store gc --older-than 0
+    exit 0
+    stdout removed entry demo.rt version 3.1.4
+    stdout store: removed=1 busy=0
+
+# An entry the local lock of the repository records stays, however old.
+case run-store-gc-keeps-locked
     kind relmap
     fixture run/base
     layer run/provision
     step relmap tools install
     run store gc --older-than 0
     exit 0
-    stdout removed entry demo.rt version 3.1.4
-    stdout store: removed=1 busy=0
+    stdout store: removed=0 busy=0
+    stdout-lacks removed entry demo.rt
 
 # `--dry-run` says what would be removed and removes nothing.
 case run-store-gc-dry-run
@@ -9109,7 +9267,8 @@ case run-fetch-changed-after-first-use
     fixture run/base
     layer run/fetch-tofu
     step relmap tools install
-    step relmap store gc --older-than 0
+    step stub rm %case%/home/.cache/relmap/store/v1/entries
+    step stub rm %case%/home/.cache/relmap/store/v1/downloads
     step stub append dist/ft #tampered
     run check
     exit 3
@@ -9137,6 +9296,21 @@ case run-fetch-unpack-tar
     run check
     exit 0
     stderr demo.lint@.  check clean
+
+# An archive with a link that leads out of the entry through another
+# link (x/s is .., t is x/s/../..: inside as written, outside as the
+# kernel follows it) installs nothing.
+case run-fetch-unpack-link-escape
+    kind relmap
+    fixture run/base
+    layer run/fetch-unpack
+    layer run/fetch-unpack-escape
+    step sh links.sh
+    step stub tgz dist/ft.tar.gz payload
+    run check
+    exit 3
+    errors RELMAP-TOOL008
+    stderr the archive has a link that leads out of the entry
 
 # Recipes. `unpack gunzip as=NAME` unpacks one compressed file.
 case run-fetch-unpack-gunzip
@@ -9260,6 +9434,28 @@ case run-store-gc-keep-built
     run store gc --keep-built 1 --older-than 9999
     exit 0
     stdout store: removed=1 busy=0
+
+# A bin run through its own tool is a circle too, refused before any
+# resolution waits on itself.
+case run-tool-cycle-via
+    kind relmap
+    fixture run/base
+    layer run/via-cycle
+    run tools install demo.loop
+    exit 3
+    stderr tools depend on each other: demo.loop -> demo.loop
+
+# A local tool lock that is there and cannot be read is never taken for
+# no lock, and never written over.
+case run-tool-lock-not-a-file
+    kind relmap
+    fixture run/base
+    layer run/provision
+    step mkdir -p map.local/tools.lock.kdl
+    run tools install
+    exit 3
+    stderr map.local/tools.lock.kdl
+    no-files-below %case%/home/.cache/relmap/store/v1/entries
 
 # Tools that need each other in a circle refuse the run.
 case run-tool-cycle
@@ -10060,6 +10256,26 @@ case run-code-path-outside-repository
     exit 2
     errors RELMAP-REQ001
     stdout "state":"vacuous","cause":"usage","exit":2
+
+# A path written absolute is the same request as the path from the
+# root, when it lies in the repository; one that lies outside is still
+# refused.
+case run-code-path-absolute-inside
+    kind relmap
+    fixture run/base
+    layer run/codes
+    run plan check %tree%/src --json
+    exit 0
+    stdout "type":"plan","verb":"check"
+    stdout-lacks is outside the repository
+
+case run-code-path-absolute-outside
+    kind relmap
+    fixture run/base
+    layer run/codes
+    run check %case% --json
+    exit 2
+    errors RELMAP-REQ001
 
 case run-code-path-missing
     kind relmap
@@ -10959,6 +11175,7 @@ case run-accept-digest-holds
     stdout "members":["vendor/pkg-linux-x64-0.2.1.tgz"]
     stdout-lacks "type":"finding"
     stderr info[RELMAP-EXE027]: core.large-files@.: accept vendor/pkg-linux-x64-0.2.1.tgz (large-file): vendored release tarball
+    stderr --> map/repo.kdl:13:5
 
 # One byte appended: the acceptance is stale, with the digest it accepts
 # and the one the file has, and the finding is reported again.
@@ -12787,6 +13004,20 @@ case libs-web-vet
     errors
     stderr-lacks RELMAP-MAP005
 
+# A .gitattributes speaks for what lies below its directory alone; the
+# first line of it, and of a .gitignore, counts past a byte-order mark;
+# and braces in a pattern are characters of a name, as in git.
+case run-attributes-nested-generated
+    kind relmap
+    fixture run/base
+    layer run/attributes-nested
+    rename gitignore .gitignore
+    rename gitattributes .gitattributes
+    rename gen/gitattributes gen/.gitattributes
+    run plan check --json --only demo.plain
+    exit 0
+    stdout "argv":["stub","echo","src/keep.txt","src/notes.txt"]
+
 case libs-web-classify
     kind relmap
     fixture run/libs/web
@@ -13912,6 +14143,45 @@ case registry-pins-from-files
     stdout tool demo.fb ok version 1.2.7
     stdout tool demo.fc ok version 1.3.0
 
+# A range read from a file that names a whole version is that version;
+# a wildcard range lets no pre-release in.
+case registry-pins-ranges-from-files
+    kind relmap
+    fixture run/base
+    layer registry/pins
+    layer registry/pins-ranges
+    step git init -q upstream
+    step git -C upstream commit -q --allow-empty -m one
+    step git -C upstream tag 1.2.0
+    step git -C upstream tag 1.2.7
+    step git -C upstream tag 1.3.0
+    step git -C upstream tag 1.4.0-rc.1
+    step git -C upstream tag 2.0.0
+    run tools install demo.fb demo.fc
+    exit 0
+    stdout tool demo.fb ok version 1.2.7
+    stdout tool demo.fc ok version 1.3.0
+
+# Frozen, a range the lock records resolves as recorded: an entry gone
+# from the store is installed again, at the recorded version.
+case registry-pins-range-frozen-reinstalls
+    kind relmap
+    fixture run/base
+    layer registry/pins
+    step git init -q upstream
+    step git -C upstream commit -q --allow-empty -m one
+    step git -C upstream tag 1.2.0
+    step git -C upstream tag 1.2.7
+    step git -C upstream tag 1.3.0
+    step git -C upstream tag 2.0.0
+    step relmap tools install demo.fc
+    step stub rm %case%/home/.cache/relmap/store/v1/entries
+    run tools install demo.fc --frozen
+    exit 0
+    errors
+    stdout tool demo.fc ok version 1.3.0
+    stdout installed
+
 # A version's parts and the tag as published name the download.
 case registry-version-parts
     kind relmap
@@ -14292,6 +14562,43 @@ case registry-multivar-plan
     run plan check --json --only demo.outs
     exit 0
     stdout "argv":["stub","echo","gen/a","gen/b"]
+
+# What a variable names as outputs is generated: an action that leaves
+# generated files alone selects none of them, however the manifest
+# spells the directories (a trailing slash, a leading ./).
+case registry-multivar-generated
+    kind relmap
+    fixture run/base
+    layer registry/multivar
+    layer registry/multivar-tags
+    run plan check --json --only demo.plain
+    exit 0
+    stdout "argv":["stub","echo","src/keep.txt"]
+    stdout-lacks gen/a/
+    stdout-lacks gen/b/
+
+# Tasks of one action that fail alike, their exit all they say, are a
+# finding each: the summary counts every one.
+case run-exit-findings-per-task
+    kind relmap
+    fixture run/base
+    layer run/world
+    layer run/exit-twice
+    run check --only demo.broken --json
+    exit 1
+    stdout "counts":{"error":3,
+
+# An action on directories that hands them as {dirs} is split by its
+# batch as one on files is: one directory per invocation here.
+case run-dirs-batched
+    kind relmap
+    fixture run/base
+    layer run/world
+    layer run/dirs-batch
+    run plan check --only demo.dirs-one --json
+    exit 0
+    stdout "id":"demo.dirs-one@crates/app#1"
+    stdout "id":"demo.dirs-one@crates/app#3"
 
 # Where a task runs: the root, a unit's root, a named directory;
 # paths in argv are relative to it, and {unit.path} is the unit's path
@@ -17599,7 +17906,8 @@ case libs-kubernetes-helm-run-without-kubeconfig
 
 # An action of the repository that declares no secret does not receive
 # an exported KUBECONFIG: helm-deploy and the cluster clients declare
-# it, so it is withheld from every other task, and the note names it.
+# it, so it is withheld from every other task, and the note names it,
+# wherever the caller's own credential variables sort it in the list.
 case libs-kubernetes-run-withheld-kubeconfig
     kind relmap
     fixture run/libs/kubernetes
@@ -17611,7 +17919,7 @@ case libs-kubernetes-run-withheld-kubeconfig
     stdout HOME=%case%/home
     stdout-lacks exported-kubeconfig
     stderr from the tasks that do not declare them:
-    stderr KUBECONFIG; --env-allow NAME passes one
+    stderr KUBECONFIG
 
 # An action of the repository that declares KUBECONFIG itself receives
 # an exported one, masked where relmap shows the value, and nothing is
@@ -18229,6 +18537,17 @@ case libs-containers-run
 # HTTP basic credentials after any user name; a credential its action
 # does not declare (OTHER_TOKEN, by the core pattern *_TOKEN) is
 # withheld, and the run says so.
+# A source whose command names `{name}` is run for each name it is
+# bound to: two secrets of one source get their own values.
+case secrets-source-per-name
+    kind relmap
+    fixture run/base
+    layer run/secrets
+    step stub cp variants/named.kdl map/named.kdl
+    run run demo.both
+    exit 0
+    file-holds both.out ALPHA_TOKEN-from-source\nBETA_TOKEN-from-source
+
 case secrets-env-redacted
     kind relmap
     fixture run/base
@@ -18406,6 +18725,20 @@ case secrets-dotenv
     stdout DEMO_API_TOKEN=*** (end)
     stdout-lacks d0tenv-t0ken
     no-file mint.log
+
+# Values too many or too long for the redaction expression are still
+# masked: the token never shows, though a long value sits beside it.
+case secrets-dotenv-redacted-long-values
+    kind relmap
+    fixture run/base
+    layer run/secrets
+    rename gitignore .gitignore
+    step sh scripts/big-dotenv.sh
+    step stub cp variants/dotenv.kdl map.local/secrets.kdl
+    run run demo.deploy
+    exit 0
+    stdout DEMO_API_TOKEN=*** (end)
+    stdout-lacks d0tenv-t0ken
 
 # A required secret no source yields, with no login of the tool, is a
 # prominent credentials-missing skip naming every source tried and the
@@ -19174,6 +19507,30 @@ case files-write
     written pkgs/one/pkg.json scenarios/oracles/pkg-one.json
     written .editorconfig scenarios/oracles/editorconfig
     file-holds pkgs/two/pkg.json "name": "two"
+
+# A file written again keeps the mode it has: an owned script stays
+# executable.
+case files-write-keeps-mode
+    kind program
+    fixture files/base
+    layer files/mode
+    run sh mode.sh
+    exit 0
+    stdout wrote .stamp
+    stdout mode kept
+
+# A whole number too large to write out stays a float once written, and
+# an escaped surrogate pair reads as its one character: the file is
+# current once written, not rewritten on every run.
+case files-big-float-current
+    kind relmap
+    fixture files/base
+    layer files/big-float
+    step relmap files
+    run files --check
+    exit 0
+    errors
+    file-holds big.json 1e17
 
 # Once written, every file is current.
 case files-check-after-write
@@ -23313,6 +23670,26 @@ case suite-run-engine-rewrites-modified-file
     errors RELMAP-EXE071
     stdout "state":"withheld","cause":"tree-modified","exit":3
 
+# The same in a repository whose map lies below the top of its git
+# work tree: git names the paths from the top, and the guard reads them
+# from the root all the same.
+case suite-run-engine-rewrites-modified-file-below-top
+    kind relmap
+    fixture run/base
+    layer run/suite-run
+    step stub cp variants/writes.kdl map/suite.kdl
+    step stub subst map/suite.kdl TARGET tracked.dat
+    step stub write tracked.dat original
+    step git -C %case%/tests init -q -b main
+    step git -C %case%/tests add -A
+    step git -C %case%/tests commit -q -m base
+    step stub write tracked.dat edited before the run
+    run test --json --no-evidence
+    exit 3
+    errors RELMAP-EXE071
+    stderr tracked-tree: the run changed the work tree: tracked.dat
+    stdout "state":"withheld","cause":"tree-modified","exit":3
+
 case suite-run-engine-rewrites-untracked-case
     kind relmap
     fixture run/base
@@ -24008,6 +24385,21 @@ case suite-select-changed-since-base
     stdout {"type":"seed","path":"worlds/two.yaml","change":"M","class":"attributed","reason":null}
     stdout "argv":["sh","tools/engine.sh","beta.case"]
     stdout "argv":["sh","tools/engine.sh","delta.case"]
+
+# A changed path git would quote for a reader (it holds a quote) is read
+# as it is.
+case suite-select-changed-quoted-path
+    kind relmap
+    fixture run/base
+    layer run/suite-select
+    step git init -q -b main
+    step git add -A
+    step git commit -q -m base
+    step stub write cases/say"so.case new
+    run test --changed --base HEAD --json --no-evidence
+    exit 0
+    errors
+    stdout {"type":"seed","path":"cases/say\"so.case","change":"A"
 
 case suite-select-changed-nothing
     kind relmap
@@ -28272,6 +28664,21 @@ case suite-engine-run-records-are-read
     stdout "state":"complete","cause":null,"exit":0
     stdout "standing":{"checks":[],"opt_outs":[]}
     file-holds handed.txt a/one.case\na/two.case\nb/three.case
+
+# A record that echoes a secret the engine was handed is kept masked, as
+# its output is, and the report shows it masked too.
+case suite-engine-run-records-masked
+    kind program
+    fixture run/base
+    layer run/suite-engine
+    env DEMO_SUITE_TOKEN suite-t0ken-secret-1234
+    step stub cp variants/token.kdl map/token.kdl
+    step stub cp recordings/leaks-token records/current
+    run sh tools/token-evidence.sh %case%/ev
+    exit 0
+    stdout exit 1
+    stdout records masked
+    stdout-lacks leak
 
 # The records are kept in the evidence tree as they were read.
 case suite-engine-run-records-are-kept
@@ -33997,6 +34404,62 @@ case scan-added-line-in-history
     stderr-lacks RELMAP-POL004  src/a.txt:1:
     stderr 1 error(s)
 
+# The history is read the same whatever the repository's git config:
+# diff headers without prefixes are not taken for no file.
+case scan-added-line-in-history-noprefix
+    kind relmap
+    fixture scan/base
+    overlay ticket
+    step stub cp variants/gitignore .gitignore
+    step git init -q -b main
+    step git config diff.noprefix true
+    step git add -A
+    step git commit -q -m base
+    step stub cp variants/ticket.txt src/a.txt
+    step git commit -q -am add
+    step stub write src/a.txt hello
+    step git commit -q -am drop
+    run check --only scan
+    exit 1
+    stderr adds src/a.txt:1: ticket matches "TKT-12"
+    stderr 1 error(s)
+
+# A path git quotes in a diff header (it holds a quote) is named as it
+# is, its escapes read.
+case scan-added-line-in-history-quoted-path
+    kind relmap
+    fixture scan/base
+    overlay ticket
+    step stub cp variants/gitignore .gitignore
+    step git init -q -b main
+    step git add -A
+    step git commit -q -m base
+    step stub cp variants/ticket.txt src/say"so.txt
+    step git add -A
+    step git commit -q -m add
+    step stub rm src/say"so.txt
+    step git commit -q -am drop
+    run check --only scan
+    exit 1
+    stderr adds src/say"so.txt:1: ticket matches "TKT-12"
+
+# A root commit's lines are read though log.showRoot is off.
+case scan-root-commit-without-show-root
+    kind relmap
+    fixture scan/base
+    overlay ticket
+    step stub cp variants/gitignore .gitignore
+    step stub cp variants/ticket.txt src/a.txt
+    step git init -q -b main
+    step git config log.showRoot false
+    step git add -A
+    step git commit -q -m base
+    step stub write src/a.txt hello
+    step git commit -q -am drop
+    run check --only scan
+    exit 1
+    stderr adds src/a.txt:1: ticket matches "TKT-12"
+
 # A pattern disabled everywhere, with its reason said.
 case scan-disable-everywhere
     kind relmap
@@ -34929,6 +35392,25 @@ case deploy-probe-prepare
     file-holds fixtures/prepared/api-image@api-run/production/plan serial=38\nversion=3.0.0\nbuild=blake3:aa4d609a9b24c7e5b915b4b83d53d15ea2d9f32a0c669c4bf8f74783ebad35c2
     file-holds fixtures/prepared/api-image@api-run/production/prepared.json "path": "api-image@api-run/production/plan"
     file-holds fixtures/prepared/api-image@api-run/production/plan.txt Plan: terraform_data.relmap 2.7.0 -> 3.0.0
+
+# A deploy interrupted while its tool runs ends the tool's process
+# group before it exits: nothing of the form outlives relmap.
+case deploy-probe-interrupted
+    kind relmap
+    fixture tern
+    overlay sealed-releases
+    layer valid/deploy
+    layer contract/deploy at=expected/contract
+    in-history
+    remote-tags fixtures/deploy-tags.txt
+    step sh fixtures/cloud/fake-tf seed run/production 2.7.0 blake3:5ccee6ca2564d2f36493e4c2075983fe9fb5fb52ad47cc53d208db97f910c9cf 2026-11-20T10:02:00Z 38 tern-api
+    env FAKE_CLOUD_HANG %tree%/hang.marker
+    signal INT hang.marker
+    settle 4
+    run deploy probe --env production --now 2026-11-22T11:58:05Z
+    exit 3
+    stderr interrupted
+    no-file survived.marker
 
 # Nothing deployed: the stack's {} output and the worker's "no such
 # worker" error, read by outcome absent.

@@ -253,7 +253,11 @@ pub fn problems(
     for task in tasks {
         for acceptance in &task.acceptances {
             use crate::outcome::AcceptState;
-            let at = site(&task.action, &task.id);
+            let at = if acceptance.site.is_empty() {
+                site(&task.action, &task.id)
+            } else {
+                acceptance.site.clone()
+            };
             let line = match &acceptance.state {
                 AcceptState::Accepted { rules } => diagnostics::render(
                     diagnostics::Level::Info,

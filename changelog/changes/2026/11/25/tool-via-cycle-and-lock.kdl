@@ -1,0 +1,17 @@
+change tool-via-cycle-and-lock {
+    summary "Refuse a bin run through its own tool, and a lock that does not read"
+    category fixed
+    impact public
+    touches "pkg/rs/tool-store"
+    commit "ebc8de6d4d9cdfcfd912870f7ab5adfa99fca6ae"
+    commit "063535cab83453c685ba14af414b6292e3cba062"
+    detail """
+        A bin with via= that leads back to its own tool deadlocked resolution; the \
+        store's graph check now follows via edges, so it is refused as a cycle \
+        (RELMAP-TOOL013). A local tool lock that exists but cannot be read (a \
+        directory, or a file without read permission) was read as empty and then \
+        overwritten; it is now refused as lock-unreadable. A lock whose directory \
+        map.local cannot hold, because a file stands where the directory would be, \
+        still reads as no lock.
+        """
+}

@@ -1,0 +1,13 @@
+change generator-variable-outputs {
+    summary "Own the outputs a generator's variable names, however they are spelled"
+    category fixed
+    impact public
+    touches "pkg/rs/run-model"
+    commit "9f81b955a118d6af6e3511c0eaf9920d2a3411e7"
+    detail """
+        A generator's outputs written as {var.NAME} owned nothing unless the value \
+        began with ./: a value of dist or dist/ gave patterns that matched no file, so \
+        nothing was tagged generated. The value is now normalised the way a written \
+        output is.
+        """
+}

@@ -768,9 +768,9 @@ fn shown(root: &Path, path: &Path) -> String {
 
 /// The branch HEAD names, when it is on one.
 fn head_branch(root: &Path) -> Option<String> {
-    let output = std::process::Command::new("git")
+    let output = crate::git::command(root)
         .args(["symbolic-ref", "--quiet", "--short", "HEAD"])
-        .current_dir(root)
+        .stdin(std::process::Stdio::null())
         .output()
         .ok()?;
     output

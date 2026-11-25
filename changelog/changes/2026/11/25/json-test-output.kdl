@@ -1,0 +1,15 @@
+change json-test-output {
+    summary "Read every value of a JSON stream, and a failed test build as no tests"
+    category fixed
+    impact public
+    touches "pkg/rs/run-model"
+    commit "279417ef5b3fbf4162778f1526448cf7503060d4"
+    commit "bbf7633eb3f514608340fcb0add31890f4373dae"
+    detail """
+        A JSON stream parser lost an indented first value, or a second value on the \
+        same line. Whitespace before each value is now skipped. A JSON test parser \
+        with a total read output that has no total and no tests, such as a test build \
+        that failed, as unparseable-output; it now reads it as no test run, keeping \
+        the compiler's findings.
+        """
+}

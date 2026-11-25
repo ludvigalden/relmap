@@ -5,7 +5,7 @@ use std::cmp::Ordering;
 use std::fmt;
 
 use crate::config::Settled;
-use crate::releases::{Release, Releases};
+use crate::releases::Releases;
 
 /// A parsed `MAJOR.MINOR.PATCH[-PRERELEASE]`, ordered by SemVer 2.0
 /// precedence. Recorded versions carry no build metadata.
@@ -35,23 +35,7 @@ impl Version {
             return None;
         }
         let pre = match pre {
-            Some(pre) => pre
-                .split('.')
-                .map(|part| {
-                    if part.is_empty() {
-                        None
-                    } else if part.bytes().all(|byte| byte.is_ascii_digit()) {
-                        numeric(part).map(Identifier::Numeric)
-                    } else if part
-                        .bytes()
-                        .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-')
-                    {
-                        Some(Identifier::Alphanumeric(part.to_owned()))
-                    } else {
-                        None
-                    }
-                })
-                .collect::<Option<Vec<_>>>()?,
+            Some(pre) => identifiers(pre)?,
             None => Vec::new(),
         };
         Some(Self { core, pre })
@@ -91,40 +75,70 @@ impl Version {
         }
     }
 
-    /// The number this version carries as `<tag>.<number>`, when its
-    /// whole prerelease part is exactly that.
-    pub fn prerelease_number(&self, tag: &str) -> Option<u64> {
-        match self.pre.as_slice() {
-            [Identifier::Alphanumeric(name), Identifier::Numeric(number)] if name == tag => {
-                Some(*number)
-            }
-            _ => None,
+    /// The release core alone, without a prerelease part.
+    fn without_prerelease(&self) -> Self {
+        Self {
+            core: self.core,
+            pre: Vec::new(),
         }
     }
 
-    /// This version's release core opening the prerelease `<tag>.<number>`.
-    pub fn with_prerelease(&self, tag: &str, number: u64) -> Self {
-        Self {
+    /// The number this version carries as `<tag>.<number>`, when its
+    /// whole prerelease part is exactly that; a tag may itself be of
+    /// several identifiers (`rc.hot`).
+    pub fn prerelease_number(&self, tag: &str) -> Option<u64> {
+        let tag = identifiers(tag)?;
+        let (Identifier::Numeric(number), named) = self.pre.split_last()? else {
+            return None;
+        };
+        (named == tag.as_slice()).then_some(*number)
+    }
+
+    /// This version's release core opening the prerelease
+    /// `<tag>.<number>`; `None` for a tag that is no prerelease part.
+    pub fn with_prerelease(&self, tag: &str, number: u64) -> Option<Self> {
+        let mut pre = identifiers(tag)?;
+        pre.push(Identifier::Numeric(number));
+        Some(Self {
             core: self.core,
-            pre: vec![
-                Identifier::Alphanumeric(tag.to_owned()),
-                Identifier::Numeric(number),
-            ],
-        }
+            pre,
+        })
     }
 }
 
 impl fmt::Display for Version {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(f, "{}.{}.{}", self.core[0], self.core[1], self.core[2])?;
-        for part in &self.pre {
+        for (at, part) in self.pre.iter().enumerate() {
+            f.write_str(if at == 0 { "-" } else { "." })?;
             match part {
-                Identifier::Numeric(number) => write!(f, ".{number}")?,
-                Identifier::Alphanumeric(name) => write!(f, "-{name}")?,
+                Identifier::Numeric(number) => write!(f, "{number}")?,
+                Identifier::Alphanumeric(name) => f.write_str(name)?,
             }
         }
         Ok(())
     }
+}
+
+/// The dot-separated identifiers of a prerelease part; `None` where one
+/// is empty or holds what an identifier cannot.
+fn identifiers(text: &str) -> Option<Vec<Identifier>> {
+    text.split('.')
+        .map(|part| {
+            if part.is_empty() {
+                None
+            } else if part.bytes().all(|byte| byte.is_ascii_digit()) {
+                numeric(part).map(Identifier::Numeric)
+            } else if part
+                .bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-')
+            {
+                Some(Identifier::Alphanumeric(part.to_owned()))
+            } else {
+                None
+            }
+        })
+        .collect()
 }
 
 /// How a change raises a line's version.
@@ -191,12 +205,15 @@ pub fn next_on(
                         && stable_core.is_none_or(|stable| version.core() > stable)
                 })
                 .map(|version| version.core());
-            match open {
-                Some(core) if core >= base.core() => Some(format!(
+            match (open, latest_stable) {
+                // Before a first stable release there is nothing to
+                // hotfix: the open core is what stable takes next.
+                (Some(core), None) if core >= base.core() => Some(spell_core(core)),
+                (Some(core), Some(stable)) if core >= base.core() => Some(format!(
                     "{} (promote) or {} (hotfix from {})",
                     spell_core(core),
                     base,
-                    latest_stable.map_or(initial, Release::version)
+                    stable.version()
                 )),
                 _ => Some(base.to_string()),
             }
@@ -209,9 +226,16 @@ pub fn next_on(
                 && version.core() >= base.core()
                 && let Some(number) = version.prerelease_number(tag)
             {
-                return Some(version.with_prerelease(tag, number + 1).to_string());
+                return version
+                    .with_prerelease(tag, number + 1)
+                    .map(|next| next.to_string());
             }
-            Some(format!("{base}-{tag}.1"))
+            // The bump's core opens the prerelease, whatever prerelease
+            // an initial version carries; a tag that is no prerelease
+            // part (a template not filled in here) says no version.
+            base.without_prerelease()
+                .with_prerelease(tag, 1)
+                .map(|next| next.to_string())
         }
     }
 }

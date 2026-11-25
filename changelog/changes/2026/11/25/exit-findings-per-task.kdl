@@ -1,0 +1,12 @@
+change exit-findings-per-task {
+    summary "Count each task's exit failure as a finding of its own"
+    category fixed
+    impact public
+    touches "pkg/rs/run-model"
+    commit "d2bda6f725c1a967228f0d40b5a146287f6d5396"
+    detail """
+        Two tasks of one action that failed alike, with only their exit status to \
+        show, gave findings that were merged into one. Each exit finding now names the \
+        task it comes from.
+        """
+}

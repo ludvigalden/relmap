@@ -407,7 +407,11 @@ pub fn decode(bytes: &[u8], period: &Period, identity: Compat) -> Result<Lock, I
             "the body differs from the digest its header stores".to_owned(),
         ));
     }
-    let body = rkyv::from_bytes::<Body, rkyv::rancor::Error>(body)
+    // The archive is validated where its types are aligned; the bytes
+    // of a file read whole carry no such promise at the body's offset.
+    let mut aligned = rkyv::util::AlignedVec::<16>::with_capacity(body.len());
+    aligned.extend_from_slice(body);
+    let body = rkyv::from_bytes::<Body, rkyv::rancor::Error>(&aligned)
         .map_err(|error| corrupt(format!("the archived body does not validate: {error}")))?;
     if body.family != period.family() || body.period != period.period() {
         return Err(corrupt(format!(

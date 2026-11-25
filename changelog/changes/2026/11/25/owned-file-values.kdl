@@ -1,0 +1,8 @@
+change owned-file-values {
+    summary "Keep large whole floats floats, and pair only real surrogates"
+    category fixed
+    impact public
+    touches "pkg/rs/file-model"
+    commit "4b3106ca67e869be1352e4df52004b2883b89743"
+    detail #"A float of 1e16 or more with no fraction was written as an integer, so the owned file holding it was never current and was refused as foreign. Such floats are now written in exponent form. A JSON \uD83D escape followed by an escape that is not a low surrogate consumed that escape; a surrogate is now paired only with a low surrogate, and \u takes exactly four hex digits."#
+}

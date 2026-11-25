@@ -1,0 +1,13 @@
+change guard-below-top {
+    summary "Guard the tree of a map below the top of its git work tree"
+    category fixed
+    impact public
+    touches "tools/relmap"
+    commit "c5e073f6672af839fe3edba9ec0f2afbd95e79f2"
+    detail """
+        For a map below the top level of its git work tree, the tracked-write guard \
+        joined git's porcelain paths to the map's root, so every change went unseen. \
+        It now reads the status of the map's directory alone and strips the prefix git \
+        reports.
+        """
+}

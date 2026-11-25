@@ -1,0 +1,14 @@
+change owned-file-writes {
+    summary "Keep an owned file's permissions when relmap writes it again"
+    category fixed
+    impact public
+    touches "tools/relmap"
+    commit "d562d8ec3ee10815e539f074c239ac3e807b6ccd"
+    detail """
+        relmap replaced owned files, map edits, exports and forced saves through four \
+        atomic-write helpers of uneven care, and none kept the file's mode, so an \
+        executable owned file came back without its execute bit. One helper now writes \
+        them all: it keeps the replaced file's permissions, refuses a temporary path \
+        that is not a regular file, and removes its temporary file when the write fails.
+        """
+}

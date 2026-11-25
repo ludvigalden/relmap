@@ -1,0 +1,13 @@
+change deploy-interrupt {
+    summary "End a deploy form's processes and release its secrets on an interrupt"
+    category fixed
+    impact public
+    touches "pkg/rs/run-exec"
+    commit "b833cc948c02dc681e4c5c15cd32764dc636e730"
+    detail """
+        A deploy interrupted by ^C left the form's tool running in its own process \
+        group, with the secrets minted for it unreleased. The form's processes are now \
+        ended, its secrets released, the form reported refused as interrupted, and the \
+        deploy exits 3.
+        """
+}

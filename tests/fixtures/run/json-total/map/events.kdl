@@ -1,0 +1,26 @@
+// A test tool that writes a JSON event per test and a summary record,
+// whose build failed before any test ran: it wrote a compiler error and
+// no record at all.
+repo demo {
+    parser events format=json framing=lines {
+        test {
+            key "test"
+            status "status"
+            map ok passed
+            map fail failed
+        }
+        total {
+            where "type" equals="summary"
+            total "count"
+        }
+    }
+    action suite kind=test tool=demo.stub {
+        on repo
+        run "stub" "replay" "replay/broken" {
+            ok 0
+            findings 1
+            parse demo.gcc
+            parse demo.events
+        }
+    }
+}

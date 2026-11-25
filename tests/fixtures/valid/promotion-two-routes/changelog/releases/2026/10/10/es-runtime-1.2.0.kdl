@@ -1,0 +1,12 @@
+// Stable 1.2.0 on the first beta, promoting the second: both lead to
+// the first beta, which is reached twice and is no circle.
+release es-runtime version="1.2.0" channel=stable {
+    summary "Streaming results"
+    paragraph "Results stream from tern as it produces them."
+    base "1.2.0-beta.1"
+    promotes "1.2.0-beta.2"
+    compat tern ">=0.3.0 <0.5.0"
+    section added {
+        item "Stream results as tern produces them" covers=runtime-stream-api
+    }
+}

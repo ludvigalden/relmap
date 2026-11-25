@@ -1,0 +1,15 @@
+// A check per package that fails alike in each: its exit is all it
+// says, and each failure is a finding of its own.
+repo demo {
+    parser exited format=exit
+    action broken kind=lint tool=demo.stub {
+        on units {
+            kinds pkg
+        }
+        check "stub" "exit" "1" {
+            ok 0
+            findings 1
+            parse demo.exited
+        }
+    }
+}

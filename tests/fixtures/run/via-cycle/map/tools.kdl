@@ -1,0 +1,10 @@
+// A tool whose executable is run by the tool itself: resolving it would
+// wait on itself.
+repo demo {
+    tool loop {
+        provide recipe {
+            run "sh" "-c" "mkdir -p \"$1\" && echo 'echo loop' > \"$1/loop.sh\"" "sh" "{prefix}"
+            bin loop "loop.sh" via=demo.loop
+        }
+    }
+}

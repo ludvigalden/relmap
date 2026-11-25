@@ -839,6 +839,10 @@ fn same_commit_code(run: &mut Run) -> Step {
 /// commits come before their changelog commit; a staged release record
 /// whose line holds an uncovered commit is refused.
 fn staged_coverage(run: &mut Run) -> Step {
+    // Before the first commit there is no history for a change to cover.
+    if !crate::git::head_is_born(&run.root) {
+        return Step::Next;
+    }
     let releases = match run.staged_records(RELEASES) {
         Ok(found) => found,
         Err(exit) => return Step::Stop(exit),
@@ -931,6 +935,11 @@ fn locks(run: &mut Run) -> Step {
 /// Step 7: every per-version file derived in memory; only the files
 /// whose bytes differ are written, and orphans are deleted.
 fn regenerate(run: &mut Run) -> Step {
+    // Release state is read from history, and before the first commit
+    // there is none: the files it makes are made at the next commit.
+    if !crate::git::head_is_born(&run.root) {
+        return Step::Next;
+    }
     let session = Session::new(Some(run.root.clone()), run.indexing, Families::All);
     let plan = match map::plan(&session) {
         Ok(plan) => plan,

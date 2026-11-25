@@ -1,0 +1,11 @@
+// A lint that leaves generated files alone: what the generator's
+// outputs name, by the values its variable reads, is generated.
+repo demo {
+    action plain kind=lint tool=demo.stub {
+        on files {
+            classes text
+            not-tags generated
+        }
+        check "stub" "echo" "{files}"
+    }
+}

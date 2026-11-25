@@ -226,14 +226,57 @@ struct Commit {
     files: Vec<(String, Vec<(u32, String)>)>,
 }
 
-/// The path of a `+++ ` header line: `None` for `/dev/null`.
+/// The path of a `+++ ` header line: `None` for `/dev/null`. git quotes
+/// a path that holds a quote, a backslash or a control character, with
+/// C escapes, octal ones for bytes outside ASCII.
 fn header_path(rest: &str) -> Option<String> {
     let rest = rest.trim_end();
-    let unquoted = rest
+    let path = match rest
         .strip_prefix('"')
         .and_then(|inner| inner.strip_suffix('"'))
-        .unwrap_or(rest);
-    unquoted.strip_prefix("b/").map(str::to_owned)
+    {
+        Some(quoted) => c_unquote(quoted),
+        None => rest.to_owned(),
+    };
+    path.strip_prefix("b/").map(str::to_owned)
+}
+
+/// The text of a C-quoted name git writes, its escapes read.
+fn c_unquote(quoted: &str) -> String {
+    let bytes = quoted.as_bytes();
+    let mut out: Vec<u8> = Vec::with_capacity(bytes.len());
+    let mut at = 0;
+    while at < bytes.len() {
+        if bytes[at] != b'\\' || at + 1 >= bytes.len() {
+            out.push(bytes[at]);
+            at += 1;
+            continue;
+        }
+        let next = bytes[at + 1];
+        let octal = bytes
+            .get(at + 1..at + 4)
+            .filter(|digits| digits.iter().all(|digit| (b'0'..=b'7').contains(digit)));
+        if let Some(digits) = octal {
+            let value = digits
+                .iter()
+                .fold(0u32, |value, digit| value * 8 + u32::from(digit - b'0'));
+            out.push(u8::try_from(value).unwrap_or(b'?'));
+            at += 4;
+            continue;
+        }
+        out.push(match next {
+            b'n' => b'\n',
+            b't' => b'\t',
+            b'r' => b'\r',
+            b'a' => 7,
+            b'b' => 8,
+            b'f' => 12,
+            b'v' => 11,
+            other => other,
+        });
+        at += 2;
+    }
+    String::from_utf8_lossy(&out).into_owned()
 }
 
 /// The added lines of a commit's patch (all of a root commit's lines),
@@ -299,9 +342,20 @@ fn read_commit(root: &Path, sha: &str) -> Option<Commit> {
     let patch = git(
         root,
         &[
+            // What is read is fixed here, never by the user's config: the
+            // a/ and b/ prefixes the headers are read by, and a root
+            // commit's diff, which log.showRoot=false would leave out.
             "-c",
             "core.quotePath=false",
+            "-c",
+            "diff.noprefix=false",
+            "-c",
+            "diff.mnemonicPrefix=false",
+            "-c",
+            "log.showRoot=true",
             "show",
+            "--src-prefix=a/",
+            "--dst-prefix=b/",
             "--format=",
             if merge { "--cc" } else { "--patch" },
             "--unified=0",

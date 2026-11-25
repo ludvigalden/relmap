@@ -1,0 +1,18 @@
+// A tool that writes JSON values one after another: the first indented,
+// two on one line, a log line between them.
+repo demo {
+    parser objs format=json framing=stream {
+        path "path"
+        message "msg"
+    }
+    action objs kind=lint tool=demo.stub {
+        on files {
+            classes text
+        }
+        check "stub" "replay" "replay/objs" "{files}" {
+            ok 0
+            findings 1
+            parse demo.objs
+        }
+    }
+}

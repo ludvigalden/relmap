@@ -171,6 +171,17 @@ pub(crate) fn is_pre(version: &str) -> bool {
     !Parts::parse(version).pre.is_empty()
 }
 
+/// Whether a word of a range writes a pre-release part: `1.2.3-rc.1`
+/// does; a wildcard (`1.x`, `1.*`, `*`) is no pre-release and lets
+/// none in.
+fn written_pre(word: &str) -> bool {
+    let pre = Parts::parse(word).pre;
+    !pre.is_empty()
+        && !pre
+            .split('.')
+            .all(|part| part == "*" || part.eq_ignore_ascii_case("x"))
+}
+
 /// Orders versions: numbers first, then a release above its
 /// pre-releases, pre-releases by their dot parts (numbers as numbers),
 /// then the build.
@@ -251,7 +262,7 @@ impl Range {
                 }
             }
             for word in &joined {
-                pre |= is_pre(word.trim_start_matches(['^', '~', '>', '<', '=']));
+                pre |= written_pre(word.trim_start_matches(['^', '~', '>', '<', '=']));
                 bounds.extend(
                     Self::term(word).ok_or_else(|| {
                         format!("`{text}` is not a range of versions (at `{word}`)")
@@ -263,6 +274,9 @@ impl Range {
         Ok(Self { alternatives, pre })
     }
 
+    /// The bounds one word of a range sets. A wildcard ends the
+    /// numbers (`1.2.x`, `20.11.1.x`), and what is written before it is
+    /// a prefix, however many numbers that is.
     fn term(word: &str) -> Option<Vec<Bound>> {
         let at = |op, inclusive, version: String| Bound {
             op,
@@ -293,8 +307,10 @@ impl Range {
         // The written numbers, up to a wildcard.
         let core = rest.split(['-', '+']).next().unwrap_or(rest);
         let mut numbers: Vec<u64> = Vec::new();
+        let mut wildcard = false;
         for part in core.split('.') {
             if part == "*" || part.eq_ignore_ascii_case("x") {
+                wildcard = true;
                 break;
             }
             numbers.push(part.parse().ok()?);
@@ -302,13 +318,19 @@ impl Range {
         if numbers.is_empty() {
             return None;
         }
-        let exact = rest.to_owned();
         let join = |numbers: &[u64]| {
             numbers
                 .iter()
                 .map(u64::to_string)
                 .collect::<Vec<_>>()
                 .join(".")
+        };
+        // A bound is the written numbers, never a wildcard: `>=1.x` is
+        // `>=1`.
+        let exact = if wildcard {
+            join(&numbers)
+        } else {
+            rest.to_owned()
         };
         // The first version past a prefix: 1.2 -> 1.3, 1 -> 2.
         let next = |len: usize| {
@@ -318,7 +340,7 @@ impl Range {
             }
             join(&upper)
         };
-        let partial = numbers.len() < 3 && !rest.contains(['-', '+']);
+        let partial = (numbers.len() < 3 || wildcard) && !rest.contains(['-', '+']);
         Some(match op {
             ">=" => vec![at(Ordering::Greater, true, exact)],
             ">" if partial => vec![at(Ordering::Greater, true, next(numbers.len()))],
@@ -579,7 +601,7 @@ impl Store {
             .map_err(|e| Fail::hard(Failure::InstallFailed, format!("staging: {e}")))?;
         let out = tmp.join(format!(
             "doc.{}.{}",
-            std::process::id(),
+            crate::store::writer(),
             crate::hash::blake3_text(url).get(..12).unwrap_or("x")
         ));
         let result = self.download(tool, &crate::recipe::mirrored(self, url), &out);

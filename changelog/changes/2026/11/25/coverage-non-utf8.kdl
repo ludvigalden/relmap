@@ -1,0 +1,12 @@
+change coverage-non-utf8 {
+    summary "Read a path or subject that is not UTF-8 in coverage"
+    category fixed
+    impact public
+    touches "pkg/rs/changelog-model" "tools/relmap"
+    commit "02ed014a73eb16d1ca5a31b85e0614465e692e76"
+    detail """
+        One commit whose path or subject is not UTF-8 broke coverage for every later \
+        commit. Git's output is now read lossily. Deploy's two direct git calls also \
+        use the shared git command, which never waits on a credential prompt.
+        """
+}

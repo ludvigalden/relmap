@@ -1,0 +1,9 @@
+// Drafted and not yet committed, naming a commit this repository does
+// not hold.
+change drafted-elsewhere {
+    summary "Name a commit the history does not hold"
+    category fixed
+    impact internal
+    touches "pkg/rs/ledger"
+    commit "deadbeefdeadbeefdeadbeefdeadbeefdeadbeef"
+}

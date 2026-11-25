@@ -1,0 +1,12 @@
+change tool-staging-per-writer {
+    summary "Stage tool downloads and version listings under a name of each writer"
+    category fixed
+    impact public
+    touches "pkg/rs/tool-store"
+    commit "a96e88f2c0803187a199edb7b7b5cc7b1b72e619"
+    detail """
+        Staged downloads, version listings and checkout records were named by process \
+        id alone, so two resolutions in one process could write the same staging file. \
+        Each writer now takes a name of its own.
+        """
+}

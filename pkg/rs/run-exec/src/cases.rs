@@ -179,10 +179,11 @@ pub(crate) fn run(
         cancel,
     );
     // A protocol-speaking engine writes its records to a file of its
-    // own: nothing it prints is read for them.
+    // own: nothing it prints is read for them. What it writes there is
+    // masked as its output is, before anything reads or keeps it.
     let written = batch.protocol.then(|| {
         std::fs::read(dirs.scratch.join(cases::RECORDS_FILE))
-            .map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
+            .map(|bytes| cx.vault.redactor().text(&String::from_utf8_lossy(&bytes)))
             .unwrap_or_default()
     });
     if let Some(evidence) = cx.evidence {

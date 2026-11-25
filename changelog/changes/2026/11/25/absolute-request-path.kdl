@@ -1,0 +1,11 @@
+change absolute-request-path {
+    summary "Take an absolute request path that lies inside the repository"
+    category fixed
+    impact public
+    touches "pkg/rs/run-model" "tools/relmap"
+    commit "22045213bd20f9d6071cb54d532fab075f8c79e3"
+    detail """
+        An absolute path given to a run inside the repository was refused as outside \
+        it. It is now read relative to the repository root.
+        """
+}

@@ -1,0 +1,12 @@
+change hook-first-commit {
+    summary "Let a repository's first commit through pre-commit"
+    category fixed
+    impact public
+    touches "context" "tools/relmap"
+    commit "4764ebf78748f72009ea8b9e53c3e6585af125c5"
+    detail """
+        pre-commit refused the first commit of any repository with a changelog/ \
+        because HEAD names no commit. Before a first commit it now skips staged \
+        coverage and the regeneration of version files, which the next commit writes.
+        """
+}

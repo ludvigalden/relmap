@@ -26,9 +26,18 @@ pub fn values(text: &str, framing: Framing) -> Result<Vec<Value>, ParseError> {
             }
         }
         Framing::Stream => {
+            // Values one after another, white space between them, on a
+            // line of their own or not; a line that holds none (a log
+            // line) is passed over.
             let bytes = text.as_bytes();
             let mut at = 0;
-            while at < bytes.len() {
+            loop {
+                while at < bytes.len() && matches!(bytes[at], b' ' | b'\t' | b'\r' | b'\n') {
+                    at += 1;
+                }
+                if at >= bytes.len() {
+                    break;
+                }
                 if matches!(bytes[at], b'{' | b'[') {
                     let mut stream =
                         serde_json::Deserializer::from_str(&text[at..]).into_iter::<Value>();
@@ -41,9 +50,6 @@ pub fn values(text: &str, framing: Framing) -> Result<Vec<Value>, ParseError> {
                 match text[at..].find('\n') {
                     Some(newline) => at += newline + 1,
                     None => break,
-                }
-                while at < bytes.len() && matches!(bytes[at], b' ' | b'\t' | b'\r' | b'\n') {
-                    at += 1;
                 }
             }
         }
@@ -304,7 +310,16 @@ pub fn parse(
         parsed.tests.push(record);
     }
     if parser.json_total.is_some() {
+        // As the lines parser judges its summary line: nothing read and
+        // no total is no test run (a build that failed first), which the
+        // other parsers' findings may explain; tests and no total is
+        // output relmap cannot vouch for.
         match reported {
+            None if parsed.tests.is_empty() => {
+                return Err(ParseError::NoTestRan(
+                    "the tool printed no record where its parser declares a total".to_string(),
+                ));
+            }
             None => {
                 return Err(ParseError::Unreadable(
                     "the tool printed no record where its parser declares a total".to_string(),

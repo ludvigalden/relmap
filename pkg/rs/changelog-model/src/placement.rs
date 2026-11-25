@@ -13,8 +13,8 @@ use crate::rewrites::Rewrites;
 
 /// Every record `index` holds outside a date directory, and every date
 /// directory that names no calendar day. A change or rewrite document
-/// belongs at `<family>/YYYY/MM/DD/<slug>.kdl`; the day of a release
-/// record's directories must exist too. No git is read.
+/// belongs at `<family>/YYYY/MM/DD/<slug>.kdl`; a release record lies
+/// at or below the directory of a day that exists. No git is read.
 pub fn placement(index: &Index) -> Vec<Problem> {
     let mut problems = Vec::new();
     for entry in index.entries() {
@@ -37,7 +37,9 @@ pub fn placement(index: &Index) -> Vec<Problem> {
             Some(_) if flat && parts.len() != 5 => {
                 problems.push(not_dated(entry.path(), family, &shown))
             }
-            None if flat => problems.push(not_dated(entry.path(), family, &shown)),
+            // A release with no day above it is read by nothing that
+            // dates releases: it is reported, never passed over.
+            None => problems.push(not_dated(entry.path(), family, &shown)),
             _ => {}
         }
     }
@@ -46,10 +48,10 @@ pub fn placement(index: &Index) -> Vec<Problem> {
 }
 
 fn not_dated(path: &Path, family: Family, shown: &str) -> Problem {
-    let what = if family == Family::Changes {
-        "change"
-    } else {
-        "rewrite"
+    let what = match family {
+        Family::Changes => "change",
+        Family::Releases => "release",
+        _ => "rewrite",
     };
     Problem::new(
         path.to_path_buf(),

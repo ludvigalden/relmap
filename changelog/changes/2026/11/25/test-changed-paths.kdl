@@ -1,0 +1,12 @@
+change test-changed-paths {
+    summary "Read test --changed paths whole and unmerged paths as changed"
+    category fixed
+    impact public
+    touches "tools/relmap"
+    commit "78fefe6550a3e14605b67259cceafef41707e6b6"
+    detail """
+        test --changed split git's status on whitespace, so a path git quotes was \
+        misread, and an unmerged path refused the run. Status and file lists are now \
+        read NUL-separated, and an unmerged path counts as modified.
+        """
+}

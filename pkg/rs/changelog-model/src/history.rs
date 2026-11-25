@@ -56,7 +56,10 @@ pub fn changed(
         command: DIFF_TREE.to_owned(),
         detail,
     };
-    let text = String::from_utf8(output).map_err(|_| unreadable("non-UTF-8 output".to_owned()))?;
+    // A path or subject that is not UTF-8 is read with its bytes
+    // replaced, never refused: the separators are ASCII, and one odd
+    // name must not stop every later coverage.
+    let text = String::from_utf8_lossy(&output);
     let mut found = BTreeMap::new();
     for record in text.split('\u{1}').filter(|record| !record.is_empty()) {
         let mut fields = record.split('\0');

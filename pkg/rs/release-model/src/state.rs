@@ -267,5 +267,8 @@ fn carried(
     for deferred in release.deferred() {
         slugs.remove(deferred);
     }
+    // `seen` is the path walked to here: a record two routes reach (a
+    // base and a promoted prerelease that share one) is no circle.
+    seen.remove(release.version());
     Ok(slugs)
 }

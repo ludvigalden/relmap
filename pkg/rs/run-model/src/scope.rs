@@ -75,8 +75,41 @@ fn routed(index: &dyn Index, inputs: &GlobSet, path: &str) -> bool {
         .any(|glob| glob.matches(&inside) || (glob.prefix() != "." && under(glob.prefix(), path)))
 }
 
+/// An absolute path as a path from the repository `root`, when it lies
+/// in it: as written, or as its nearest existing ancestor resolves (a
+/// root reached through a link); `None` outside.
+fn within(root: &std::path::Path, absolute: &str) -> Option<String> {
+    use std::path::Path;
+    let relative = |path: &Path| -> Option<String> {
+        let rest = path.strip_prefix(root).ok()?;
+        let text = rest.to_str()?.to_owned();
+        normalize(if text.is_empty() { "." } else { &text })
+    };
+    if let Some(found) = relative(Path::new(absolute)) {
+        return Some(found);
+    }
+    let canonical_root = root.canonicalize().ok()?;
+    let mut existing = Path::new(absolute);
+    let mut rest: Vec<&std::ffi::OsStr> = Vec::new();
+    loop {
+        if let Ok(canonical) = existing.canonicalize() {
+            let mut path = canonical;
+            path.extend(rest.iter().rev());
+            let inside = path
+                .strip_prefix(&canonical_root)
+                .ok()?
+                .to_str()?
+                .to_owned();
+            return normalize(if inside.is_empty() { "." } else { &inside });
+        }
+        rest.push(existing.file_name()?);
+        existing = existing.parent()?;
+    }
+}
+
 /// Resolves request paths, given relative to `cwd` (itself
-/// repository-relative), into a scope.
+/// repository-relative), into a scope; one written absolute is read
+/// from `root` (see [`within`]).
 ///
 /// `staged` is the hook's mode: a path that no longer exists (a staged
 /// deletion) or lies outside every area is kept: it still selects its
@@ -87,6 +120,7 @@ fn routed(index: &dyn Index, inputs: &GlobSet, path: &str) -> bool {
 /// area walks) is routed to those actions, not refused.
 pub fn resolve(
     index: &dyn Index,
+    root: &std::path::Path,
     cwd: &str,
     raw: &[String],
     staged: bool,
@@ -103,7 +137,7 @@ pub fn resolve(
         let trimmed = given.trim_end_matches('/');
         let trimmed = if trimmed.is_empty() { "." } else { trimmed };
         let joined = if trimmed.starts_with('/') {
-            None
+            within(root, trimmed)
         } else {
             normalize(&join(cwd, trimmed))
         };

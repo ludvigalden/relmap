@@ -11,7 +11,7 @@ use run_model::secret::Redactor;
 
 use crate::exec::{self, Cx};
 use crate::proc::{Cancel, Limits};
-use crate::{Session, engine, providers, scratch, secrets};
+use crate::{Session, engine, providers, scratch, secrets, signals};
 
 /// What running one deploy form came to.
 #[derive(Clone, Debug, Default)]
@@ -37,6 +37,10 @@ pub struct FormRun {
 /// after the action's own environment. The task's tool is provisioned
 /// for it alone, and its secrets are released when it ends.
 pub fn run(session: &Session<'_>, task: &Task, env: &[(String, String)]) -> FormRun {
+    // A signal while the form runs ends its process group and is
+    // answered here, after its secrets are released: never by leaving
+    // the tool running and what it was handed unreleased.
+    let _active = signals::Active::enter();
     let Session {
         decls,
         index,
@@ -104,6 +108,16 @@ pub fn run(session: &Session<'_>, task: &Task, env: &[(String, String)]) -> Form
     let ran = exec::run_deploy(&cx, &task, &Cancel::default());
     let _ = vault.release();
     let redactor = vault.redactor();
+    if signals::interrupted() {
+        return FormRun {
+            refused: Some(format!(
+                "interrupted: the {} form's processes were ended and its secrets released",
+                task.form.as_str()
+            )),
+            redactor,
+            ..FormRun::default()
+        };
+    }
     match ran {
         Ok(output) => FormRun {
             exit: output.exit,

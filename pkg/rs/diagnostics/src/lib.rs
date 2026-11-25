@@ -399,7 +399,7 @@ codes! {
         "release record declares <line> <version>, but its path names <line> <version>";
     /// A change or rewrite record is not filed under a date directory.
     RECORD_NOT_DATED = "RELMAP-PATH003", "record-not-dated", Error,
-        "<change|rewrite> record <path> is not at changelog/<family>/YYYY/MM/DD/<slug>.kdl";
+        "<change|release|rewrite> record <path> is not at changelog/<family>/YYYY/MM/DD/<slug>.kdl";
     /// A record's date directories do not name a calendar day.
     NO_SUCH_DATE = "RELMAP-PATH004", "no-such-date", Error,
         "<path> is filed under <YYYY/MM/DD>, which is no calendar day";

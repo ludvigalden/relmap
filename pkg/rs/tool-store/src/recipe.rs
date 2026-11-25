@@ -1248,7 +1248,9 @@ impl Store {
         let locked = self.locked(tool);
         // An entry an option asked for is no lock's.
         if self.opts.frozen && self.recipe_options(decl).is_empty() {
-            let pin_value = pin.map(|pin| pin.value.as_str());
+            // The lock records the pin as written: a moving pin or a
+            // range, not what it resolved to.
+            let pin_value = pin.map(|pin| pin.requested.as_deref().unwrap_or(&pin.value));
             match &locked {
                 Some(entry)
                     if entry.recipe.as_deref() == Some(&plan.recipe_hash)
@@ -1953,7 +1955,7 @@ impl Store {
             }
         };
         let cached = cache_path(&digest);
-        let staged = downloads.join(format!(".{}.{name}", std::process::id()));
+        let staged = downloads.join(format!(".{}.{name}", crate::store::writer()));
         fs::copy(&dest, &staged)
             .and_then(|_| fs::rename(&staged, &cached))
             .map_err(|e| io_failed("download cache", e))?;
@@ -2301,8 +2303,45 @@ fn move_children(from: &Path, to: &Path) -> std::io::Result<()> {
     Ok(())
 }
 
-/// Refuses an unpacked tree with a symbolic link that leads out of it.
+/// Where `target`, a link's text in `dir`, leads as the kernel resolves
+/// it: a component that is a link is followed before the next is read
+/// (`s/..` is the parent of what `s` names). `None` past 40 links.
+fn resolve_link(dir: &Path, target: &Path, hops: &mut u32) -> Option<PathBuf> {
+    let mut at = if target.is_absolute() {
+        PathBuf::from("/")
+    } else {
+        dir.to_path_buf()
+    };
+    for part in target.components() {
+        match part {
+            Component::Normal(name) => {
+                let next = at.join(name);
+                match fs::symlink_metadata(&next) {
+                    Ok(meta) if meta.file_type().is_symlink() => {
+                        *hops += 1;
+                        if *hops > 40 {
+                            return None;
+                        }
+                        let inner = fs::read_link(&next).ok()?;
+                        at = resolve_link(&at, &inner, hops)?;
+                    }
+                    _ => at = next,
+                }
+            }
+            Component::ParentDir => {
+                at.pop();
+            }
+            Component::CurDir => {}
+            Component::RootDir | Component::Prefix(_) => at = PathBuf::from("/"),
+        }
+    }
+    Some(at)
+}
+
+/// Refuses an unpacked tree with a symbolic link that leads out of it,
+/// followed as the kernel follows it (through the links on its way).
 fn links_stay_inside(build: &Path) -> Result<(), Fail> {
+    let build = &fs::canonicalize(build).unwrap_or_else(|_| build.to_path_buf());
     let mut pending = vec![build.to_path_buf()];
     while let Some(dir) = pending.pop() {
         let Ok(entries) = fs::read_dir(&dir) else {
@@ -2316,19 +2355,8 @@ fn links_stay_inside(build: &Path) -> Result<(), Fail> {
                 pending.push(entry.path());
             } else if kind.is_symlink() {
                 let target = fs::read_link(entry.path()).unwrap_or_default();
-                let mut resolved = dir.clone();
-                let mut inside = true;
-                for part in target.components() {
-                    match part {
-                        Component::Normal(name) => resolved.push(name),
-                        Component::CurDir => {}
-                        Component::ParentDir => {
-                            resolved.pop();
-                        }
-                        Component::RootDir | Component::Prefix(_) => inside = false,
-                    }
-                }
-                if !inside || !resolved.starts_with(build) {
+                let resolved = resolve_link(&dir, &target, &mut 0);
+                if !resolved.is_some_and(|resolved| resolved.starts_with(build)) {
                     return Err(install_failed(format!(
                         "the archive has a link that leads out of the entry: {}",
                         entry.path().display()

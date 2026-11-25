@@ -378,6 +378,7 @@ pub fn test_failure(
         raw.set(Field::Line, &line.to_string());
     }
     let mut out = build(cx, parser, parse, &raw, false);
+    out.test_failure = true;
     // The path of a located failure is already repository-relative.
     if declared.is_none() {
         out.path = test.path.clone();

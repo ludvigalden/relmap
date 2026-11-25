@@ -607,13 +607,5 @@ fn render(
 /// Write `bytes` to `path` through a temporary sibling and a rename,
 /// so a reader never sees half a file.
 fn publish(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
-    let mut temporary = path.as_os_str().to_owned();
-    temporary.push(".relmap-tmp");
-    let temporary = PathBuf::from(temporary);
-    let written =
-        std::fs::write(&temporary, bytes).and_then(|()| std::fs::rename(&temporary, path));
-    if written.is_err() {
-        let _ = std::fs::remove_file(&temporary);
-    }
-    written
+    crate::paths::write_replacing(path, bytes)
 }

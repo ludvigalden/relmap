@@ -1,0 +1,17 @@
+// A suite per crate that hands its tool none of its files, so a request
+// for one file widens it to the crate: its run fails a test and warns of
+// a file the build compiled, which lies outside the request.
+repo demo {
+    import "$relmap/profiles/rust/profile.kdl"
+    action whole kind=test tool=demo.stub {
+        on units {
+            kinds rust-crate
+        }
+        run "stub" "replay" "{repo}/replay/mixed" {
+            ok 0
+            findings 1
+            parse demo.gcc
+            parse demo.tap
+        }
+    }
+}

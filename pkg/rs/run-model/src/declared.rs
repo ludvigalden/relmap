@@ -71,6 +71,8 @@ pub struct EffectiveAction {
     pub needs: Vec<String>,
     /// Each `configure` applied, lowest layer first.
     pub configured: Vec<(Layer, Site)>,
+    /// Where each of the action's `accept`s is written, in their order.
+    pub accept_sites: Vec<Site>,
 }
 
 /// A tool with every `configure` that names it laid over it.
@@ -830,6 +832,7 @@ impl Declarations {
                 .collect(),
             action: declared.value.clone(),
             configured: Vec::new(),
+            accept_sites: vec![declared.site.clone(); declared.value.accepts.len()],
         };
         let library = namespace_of(name);
         for (layer, configure) in &self.configures {
@@ -838,6 +841,10 @@ impl Declarations {
                 continue;
             }
             lay_over_action(&mut effective, &configure.value);
+            let added = effective.action.accepts.len() - effective.accept_sites.len();
+            effective
+                .accept_sites
+                .extend(std::iter::repeat_n(configure.site.clone(), added));
             effective.configured.push((*layer, configure.site.clone()));
         }
         Some(effective)

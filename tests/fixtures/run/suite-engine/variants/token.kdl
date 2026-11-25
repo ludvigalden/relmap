@@ -1,0 +1,9 @@
+// The suite's engine receives a token, which a record it writes echoes.
+repo demo {
+    secret DEMO_SUITE_TOKEN {
+        from env
+    }
+    configure demo.scenarios {
+        secret DEMO_SUITE_TOKEN
+    }
+}

@@ -1,0 +1,3 @@
+  {"path":"src/a.txt","msg":"first"} {"path":"src/a.txt","msg":"second"}
+not json
+{"path":"src/a.txt","msg":"third"}

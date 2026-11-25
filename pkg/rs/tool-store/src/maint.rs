@@ -264,6 +264,8 @@ impl Store {
                 doomed.extend(keyed.iter().skip(keep).map(|entry| entry.key.clone()));
             }
         }
+        // An entry the local lock records stays, whatever its age.
+        doomed.retain(|key| !options.keep.contains(key));
         if let Some(limit) = options.max_bytes {
             let mut left: Vec<&Entry> = entries
                 .iter()
