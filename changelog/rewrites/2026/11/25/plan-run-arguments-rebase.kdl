@@ -1,0 +1,5 @@
+rewrite plan-run-arguments-rebase mode=manual {
+    reason "commits replaced, recorded by relmap rewrites add"
+    replace from="9f05d19464488308983b72a9ebce3b927be28889" \
+            to="3b7dd8dac1bf4377e1010252511d4c48574f51f8" committed="2026-11-25T00:33:41Z"
+}

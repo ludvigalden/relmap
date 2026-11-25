@@ -14649,6 +14649,35 @@ case registry-run-by-tool-ambiguous
     errors RELMAP-REQ007
     stderr demo.other is a tool that several actions run (demo.other-a, demo.other-b); name one
 
+# `relmap plan run NS.T -- ARGS` takes the arguments `run` takes, flags
+# among them, and shows them appended to the command the run would run;
+# for another verb, what follows `--` is paths, as before.
+case registry-plan-run-by-tool-args
+    kind relmap
+    fixture run/base
+    layer registry/run-by-tool
+    run plan run demo.stub -- one --no-input
+    exit 0
+    errors
+    stdout stub echo ran: one --no-input
+
+case registry-plan-run-by-tool-args-json
+    kind relmap
+    fixture run/base
+    layer registry/run-by-tool
+    run plan run demo.stub --json -- one --no-input
+    exit 0
+    stdout "argv":["stub","echo","ran:","one","--no-input"]
+
+case registry-plan-check-paths-after-dashes
+    kind relmap
+    fixture run/base
+    layer registry/run-by-tool
+    run plan check -- no-such-path
+    exit 2
+    errors RELMAP-REQ002
+    stderr no-such-path does not exist
+
 # Two lookups in a row: the package for the version (the record a filter
 # selects), then that package's record, which names the file and its
 # digest.
