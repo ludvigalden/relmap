@@ -1,0 +1,113 @@
+defaults kind=relmap fixture="run/recipe-units"
+
+// A recipe that checks what its build read: inputs that name app's
+// files alone leave out the path crate it depends on and the file its
+// main includes, so the install fails, names both, and completes no
+// entry.
+case run-recipe-inputs-undeclared {
+    run "tools" "install" "demo.app"
+    exit 3
+    errors "RELMAP-TOOL019"
+    stderr "demo.app: recipe: the build read 2 repository file(s) its inputs do not select"
+    stderr "assets/banner.txt, lib/src/lib.rs; add them to inputs"
+    no-files-below "%case%/home/.cache/relmap/store/v1/entries/demo.app"
+}
+
+// `tools exec` runs no build whose inputs are incomplete.
+case run-recipe-inputs-undeclared-exec {
+    run "tools" "exec" "app"
+    exit 3
+    stderr "demo.app cannot be had (tool-input-undeclared)"
+    stdout-lacks "marker"
+}
+
+// Without the check, the recipe installs from the inputs it declares,
+// as before.
+case run-recipe-inputs-unchecked {
+    step "stub" "cp" "variants/unchecked.kdl" "map/repo.kdl"
+    run "tools" "install" "demo.app"
+    exit 0
+    errors
+    stdout "tool demo.app ok version 0.1.0"
+    stdout "installed inputs 2 digest"
+}
+
+// `inputs unit=`: the unit's files, those of the path crate it reaches
+// by its build edge, and the workspace's manifests key the entry; with
+// the assets it includes, the check passes. The key and its file count
+// are said.
+case run-recipe-inputs-unit {
+    step "stub" "cp" "variants/unit.kdl" "map/repo.kdl"
+    run "tools" "install" "demo.app"
+    exit 0
+    errors
+    stdout "tool demo.app ok version 0.1.0"
+    stdout "installed inputs 7 digest"
+    stderr "note: demo.app: 7 input file(s) hashed, digest"
+}
+
+case run-recipe-inputs-unit-path-json {
+    step "stub" "cp" "variants/unit.kdl" "map/repo.kdl"
+    run "tools" "path" "demo.app" "--json"
+    exit 0
+    stdout "\"inputs\":{\"files\":7,\"digest\":\""
+}
+
+case run-recipe-inputs-unit-doctor {
+    step "stub" "cp" "variants/unit.kdl" "map/repo.kdl"
+    step "relmap" "tools" "install" "demo.app"
+    run "tools" "doctor" "demo.app"
+    exit 0
+    stdout "tool demo.app ok version 0.1.0"
+    stdout "inputs 7 digest"
+}
+
+// An edit to the path crate is a new key: the entry is built again, and
+// what runs is the new build.
+case run-recipe-inputs-unit-dependency-edited {
+    step "stub" "cp" "variants/unit.kdl" "map/repo.kdl"
+    step "relmap" "tools" "install" "demo.app"
+    step "stub" "cp" "variants/lib-b.rs" "lib/src/lib.rs"
+    run "tools" "install" "demo.app"
+    exit 0
+    stdout "installed inputs 7 digest"
+}
+
+case run-recipe-inputs-unit-dependency-edited-exec {
+    step "stub" "cp" "variants/unit.kdl" "map/repo.kdl"
+    step "relmap" "tools" "exec" "app"
+    step "stub" "cp" "variants/lib-b.rs" "lib/src/lib.rs"
+    run "tools" "exec" "app"
+    exit 0
+    stdout "marker lib-B"
+    stdout-lacks "marker lib-A"
+}
+
+// A file outside the closure keeps the key: nothing is built again.
+case run-recipe-inputs-unit-outside-edited {
+    step "stub" "cp" "variants/unit.kdl" "map/repo.kdl"
+    step "relmap" "tools" "install" "demo.app"
+    step "stub" "cp" "variants/README.md" "README.md"
+    run "tools" "install" "demo.app"
+    exit 0
+    stdout "tool demo.app ok version 0.1.0"
+    stdout-lacks "installed"
+}
+
+// A unit that is none of the map's is a vet error, and refuses the
+// recipe where it is resolved.
+case run-recipe-inputs-unit-unknown-vet {
+    step "stub" "cp" "variants/unit-unknown.kdl" "map/repo.kdl"
+    run "vet" "map"
+    exit 1
+    errors "RELMAP-RUN028"
+    stderr "provide recipe of demo.app takes the inputs of unit rust-crate:nope, which is no unit: no unit of the map has the root nope"
+}
+
+case run-recipe-inputs-unit-unknown-install {
+    step "stub" "cp" "variants/unit-unknown.kdl" "map/repo.kdl"
+    run "tools" "install" "demo.app"
+    exit 3
+    errors "RELMAP-TOOL009"
+    stderr #"inputs unit="rust-crate:nope" is no unit"#
+}

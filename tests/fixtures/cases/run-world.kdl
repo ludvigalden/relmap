@@ -53,3 +53,24 @@ case run-world-plan-fix kind=relmap fixture="run/base" {
     errors
     records "scenarios/records/world-plan-fix.jsonl"
 }
+
+// Tasks of one action that fail alike, their exit all they say, are a
+// finding each: the summary counts every one.
+case run-exit-findings-per-task kind=relmap fixture="run/base" {
+    layer "run/world"
+    layer "run/exit-twice"
+    run "check" "--only" "demo.broken" "--json"
+    exit 1
+    stdout "\"counts\":{\"error\":3,"
+}
+
+// An action on directories that hands them as {dirs} is split by its
+// batch as one on files is: one directory per invocation here.
+case run-dirs-batched kind=relmap fixture="run/base" {
+    layer "run/world"
+    layer "run/dirs-batch"
+    run "plan" "check" "--only" "demo.dirs-one" "--json"
+    exit 0
+    stdout "\"id\":\"demo.dirs-one@crates/app#1\""
+    stdout "\"id\":\"demo.dirs-one@crates/app#3\""
+}

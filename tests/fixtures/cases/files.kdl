@@ -13,6 +13,18 @@ case files-check-missing {
     no-file "app.json"
 }
 
+// A whole number too large to write out stays a float once written, and
+// an escaped surrogate pair reads as its one character: the file is
+// current once written, not rewritten on every run.
+case files-big-float-current {
+    layer "files/big-float"
+    step "relmap" "files"
+    run "files" "--check"
+    exit 0
+    errors
+    file-holds "big.json" "1e17"
+}
+
 case files-adopt-toml-print {
     layer "files/stale"
     run "files" "adopt" "settings.toml"

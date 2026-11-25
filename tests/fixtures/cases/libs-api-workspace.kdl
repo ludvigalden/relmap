@@ -1,0 +1,93 @@
+defaults kind=relmap fixture="run/libs/api-workspace"
+
+// api.spectral is pinned by the version of the CLI package the lockfile
+// resolved. pnpm 12 writes its lockfile as two YAML documents, the one
+// naming the package manager first: the pin is read from the document
+// that holds the importers' dependencies.
+case libs-api-spectral-pin-pnpm-lockfile {
+    run "tools" "list"
+    exit 0
+    stdout "tool api.spectral pin 6.17.0 from pnpm-lock.yaml"
+}
+
+// Without a lockfile, the pnpm catalog pins it.
+case libs-api-spectral-pin-pnpm-catalog {
+    remove "pnpm-lock.yaml"
+    run "tools" "list"
+    exit 0
+    stdout "tool api.spectral pin 6.17.0 from pnpm-workspace.yaml"
+}
+
+// The Spectral the workspace installed, at the version the lockfile
+// resolved, is the one that runs: no standalone build is fetched.
+case libs-api-spectral-workspace-host {
+    env "STUB_TOOLS" "%tree%/rec/versions"
+    env "STUB_ROOT" "%tree%"
+    step "stub" "link" "%case%/bin" "spectral"
+    run "tools" "path" "api.spectral"
+    exit 0
+    stdout "%case%/bin/spectral"
+    stderr "pin 6.17.0 from pnpm-lock.yaml"
+}
+
+// api.spectral-lint follows a document's $refs: a request for a file
+// the document reaches through them, here two files away, lints that
+// document and no other.
+case libs-api-spectral-fragment-plan {
+    run "plan" "check" "--only" "api.spectral-lint" "oas/responses/ok.yaml"
+    exit 0
+    stdout "spectral lint --format sarif --quiet --ruleset .spectral.yaml split.yaml"
+    stdout "plan: tasks=1 skipped=0 files=1 unchecked=0"
+    stdout-lacks "other.yaml"
+}
+
+// A file no document references selects none.
+case libs-api-spectral-fragment-unreferenced {
+    run "plan" "check" "--only" "api.spectral-lint" "oas/paths/orphan.yaml"
+    exit 0
+    stdout "no action selects oas/paths/orphan.yaml"
+    stdout "plan: tasks=0 skipped=1 files=1 unchecked=1"
+}
+
+// The pre-commit duty with only a referenced file staged: a defect in it
+// refuses the commit through the document that references it, which is
+// what Spectral is run on; the finding names the staged file.
+case libs-api-spectral-fragment-hook-refused {
+    env "STUB_TOOLS" "%tree%/rec/spectral-fragment-findings:%tree%/rec/versions"
+    env "STUB_ROOT" "%tree%"
+    env "STUB_LOG" "%case%/log"
+    step "stub" "link" "%case%/bin" "spectral"
+    step "git" "init" "-q" "-b" "main"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "base"
+    step "stub" "write" "oas/responses/ok.yaml" #"{"description":5}"#
+    step "git" "add" "oas/responses/ok.yaml"
+    run "hook" "run" "pre-commit" "--checks"
+    exit 1
+    stderr "api.spectral-lint@oas  check findings"
+    stderr "oas/responses/ok.yaml"
+    stderr "oas3-schema"
+    stderr-lacks "no action selects"
+    stdout "hook pre-commit: refused"
+    file-holds "%case%/log" #"spectral lint --format sarif --quiet --ruleset .spectral.yaml split.yaml\n"#
+    file-lacks "%case%/log" "other.yaml"
+}
+
+// A clean referenced file, written as JSON, passes through its document.
+case libs-api-spectral-fragment-hook-clean {
+    env "STUB_TOOLS" "%tree%/rec/spectral-fragment-clean:%tree%/rec/versions"
+    env "STUB_ROOT" "%tree%"
+    env "STUB_LOG" "%case%/log"
+    step "stub" "link" "%case%/bin" "spectral"
+    step "git" "init" "-q" "-b" "main"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "base"
+    step "stub" "write" "oas/paths/c.yaml" #"{"get":{"summary":"c","description":"c.","operationId":"getC","tags":["c"],"responses":{"200":{"$ref":"../responses/ok.yaml"}}}}"#
+    step "git" "add" "oas/paths/c.yaml"
+    run "hook" "run" "pre-commit" "--checks"
+    exit 0
+    stderr "api.spectral-lint@oas  check clean"
+    stderr-lacks "no action selects"
+    stdout "hook pre-commit: ok"
+    file-holds "%case%/log" #"spectral lint --format sarif --quiet --ruleset .spectral.yaml split.yaml\n"#
+}

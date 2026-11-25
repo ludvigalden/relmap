@@ -1,0 +1,36 @@
+defaults kind=relmap fixture="worker-stack"
+
+// Workers deployed from module calls whose bindings are entries of a
+// bindings map, each naming its kind in type and what it binds in ref,
+// as the map's own inference declares; and from the provider's resource,
+// whose bindings list names a bound worker in service. No worker has a
+// wrangler config: each is known by the id the map declares. Four
+// service bindings make four runtime edges, callee first; a database, a
+// queue, a secret and a rate limit name no unit and make none.
+case worker-stack-vet-map {
+    run "vet" "map"
+    exit 0
+    stdout "ok: vet map documents=2 files=13 components=4 parts=0 edges=4"
+    errors
+}
+
+case worker-stack-list-edges {
+    run "list" "edges"
+    exit 0
+    stdout "edge apps/portal services/auth kind runtime from [binding:service input:stack] ordering callee-first"
+    stdout "edge apps/portal services/mailer kind runtime from [binding:service input:stack] ordering callee-first"
+    stdout "edge services/auth services/mailer kind runtime from [binding:service input:stack] ordering callee-first"
+    stdout "edge workers/sync services/auth kind runtime from [binding:service input:provider] ordering callee-first"
+    errors
+}
+
+// The mailer binds auth, which already binds the mailer: the runtime
+// cycle check sees the circle the stack's bindings close.
+case invalid-worker-stack-cycle {
+    layer "invalid/worker-stack-cycle"
+    run "vet" "map"
+    exit 1
+    errors "RELMAP-RULE002"
+    stderr "dependency cycle over runtime: services/auth -runtime-> services/mailer -runtime-> services/auth"
+    stderr "--> map/repo.kdl:39:5"
+}

@@ -23,6 +23,21 @@ case env-tools-json-path kind=relmap {
     records "scenarios/records/env-tools-path.jsonl"
 }
 
+// Every record of every verb has exactly the contract's fields, and a
+// reader that knows three of them reads the stream.
+case env-tools-json-fields kind=program {
+    run "sh" "record-fields.sh"
+    exit 0
+    stdout "tool records, each with exactly the 19 fields"
+    stdout "headers: 5"
+    stdout "demo.rt installable"
+    stdout "demo.rt ok"
+    stdout "demo.rt recorded"
+    stdout "demo.hosty tool-missing"
+    stdout-lacks "fields: {"
+    stdout-lacks "no"
+}
+
 // ==== tools path ====
 
 // `tools path` resolves as a run does and prints one line per
@@ -54,6 +69,57 @@ case env-tools-path-unknown kind=relmap {
     stderr "relmap: no tool or executable is named nothing-like-it"
 }
 
+// A package probed through an interpreter it needs does not claim the
+// interpreter's name: with nothing in use, `interp` means the one tool
+// left that provides it, not an ambiguity among the packages.
+case env-tools-path-package-needs kind=relmap {
+    step "stub" "cp" "variants/packages.kdl" "map/packages.kdl"
+    step "stub" "cp" "%tree%/tools/hosty" "%case%/bin/interp"
+    step "stub" "chmod" "755" "%case%/bin/interp"
+    run "tools" "path" "interp" "--no-install"
+    exit 0
+    errors
+    stdout "exe interp tool demo.interp version 1.0 provenance host:"
+    stdout-lacks "demo.pkg"
+}
+
+// Named by its NS.TOOL, such a package still resolves through the
+// interpreter, and prints the executable it was found as.
+case env-tools-path-package-by-tool kind=relmap {
+    step "stub" "cp" "variants/packages.kdl" "map/packages.kdl"
+    step "stub" "cp" "%tree%/tools/hosty" "%case%/bin/interp"
+    step "stub" "chmod" "755" "%case%/bin/interp"
+    run "tools" "path" "demo.pkg-one" "--no-install"
+    exit 0
+    errors
+    stdout "exe interp tool demo.pkg-one version 1.2.0 provenance host:"
+}
+
+// `provide host names=#false` claims no name, with no tool needed.
+case env-tools-path-package-unnamed kind=relmap {
+    step "stub" "cp" "variants/unnamed.kdl" "map/unnamed.kdl"
+    step "stub" "cp" "%tree%/tools/hosty" "%case%/bin/interp"
+    step "stub" "chmod" "755" "%case%/bin/interp"
+    run "tools" "path" "interp" "--no-install"
+    exit 0
+    errors
+    stdout "exe interp tool demo.interp version 1.0 provenance host:"
+    stdout-lacks "demo.pkg-bare"
+}
+
+// Two interpreters that both provide `interp`, neither needing the
+// other, still collide; the package that needs one of them is not a
+// third candidate.
+case env-tools-path-interpreters-ambiguous kind=relmap {
+    step "stub" "cp" "variants/interpreters.kdl" "map/interpreters.kdl"
+    step "stub" "cp" "%tree%/tools/hosty" "%case%/bin/interp"
+    step "stub" "chmod" "755" "%case%/bin/interp"
+    run "tools" "path" "interp" "--no-install"
+    exit 2
+    errors "RELMAP-REQ019"
+    stderr "interp is an executable several tools provide (demo.interp, demo.interp-next); name one as NS.TOOL"
+}
+
 // ==== tools exec ====
 
 // `tools exec` runs the executable the map resolves, with the caller's
@@ -74,6 +140,24 @@ case env-tools-exec-ambiguous kind=relmap {
     run "tools" "exec" "twin" "--" "x"
     exit 3
     errors "RELMAP-REQ019"
+}
+
+// The tool gets the cache a check task of it gets and the tool's
+// declared environment, and the caller's own value of a cache variable
+// and of a variable no task sees; --plain sets PATH and nothing else.
+case env-tools-exec-cache kind=program {
+    run "sh" "exec-cache.sh"
+    exit 0
+    stdout "task: RT_FLAGS is not set"
+    stdout "exec: the task's cache"
+    stdout "exec: RT_MODE=pinned"
+    stdout "exec: RT_DROPPED is not set"
+    stdout "exec: RT_FLAGS=1"
+    stdout "caller's: RT_BUILD=./mine"
+    stdout "plain: RT_BUILD is not set"
+    stdout "plain: RT_MODE is not set"
+    stdout "plain: RT_DROPPED=1"
+    stdout "plain: rt 3.1.4"
 }
 
 // `store gc` removes the answer file of a checkout that is gone, as it

@@ -2,6 +2,77 @@ defaults kind=relmap fixture="scan/base"
 
 // ==== the pattern scan ====
 
+// A pattern whose declaration continues onto a second line: that line
+// is the declaration's own, in the tree and in the commit that adds it,
+// so only the ticket in src/a.txt matches.
+case scan-pattern-continued-own-line {
+    overlay "ticket-wrapped"
+    step "stub" "cp" "variants/gitignore" ".gitignore"
+    step "stub" "cp" "variants/ticket.txt" "src/a.txt"
+    step "git" "init" "-q" "-b" "main"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "base"
+    run "check" "--only" "scan"
+    exit 1
+    stderr #"src/a.txt:1: ticket matches "TKT-12""#
+    stderr #"adds src/a.txt:1: ticket matches "TKT-12""#
+    stderr-lacks "map/scan.kdl:"
+    stderr "2 error(s)"
+}
+
+// The history is read the same whatever the repository's git config:
+// diff headers without prefixes are not taken for no file.
+case scan-added-line-in-history-noprefix {
+    overlay "ticket"
+    step "stub" "cp" "variants/gitignore" ".gitignore"
+    step "git" "init" "-q" "-b" "main"
+    step "git" "config" "diff.noprefix" "true"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "base"
+    step "stub" "cp" "variants/ticket.txt" "src/a.txt"
+    step "git" "commit" "-q" "-am" "add"
+    step "stub" "write" "src/a.txt" "hello"
+    step "git" "commit" "-q" "-am" "drop"
+    run "check" "--only" "scan"
+    exit 1
+    stderr #"adds src/a.txt:1: ticket matches "TKT-12""#
+    stderr "1 error(s)"
+}
+
+// A path git quotes in a diff header (it holds a quote) is named as it
+// is, its escapes read.
+case scan-added-line-in-history-quoted-path {
+    overlay "ticket"
+    step "stub" "cp" "variants/gitignore" ".gitignore"
+    step "git" "init" "-q" "-b" "main"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "base"
+    step "stub" "cp" "variants/ticket.txt" #"src/say"so.txt"#
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "add"
+    step "stub" "rm" #"src/say"so.txt"#
+    step "git" "commit" "-q" "-am" "drop"
+    run "check" "--only" "scan"
+    exit 1
+    stderr #"adds src/say"so.txt:1: ticket matches "TKT-12""#
+}
+
+// A root commit's lines are read though log.showRoot is off.
+case scan-root-commit-without-show-root {
+    overlay "ticket"
+    step "stub" "cp" "variants/gitignore" ".gitignore"
+    step "stub" "cp" "variants/ticket.txt" "src/a.txt"
+    step "git" "init" "-q" "-b" "main"
+    step "git" "config" "log.showRoot" "false"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "base"
+    step "stub" "write" "src/a.txt" "hello"
+    step "git" "commit" "-q" "-am" "drop"
+    run "check" "--only" "scan"
+    exit 1
+    stderr #"adds src/a.txt:1: ticket matches "TKT-12""#
+}
+
 // scan/base: a repository of plain text files. Each case commits it,
 // with the overlay's scan block, and makes its change from variants/;
 // variants/ and map.local/ stay untracked. The core library's

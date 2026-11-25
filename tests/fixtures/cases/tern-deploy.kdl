@@ -36,6 +36,23 @@ case deploy-plan-self-probe {
     json-at "expected/contract/plan.json" "/environments/0/apply"
 }
 
+// A deploy interrupted while its tool runs ends the tool's process
+// group before it exits: nothing of the form outlives relmap.
+case deploy-probe-interrupted {
+    overlay "sealed-releases"
+    layer "contract/deploy" at="expected/contract"
+    in-history
+    remote-tags "fixtures/deploy-tags.txt"
+    step "sh" "fixtures/cloud/fake-tf" "seed" "run/production" "2.7.0" "blake3:5ccee6ca2564d2f36493e4c2075983fe9fb5fb52ad47cc53d208db97f910c9cf" "2026-11-20T10:02:00Z" "38" "tern-api"
+    env "FAKE_CLOUD_HANG" "%tree%/hang.marker"
+    signal "INT" "hang.marker"
+    settle 4
+    run "deploy" "probe" "--env" "production" "--now" "2026-11-22T11:58:05Z"
+    exit 3
+    stderr "interrupted"
+    no-file "survived.marker"
+}
+
 // The result contract: staging's stack is applied from its prepared
 // plan and probed again; its worker is live and nothing runs for it.
 // The stack's input and vars files are the input contract.
@@ -561,6 +578,223 @@ case libs-cloud-run-probe-unstamped {
     exit 0
     errors
     stdout "probe api-bundle@api-worker/staging absent version null build null"
+}
+
+// Cloud Run apply with what a Google Cloud login job leaves in the
+// environment, its credentials beside its settings: the project and the
+// region are settings gcloud reads like any task does, not credentials,
+// so no form of the deploy refuses the argument that carries the region.
+case libs-cloud-run-apply-with-cloud-env {
+    overlay "sealed-releases"
+    layer "run/libs/cloud-deploy"
+    layer "contract/deploy" at="expected/contract"
+    in-history
+    remote-tags "fixtures/deploy-tags.txt"
+    env "STUB_TOOLS" "%tree%/fixtures/rec/run-apply:%tree%/fixtures/rec/ca-apply:%tree%/fixtures/rec/versions"
+    env "STUB_STATE" "%case%/stub-applied"
+    env "STUB_LOG" "%case%/log"
+    env "GOOGLE_APPLICATION_CREDENTIALS" "%case%/login-key.json"
+    env "CLOUDSDK_AUTH_ACCESS_TOKEN" "ya29.fixture-t0ken-value-123456"
+    env "GOOGLE_CLOUD_PROJECT" "tern"
+    env "CLOUDSDK_CORE_PROJECT" "tern"
+    env "CLOUDSDK_COMPUTE_REGION" "europe-north1"
+    step "stub" "link" "%case%/bin" "az" "gcloud"
+    step "sh" "fixtures/cloud/relmap-into" "fixtures/live/live-staging.json" "deploy" "probe" "--env" "staging" "--now" "2026-11-22T11:58:02Z" "--json"
+    step "sh" "fixtures/cloud/relmap-into" "fixtures/plan.json" "deploy" "plan" "--branch" "main" "--env" "staging" "--live" "fixtures/live" "--now" "2026-11-22T12:00:00Z" "--json"
+    run "deploy" "apply" "--plan" "fixtures/plan.json" "--env" "staging" "--now" "2026-11-22T12:03:10Z"
+    exit 0
+    errors
+    stdout "deployment api-bundle@api-worker/staging deployed version 3.0.0"
+    stdout-lacks "fixture-t0ken"
+    stderr-lacks "fixture-t0ken"
+    file-holds "%case%/log" "gcloud run deploy tern-api-staging --image"
+    file-holds "%case%/log" "--region europe-north1 --update-env-vars RELMAP_VERSION=3.0.0,RELMAP_BUILD=blake3:aa4d609a9b24c7e5b915b4b83d53d15ea2d9f32a0c669c4bf8f74783ebad35c2 --quiet"
+}
+
+// An access token's value in an argument of the apply form, whatever
+// put it there: the form is not started.
+case libs-cloud-run-apply-token-in-argv {
+    overlay "sealed-releases"
+    layer "run/libs/cloud-deploy"
+    layer "contract/deploy" at="expected/contract"
+    in-history
+    remote-tags "fixtures/deploy-tags.txt"
+    env "STUB_TOOLS" "%tree%/fixtures/rec/run-apply:%tree%/fixtures/rec/ca-apply:%tree%/fixtures/rec/versions"
+    env "STUB_STATE" "%case%/stub-applied"
+    env "STUB_LOG" "%case%/log"
+    env "CLOUDSDK_AUTH_ACCESS_TOKEN" "tern-api-staging"
+    step "stub" "link" "%case%/bin" "az" "gcloud"
+    step "sh" "fixtures/cloud/relmap-into" "fixtures/live/live-staging.json" "deploy" "probe" "--env" "staging" "--now" "2026-11-22T11:58:02Z" "--json"
+    step "sh" "fixtures/cloud/relmap-into" "fixtures/plan.json" "deploy" "plan" "--branch" "main" "--env" "staging" "--live" "fixtures/live" "--now" "2026-11-22T12:00:00Z" "--json"
+    run "deploy" "apply" "--plan" "fixtures/plan.json" "--env" "staging" "--now" "2026-11-22T12:03:10Z"
+    exit 3
+    stderr "the apply form did not run: secret-in-argv: argument 3 would carry the value of a secret"
+    file-lacks "%case%/log" "gcloud run deploy"
+}
+
+// A login with a key file, as a CI login exports it: the client
+// libraries' variable, which relmap shows masked, beside gcloud's own
+// credential file override and token file, which match no withhold
+// pattern. Each reaches the deploy's gcloud.
+case libs-cloud-run-apply-key-file {
+    overlay "sealed-releases"
+    layer "run/libs/cloud-deploy"
+    layer "contract/deploy" at="expected/contract"
+    in-history
+    remote-tags "fixtures/deploy-tags.txt"
+    env "STUB_TOOLS" "%tree%/fixtures/rec/run-apply:%tree%/fixtures/rec/ca-apply:%tree%/fixtures/rec/versions"
+    env "STUB_STATE" "%case%/stub-applied"
+    env "STUB_LOG" "%case%/log"
+    env "GOOGLE_APPLICATION_CREDENTIALS" "%case%/login-key.json"
+    env "CLOUDSDK_AUTH_CREDENTIAL_FILE_OVERRIDE" "%case%/override-key.json"
+    env "CLOUDSDK_AUTH_ACCESS_TOKEN_FILE" "%case%/token-file.txt"
+    step "stub" "link" "%case%/bin" "az"
+    step "sh" "fixtures/cloud/gcloud-env" "%case%/bin"
+    step "sh" "fixtures/cloud/relmap-into" "fixtures/live/live-staging.json" "deploy" "probe" "--env" "staging" "--now" "2026-11-22T11:58:02Z" "--json"
+    step "sh" "fixtures/cloud/relmap-into" "fixtures/plan.json" "deploy" "plan" "--branch" "main" "--env" "staging" "--live" "fixtures/live" "--now" "2026-11-22T12:00:00Z" "--json"
+    run "deploy" "apply" "--plan" "fixtures/plan.json" "--env" "staging" "--now" "2026-11-22T12:03:10Z"
+    exit 0
+    errors
+    stdout "deployment api-bundle@api-worker/staging deployed version 3.0.0"
+    stdout-lacks "login-key"
+    stderr-lacks "login-key"
+    stderr-lacks "GOOGLE_APPLICATION_CREDENTIALS"
+    file-holds "%case%/bin/gcloud-env" "GOOGLE_APPLICATION_CREDENTIALS=%case%/login-key.json"
+    file-holds "%case%/bin/gcloud-env" "CLOUDSDK_AUTH_CREDENTIAL_FILE_OVERRIDE=%case%/override-key.json"
+    file-holds "%case%/bin/gcloud-env" "CLOUDSDK_AUTH_ACCESS_TOKEN_FILE=%case%/token-file.txt"
+    file-holds "%case%/log" "gcloud run deploy tern-api-staging --image"
+}
+
+// What the deploy's gcloud prints of the key file's path, shown when its
+// apply fails, is masked.
+case libs-cloud-run-apply-key-file-masked {
+    overlay "sealed-releases"
+    layer "run/libs/cloud-deploy"
+    layer "contract/deploy" at="expected/contract"
+    in-history
+    remote-tags "fixtures/deploy-tags.txt"
+    env "STUB_TOOLS" "%tree%/fixtures/rec/run-apply:%tree%/fixtures/rec/ca-apply:%tree%/fixtures/rec/versions"
+    env "STUB_STATE" "%case%/stub-applied"
+    env "STUB_LOG" "%case%/log"
+    env "GOOGLE_APPLICATION_CREDENTIALS" "%case%/login-key.json"
+    env "GCLOUD_ENV_FAIL" "1"
+    step "stub" "link" "%case%/bin" "az"
+    step "sh" "fixtures/cloud/gcloud-env" "%case%/bin"
+    step "sh" "fixtures/cloud/relmap-into" "fixtures/live/live-staging.json" "deploy" "probe" "--env" "staging" "--now" "2026-11-22T11:58:02Z" "--json"
+    step "sh" "fixtures/cloud/relmap-into" "fixtures/plan.json" "deploy" "plan" "--branch" "main" "--env" "staging" "--live" "fixtures/live" "--now" "2026-11-22T12:00:00Z" "--json"
+    run "deploy" "apply" "--plan" "fixtures/plan.json" "--env" "staging" "--now" "2026-11-22T12:03:10Z"
+    exit 3
+    stderr "GOOGLE_APPLICATION_CREDENTIALS=***"
+    stderr "the apply form exited 1"
+    stdout-lacks "login-key"
+    stderr-lacks "login-key"
+}
+
+// The key-file login with a project and a region set: both reach gcloud
+// as settings, and the apply's --region carries the region's value
+// without being refused.
+case libs-cloud-run-apply-key-file-with-settings {
+    overlay "sealed-releases"
+    layer "run/libs/cloud-deploy"
+    layer "contract/deploy" at="expected/contract"
+    in-history
+    remote-tags "fixtures/deploy-tags.txt"
+    env "STUB_TOOLS" "%tree%/fixtures/rec/run-apply:%tree%/fixtures/rec/ca-apply:%tree%/fixtures/rec/versions"
+    env "STUB_STATE" "%case%/stub-applied"
+    env "STUB_LOG" "%case%/log"
+    env "GOOGLE_APPLICATION_CREDENTIALS" "%case%/login-key.json"
+    env "CLOUDSDK_CORE_PROJECT" "tern"
+    env "CLOUDSDK_COMPUTE_REGION" "europe-north1"
+    step "stub" "link" "%case%/bin" "az"
+    step "sh" "fixtures/cloud/gcloud-env" "%case%/bin"
+    step "sh" "fixtures/cloud/relmap-into" "fixtures/live/live-staging.json" "deploy" "probe" "--env" "staging" "--now" "2026-11-22T11:58:02Z" "--json"
+    step "sh" "fixtures/cloud/relmap-into" "fixtures/plan.json" "deploy" "plan" "--branch" "main" "--env" "staging" "--live" "fixtures/live" "--now" "2026-11-22T12:00:00Z" "--json"
+    run "deploy" "apply" "--plan" "fixtures/plan.json" "--env" "staging" "--now" "2026-11-22T12:03:10Z"
+    exit 0
+    errors
+    stdout "deployment api-bundle@api-worker/staging deployed version 3.0.0"
+    stderr-lacks "secret-in-argv"
+    stdout-lacks "login-key"
+    stderr-lacks "login-key"
+    file-holds "%case%/bin/gcloud-env" "GOOGLE_APPLICATION_CREDENTIALS=%case%/login-key.json"
+    file-holds "%case%/bin/gcloud-env" "CLOUDSDK_CORE_PROJECT=tern"
+    file-holds "%case%/bin/gcloud-env" "CLOUDSDK_COMPUTE_REGION=europe-north1"
+    file-holds "%case%/log" "--region europe-north1 --update-env-vars"
+}
+
+// The cloudflare and kubernetes libraries' deploy probes and applies,
+// run as shipped against recorded wrangler and helm answers.
+
+// Workers: deployments status cuts the version message short; the probe
+// reads it in full from the deployment's version in versions list.
+case libs-cloudflare-worker-probe-full-message {
+    overlay "sealed-releases"
+    layer "run/libs/worker-helm-deploy"
+    layer "contract/deploy" at="expected/contract"
+    in-history
+    remote-tags "fixtures/deploy-tags.txt"
+    env "STUB_TOOLS" "%tree%/fixtures/rec/wr-full:%tree%/fixtures/rec/helm-stamped:%tree%/fixtures/rec/versions"
+    env "STUB_LOG" "%case%/log"
+    env "CLOUDFLARE_API_TOKEN" "fixture-t0ken-value-123456"
+    step "stub" "link" "%case%/bin" "wrangler" "helm"
+    run "deploy" "probe" "--env" "staging" "--now" "2026-11-23T15:20:00Z"
+    exit 0
+    errors
+    stdout "probe api-bundle@api-worker/staging live version 3.0.0 build blake3:aa4d609a9b24c7e5b915b4b83d53d15ea2d9f32a0c669c4bf8f74783ebad35c2"
+    file-holds "%case%/log" "wrangler versions list --name tern-api-staging --json"
+}
+
+// A version beyond what versions list shows is read through versions view.
+case libs-cloudflare-worker-probe-unlisted {
+    overlay "sealed-releases"
+    layer "run/libs/worker-helm-deploy"
+    layer "contract/deploy" at="expected/contract"
+    in-history
+    remote-tags "fixtures/deploy-tags.txt"
+    env "STUB_TOOLS" "%tree%/fixtures/rec/wr-unlisted:%tree%/fixtures/rec/helm-stamped:%tree%/fixtures/rec/versions"
+    env "CLOUDFLARE_API_TOKEN" "fixture-t0ken-value-123456"
+    step "stub" "link" "%case%/bin" "wrangler" "helm"
+    run "deploy" "probe" "--env" "staging" "--now" "2026-11-23T15:20:00Z"
+    exit 0
+    errors
+    stdout "probe api-bundle@api-worker/staging live version 3.0.0 build blake3:aa4d609a9b24c7e5b915b4b83d53d15ea2d9f32a0c669c4bf8f74783ebad35c2"
+}
+
+// A message cut short everywhere is never read as a build: unknown.
+case libs-cloudflare-worker-probe-truncated {
+    overlay "sealed-releases"
+    layer "run/libs/worker-helm-deploy"
+    layer "contract/deploy" at="expected/contract"
+    in-history
+    remote-tags "fixtures/deploy-tags.txt"
+    env "STUB_TOOLS" "%tree%/fixtures/rec/wr-cut:%tree%/fixtures/rec/helm-stamped:%tree%/fixtures/rec/versions"
+    env "CLOUDFLARE_API_TOKEN" "fixture-t0ken-value-123456"
+    step "stub" "link" "%case%/bin" "wrangler" "helm"
+    run "deploy" "probe" "--env" "staging" "--now" "2026-11-23T15:20:00Z"
+    exit 0
+    errors
+    stdout "probe api-bundle@api-worker/staging unknown"
+}
+
+// helm: the release's namespace is created when it does not exist yet.
+case libs-kubernetes-helm-deploy-creates-namespace {
+    overlay "sealed-releases"
+    layer "run/libs/worker-helm-deploy"
+    layer "contract/deploy" at="expected/contract"
+    in-history
+    remote-tags "fixtures/deploy-tags.txt"
+    env "STUB_TOOLS" "%tree%/fixtures/rec/helm-apply:%tree%/fixtures/rec/wr-stamped:%tree%/fixtures/rec/versions"
+    env "STUB_STATE" "%case%/stub-applied"
+    env "STUB_LOG" "%case%/log"
+    env "CLOUDFLARE_API_TOKEN" "fixture-t0ken-value-123456"
+    step "stub" "link" "%case%/bin" "wrangler" "helm"
+    step "sh" "fixtures/cloud/relmap-into" "fixtures/live/live-staging.json" "deploy" "probe" "--env" "staging" "--now" "2026-11-22T11:58:02Z" "--json"
+    step "sh" "fixtures/cloud/relmap-into" "fixtures/plan.json" "deploy" "plan" "--branch" "main" "--env" "staging" "--live" "fixtures/live" "--now" "2026-11-22T12:00:00Z" "--json"
+    run "deploy" "apply" "--plan" "fixtures/plan.json" "--env" "staging" "--now" "2026-11-22T12:03:10Z"
+    exit 0
+    errors
+    stdout "deployment api-image@api-run/staging deployed version 3.0.0"
+    file-holds "%case%/log" "helm upgrade tern-api-staging oci://ghcr.io/tern-dev/charts/api --install --create-namespace --rollback-on-failure --wait --namespace tern --values"
 }
 
 // What vet map refuses of the order of releases and of an image's name.

@@ -233,6 +233,16 @@ case decide-could-not-decide {
     stdout-lacks "decision"
 }
 
+// A release that reaches an earlier one by two routes, its base and the
+// prerelease it promotes, is no circle.
+case pending-promotion-two-routes {
+    layer "valid/promotion-two-routes"
+    run "pending"
+    exit 0
+    stderr-lacks "reaches itself"
+    stdout "pending 6 changes"
+}
+
 case invalid-export-delivery-vet-changelog {
     layer "invalid/limit-lowered-by-config"
     path-without "git"
@@ -335,7 +345,8 @@ case invalid-run-placeholder {
     layer "invalid/run-vet-placeholder"
     run "vet" "map"
     exit 1
-    errors "RELMAP-RUN003" "RELMAP-RUN003" "RELMAP-RUN003" "RELMAP-RUN003" "RELMAP-RUN003" "RELMAP-RUN003" "RELMAP-RUN003" "RELMAP-RUN003" "RELMAP-RUN003" "RELMAP-RUN003" "RELMAP-RUN003"
+    errors "RELMAP-RUN003" "RELMAP-RUN003" "RELMAP-RUN003" "RELMAP-RUN003" "RELMAP-RUN003" "RELMAP-RUN003" "RELMAP-RUN003" "RELMAP-RUN003" "RELMAP-RUN003" "RELMAP-RUN003" "RELMAP-RUN003" "RELMAP-RUN003"
+    stderr "the recipe of tool tern.probe uses {option.target}, which names nothing expanded here"
     stderr "the recipe of tool tern.probe uses {scratch}, which names nothing expanded here; this place expands {arch} {host.distro} {host.distro.compact} {host.distro.id} {host.distro.version} {libc} {os} {platform} {prefix} {repo} {triple} {version} {version.build} {version.major} {version.minor} {version.patch} {version.pre} {version.raw} {work} {tool.NAME}"
     stderr "check of tern.units-with-files uses {files}, which names nothing expanded here"
     stderr "check of tern.units-with-files uses {var.channel}, which names no var the action declares"
@@ -444,6 +455,21 @@ case invalid-run-requirement {
     stderr #"require "{fact.runtime}" of tool tern.needy states no at-least, at-most or equals"#
 }
 
+case invalid-run-provider-shape {
+    layer "invalid/run-vet-provider"
+    run "vet" "map"
+    exit 1
+    errors "RELMAP-RUN018" "RELMAP-RUN018" "RELMAP-RUN018" "RELMAP-RUN018" "RELMAP-RUN018" "RELMAP-RUN018" "RELMAP-RUN018" "RELMAP-RUN018"
+    stderr #"provide env of tern.by-env names no variable; write provide env "VAR""#
+    stderr "provide env of tern.by-two-envs names more than one variable"
+    stderr "provide host of tern.named-unnamed lists executables and says names=#false; write one or the other"
+    stderr "provide recipe of tern.recipe-unnamed takes no names=; its bin names are what it provides"
+    stderr "provide recipe of tern.empty-recipe has no fetch, unpack or run step"
+    stderr #"provide recipe of tern.empty-recipe names no executable; write bin NAME "PATH""#
+    stderr "provide recipe of tern.odd-recipe gives a fetch both sha256 and sha256-from"
+    stderr "provide recipe of tern.odd-recipe unpacks before any fetch"
+}
+
 // What vet map refuses of a target on its own: env and setting on a
 // kind that deploys nothing, route on a generic deployment, no deploy
 // action, a promotion from no env.
@@ -472,6 +498,16 @@ case invalid-deploy-declarations {
     stderr "action tern.stack-deploy has no probe form, which a deploy action needs"
 }
 
+// A delivery to a homebrew-tap target names the formula a release
+// writes; one that names none is refused before any publish.
+case vet-homebrew-delivery-no-formula {
+    layer "invalid/homebrew-no-formula"
+    run "vet" "map"
+    exit 1
+    errors "RELMAP-MAP022"
+    stderr "artifact homebrew-formula is delivered to homebrew-tap target tap with no formula"
+}
+
 // Only a sealed release can be yanked: REL005.
 case invalid-yank-unsealed {
     layer "invalid/yank-unsealed"
@@ -485,7 +521,7 @@ case invalid-run-forms {
     layer "invalid/run-vet-forms"
     run "vet" "map"
     exit 1
-    errors "RELMAP-RUN009" "RELMAP-RUN009" "RELMAP-RUN009" "RELMAP-RUN009" "RELMAP-RUN009" "RELMAP-RUN009" "RELMAP-RUN009" "RELMAP-RUN009"
+    errors "RELMAP-RUN009" "RELMAP-RUN009" "RELMAP-RUN009" "RELMAP-RUN009" "RELMAP-RUN009" "RELMAP-RUN009" "RELMAP-RUN009" "RELMAP-RUN009" "RELMAP-RUN009"
     stderr "action tern.formless has neither a check nor a run form"
     stderr "action tern.lint-by-run has no check form"
     stderr "action tern.lint-by-run has a run form"
@@ -493,5 +529,6 @@ case invalid-run-forms {
     stderr "action tern.build-with-fix has a fix form; only a format or lint action fixes"
     stderr "action tern.lint-with-outputs declares outputs; only a generate action owns files"
     stderr "action tern.units-attached declares attach; only an action on the repository is attached to units"
+    stderr "action tern.units-referencing declares references; only an action on files reads them in its members"
     stderr "action tern.bare-outcome writes an outcome of its check form with neither exit nor match"
 }

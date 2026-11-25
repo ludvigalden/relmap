@@ -95,6 +95,19 @@ case suite-select-listing-malformed kind=relmap {
     errors "RELMAP-REQ013"
 }
 
+// A changed path git would quote for a reader (it holds a quote) is read
+// as it is.
+case suite-select-changed-quoted-path kind=relmap {
+    step "git" "init" "-q" "-b" "main"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "base"
+    step "stub" "write" #"cases/say"so.case"# "new"
+    run "test" "--changed" "--base" "HEAD" "--json" "--no-evidence"
+    exit 0
+    errors
+    stdout #"{"type":"seed","path":"cases/say\"so.case","change":"A""#
+}
+
 case suite-select-changed-nothing kind=relmap {
     step "git" "init" "-q" "-b" "main"
     step "git" "add" "-A"

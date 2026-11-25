@@ -124,6 +124,17 @@ case run-max-tools-two kind=relmap {
 // ---- sched: dependency-driven scheduling ----
 
 // ---- end sched ----
+
+// The spill file holds no more than is read back: the rest of a stream
+// that runs on is counted, not stored.
+case run-big-output-spill-bounded kind=program {
+    layer "run/big-output"
+    layer "run/big-output-kept"
+    run "sh" "spill-size.sh"
+    exit 0
+    stdout "spill bytes: 1048576"
+}
+
 // A stream whose spill file cannot be written loses what does not fit in
 // memory: the task says so, and is withheld.
 case run-big-output-spill-lost kind=relmap {
@@ -135,6 +146,29 @@ case run-big-output-spill-lost kind=relmap {
     errors "RELMAP-EXE025"
     stderr "no spill file could be made"
     stderr "note: demo.big@.: output not all read: stdout:"
+}
+
+// An adapter declares no secret: it is handed none of those its action
+// receives.
+case run-adapter-secrets-withheld kind=relmap {
+    layer "run/adapter"
+    env "DEMO_LINT_TOKEN" "lint-t0ken-value-4242"
+    run "run" "demo.secretive"
+    exit 1
+    file-holds "adapter-env.txt" "unset"
+    file-lacks "adapter-env.txt" "lint-t0ken"
+}
+
+// A JSON stream is read value by value, whatever white space is between
+// them: an indented first value and two values on one line are each a
+// finding.
+case run-parse-json-stream-spacing kind=relmap {
+    layer "run/json-stream"
+    run "check" "--only" "demo.objs" "--json"
+    exit 1
+    stdout "\"message\":\"first\""
+    stdout "\"message\":\"second\""
+    stdout "\"message\":\"third\""
 }
 
 // Parsers. An adapter that fails leaves nothing to read: the task is a
@@ -178,6 +212,119 @@ case run-pin-from-file kind=relmap {
     file-holds "map.local/tools.lock.kdl" #"version="1.2.3" pin="1.2.3" provenance="host:"#
 }
 
+// A pin source the repository writes must yield a version: a configure
+// that replaces a library tool's pin sources, and writes no default
+// version of its own, does not fall back to the library's. While the
+// lockfile names the version, the pin is read from it.
+case run-pin-required-resolves kind=relmap {
+    layer "run/pin-required"
+    run "tools" "list"
+    exit 0
+    errors
+    stdout "tool house.fmt pin 1.2.3 from pnpm-lock.yaml"
+}
+
+case run-pin-required-resolves-check kind=relmap {
+    layer "run/pin-required"
+    run "check"
+    exit 0
+    errors
+    stderr "demo.format@.  check clean"
+}
+
+// The pointer is absent from every document of the lockfile: the pin is
+// unresolved, named with the file, the pointer and the reason, and the
+// library's default version is not taken.
+case run-pin-required-pointer-absent kind=relmap {
+    layer "run/pin-required"
+    step "stub" "cp" "variants/pnpm-lock-moved.yaml" "pnpm-lock.yaml"
+    run "tools" "list"
+    exit 3
+    errors "RELMAP-TOOL018"
+    stderr "house.fmt: no pin source the repository declares yields a version"
+    stderr #"pnpm-lock.yaml "/importers/./devDependencies/fmt/version": the pointer is absent in every document"#
+    stdout "tool house.fmt pin - from -"
+    stdout-lacks "from default"
+}
+
+case run-pin-required-pointer-absent-check kind=relmap {
+    layer "run/pin-required"
+    step "stub" "cp" "variants/pnpm-lock-moved.yaml" "pnpm-lock.yaml"
+    run "check"
+    exit 3
+    errors "RELMAP-TOOL018"
+    stderr "tool-pin-unresolved"
+    stderr #"pnpm-lock.yaml "/importers/./devDependencies/fmt/version": the pointer is absent in every document"#
+    stderr-lacks "check clean"
+}
+
+// The lockfile is gone: the same code, with the file missing.
+case run-pin-required-file-missing kind=relmap {
+    layer "run/pin-required"
+    remove "pnpm-lock.yaml"
+    run "tools" "list"
+    exit 3
+    errors "RELMAP-TOOL018"
+    stderr #"pnpm-lock.yaml "/importers/./devDependencies/fmt/version": the file is missing"#
+    stdout-lacks "from default"
+}
+
+case run-pin-required-file-missing-check kind=relmap {
+    layer "run/pin-required"
+    remove "pnpm-lock.yaml"
+    run "check"
+    exit 3
+    errors "RELMAP-TOOL018"
+    stderr "the file is missing"
+}
+
+// The value is there and the configure's `match` does not capture in it.
+case run-pin-required-match-uncaptured kind=relmap {
+    layer "run/pin-required"
+    step "stub" "cp" "variants/pnpm-lock-unversioned.yaml" "pnpm-lock.yaml"
+    run "tools" "list"
+    exit 3
+    errors "RELMAP-TOOL018"
+    stderr #"did not capture in "link:../fmt""#
+    stdout-lacks "from default"
+}
+
+// A default version the repository writes itself is its declared
+// fallback: with it, the pin reads as before.
+case run-pin-required-own-default kind=relmap {
+    layer "run/pin-required"
+    step "stub" "cp" "variants/default.kdl" "map/default.kdl"
+    step "stub" "cp" "variants/pnpm-lock-moved.yaml" "pnpm-lock.yaml"
+    run "tools" "list"
+    exit 0
+    errors
+    stdout "tool house.fmt pin 1.2.3 from default"
+}
+
+// The library's own pin sources keep the library's fallback: without
+// the configure, a package.json that names nothing leaves the default.
+case run-pin-required-library-falls-back kind=relmap {
+    layer "run/pin-required"
+    step "stub" "cp" "variants/pins-library.kdl" "map/pins.kdl"
+    run "tools" "list"
+    exit 0
+    errors
+    stdout "tool house.fmt pin 1.2.3 from default"
+}
+
+// A tool of the map's own whose file pin yields nothing is unresolved
+// too, not unpinned.
+case run-pin-required-own-tool kind=relmap {
+    layer "run/pin-required"
+    step "stub" "cp" "variants/own.kdl" "map/own.kdl"
+    run "tools" "list"
+    exit 3
+    errors "RELMAP-TOOL018"
+    stderr "demo.own: no pin source the repository declares yields a version"
+    stderr #"own.toml "tools.own": the file is missing"#
+    stdout "tool demo.own pin - from -"
+}
+
 // Recipes. A fetched file that does not have the digest written for it
 // installs nothing.
 case run-fetch-checksum-mismatch kind=relmap {
@@ -187,6 +334,34 @@ case run-fetch-checksum-mismatch kind=relmap {
     errors "RELMAP-TOOL006"
     stderr "tool-checksum-mismatch"
     no-files-below "%case%/home/.cache/relmap/store/v1/entries"
+}
+
+// Recipes. Once the lock records a digest, a file that no longer has it
+// is refused.
+case run-fetch-changed-after-first-use kind=relmap {
+    layer "run/fetch-tofu"
+    step "relmap" "tools" "install"
+    step "stub" "rm" "%case%/home/.cache/relmap/store/v1/entries"
+    step "stub" "rm" "%case%/home/.cache/relmap/store/v1/downloads"
+    step "stub" "append" "dist/ft" "#tampered"
+    run "check"
+    exit 3
+    errors "RELMAP-TOOL006"
+    stderr "tool-checksum-mismatch"
+}
+
+// An archive with a link that leads out of the entry through another
+// link (x/s is .., t is x/s/../..: inside as written, outside as the
+// kernel follows it) installs nothing.
+case run-fetch-unpack-link-escape kind=relmap {
+    layer "run/fetch-unpack"
+    layer "run/fetch-unpack-escape"
+    step "sh" "links.sh"
+    step "stub" "tgz" "dist/ft.tar.gz" "payload"
+    run "check"
+    exit 3
+    errors "RELMAP-TOOL008"
+    stderr "the archive has a link that leads out of the entry"
 }
 
 // Recipes. A step that fails installs nothing.
@@ -217,6 +392,15 @@ case run-recipe-inputs-empty kind=relmap {
     exit 1
     errors "RELMAP-RUN024"
     stderr #"keys its entry by inputs "tools/none/**", which selects no file of the repository"#
+}
+
+// A bin run through its own tool is a circle too, refused before any
+// resolution waits on itself.
+case run-tool-cycle-via kind=relmap {
+    layer "run/via-cycle"
+    run "tools" "install" "demo.loop"
+    exit 3
+    stderr "tools depend on each other: demo.loop -> demo.loop"
 }
 
 // Tools that need each other in a circle refuse the run.

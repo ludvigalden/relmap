@@ -1,5 +1,32 @@
 defaults kind=relmap fixture="run/libs/core"
 
+// core.kdl-format hands kdlith each KDL file under the schema its class
+// names, as an absolute path: an order under the map's shop schema, a
+// map document under relmap's own map schema (written out from the
+// binary), and a schema definition or any other document under none.
+case kdl-format-names-each-file-schema {
+    layer "valid/kdl-format-schemas"
+    env "KDLITH_BIN" "%tree%/tools/kdlith"
+    run "plan" "check" "--only" "core.kdl-format" "orders/pears.kdl" "schemas/shop.kdl" "notes.kdl" "map/kdl.kdl"
+    exit 0
+    stdout "kdlith fmt auto --check --schema="
+    stdout "/schemas/map/root.kdl map/kdl.kdl --schema= notes.kdl --schema="
+    stdout "/schemas/shop.kdl orders/pears.kdl --schema= schemas/shop.kdl"
+    stdout "plan: tasks=1 skipped=0 files=4 unchecked=0"
+}
+
+// A kdlith too old for `fmt auto` (one before `fmt`) leaves the files as
+// they are: the writer takes its usage error, and the check says why it
+// skipped, a skip that withholds nothing.
+case kdl-format-skips-kdlith-without-fmt-auto {
+    layer "valid/kdl-format-schemas"
+    env "KDLITH_BIN" "%tree%/tools/kdlith-without-fmt"
+    run "fix" "--only" "core.kdl-format"
+    exit 0
+    stderr "kdlith-without-fmt-auto: declared outcome for exit 2"
+    file-holds "orders/pears.kdl" #"order "pears""#
+}
+
 //
 // Each action of the built-in libraries, run through the binary against
 // a small repository (tests/fixtures/run/libs/LIB) with the stub linked

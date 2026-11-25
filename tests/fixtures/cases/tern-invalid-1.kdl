@@ -14,6 +14,16 @@ case bare-version-release-dir-binds-in-kdlith kind=kdlith {
     errors
 }
 
+// A release record above any day directory is read by nothing that
+// dates releases: vet reports it, never passes over it.
+case invalid-release-not-dated kind=relmap {
+    layer "invalid/release-not-dated"
+    run "vet" "changelog"
+    exit 1
+    errors "RELMAP-PATH003"
+    stderr "release record changelog/releases/2026/10/notify-1.0.9.kdl is not at changelog/releases/YYYY/MM/DD/<slug>.kdl"
+}
+
 // Changelog configuration lives only at changelog/config.kdl.
 case invalid-config-file-name kind=relmap {
     layer "invalid/config-file-name"

@@ -46,3 +46,14 @@ case affected-api-contract-pagination kind=relmap fixture="tern" {
         json-at "expected/affected-repo.json" "/release"
     }
 }
+
+// A prerelease tag of two identifiers (rc.hot) continues its number: the
+// candidate after 1.0.1-rc.hot.1 is .2, not .1 again.
+case affected-dotted-prerelease-tag kind=relmap fixture="tern" {
+    layer "changes/dotted-rc"
+    step "stub" "subst" "changelog/config.kdl" #"prerelease="rc""# #"prerelease="rc.hot""#
+    run "affected" "--path" "services/notify/src/digest.ts" "--impact" "public" "--category" "fixed"
+    exit 0
+    stdout "\"line\": \"notify\","
+    stdout "\"rc\": \"1.0.1-rc.hot.2\""
+}

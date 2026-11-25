@@ -48,6 +48,24 @@ case suite-run-action-disabled kind=relmap {
     stdout "\"cause\":\"batch-skipped\",\"exit\":3"
 }
 
+// The same in a repository whose map lies below the top of its git
+// work tree: git names the paths from the top, and the guard reads them
+// from the root all the same.
+case suite-run-engine-rewrites-modified-file-below-top kind=relmap {
+    step "stub" "cp" "variants/writes.kdl" "map/suite.kdl"
+    step "stub" "subst" "map/suite.kdl" "TARGET" "tracked.dat"
+    step "stub" "write" "tracked.dat" "original"
+    step "git" "-C" "%case%/tests" "init" "-q" "-b" "main"
+    step "git" "-C" "%case%/tests" "add" "-A"
+    step "git" "-C" "%case%/tests" "commit" "-q" "-m" "base"
+    step "stub" "write" "tracked.dat" "edited" "before" "the" "run"
+    run "test" "--json" "--no-evidence"
+    exit 3
+    errors "RELMAP-EXE071"
+    stderr "tracked-tree: the run changed the work tree: tracked.dat"
+    stdout "\"state\":\"withheld\",\"cause\":\"tree-modified\",\"exit\":3"
+}
+
 // Without --evidence the tree goes under the user's state directory,
 // never into the repository; --no-evidence keeps none and says so.
 case suite-run-evidence-default-is-outside-the-tree kind=relmap {

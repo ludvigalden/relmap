@@ -65,6 +65,26 @@ case run-store-path {
     stdout "%case%/home/.cache/relmap/store/v1"
 }
 
+// `relmap store gc --older-than DAYS` removes what was not used for that
+// long, where no lock records it.
+case run-store-gc-removes-old {
+    step "relmap" "tools" "install"
+    step "stub" "rm" "map.local/tools.lock.kdl"
+    run "store" "gc" "--older-than" "0"
+    exit 0
+    stdout "removed entry demo.rt version 3.1.4"
+    stdout "store: removed=1 busy=0"
+}
+
+// An entry the local lock of the repository records stays, however old.
+case run-store-gc-keeps-locked {
+    step "relmap" "tools" "install"
+    run "store" "gc" "--older-than" "0"
+    exit 0
+    stdout "store: removed=0 busy=0"
+    stdout-lacks "removed entry demo.rt"
+}
+
 // A store that can be placed nowhere is said so.
 case run-store-unavailable {
     unset "HOME"
@@ -72,6 +92,16 @@ case run-store-unavailable {
     exit 3
     errors "RELMAP-TOOL010"
     stderr "no store location: none of RELMAP_STORE, XDG_CACHE_HOME and HOME is set"
+}
+
+// After an install the lock's resolution is listed.
+case run-tools-list-resolved {
+    step "relmap" "tools" "install"
+    run "tools" "list" "--json"
+    exit 0
+    stdout #"{"type":"header","schema":"relmap-tools/1","query":"tools list","root":"%tree%","platform":"#
+    stdout #"{"type":"tool","name":"demo.rt","used":true,"pin":"3.1","pin_source":"declared","state":"recorded","version":"3.1.4","provenance":"store:"#
+    stdout #"{"type":"tool","name":"demo.stub","used":false,"pin":null,"pin_source":null,"state":"recorded","version":null,"provenance":null,"key":null,"bins":[],"installed":false,"size":null,"seconds":null,"cause":null,"detail":null,"notes":[],"inputs":null,"hints":[],"outside_runs":false}"#
 }
 
 // Without names it installs only what a whole-repository check, fix,
@@ -118,6 +148,16 @@ case run-tool-lock-unwritable {
     exit 0
     stderr "warning[RELMAP-TOOL012]: the local tool lock was not written"
     stderr "demo.lint@.  check clean"
+}
+
+// A local tool lock that is there and cannot be read is never taken for
+// no lock, and never written over.
+case run-tool-lock-not-a-file {
+    step "mkdir" "-p" "map.local/tools.lock.kdl"
+    run "tools" "install"
+    exit 3
+    stderr "map.local/tools.lock.kdl"
+    no-files-below "%case%/home/.cache/relmap/store/v1/entries"
 }
 
 // ---- verdict stream: plan says what the run would do ----

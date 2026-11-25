@@ -1,0 +1,128 @@
+defaults fixture="run/provide-build"
+
+// `provide build`: the tool is what the map's build action makes in the
+// checkout, built when it is resolved. `tools exec` runs it with its own
+// arguments and exits with its own code.
+case run-provide-build-exec kind=relmap {
+    run "tools" "exec" "demo-bin" "7"
+    exit 7
+    stdout "marker A"
+    errors
+}
+
+// An edit is built before the next run, and nothing else need run.
+case run-provide-build-exec-edited kind=relmap {
+    step "relmap" "tools" "exec" "demo-bin"
+    step "stub" "cp" "variants/marker-b.txt" "src/marker.txt"
+    run "tools" "exec" "demo-bin"
+    exit 0
+    stdout "marker B"
+    stdout-lacks "marker A"
+}
+
+// Each checkout builds into its own cache and runs its own build: the
+// second checkout's marker in the second, the first's in the first.
+case run-provide-build-exec-two-checkouts kind=relmap {
+    step "stub" "cp" "variants/marker-b.txt" "src/marker.txt"
+    step "relmap" "tools" "exec" "demo-bin"
+    cwd "b"
+    run "tools" "exec" "demo-bin"
+    exit 0
+    stdout "marker C"
+    stdout-lacks "marker B"
+}
+
+case run-provide-build-exec-two-checkouts-first kind=relmap {
+    step "stub" "cp" "variants/marker-b.txt" "src/marker.txt"
+    step "sh" "exec-b.sh"
+    run "tools" "exec" "demo-bin"
+    exit 0
+    stdout "marker B"
+    stdout-lacks "marker C"
+}
+
+// A build that fails is relmap's failure, exit 3, the compiler's words
+// on stderr; what it built before does not run.
+case run-provide-build-exec-broken kind=relmap {
+    step "relmap" "tools" "exec" "demo-bin"
+    step "stub" "cp" "variants/broken.txt" "src/marker.txt"
+    run "tools" "exec" "demo-bin"
+    exit 3
+    stderr "expected a marker, found a syntax error"
+    stderr "demo.demo-bin cannot be had (tool-build-failed): build: demo.build: the build failed"
+    stdout-lacks "marker A"
+}
+
+case run-provide-build-path-broken kind=relmap {
+    step "stub" "cp" "variants/broken.txt" "src/marker.txt"
+    run "tools" "path" "demo-bin"
+    exit 3
+    errors "RELMAP-TOOL020"
+    stderr "expected a marker, found a syntax error"
+}
+
+// `tools path` says where it comes from: the build action, and the path
+// it captured in the checkout's cache.
+case run-provide-build-path-json kind=relmap {
+    run "tools" "path" "demo-bin" "--json"
+    exit 0
+    stdout "\"provenance\":\"build:demo.build\""
+    stdout "\"path\":\"%case%/home/.cache/relmap/store/v1/cache/demo.sh/build/co-"
+    stdout "\"notes\":[\"built by demo.build in the checkout\"]"
+}
+
+case run-provide-build-path kind=relmap {
+    run "tools" "path" "demo-bin"
+    exit 0
+    stdout "exe demo-bin tool demo.demo-bin version - provenance build:demo.build path %case%/home/.cache/relmap/store/v1/cache/demo.sh/build/co-"
+}
+
+// A build of the checkout is had anew each time: the lock records
+// nothing of it.
+case run-provide-build-unlocked kind=relmap {
+    run "tools" "install" "demo.demo-bin"
+    exit 0
+    stdout "tool demo.demo-bin ok version - provenance build:demo.build"
+    file-lacks "map.local/tools.lock.kdl" "demo.demo-bin"
+}
+
+// `{tool.NAME}` in an action: the build runs before the task, and the
+// task runs what it built.
+case run-provide-build-placeholder kind=relmap {
+    step "stub" "cp" "variants/use.kdl" "map/use.kdl"
+    step "stub" "cp" "variants/marker-b.txt" "src/marker.txt"
+    run "run" "demo.use-it"
+    exit 0
+    stdout "marker B"
+    stderr "demo.use-it@.  run   clean"
+}
+
+// A shim is written for the name: inside each checkout it runs that
+// checkout's build, and outside every root the next demo-bin on PATH.
+case run-provide-build-shims kind=program {
+    run "sh" "shims.sh"
+    exit 0
+    stdout "top: marker A"
+    stdout "b: marker C"
+    stdout "outside: the other demo-bin"
+}
+
+// vet map: a build names one action of kind build and the capture that
+// holds the executable; the schema already refuses a recipe's nodes in
+// it.
+case run-provide-build-vet kind=relmap {
+    run "vet" "map"
+    exit 0
+    errors
+}
+
+case run-provide-build-vet-shapes kind=relmap {
+    step "stub" "cp" "variants/shapes.kdl" "map/shapes.kdl"
+    run "vet" "map"
+    exit 1
+    errors "RELMAP-RUN018" "RELMAP-RUN018" "RELMAP-RUN018" "RELMAP-RUN018"
+    stderr "provide build of demo.no-action names no action"
+    stderr "provide build of demo.not-build names demo.check-it, which is an action of kind lint"
+    stderr "provide build of demo.no-capture names no capture"
+    stderr "provide build of demo.unknown names demo.nothing, which is no action the map imports"
+}

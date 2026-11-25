@@ -20,6 +20,17 @@ case library-matches-checkout kind=relmap {
     errors
 }
 
+// A worker manifest in JSONC, a block comment first, comments between
+// members and trailing commas, reads as the same identity.
+case identity-jsonc-worker kind=relmap {
+    overlay "jsonc-worker"
+    layer "valid/identity-two-dimensions"
+    run "identity" "services/notify"
+    exit 0
+    stdout "unit services/notify id - - claims [cloudflare:cf-worker=tern-notify node:node-package=@tern/notify-worker] binaries []"
+    errors
+}
+
 case identity-site-docs kind=relmap {
     check identity-site-docs {
         // The site's domain is declared; inference reads the platform host from
@@ -221,15 +232,31 @@ case map-check-missing-file kind=relmap {
     stdout "failed: map --check records=19 differ=1"
 }
 
-// The help names the four hooks install writes, commit-msg among them.
-case hook-help-four kind=relmap {
+// The hook scripts are printed and nothing is written; each script
+// only hands over to relmap hook run.
+case hook-install-print kind=relmap {
+    run "hook" "install" "--print"
+    exit 0
+    errors
+    stdout "exec relmap hook run pre-commit"
+    stdout #"exec relmap hook run commit-msg "$@""#
+    stdout #"exec relmap hook run post-rewrite "$@""#
+    stdout #"exec relmap hook run post-merge "$@""#
+    stdout #"exec relmap hook run pre-push "$@""#
+    stdout-lacks "installed"
+}
+
+// The help names the five hooks install writes, commit-msg and pre-push
+// among them.
+case hook-help-five kind=relmap {
     run "hook" "--help"
     exit 0
     errors
-    stdout "Run one git hook, or install all four"
-    stdout "Write the four hook scripts"
+    stdout "Run one git hook, or install all five"
+    stdout "Write the five hook scripts"
     stdout "commit-msg runs the checks on commits"
-    stdout-lacks "three"
+    stdout "pre-push judges the identities"
+    stdout-lacks "four"
 }
 
 case hook-install-without-git kind=relmap {

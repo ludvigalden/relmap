@@ -2,6 +2,28 @@ defaults kind=relmap fixture="valid/no-releases-dir"
 
 // ==== end core classes ====
 
+// The first commit of a repository has no history for a change to
+// cover: pre-commit lets it through.
+case hook-pre-commit-first-commit {
+    step "git" "init" "-q" "-b" "main"
+    step "git" "add" "-A"
+    run "hook" "run" "--no-checks" "pre-commit"
+    exit 0
+    stdout "hook pre-commit: ok"
+    stderr-lacks "HEAD names no commit"
+}
+
+// A commit that adds a file whose name is not UTF-8 is read all the
+// same: coverage judges the history around it.
+case coverage-non-utf8-path {
+    layer "changes/latin1-path"
+    step "sh" "latin1.sh"
+    run "coverage"
+    exit 0
+    stdout "coverage verdict=pass"
+    stderr-lacks "non-UTF-8"
+}
+
 // A changelog that holds only its configuration has released nothing:
 // its absent releases directory reads as no releases, so every verb
 // that walks the releases answers by content, not by a read error.

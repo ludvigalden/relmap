@@ -15,3 +15,96 @@ table parsers {
     // kubernetes.kustomize-build: a resource that does not exist.
     row kustomize-findings only=kubernetes.kustomize-build target="deploy/broken" rec=kustomize-findings tools=kustomize
 }
+
+// kubernetes.kubectl-run declares KUBECONFIG, optional: exported by
+// the caller, the task receives it, masked where relmap shows the
+// value, and the run's note does not name it. The cloud login beside
+// it is withheld still.
+case libs-kubernetes-kubectl-run-kubeconfig {
+    layer "run/libs/kubernetes-env"
+    env "KUBECONFIG" "%case%/exported-kubeconfig"
+    env "GOOGLE_APPLICATION_CREDENTIALS" "%case%/login-key.json"
+    step "sh" "rec/env/install" "%case%/bin"
+    run "run" "kubernetes.kubectl-run" "--" "config" "view"
+    exit 0
+    stdout "KUBECONFIG=***"
+    stdout "GOOGLE_APPLICATION_CREDENTIALS is not set"
+    stdout "HOME=%case%/home"
+    stdout-lacks "exported-kubeconfig"
+    stdout-lacks "login-key"
+    stderr "from the tasks that do not declare them:"
+    stderr "GOOGLE_APPLICATION_CREDENTIALS"
+    stderr-lacks "KUBECONFIG"
+}
+
+// Without a KUBECONFIG in the caller's environment the run is not
+// refused for a missing credential: the tool runs as it is.
+case libs-kubernetes-kubectl-run-without-kubeconfig {
+    layer "run/libs/kubernetes-env"
+    step "sh" "rec/env/install" "%case%/bin"
+    run "run" "kubernetes.kubectl-run" "--" "config" "view"
+    exit 0
+    stdout "KUBECONFIG is not set"
+    stdout "HOME=%case%/home"
+    stderr-lacks "KUBECONFIG"
+    stderr-lacks "credentials-missing"
+}
+
+// The same two for kubernetes.helm-run.
+case libs-kubernetes-helm-run-kubeconfig {
+    layer "run/libs/kubernetes-env"
+    env "KUBECONFIG" "%case%/exported-kubeconfig"
+    env "GOOGLE_APPLICATION_CREDENTIALS" "%case%/login-key.json"
+    step "sh" "rec/env/install" "%case%/bin"
+    run "run" "kubernetes.helm-run" "--" "list"
+    exit 0
+    stdout "KUBECONFIG=***"
+    stdout "GOOGLE_APPLICATION_CREDENTIALS is not set"
+    stdout "HOME=%case%/home"
+    stdout-lacks "exported-kubeconfig"
+    stdout-lacks "login-key"
+    stderr "from the tasks that do not declare them:"
+    stderr "GOOGLE_APPLICATION_CREDENTIALS"
+    stderr-lacks "KUBECONFIG"
+}
+
+case libs-kubernetes-helm-run-without-kubeconfig {
+    layer "run/libs/kubernetes-env"
+    step "sh" "rec/env/install" "%case%/bin"
+    run "run" "kubernetes.helm-run" "--" "list"
+    exit 0
+    stdout "KUBECONFIG is not set"
+    stdout "HOME=%case%/home"
+    stderr-lacks "KUBECONFIG"
+    stderr-lacks "credentials-missing"
+}
+
+// An action of the repository that declares no secret does not receive
+// an exported KUBECONFIG: helm-deploy and the cluster clients declare
+// it, so it is withheld from every other task, and the note names it,
+// wherever the caller's own credential variables sort it in the list.
+case libs-kubernetes-run-withheld-kubeconfig {
+    layer "run/libs/kubernetes-env"
+    env "KUBECONFIG" "%case%/exported-kubeconfig"
+    run "run" "sample.kubeconfig-undeclared"
+    exit 0
+    stdout "KUBECONFIG is not set"
+    stdout "HOME=%case%/home"
+    stdout-lacks "exported-kubeconfig"
+    stderr "from the tasks that do not declare them:"
+    stderr "KUBECONFIG"
+}
+
+// An action of the repository that declares KUBECONFIG itself receives
+// an exported one, masked where relmap shows the value, and nothing is
+// noted as withheld.
+case libs-kubernetes-run-declared-kubeconfig {
+    layer "run/libs/kubernetes-env"
+    env "KUBECONFIG" "%case%/exported-kubeconfig"
+    run "run" "sample.kubeconfig-declared"
+    exit 0
+    stdout "KUBECONFIG=***"
+    stdout "HOME=%case%/home"
+    stdout-lacks "exported-kubeconfig"
+    stderr-lacks "KUBECONFIG"
+}

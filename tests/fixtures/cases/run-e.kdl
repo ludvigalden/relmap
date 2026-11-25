@@ -44,6 +44,18 @@ case run-e3-unparseable-output {
     stderr "withheld (unparseable-output); exit 3"
 }
 
+// A JSON test parser that declares a total and read nothing, where the
+// build failed first, is no test run: the compiler's error is kept and
+// says why, as for a summary line.
+case run-e4-json-total-no-test-ran {
+    layer "run/json-total"
+    run "test" "--only" "demo.suite" "--json"
+    exit 3
+    errors "RELMAP-EXE004"
+    stderr "no test ran; 1 finding(s) kept"
+    stdout "\"message\":\"the test build does not compile\""
+}
+
 // A tool that is not installed and cannot be provisioned is a
 // prominent skip: listed, exit 3. So are a pin the host's version does
 // not meet and an unmet requirement; the action whose tool is fine still
@@ -68,6 +80,19 @@ case run-e5-tool-missing {
 // ---- end run: engine rules ----
 
 // ---- run: engine rules, continued ----
+
+// E7. A widened test task keeps a failing test wherever it lies, and
+// filters what else it reports as any task: a warning of a file outside
+// the request is left out.
+case run-e7-widened-test-filters-other-findings {
+    layer "run/e7-tests"
+    layer "run/e7-tests-widened"
+    run "test" "a/f.txt" "--only" "demo.whole" "--json"
+    exit 1
+    stdout "\"rule\":\"test-failed\""
+    stdout-lacks "\"message\":\"unused value\""
+}
+
 // E7a. A widened task whose every finding lies outside the request while
 // its exit says failure is unverified: the findings are not the
 // request's, and the exit cannot be called clean.

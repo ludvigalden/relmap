@@ -1,0 +1,98 @@
+defaults kind=relmap fixture="run/accept"
+
+// An action's findings accepted bound to the file's bytes: the vendored
+// tarball is over the limit and its bytes are the accepted ones, so the
+// run is clean and says the acceptance; the file is still selected.
+case run-accept-digest-holds {
+    run "check" "--only" "core.large-files" "--json"
+    exit 0
+    errors
+    stdout "\"status\":\"clean\""
+    stdout "\"members\":[\"vendor/pkg-linux-x64-0.2.1.tgz\"]"
+    stdout-lacks "\"type\":\"finding\""
+    stderr "info[RELMAP-EXE027]: core.large-files@.: accept vendor/pkg-linux-x64-0.2.1.tgz (large-file): vendored release tarball"
+    stderr "--> map/repo.kdl:13:5"
+}
+
+// One byte appended: the acceptance is stale, with the digest it accepts
+// and the one the file has, and the finding is reported again.
+case run-accept-digest-stale {
+    step "stub" "cp" "variants/pkg-linux-x64-0.2.1.tgz.appended" "vendor/pkg-linux-x64-0.2.1.tgz"
+    run "check" "--only" "core.large-files"
+    exit 1
+    errors "RELMAP-EXE028"
+    stderr "accept vendor/pkg-linux-x64-0.2.1.tgz is stale: it accepts sha256 a9b98d5e84db26fb9b52c243156b702de1b455fe68f9e65db8a55397c7a5a6ec, and the file's is 053d7b3f9a17473971f13917c3b209331a070c0091b2847bff1ec529e6a819ca"
+    stderr "large-file  File is larger than the size limit"
+    stderr-lacks "RELMAP-EXE027"
+}
+
+case run-accept-digest-stale-json {
+    step "stub" "cp" "variants/pkg-linux-x64-0.2.1.tgz.appended" "vendor/pkg-linux-x64-0.2.1.tgz"
+    run "check" "--only" "core.large-files" "--json"
+    exit 1
+    errors "RELMAP-EXE028"
+    stdout "\"rule\":\"large-file\",\"severity\":\"warn\",\"message\":\"File is larger than the size limit\",\"detail\":null,\"path\":\"vendor/pkg-linux-x64-0.2.1.tgz\""
+}
+
+// A sibling over the limit at another path is not accepted: the
+// acceptance names one file, and still accepts it.
+case run-accept-digest-sibling {
+    step "stub" "cp" "variants/pkg-linux-arm64-0.2.1.tgz" "vendor/pkg-linux-arm64-0.2.1.tgz"
+    run "check" "--only" "core.large-files" "--json"
+    exit 1
+    errors
+    stdout "\"path\":\"vendor/pkg-linux-arm64-0.2.1.tgz\""
+    stdout-lacks "\"path\":\"vendor/pkg-linux-x64-0.2.1.tgz\""
+    stderr "info[RELMAP-EXE027]: core.large-files@.: accept vendor/pkg-linux-x64-0.2.1.tgz"
+}
+
+// The file the action checked holds nothing it finds: the acceptance
+// accepts nothing, and says so.
+case run-accept-digest-unused {
+    step "stub" "cp" "variants/pkg-linux-x64-0.2.1.tgz.small" "vendor/pkg-linux-x64-0.2.1.tgz"
+    run "check" "--only" "core.large-files"
+    exit 0
+    errors
+    stderr "warning[RELMAP-EXE029]: core.large-files@.: accept vendor/pkg-linux-x64-0.2.1.tgz accepts nothing: core.large-files checked the file and found nothing in it"
+}
+
+// vet map: an acceptance is bound to the file's content, gives a
+// reason, names a file the repository holds, and is written on an
+// action.
+case run-accept-vet-clean {
+    run "vet" "map"
+    exit 0
+    errors
+}
+
+case run-accept-vet-no-sha256 {
+    step "stub" "cp" "variants/no-sha.kdl" "map/no-sha.kdl"
+    run "vet" "map"
+    exit 1
+    errors "RELMAP-RUN027"
+    stderr #"accept "vendor/pkg-linux-x64-0.2.1.tgz" of core.large-files is not bound to the file's content"#
+}
+
+case run-accept-vet-no-reason {
+    step "stub" "cp" "variants/no-reason.kdl" "map/no-reason.kdl"
+    run "vet" "map"
+    exit 1
+    errors "RELMAP-RUN027"
+    stderr #"accept "vendor/pkg-linux-x64-0.2.1.tgz" of core.large-files gives no reason"#
+}
+
+case run-accept-vet-no-file {
+    step "stub" "cp" "variants/no-file.kdl" "map/no-file.kdl"
+    run "vet" "map"
+    exit 1
+    errors "RELMAP-RUN027"
+    stderr #"accept "vendor/gone.tgz" of core.large-files names no file of the repository"#
+}
+
+case run-accept-vet-on-tool {
+    step "stub" "cp" "variants/on-tool.kdl" "map/on-tool.kdl"
+    run "vet" "map"
+    exit 1
+    errors "RELMAP-RUN008"
+    stderr "configure core.find writes accept, which a tool does not have"
+}

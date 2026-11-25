@@ -92,7 +92,8 @@ install` and `tools doctor` take the interpreter, or go.
 
 ## Verification
 
-Fixture cases in `tests/fixtures/cases.txt`, over
+Fixture cases in `tests/fixtures/cases/run-exec.kdl` (the last in
+`tests/fixtures/cases/tern-invalid-2.kdl`), over
 `tests/fixtures/run/exec/variants/`:
 
 - `env-tools-path-package-needs`: an interpreter and two packages that

@@ -130,6 +130,97 @@ case libs-rust-rustfmt-roots-narrow {
     file-holds "%case%/log" #"src/commented.rs src/lib.rs\n"#
 }
 
+// ---- rust library: the option target ----
+
+// rust.check --option target=TRIPLE: cargo comes from the store alone,
+// the host's never standing in; the recipe adds the target's standard
+// library to the pinned toolchain, and the check is cargo check
+// --target. A type error the target's check sees fails the run.
+case libs-rust-check-target {
+    layer "run/libs/rust-target"
+    env "STUB_TOOLS" "%tree%/rec/check-findings:%tree%/rec/versions"
+    env "STUB_ROOT" "%tree%"
+    env "STUB_LOG" "%case%/log"
+    step "stub" "link" "%case%/bin" "cargo" "rustfmt" "cargo-clippy"
+    step "cp" "rustup.sh" "%case%/bin/rustup"
+    step "chmod" "+x" "%case%/bin/rustup"
+    run "check" "--only" "rust.check" "--option" "target=aarch64-apple-darwin" "--json"
+    exit 1
+    stdout "\"argv\":[\"cargo\",\"check\",\"--locked\",\"--keep-going\",\"--all-targets\",\"--message-format=json\",\"--target\",\"aarch64-apple-darwin\",\"-p\",\"broken\",\"-p\",\"good\",\"-p\",\"lint\"]"
+    stdout "\"provenance\":{\"binary\":\"store:"
+    stdout "\"rule\":\"E0308\""
+    file-holds "%case%/log" #"rustup toolchain install 1.97.0 --profile minimal --component clippy --component rustfmt --no-self-update\nrustup target add --toolchain 1.97.0 aarch64-apple-darwin\n"#
+    file-holds "%case%/log" #"cargo check --locked --keep-going --all-targets --message-format=json --target aarch64-apple-darwin -p broken -p good -p lint\n"#
+}
+
+// Without the option rust.check runs as it always has: the host's cargo,
+// no --target, and no rustup call.
+case libs-rust-check-target-absent {
+    layer "run/libs/rust-target"
+    env "STUB_TOOLS" "%tree%/rec/check-clean:%tree%/rec/versions"
+    env "STUB_ROOT" "%tree%"
+    env "STUB_LOG" "%case%/log"
+    step "stub" "link" "%case%/bin" "cargo" "rustfmt" "cargo-clippy"
+    step "cp" "rustup.sh" "%case%/bin/rustup"
+    step "chmod" "+x" "%case%/bin/rustup"
+    run "check" "--only" "rust.check" "crates/good" "--json"
+    exit 0
+    stdout "\"argv\":[\"cargo\",\"check\",\"--locked\",\"--keep-going\",\"--all-targets\",\"--message-format=json\",\"-p\",\"good\"]"
+    stdout "\"provenance\":{\"binary\":\"host:"
+    file-lacks "%case%/log" "rustup"
+    file-lacks "%case%/log" "--target"
+}
+
+// One target per request: a later --option target= replaces an earlier,
+// so only the last triple is installed and checked.
+case libs-rust-check-target-repeated {
+    layer "run/libs/rust-target"
+    env "STUB_TOOLS" "%tree%/rec/check-clean:%tree%/rec/versions"
+    env "STUB_ROOT" "%tree%"
+    env "STUB_LOG" "%case%/log"
+    step "stub" "link" "%case%/bin" "cargo" "rustfmt" "cargo-clippy"
+    step "cp" "rustup.sh" "%case%/bin/rustup"
+    step "chmod" "+x" "%case%/bin/rustup"
+    run "check" "--only" "rust.check" "crates/good" "--option" "target=x86_64-apple-darwin" "--option" "target=aarch64-apple-darwin" "--json"
+    exit 0
+    file-holds "%case%/log" #"rustup target add --toolchain 1.97.0 aarch64-apple-darwin\n"#
+    file-holds "%case%/log" #"--target aarch64-apple-darwin -p good\n"#
+    file-lacks "%case%/log" "x86_64-apple-darwin"
+}
+
+// rust.clippy, which subsumes rust.check, lints for the host: a check
+// for another target stays beside it, and its findings withhold nothing
+// of clippy's, which runs on every crate.
+case libs-rust-check-target-not-subsumed {
+    layer "run/libs/rust-target"
+    env "STUB_TOOLS" "%tree%/rec/check-findings:%tree%/rec/clippy-clean:%tree%/rec/versions"
+    env "STUB_ROOT" "%tree%"
+    step "stub" "link" "%case%/bin" "cargo" "rustfmt" "cargo-clippy"
+    step "cp" "rustup.sh" "%case%/bin/rustup"
+    step "chmod" "+x" "%case%/bin/rustup"
+    run "check" "--only" "rust.check" "--only" "rust.clippy" "--option" "target=aarch64-apple-darwin" "--json"
+    exit 1
+    records "expect/check-target-not-subsumed.jsonl"
+}
+
+// The entry the option asks for is no lock's: a frozen lock written by a
+// run without it does not refuse a run with it, and is left as it was.
+case libs-rust-check-target-frozen {
+    layer "run/libs/rust-target"
+    env "STUB_TOOLS" "%tree%/rec/check-clean:%tree%/rec/versions"
+    env "STUB_ROOT" "%tree%"
+    env "STUB_LOG" "%case%/log"
+    step "stub" "link" "%case%/bin" "cargo" "rustfmt" "cargo-clippy"
+    step "cp" "rustup.sh" "%case%/bin/rustup"
+    step "chmod" "+x" "%case%/bin/rustup"
+    step "relmap" "check" "--only" "rust.check" "crates/good"
+    run "check" "--only" "rust.check" "crates/good" "--frozen" "--option" "target=aarch64-apple-darwin"
+    exit 0
+    file-holds "%case%/log" #"rustup target add --toolchain 1.97.0 aarch64-apple-darwin\n"#
+    file-holds "map.local/tools.lock.kdl" #"provenance="host:"#
+    file-lacks "map.local/tools.lock.kdl" "store:"
+}
+
 // ---- rust: versions and a cargo runner ----
 // rust.cargo-run: the resolved cargo with the arguments given, its
 // output shown.
@@ -152,4 +243,134 @@ case libs-rust-eco-configure {
     run "run" "rust.cargo-run" "--json" "--" "--version"
     exit 3
     stdout "\"cause\":\"tool-pin-mismatch\",\"detail\":\"rust.cargo: host: it is 1.97.0, the pin wants 1.96.0; hint: rust.cargo: rustup toolchain install 1.96.0 --profile minimal --component rustfmt --component clippy\""
+}
+
+// rust.crate-tests: each standalone crate of a work-test directory (a
+// directory holding a Cargo.toml with a [workspace] and a Cargo.lock of
+// its own) runs as a crate of its own where it lies, though the map
+// disables rust.test: cargo test --locked --manifest-path, from the
+// crate's directory, each test credited by its libtest name. One crate
+// passes and one fails, and the run fails.
+case work-libs-rust-crates {
+    layer "run/libs/rust-crates"
+    rename "gitignore" ".gitignore"
+    env "STUB_TOOLS" "%tree%/rec/crates:%tree%/rec/versions"
+    env "STUB_ROOT" "%tree%"
+    step "stub" "link" "%case%/bin" "cargo" "rustfmt" "cargo-clippy"
+    step "stub" "cp" ".work-tests/variants/disable.kdl" "map/disable.kdl"
+    run "test" "--work" "%tree%/.work-tests/crates" "--json"
+    exit 1
+    records "expect/work-crates.jsonl"
+}
+
+// The plan of the same run: a task per crate, each handed its crate's
+// directory; rust.test, disabled, takes none of their files.
+case work-libs-rust-crates-plan {
+    layer "run/libs/rust-crates"
+    rename "gitignore" ".gitignore"
+    env "STUB_TOOLS" "%tree%/rec/crates:%tree%/rec/versions"
+    env "STUB_ROOT" "%tree%"
+    step "stub" "link" "%case%/bin" "cargo" "rustfmt" "cargo-clippy"
+    step "stub" "cp" ".work-tests/variants/disable.kdl" "map/disable.kdl"
+    run "plan" "test" "--work" "%tree%/.work-tests/crates"
+    exit 0
+    stdout "rust.crate-tests@.#1  run   requested        0     1  cargo test --locked --no-fail-fast --manifest-path %tree%/.work-tests/crates/tests/rs/bad/Cargo.toml"
+    stdout "  work project .work-tests/crates/tests/rs/bad/Cargo.toml (project)"
+    stdout "rust.crate-tests@.#2  run   requested        0     1  cargo test --locked --no-fail-fast --manifest-path %tree%/.work-tests/crates/tests/rs/ok/Cargo.toml"
+    stdout-lacks "skipped ("
+    stdout-lacks "zz_work"
+}
+
+// A crate that does not build has failed its task as a work test that
+// does not compile does, the compiler's error placed in the crate's own
+// file; the other crate's verdict stands.
+case work-libs-rust-crates-not-built {
+    layer "run/libs/rust-crates"
+    rename "gitignore" ".gitignore"
+    env "STUB_TOOLS" "%tree%/rec/crates-broken:%tree%/rec/crates:%tree%/rec/versions"
+    env "STUB_ROOT" "%tree%"
+    step "stub" "link" "%case%/bin" "cargo" "rustfmt" "cargo-clippy"
+    step "stub" "cp" ".work-tests/variants/disable.kdl" "map/disable.kdl"
+    step "stub" "cp" ".work-tests/variants/broken.rs" ".work-tests/crates/tests/rs/bad/src/lib.rs"
+    run "test" "--work" "%tree%/.work-tests/crates" "--json"
+    exit 3
+    errors "RELMAP-WORK005"
+    stdout #"{"type":"work","path":".work-tests/crates/tests/rs/bad/Cargo.toml","mirror":"tests/rs/bad/Cargo.toml","placed":".work-tests/crates/tests/rs/bad/Cargo.toml","method":"project","task":"rust.crate-tests@.#1","status":"error","tests":{"passed":0,"failed":0,"skipped":0},"detail":"does not build: mismatched types""#
+    stdout "\"rule\":\"E0308\",\"severity\":\"error\",\"message\":\"mismatched types\",\"detail\":null,\"path\":\".work-tests/crates/tests/rs/bad/src/lib.rs\",\"line\":3,\"column\":18"
+    stdout #"{"type":"work","path":".work-tests/crates/tests/rs/ok/Cargo.toml","mirror":"tests/rs/ok/Cargo.toml","placed":".work-tests/crates/tests/rs/ok/Cargo.toml","method":"project","task":"rust.crate-tests@.#2","status":"passed""#
+}
+
+// A crate is built against its own lock: one whose manifest no longer
+// matches it is refused by cargo (--locked), a failure of that crate.
+case work-libs-rust-crates-locked {
+    layer "run/libs/rust-crates"
+    rename "gitignore" ".gitignore"
+    env "STUB_TOOLS" "%tree%/rec/crates-locked:%tree%/rec/crates:%tree%/rec/versions"
+    env "STUB_ROOT" "%tree%"
+    step "stub" "link" "%case%/bin" "cargo" "rustfmt" "cargo-clippy"
+    step "stub" "cp" ".work-tests/variants/disable.kdl" "map/disable.kdl"
+    step "stub" "cp" ".work-tests/variants/stale.toml" ".work-tests/crates/tests/rs/ok/Cargo.toml"
+    run "test" "--work" "%tree%/.work-tests/crates" "--json"
+    exit 3
+    errors "RELMAP-WORK005"
+    stdout "\"argv\":[\"cargo\",\"test\",\"--locked\",\"--no-fail-fast\",\"--manifest-path\",\"%tree%/.work-tests/crates/tests/rs/ok/Cargo.toml\"]"
+    stdout "\"rule\":\"lockfile\",\"severity\":\"error\",\"message\":\"Cargo.lock does not match the manifest; cargo refused to update it (--locked)\",\"detail\":null,\"path\":\".work-tests/crates/tests/rs/ok/Cargo.lock\",\"line\":null,\"column\":null,\"end_line\":null,\"end_column\":null,\"unit\":null,\"fixable\":false"
+    stdout "\"status\":\"error\",\"tests\":{\"passed\":0,\"failed\":0,\"skipped\":0},\"detail\":\"does not build: Cargo.lock does not match the manifest; cargo refused to update it (--locked)\""
+}
+
+// A plain test runs no crate of a work-test directory, and with rust.test
+// disabled no cargo test at all; asked for by name, the action says it
+// runs only under --work.
+case work-libs-rust-crates-plain-test {
+    layer "run/libs/rust-crates"
+    rename "gitignore" ".gitignore"
+    env "STUB_TOOLS" "%tree%/rec/crates:%tree%/rec/versions"
+    env "STUB_LOG" "%tree%/stub.log"
+    step "stub" "link" "%case%/bin" "cargo" "rustfmt" "cargo-clippy"
+    step "stub" "cp" ".work-tests/variants/disable.kdl" "map/disable.kdl"
+    run "test" "--json"
+    exit 0
+    stdout-lacks "\"type\":\"task\""
+    stdout-lacks "rust.crate-tests"
+    no-file "stub.log"
+}
+
+case work-libs-rust-crates-plain-named {
+    layer "run/libs/rust-crates"
+    rename "gitignore" ".gitignore"
+    step "stub" "cp" ".work-tests/variants/disable.kdl" "map/disable.kdl"
+    run "plan" "test" "--only" "rust.crate-tests"
+    exit 0
+    stdout "rust.crate-tests        skipped                   no-targets: runs only the work projects of relmap test --work"
+}
+
+// With rust.test in effect the crates still run as crates of their own:
+// rust.test places none of their files into the repository's crates.
+case work-libs-rust-crates-beside-rust-test {
+    layer "run/libs/rust-crates"
+    rename "gitignore" ".gitignore"
+    env "STUB_TOOLS" "%tree%/rec/crates:%tree%/rec/versions"
+    env "STUB_ROOT" "%tree%"
+    step "stub" "link" "%case%/bin" "cargo" "rustfmt" "cargo-clippy"
+    run "test" "--work" "%tree%/.work-tests/crates" "--json"
+    exit 1
+    stdout "\"id\":\"rust.crate-tests@.#1\""
+    stdout "\"id\":\"rust.crate-tests@.#2\""
+    stdout "\"tests\":{\"passed\":1,\"failed\":1,\"skipped\":0},\"tasks\":2,"
+    stdout-lacks "\"action\":\"rust.test\""
+    stdout-lacks "\"action\":\"rust.check\""
+}
+
+// Left out by --only, a crate's files are skipped, each with the reason
+// of the action that runs the crate, and the run withholds its verdict.
+case work-libs-rust-crates-left-out {
+    layer "run/libs/rust-crates"
+    rename "gitignore" ".gitignore"
+    env "STUB_TOOLS" "%tree%/rec/crates:%tree%/rec/versions"
+    env "STUB_ROOT" "%tree%"
+    step "stub" "link" "%case%/bin" "cargo" "rustfmt" "cargo-clippy"
+    run "test" "--work" "%tree%/.work-tests/crates" "--only" "rust.test" "--json"
+    exit 3
+    errors "RELMAP-EXE082" "RELMAP-EXE082" "RELMAP-EXE082" "RELMAP-EXE082" "RELMAP-EXE082" "RELMAP-EXE082"
+    stdout #"{"type":"work","path":".work-tests/crates/tests/rs/ok/src/lib.rs","mirror":"tests/rs/ok/src/lib.rs","placed":null,"method":null,"task":null,"status":"skipped","tests":{"passed":0,"failed":0,"skipped":0},"detail":"--only leaves out rust.crate-tests, which runs its project","reason":"not-selected-by-only"}"#
 }

@@ -1,0 +1,73 @@
+defaults kind=relmap fixture="run/fix-staged" {
+    layer "run/base"
+    env "FIXLOG" "%case%/fix.log"
+}
+
+// ---- engine: clean format verdicts are kept only when asked ----
+// By default every format check runs: a second check over the same
+// inputs runs the formatter again and takes no earlier verdict.
+case run-format-runs-again-by-default {
+    step "relmap" "check" "--only" "demo.fmt"
+    run "check" "--only" "demo.fmt" "--json"
+    exit 0
+    stderr-lacks "clean on these inputs before"
+    stdout-lacks "not run again"
+    stdout "\"id\":\"demo.fmt@.\",\"action\":\"demo.fmt\",\"form\":\"check\",\"status\":\"clean\",\"cause\":null,\"detail\":null"
+}
+
+// A verdict kept under --remember-format is not taken by a run that
+// does not ask for it.
+case run-format-remembered-needs-the-flag {
+    step "relmap" "check" "--only" "demo.fmt" "--remember-format"
+    run "check" "--only" "demo.fmt"
+    exit 0
+    stderr-lacks "clean on these inputs before"
+}
+
+// Under --remember-format, a format check over files that are as they
+// were when it last ended clean is clean again and is not run.
+case run-format-clean-remembered {
+    step "relmap" "check" "--only" "demo.fmt" "--remember-format"
+    run "check" "--only" "demo.fmt" "--remember-format" "--json"
+    exit 0
+    stderr "clean on these inputs before: not run again"
+    stdout "\"id\":\"demo.fmt@.\",\"action\":\"demo.fmt\",\"form\":\"check\",\"status\":\"clean\",\"cause\":null,\"detail\":\"clean on these inputs before: not run again\""
+}
+
+// A file it was given changed: it runs, and finds what changed.
+case run-format-member-changed-runs-again {
+    step "relmap" "check" "--only" "demo.fmt" "--remember-format"
+    step "stub" "write" "src/b.txt" "BAD"
+    run "check" "--only" "demo.fmt" "--remember-format"
+    exit 1
+    stderr-lacks "clean on these inputs before"
+    stderr "File is not formatted"
+}
+
+// A file beside its files, or above them, may be a formatter's
+// configuration: a new one makes it run again.
+case run-format-config-beside-runs-again {
+    step "relmap" "check" "--only" "demo.fmt" "--remember-format"
+    step "stub" "write" ".fmtrc" "width" "80"
+    run "check" "--only" "demo.fmt" "--remember-format"
+    exit 0
+    stderr-lacks "clean on these inputs before"
+}
+
+// What found something is never kept: it runs every time.
+case run-format-findings-not-remembered {
+    step "stub" "write" "src/b.txt" "BAD"
+    try "relmap" "check" "--only" "demo.fmt" "--remember-format"
+    run "check" "--only" "demo.fmt" "--remember-format"
+    exit 1
+    stderr-lacks "clean on these inputs before"
+    stderr "File is not formatted"
+}
+
+// --no-cache runs every format check, over --remember-format.
+case run-format-no-cache {
+    step "relmap" "check" "--only" "demo.fmt" "--remember-format"
+    run "check" "--only" "demo.fmt" "--remember-format" "--no-cache"
+    exit 0
+    stderr-lacks "clean on these inputs before"
+}

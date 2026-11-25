@@ -80,7 +80,7 @@ otherwise.
 | `stdout-lacks "TEXT"` / `stderr-lacks "TEXT"` | the stream does not contain TEXT |
 | `errors "CODE"…` | the `error[CODE]` lines of stderr name exactly these codes, as a multiset; no codes means no error line |
 | `absent "FILE" "NODE"` | FILE of the composed tree opens no NODE node |
-| `json "FILE"` | stdout is one JSON document structurally equal to FILE of the composed tree (keys in any order, arrays in order) |
+| `json "FILE"` | stdout is one JSON document structurally equal to FILE of the composed tree (keys in any order, arrays in order); a `seconds` member is a wall-clock duration, so any number there matches any other |
 | `json-fixture "FILE"` | as `json`, FILE read from the committed fixture, so a scenario's `expected/` directory can be named |
 | `stdout-bytes "ORACLE"` | stdout equals ORACLE of the committed fixture byte for byte; a `.json` oracle compares as `json` first |
 | `json-at "FILE" "POINTER"` | the value POINTER selects in stdout equals the one it selects in FILE |
