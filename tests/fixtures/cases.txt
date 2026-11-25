@@ -35027,6 +35027,25 @@ case deploy-probe-prepare
     file-holds fixtures/prepared/api-image@api-run/production/prepared.json "path": "api-image@api-run/production/plan"
     file-holds fixtures/prepared/api-image@api-run/production/plan.txt Plan: terraform_data.relmap 2.7.0 -> 3.0.0
 
+# A deploy interrupted while its tool runs ends the tool's process
+# group before it exits: nothing of the form outlives relmap.
+case deploy-probe-interrupted
+    kind relmap
+    fixture tern
+    overlay sealed-releases
+    layer valid/deploy
+    layer contract/deploy at=expected/contract
+    in-history
+    remote-tags fixtures/deploy-tags.txt
+    step sh fixtures/cloud/fake-tf seed run/production 2.7.0 blake3:5ccee6ca2564d2f36493e4c2075983fe9fb5fb52ad47cc53d208db97f910c9cf 2026-11-20T10:02:00Z 38 tern-api
+    env FAKE_CLOUD_HANG %tree%/hang.marker
+    signal INT hang.marker
+    settle 4
+    run deploy probe --env production --now 2026-11-22T11:58:05Z
+    exit 3
+    stderr interrupted
+    no-file survived.marker
+
 # Nothing deployed: the stack's {} output and the worker's "no such
 # worker" error, read by outcome absent.
 case deploy-probe-absent
