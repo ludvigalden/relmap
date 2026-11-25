@@ -33989,6 +33989,32 @@ case changelog-misfiled-staged
     stderr error[RELMAP-PATH005]: change record changelog/changes/2026/10/01/tern-gen-theme-tokens.kdl belongs in changelog/changes/2026/10/21
     stdout hook pre-commit: refused
 
+# Mid merge, a staged change record may name a commit the merged side
+# brings: the commit being made has it as an ancestor, though HEAD
+# alone does not.
+case changelog-staged-ref-merge-head
+    kind relmap
+    fixture tern
+    in-history c0ffee0000000000000000000000000000000026
+    step git update-ref MERGE_HEAD c0ffee0000000000000000000000000000000027
+    step git add changelog/changes/2026/10/20/syncd-batch-size.kdl
+    run hook run pre-commit --no-checks
+    exit 0
+    errors
+    stdout hook pre-commit: ok
+
+# Outside a merge the same record is refused: HEAD is all there is.
+case changelog-staged-ref-not-ancestor
+    kind relmap
+    fixture tern
+    in-history c0ffee0000000000000000000000000000000026
+    step git add changelog/changes/2026/10/20/syncd-batch-size.kdl
+    run hook run pre-commit --no-checks
+    exit 1
+    errors RELMAP-HOOK001
+    stderr names commit c0ffee0000000000000000000000000000000027, which does not resolve to an ancestor of HEAD
+    stdout hook pre-commit: refused
+
 # `coverage --base REF`: only the commits of REF..HEAD. Branch `work`
 # left main at c0ffee...0028 and merged main back in, so its merge base
 # with main is c0ffee...0030 although main has moved on to c0ffee...0031:
