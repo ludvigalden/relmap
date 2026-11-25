@@ -1,17 +1,22 @@
-# relmap: the checks, tests and releases this repository's map/
-# declares, run by relmap's reusable workflow. Copy this file to
+# relmap: the releases this repository's map/ declares, run by relmap's
+# reusable workflow. CI runs no checks: relmap check and relmap test run
+# in the session before a change is pushed, so this file turns them off. Copy this file to
 # .github/workflows/relmap.yml; what it runs, every input below and what
 # the repository needs set up first are described in relmap's usage
 # context (reference/github_workflows.md of its running package) and in
 # https://github.com/ludvigalden/relmap/blob/main/.github/workflows/README.md
 name: relmap
 
-# Pushes to the default branch, and runs by hand (the Actions tab, or
-# `gh workflow run relmap --ref BRANCH`). Every run bills minutes: add
-# `pull_request:` to check each pull request's every push as well.
+# Pushes to the default branch that change a sealed release, and runs by
+# hand (the Actions tab, or `gh workflow run relmap --ref main`), which
+# a session starts when it knows a release's build is clean: a run
+# vouches for its own commit, so it publishes at once.
 on:
   push:
     branches: [main]
+    paths:
+      - "changelog/releases/**"
+      - "changelog/versions/**"
   workflow_dispatch:
 
 # One run per ref at a time. A run on the default branch may publish a
@@ -40,10 +45,11 @@ jobs:
       # is the Actions secret RELMAP_APP_KEY, the organization's or this
       # repository's. Without them, give a RELMAP_READ_TOKEN secret.
       app-id: ${{ vars.RELMAP_APP_ID }}
+      # No checks, tests or installs in CI: they run in the session.
+      checks: false
+      tests: false
+      install: false
       # Overrides, each shown with its default.
-      # checks: true
-      # tests: true
-      # install: true
       # releases: auto
       # version: ""
       # relmap-ref: ""

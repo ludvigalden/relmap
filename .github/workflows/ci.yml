@@ -23,7 +23,8 @@
 # test --changed`) and the action tests only when .github/ changed;
 # else everything.
 #
-# It runs on pushes to main, and by hand: pull requests start no run.
+# It runs only by hand: CI runs no checks (they run in the session
+# before a change is pushed), and pushes and pull requests start no run.
 # Run it for a branch from the Actions tab or with `gh workflow run
 # gate --ref BRANCH`; it then selects against the branch's merge base
 # with main, and its checks show on the branch's commit, so on its pull
@@ -47,8 +48,6 @@
 name: gate
 
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
 
 concurrency:
