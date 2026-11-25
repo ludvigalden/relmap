@@ -3,3 +3,8 @@
 # rewritten. This value fingerprint (SHA-256 of the matched literal)
 # suppresses only that one fake value in the history scan.
 faca881d974c20b30d4664c422b503f1d364aee30c262d19ca18318f4f653b33
+
+# betterleaks reads SECRET_DECLARATION = "RELMAP-RUN031", a diagnostic's
+# public code in pkg/rs/diagnostics, as a generic API key. This value
+# fingerprint suppresses only that code.
+dfbe83ce3baadfcfa3745d9d79c80043f3908ec5c45b157787c6328ad27a033a

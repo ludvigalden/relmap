@@ -7,8 +7,8 @@ once [release-mint](../release-mint/README.md) has minted the release's
 tag.
 
 ```yaml
-- uses: imjasonh/setup-crane@v0.4
-- uses: docker/login-action@v3
+- uses: imjasonh/setup-crane@v0.7
+- uses: docker/login-action@v4
   with:
     registry: ghcr.io
     username: ${{ github.actor }}

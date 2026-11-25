@@ -2,9 +2,9 @@
 paths:
   # The reusable relmap workflow checks out relmap's actions at its own
   # commit through job.workflow_repository and job.workflow_sha, which
-  # GitHub documents in the job context and actionlint 1.7.7 does not
+  # GitHub documents in the job context and actionlint 1.7.12 does not
   # know yet. Only that one message is ignored, and only in this file;
   # drop the entry once the pinned actionlint knows the properties.
   .github/workflows/relmap.yml:
     ignore:
-      - 'property "workflow_(sha|repository)" is not defined in object type \{container: '
+      - 'property "workflow_(sha|repository)" is not defined in object type \{'

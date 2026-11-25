@@ -79,9 +79,9 @@ three, each run when its variable is set:
 
 | Cloud | Login action (template)                                                          | Deploy identity trusts                                                      | Observe identity trusts                 |
 | ----- | -------------------------------------------------------------------------------- | --------------------------------------------------------------------------- | --------------------------------------- |
-| AWS   | `aws-actions/configure-aws-credentials@v4`: `role-to-assume`, `aws-region`       | `token.actions.githubusercontent.com:sub` = `repo:OWNER/REPO:environment:E` | `...:environment:E-observe`             |
-| GCP   | `google-github-actions/auth@v2`: `workload_identity_provider`, `service_account` | attribute condition `assertion.environment == 'E'`                          | `assertion.environment == 'E-observe'`  |
-| Azure | `azure/login@v2` (federated): `client-id`, `tenant-id`, `subscription-id`        | subject `repo:OWNER/REPO:environment:E`                                     | `repo:OWNER/REPO:environment:E-observe` |
+| AWS   | `aws-actions/configure-aws-credentials@v6`: `role-to-assume`, `aws-region`       | `token.actions.githubusercontent.com:sub` = `repo:OWNER/REPO:environment:E` | `...:environment:E-observe`             |
+| GCP   | `google-github-actions/auth@v3`: `workload_identity_provider`, `service_account` | attribute condition `assertion.environment == 'E'`                          | `assertion.environment == 'E-observe'`  |
+| Azure | `azure/login@v3` (federated): `client-id`, `tenant-id`, `subscription-id`        | subject `repo:OWNER/REPO:environment:E`                                     | `repo:OWNER/REPO:environment:E-observe` |
 
 The subjects above are GitHub's default form. A repository can instead
 get immutable subjects, which add the owner's and repository's IDs:
@@ -160,7 +160,7 @@ GitHub's documentation, to confirm in one before relying on them:
 
 1. a job waiting for an environment's approval counts as pending in its
    concurrency group, so a newer run's job replaces it;
-2. `actions/download-artifact@v4` with a `pattern` that matches nothing
+2. `actions/download-artifact@v8` with a `pattern` that matches nothing
    succeeds and downloads nothing, so every action that reads a download
    refuses an empty directory: deploy-plan's decide stage, deploy-apply's
    `evidence` and `files`, and the release actions' `files`;

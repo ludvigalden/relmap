@@ -7,7 +7,7 @@ stored at its key under the target's url, with the file's SHA-256 as
 the object's `sha256` metadata. Nothing is ever overwritten.
 
 ```yaml
-- uses: aws-actions/configure-aws-credentials@v4
+- uses: aws-actions/configure-aws-credentials@v6
   with:
     role-to-assume: arn:aws:iam::123456789012:role/tern-release
     aws-region: eu-north-1
