@@ -3356,6 +3356,18 @@ case hook-post-merge-regenerates
     stdout wrote changelog/versions/
     stdout hook post-merge: ok touched=1
 
+# The first commit of a repository has no history for a change to
+# cover: pre-commit lets it through.
+case hook-pre-commit-first-commit
+    kind relmap
+    fixture valid/no-releases-dir
+    step git init -q -b main
+    step git add -A
+    run hook run --no-checks pre-commit
+    exit 0
+    stdout hook pre-commit: ok
+    stderr-lacks HEAD names no commit
+
 # Every hook needs git: without it each fails closed, naming git.
 case hook-pre-commit-without-git
     kind relmap

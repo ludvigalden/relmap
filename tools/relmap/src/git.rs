@@ -17,6 +17,18 @@ pub(crate) fn command(root: &Path) -> Command {
     command
 }
 
+/// Whether HEAD names a commit: false in a repository whose first
+/// commit is still to be made, or where git cannot say.
+pub(crate) fn head_is_born(root: &Path) -> bool {
+    command(root)
+        .args(["rev-parse", "--verify", "--quiet", "HEAD^{commit}"])
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .status()
+        .is_ok_and(|status| status.success())
+}
+
 /// How a commit the repository does not hold reads in a shallow
 /// checkout, where `no such commit` would be a guess.
 pub(crate) const NOT_IN_SHALLOW: &str = "not in this shallow clone";

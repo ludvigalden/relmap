@@ -95,6 +95,11 @@ of an owned file reads, the pre-commit checks also check the owned
 files in effect (the `files` task of `relmap check`); a file that is
 missing, not current or not adopted refuses the commit.
 
+Before a repository's first commit, HEAD names no commit and there is
+no history: pre-commit then judges no coverage and writes no version
+file, which are read from history, and lets the commit through on the
+rest of its duties; the next commit refreshes the version files.
+
 A repository that keeps a map and no `changelog/` has only its map
 vetted; the duties that read the changelog have nothing to do there,
 and `relmap hook run pre-commit` still runs the checks related to the
