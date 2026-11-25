@@ -1213,17 +1213,10 @@ impl Store {
         })
     }
 
-    /// The key of a served entry: what it will hold, and nothing of who
-    /// declared it. BLAKE3 over the schema, the platform, the version
-    /// and, for each step in order, a fetch's digest or an unpack's kind
-    /// and layout; no tool name, no URL, no `bin`, and no `bytes`, which
-    /// the digest already fixes. Two
-    /// declarations that fetch the same bytes and unpack them alike
-    /// share the entry. A digest the upstream publishes is read here, so
-    /// the key is known before the download; it is held to it as the
-    /// upstream's. A download trusted by its signature alone has no
-    /// digest before it is fetched, and is keyed by the signature's
-    /// address and key instead.
+    /// The key of a served entry: platform, version, and each step's
+    /// download digest or unpacking; no tool name, URL, `bin` or `bytes`.
+    /// A published digest is read here; a signed-only download keys by
+    /// its signature.
     fn served_key(
         &self,
         tool: &str,

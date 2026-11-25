@@ -1,8 +1,6 @@
-//! Serving a tool to the program that asked for it: a request
-//! `NS.TOOL@RANGE` against the tool a carried library declares, resolved
-//! by the first step that yields a version (the version the local lock
-//! records, the newest the store holds, the newest listed), the entry
-//! keyed by what it holds and checked at every serve.
+//! Serving a request `NS.TOOL@RANGE` for a tool a carried library
+//! declares: the locked version, else the newest the store holds, else
+//! the newest listed; the entry keyed by what it holds and checked.
 
 use std::path::PathBuf;
 use std::sync::{Arc, PoisonError};

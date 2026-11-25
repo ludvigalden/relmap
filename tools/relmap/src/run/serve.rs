@@ -1,7 +1,6 @@
-//! `relmap tools path --library FILE|- NS.TOOL@RANGE`: a tool a carried
-//! library declares, served to the program that passed it, from any
-//! directory. Every request is resolved before anything is printed, and
-//! no path is printed unless every request was served.
+//! `relmap tools path --library FILE|- NS.TOOL@RANGE`: the tools a
+//! carried library declares, served from any directory; no path is
+//! printed unless every request was served.
 
 use std::io::Read as _;
 use std::path::{Path, PathBuf};
