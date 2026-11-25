@@ -1,0 +1,15 @@
+change rust-test-child-stderr {
+    summary "Read no cargo error from what a test binary or its children write"
+    category fixed
+    impact public
+    touches "input:library"
+    commit "94005ad01d8936c512223086d02318f3de486bce"
+    detail """
+        The rust.cargo parser read every error: line of cargo's standard error as \
+        cargo's, though once cargo runs a test binary that stream is the tests' and \
+        their children's as well. A passing test whose child wrote error: refused \
+        there made rust.crate-tests report the crate's tests as not building and fail \
+        the run. The parser now stops at cargo's first Running or Doc-tests line, by \
+        when cargo has built all it builds.
+        """
+}
