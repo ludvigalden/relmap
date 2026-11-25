@@ -598,7 +598,37 @@ impl Redactor {
 
     /// Whether there is nothing to redact.
     pub fn is_empty(&self) -> bool {
-        self.pattern.is_none()
+        self.forms.is_empty()
+    }
+
+    /// Where the forms lie in `bytes`, left to right and not
+    /// overlapping, the longest of those that start at one place. The
+    /// expression finds them; where it could not be built (forms too
+    /// many or too long for its size limit) a scan of the forms does,
+    /// so nothing is ever let through for want of it.
+    fn found(&self, bytes: &[u8]) -> Vec<(usize, usize)> {
+        if let Some(pattern) = &self.pattern {
+            return pattern
+                .find_iter(bytes)
+                .map(|hit| (hit.start(), hit.end()))
+                .collect();
+        }
+        let mut out = Vec::new();
+        let mut at = 0;
+        while at < bytes.len() {
+            match self
+                .forms
+                .iter()
+                .find(|form| !form.is_empty() && bytes[at..].starts_with(form))
+            {
+                Some(form) => {
+                    out.push((at, at + form.len()));
+                    at += form.len();
+                }
+                None => at += 1,
+            }
+        }
+        out
     }
 
     /// Whether `text` holds one of the values as it is.
@@ -610,15 +640,26 @@ impl Redactor {
 
     /// `bytes` with every form replaced.
     pub fn bytes(&self, bytes: &[u8]) -> Vec<u8> {
-        match &self.pattern {
-            Some(pattern) => pattern.replace_all(bytes, MASK.as_bytes()).into_owned(),
-            None => bytes.to_vec(),
+        if let Some(pattern) = &self.pattern {
+            return pattern.replace_all(bytes, MASK.as_bytes()).into_owned();
         }
+        if self.forms.is_empty() {
+            return bytes.to_vec();
+        }
+        let mut out = Vec::with_capacity(bytes.len());
+        let mut at = 0;
+        for (start, end) in self.found(bytes) {
+            out.extend_from_slice(&bytes[at..start]);
+            out.extend_from_slice(MASK.as_bytes());
+            at = end;
+        }
+        out.extend_from_slice(&bytes[at..]);
+        out
     }
 
     /// `text` with every form replaced.
     pub fn text(&self, text: &str) -> String {
-        if self.pattern.is_none() {
+        if self.is_empty() {
             return text.to_owned();
         }
         String::from_utf8_lossy(&self.bytes(text.as_bytes())).into_owned()
@@ -646,9 +687,9 @@ pub struct Streaming {
 impl Streaming {
     /// What of the stream so far can be passed on, redacted.
     pub fn feed(&mut self, piece: &[u8]) -> Vec<u8> {
-        let Some(pattern) = &self.redactor.pattern else {
+        if self.redactor.is_empty() {
             return piece.to_vec();
-        };
+        }
         self.pending.extend_from_slice(piece);
         let buffer = std::mem::take(&mut self.pending);
         // The longest end of the buffer that begins a form: what the
@@ -668,13 +709,13 @@ impl Streaming {
         let safe = buffer.len() - open;
         let mut out = Vec::with_capacity(buffer.len());
         let mut at = 0;
-        for found in pattern.find_iter(&buffer) {
-            if found.start() >= safe {
+        for (start, end) in self.redactor.found(&buffer) {
+            if start >= safe {
                 break;
             }
-            out.extend_from_slice(&buffer[at..found.start()]);
+            out.extend_from_slice(&buffer[at..start]);
             out.extend_from_slice(MASK.as_bytes());
-            at = found.end();
+            at = end;
         }
         // A character split across two pieces waits for its last byte.
         let keep_from = boundary(&buffer, at.max(safe), at);

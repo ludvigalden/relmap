@@ -18516,6 +18516,20 @@ case secrets-dotenv
     stdout-lacks d0tenv-t0ken
     no-file mint.log
 
+# Values too many or too long for the redaction expression are still
+# masked: the token never shows, though a long value sits beside it.
+case secrets-dotenv-redacted-long-values
+    kind relmap
+    fixture run/base
+    layer run/secrets
+    rename gitignore .gitignore
+    step sh scripts/big-dotenv.sh
+    step stub cp variants/dotenv.kdl map.local/secrets.kdl
+    run run demo.deploy
+    exit 0
+    stdout DEMO_API_TOKEN=*** (end)
+    stdout-lacks d0tenv-t0ken
+
 # A required secret no source yields, with no login of the tool, is a
 # prominent credentials-missing skip naming every source tried and the
 # tool's hint; an expired value is not taken, and what the source
