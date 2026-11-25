@@ -1,9 +1,11 @@
 # Serving tools to the programs that need them
 
-Status: **design draft, revision 1.** Nothing here specifies shipped
-behaviour; every fragment of syntax is illustrative. It is independent
-of `../proposal/` and builds on what `../environments/` built (E2's
-`tools path`, E6's records).
+Status: **design, revision 2.** A1 to A7 are built on the branch of
+draft PR #56 (`75_built.md` says what, and the details the building
+settled); A8 and A9 stay deferred. The owner's rulings
+(`90_open-questions.md`) are still pending: what was built takes each
+recommendation. It is independent of `../proposal/` and builds on what
+`../environments/` built (E2's `tools path`, E6's records).
 
 ## The problem
 
@@ -102,7 +104,7 @@ As in the other design trees:
 
 `60_fit.md` says, change by change, what is reused and what is new.
 `70_migration.md` is what happens to #54, what webprobe adds and what
-Stadga changes. `80_alternatives.md` holds the designs not taken, and
+Stadga changes. `75_built.md` is what was built of it. `80_alternatives.md` holds the designs not taken, and
 `90_open-questions.md` what the owner rules on.
 
 ## Reading order

@@ -37,7 +37,7 @@ One line per executable, as `tools path` prints today, all requests
 resolved before the first is printed:
 
     $ relmap tools path --library - webprobe-browsers.lightpanda <lib.kdl
-    exe lightpanda tool webprobe-browsers.lightpanda version 1.0.4 provenance store:2f9a0c41d3e7b6a8c5f1e09d7b2a4c6e path /home/me/.cache/relmap/store/v1/entries/webprobe-browsers.lightpanda/1.0.4/linux-x64-gnu/2f9a0c41d3e7b6a8c5f1e09d7b2a4c6e/bin/lightpanda
+    exe lightpanda tool webprobe-browsers.lightpanda version 1.0.4 provenance store:2f9a0c41d3e7b6a8c5f1e09d7b2a4c6e path /home/me/.cache/relmap/store/v1/entries/served/1.0.4/linux-x64-gnu/2f9a0c41d3e7b6a8c5f1e09d7b2a4c6e/bin/lightpanda
 
 `--json` writes the `relmap-tools/1` stream: the header, then one
 `tool` record per request, the fields of today with these added
@@ -59,7 +59,7 @@ and each element of `bins` gains `"sha256"`. A consumer reads `bins`,
 
 ```json
 {"type":"header","schema":"relmap-tools/1","query":"tools path","root":"/home/me/stadga","platform":"linux-x64-gnu","store":"/home/me/.cache/relmap/store/v1","map_local":[]}
-{"type":"tool","name":"webprobe-browsers.chrome","request":"webprobe-browsers.chrome","range":"*","chosen":"locked","library":{"name":"webprobe-browsers","digest":"sha256:5e0c…"},"used":false,"pin":null,"pin_source":null,"state":"ok","version":"156.0.8078.73","provenance":"store:047d…","key":"047d…","prefix":"/home/me/.cache/relmap/store/v1/entries/webprobe-browsers.chrome/156.0.8078.73/linux-x64-gnu/047d…","bins":[{"name":"chrome","path":"/home/me/…/047d…/chrome","sha256":"…"}],"fetches":[{"url":"https://storage.googleapis.com/chrome-for-testing-public/156.0.8078.73/linux64/chrome-linux64.zip","sha256":"c51c24f0126534aaf6d21d1f85b8e243934b3951989dbb59a1f8aab8e32b20c1","bytes":201336602,"origin":"pinned"}],"verified":{"paths":1,"files":301,"bytes":302742856,"seconds":0.27},"hold":"/home/me/.cache/relmap/store/v1/entries/…/047d….hold","installed":false,"size":201336602,"seconds":0.48,"cause":null,"detail":null,"notes":[],"inputs":null,"hints":[],"outside_runs":false}
+{"type":"tool","name":"webprobe-browsers.chrome","request":"webprobe-browsers.chrome","range":"*","chosen":"locked","library":{"name":"webprobe-browsers","digest":"sha256:5e0c…"},"used":false,"pin":null,"pin_source":null,"state":"ok","version":"156.0.8078.73","provenance":"store:047d…","key":"047d…","prefix":"/home/me/.cache/relmap/store/v1/entries/served/156.0.8078.73/linux-x64-gnu/047d…","bins":[{"name":"chrome","path":"/home/me/…/047d…/chrome","sha256":"…"}],"fetches":[{"url":"https://storage.googleapis.com/chrome-for-testing-public/156.0.8078.73/linux64/chrome-linux64.zip","sha256":"c51c24f0126534aaf6d21d1f85b8e243934b3951989dbb59a1f8aab8e32b20c1","bytes":201336602,"origin":"pinned"}],"verified":{"paths":1,"files":301,"bytes":302742856,"seconds":0.27},"hold":"/home/me/.cache/relmap/store/v1/entries/…/047d….hold","installed":false,"size":201336602,"seconds":0.48,"cause":null,"detail":null,"notes":[],"inputs":null,"hints":[],"outside_runs":false}
 ```
 
 ### Exit codes
@@ -71,11 +71,17 @@ and each element of `bins` gains `"sha256"`. A consumer reads `bins`,
 | 3    | a request cannot be served: no version in the effective range (`RELMAP-TOOL017`), none for this platform (`TOOL001`), offline with nothing to serve (`TOOL004`), a lock that differs under `--frozen` (`TOOL005`), a digest or size mismatch (`TOOL006`), an entry that fails its check twice (`TOOL007`), an untrusted digest (`tool-digest-untrusted`), the store (`TOOL010`), a licence (`TOOL014`), a root whose map does not read | no            |
 
 Never 1: serving judges nothing. Plain output under exit 3 prints no
-line on stdout, and one `relmap: NS.TOOL: CAUSE` line per failed
-request on stderr, with the `RELMAP-` code; `--json` writes every
-record, served or not, and the exit is still 3. **No path is printed
-unless every request was served**, so a consumer that reads stdout on a
-non-zero exit finds nothing to launch.
+line on stdout, and one `error[RELMAP-…]: NS.TOOL: CAUSE` diagnostic
+per failed request on stderr; `--json` writes every record, served or
+not, and the exit is still 3. **No path is printed unless every request
+was served**, so a consumer that reads stdout on a non-zero exit finds
+nothing to launch: under `--json` a served request's record then has
+`state` `ok`, an empty `bins`, a null `prefix` and `hold`, and a note
+that its path is withheld (settled when built). A root whose map does
+not read is `RELMAP-TOOL011`, exit 3. The carried library's
+restrictions are `RELMAP-RUN046` (`carried-library`) and an untrusted
+digest `RELMAP-TOOL021` (`tool-digest-untrusted`), the numbers after
+main's.
 
 What a consumer does with each, recommended to every consumer and
 required of webprobe (`70_migration.md`):

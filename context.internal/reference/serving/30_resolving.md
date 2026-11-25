@@ -32,7 +32,12 @@ The **effective range** of a request is the intersection of:
 
 An empty intersection is refused before anything is listed or fetched:
 `RELMAP-TOOL017`, its cause naming each range and where it came from
-(`accept "^1.0" (carried library webprobe-browsers), request 0.3.3`).
+(`no version is in both accept "^1.0" (carried library
+webprobe-browsers) and the request 0.3.3`). The intersection is judged
+over versions read as a continuum: `>1.0.0 <1.0.1` is not empty, and
+then refused at step 3 as nothing listed. The effective range the
+record shows is the two ranges written as one (`^1.0 1.0.4`; `*` and
+repeats left out, alternatives distributed).
 
 ## The rule
 
@@ -62,7 +67,9 @@ a host moves to a newer release in an open range; nothing moves it
 otherwise.
 
 Inside a root the choice is written to the local lock as any tool's is,
-with two fields more (`chosen`, and the carried library's digest):
+with three fields more (`accept`, `chosen`, and the carried library's
+digest as `library`); `chosen` keeps the step that first chose the
+version, so a later serve from the lock does not rewrite it:
 
 ```kdl
 tool "webprobe-browsers.lightpanda" platform="linux-x64-gnu" version="1.0.4" pin="*" \
@@ -141,13 +148,23 @@ download has a digest known before it is fetched. So its entry is
 keyed by what it will hold:
 
     BLAKE3( schema, "served", platform, version,
-            for each step in order: ("fetch", sha256, as) | ("unpack", kind, strip) )
+            for each step in order: ("fetch", digest) | ("unpack", kind, as, strip, strip-prefix) )
 
-with no tool name, no URL and no `bin` (a `bin` names a file of the
-entry and changes none of it). Two declarations that fetch the same
+with no tool name, no URL, no `bin` (a `bin` names a file of the
+entry and changes none of it) and no `bytes`, which the digest already
+fixes: a declaration that writes the size and one that does not share
+the entry (settled when built; a fetch's `as` is the unpack step that
+places it). A download trusted by a signature alone has no digest
+before it is fetched, and is keyed by the signature's address and key
+in its place. Two declarations that fetch the same
 bytes and unpack them alike share the entry; the first declaration's
 name is what `store ls` shows. A mirror with another URL for the same
 bytes shares it too, which is correct: the bytes are the identity.
+
+Served entries lie under `entries/served/VERSION/PLATFORM/KEY` in the
+store, under no tool's name, since one entry serves every declaration of
+what it holds; the mark's `tool` (what `store ls` shows) is the first
+declaration's name (settled when built).
 
 Step 2 finds candidates by version among entries of this key shape,
 and confirms one by recomputing the key from the declaration's own
@@ -155,8 +172,8 @@ steps for that version, so an entry is never taken for a declaration
 whose digests differ. Where the declaration's digest is published
 rather than written, recomputing it means reading the published list
 for that version (a small file, kept in the download cache by its
-URL); offline, an entry is confirmed only when its mark records the
-same digest read from the same list URL.
+URL, under `downloads/lists/`); offline, the kept list is read again, so
+an entry is confirmed only against the list it was keyed by.
 
 Limited to served tools here: applying it to every fetch-only recipe
 of a map would re-key existing entries once, and is a question for the

@@ -36,10 +36,12 @@ that is:
    for versions it has not seen. The list's URL is recorded with the
    digest.
 3. **A signature** (`signature minisign|pgp`) with a key the carried
-   library names. A key file is a carried library's own sibling only
-   when the library is passed as a file; one passed on standard input
-   writes the key inline (a new `key=` spelling beside `keyring=`, for
-   minisign's one-line keys).
+   library names. minisign's one-line key is written inline already
+   (`signature minisign "URL" key="KEY"`), so no new spelling was
+   needed (settled when built). A pgp `keyring=` names a file relative
+   to the directory the request is made in, so a carried library on
+   standard input that is checked by pgp has no file of its own to
+   name: an inline pgp keyring is left until a consumer needs one.
 
 A download with none of the three is never fetched for serving: the
 carried library is refused at vet (A1), and a request is refused with a
@@ -84,6 +86,11 @@ Before a path is printed:
 - a failure rebuilds the entry once from the download cache (or the
   network, unless `--offline`), as a run does; a second failure is
   `RELMAP-TOOL007`, and nothing is served.
+
+Where `bytes` is not written, a size the lock recorded for the URL is
+held in its place. The served tool's version probe runs neither at the
+install nor at a serve (built: a served entry's mark records no
+facts).
 
 The served path's SHA-256 is in the record (`50_serving.md`), so a
 consumer that keeps its own record of the binary, as webprobe does,
