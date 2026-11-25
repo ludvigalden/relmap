@@ -370,6 +370,11 @@ schema map version="0" {
             // value. host: the executables PATH must hold, the tool's own
             // first; none means the tool's own alone.
             field values "list<String>"
+            // host and env: `#false` when the provider gives no
+            // executable name outside a run. The tool's own executable
+            // is still the one found and probed; `tools path`,
+            // `tools exec` and the shims never take the tool for it.
+            field names "optional<Bool>"
             // recipe: whether the filled entry may be moved into place.
             field relocatable Bool {
                 fallback #true
@@ -1069,6 +1074,7 @@ schema map version="0" {
             }
         }
         field relocatable property=relocatable
+        field names property=names
         field when property=when
         field from property=from
         field capture property=capture

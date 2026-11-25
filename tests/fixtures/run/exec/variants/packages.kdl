@@ -1,0 +1,19 @@
+// An interpreter from the host and two packages probed through it, as a
+// repository whose scripts import them declares them: no action uses
+// any of them, and each package needs the interpreter's tool.
+repo demo {
+    tool interp {
+        version "interp" "--version" match=#"hosty (?<version>\S+)"#
+        provide host
+    }
+    tool pkg-one {
+        needs demo.interp
+        version "interp" "1.2.0" match=#"ran: (?<version>\S+)"#
+        provide host
+    }
+    tool pkg-two {
+        needs demo.interp
+        version "interp" "6.0.1" match=#"ran: (?<version>\S+)"#
+        provide host
+    }
+}

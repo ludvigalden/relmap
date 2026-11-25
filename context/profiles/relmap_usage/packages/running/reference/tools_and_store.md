@@ -172,7 +172,13 @@ from a shell, an editor or an agent.
 A tool provides the names its `provide host` nodes list (one that
 lists none, as a tool with no `provide` node and a `provide env`,
 means the first word of the `version` probe, else the tool's short
-name) and the `bin` names of its recipes. For a name, the one tool in
+name) and the `bin` names of its recipes. That first word is no name
+the tool provides when its provider says `names=#false`, or when a tool
+it `needs`, directly or through another, provides the same name: a
+Python package that needs `core.python3` and probes with `python3 -c
+"import …"` leaves `python3` to `core.python3`. Named by its `NS.TOOL`,
+such a tool still resolves, and prints the executable it was found
+as. For a name, the one tool in
 use (`used yes` or `outside-runs yes` in `tools list`) that provides
 it is meant; else the one declared tool that does. Two candidates at the same step refuse
 the request with `RELMAP-REQ019` (`ambiguous-executable`), naming

@@ -1,0 +1,20 @@
+change tools-probe-names {
+    summary "Leave a probe's program to the tool a probing tool needs"
+    category fixed
+    impact public
+    touches "context" "context.internal" "input:library" "pkg/rs/map-kdl" \
+            "pkg/rs/run-model" "pkg/rs/tool-store" "tools/relmap"
+    commit "f558d9dfc73e9459c5c79f19b3fcdff913b49f00"
+    detail """
+        A provide host that lists no names, a provide env and a provide build gave \
+        their tool the first word of its version probe as an executable name, so a \
+        package probed through python3 -c "import …" claimed python3 beside \
+        core.python3, and a bare python3 was RELMAP-REQ019. That name is no longer the \
+        tool's when a tool it needs, directly or through another, provides it, and a \
+        provide host or provide env that writes names=#false gives the tool no name at \
+        all; the program is still what it finds and probes, and the tool named by \
+        NS.TOOL prints it. names=#false beside listed names, or on a recipe or a \
+        build, is RELMAP-RUN018. Two tools that each provide a name of their own still \
+        collide.
+        """
+}

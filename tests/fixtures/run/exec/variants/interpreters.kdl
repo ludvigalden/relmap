@@ -1,0 +1,17 @@
+// Two interpreters that both provide `interp` from the host, neither
+// needing the other, and a package that needs one of them.
+repo demo {
+    tool interp {
+        version "interp" "--version" match=#"hosty (?<version>\S+)"#
+        provide host
+    }
+    tool interp-next {
+        version "interp" "--version" match=#"hosty (?<version>\S+)"#
+        provide host
+    }
+    tool pkg-one {
+        needs demo.interp
+        version "interp" "1.2.0" match=#"ran: (?<version>\S+)"#
+        provide host
+    }
+}
