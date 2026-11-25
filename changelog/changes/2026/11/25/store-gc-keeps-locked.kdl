@@ -1,0 +1,13 @@
+change store-gc-keeps-locked {
+    summary "Keep the entries the local lock records when store gc collects by age"
+    category fixed
+    impact public
+    touches "pkg/rs/tool-store"
+    commit "cfab8c90707bec5d43481a05d1eac684c5ac8a21"
+    detail """
+        store gc --older-than removed an entry the local tool lock records once it was \
+        old enough, though the store's documentation says gc never removes one. The \
+        entries the lock keeps are now left out before the age and size limits are \
+        applied.
+        """
+}

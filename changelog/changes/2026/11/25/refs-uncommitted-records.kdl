@@ -1,0 +1,12 @@
+change refs-uncommitted-records {
+    summary "Fail a broken ref in a record no commit has added yet"
+    category fixed
+    impact public
+    touches "tools/relmap"
+    commit "1c57e2b888ea68894cecb2194cbcc4dfb2099849"
+    detail """
+        refs check dropped the refs of a record no commit had added yet, such as a \
+        draft, from its verdict, so a broken ref there passed. Such a ref is now \
+        reported unresolved.
+        """
+}

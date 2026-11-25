@@ -1,0 +1,13 @@
+change widened-test-filter {
+    summary "Filter a widened test task's findings other than failed tests"
+    category fixed
+    impact public
+    touches "pkg/rs/run-model"
+    commit "5573ab84326495762ec93ed4dbce808780fb2034"
+    detail """
+        A test task widened beyond the request kept every finding, though the \
+        documented exception is for failing tests only. Other findings outside the \
+        request are now filtered as any task's are, so a widened task whose only \
+        findings lie outside the request reads as unverified (outside-request).
+        """
+}

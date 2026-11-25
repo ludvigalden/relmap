@@ -1,0 +1,12 @@
+change lock-aligned-bytes {
+    summary "Validate a period lock from aligned bytes"
+    category internal
+    impact internal
+    touches "pkg/rs/lock-model"
+    commit "3c55b286948c67271b949882280bb868ca0adca5"
+    detail """
+        A period lock's body is copied into an aligned buffer before it is validated, \
+        so reading it no longer depends on the alignment the allocator happened to \
+        give the bytes read from disk.
+        """
+}

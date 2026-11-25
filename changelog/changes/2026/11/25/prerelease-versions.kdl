@@ -1,0 +1,14 @@
+change prerelease-versions {
+    summary "Spell and continue pre-release versions part by part"
+    category fixed
+    impact public
+    touches "pkg/rs/changelog-model"
+    commit "dc897d9fd8afc03b96d062d883bb7a53fa1b9cb0"
+    detail """
+        1.0.0-0.3 was printed as 1.0.0.0.3, a dotted tag such as rc.hot kept proposing \
+        .1, and before a first stable release the next versions offered a hotfix of a \
+        version that was never released. Pre-release identifiers are now split, \
+        compared and spelled one by one, a tag that cannot be continued proposes \
+        nothing, and a pre-release is built on its base version's core.
+        """
+}

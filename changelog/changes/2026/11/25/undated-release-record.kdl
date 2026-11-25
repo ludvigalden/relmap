@@ -1,0 +1,11 @@
+change undated-release-record {
+    summary "Report a release record filed above any day directory"
+    category fixed
+    impact public
+    touches "context" "pkg/rs/changelog-model" "pkg/rs/diagnostics"
+    commit "fa0f22a5c538767e5445e05c7f6aac87924f4628"
+    detail """
+        A release record filed above any day directory passed vet and was never read. \
+        It is now reported as RELMAP-PATH003, as an undated change record is.
+        """
+}

@@ -1,0 +1,12 @@
+change jsonc-manifests {
+    summary "Read JSONC manifests with block comments and trailing commas"
+    category fixed
+    impact public
+    touches "pkg/rs/map-model"
+    commit "1162f504c4d170c3ed3df301b1b2fb21e5e43fa9"
+    detail """
+        A JSONC manifest with a block comment, a trailing comma or a byte order mark, \
+        as the standard wrangler.jsonc has, did not read, so the identities and edges \
+        it declares disappeared from the map.
+        """
+}

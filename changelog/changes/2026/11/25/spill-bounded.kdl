@@ -1,0 +1,13 @@
+change spill-bounded {
+    summary "Store no more of a spilled stream than is read back"
+    category fixed
+    impact public
+    touches "pkg/rs/run-exec"
+    commit "c2af357418afa3d24dd61b260d2f69d088699382"
+    detail """
+        A task stream that spilled to disk wrote every byte it received, though only \
+        the read limit is read back: 24 MiB were written for a 1 MiB limit. The spill \
+        now stops at the limit and counts the rest. A spill that failed to open also \
+        lost the head held in memory without counting it.
+        """
+}

@@ -1,0 +1,17 @@
+change tool-range-pins {
+    summary """
+        Resolve whole-version range pins, and keep pre-releases out of wildcards
+        """
+    category fixed
+    impact public
+    touches "pkg/rs/tool-store"
+    commit "5f3029b1423ed0d9917e66278bee9838dbc4d5b3"
+    detail """
+        A range pin read from a file that names three numbers (an .nvmrc of 20.11.1) \
+        failed with tool-no-version, because a whole version was taken for a partial \
+        one that never matched. A wildcard range (1.x, *, and every range pin read \
+        from a file) let pre-releases in. --frozen compared the version a range or \
+        moving pin resolved to with the pin the lock records, so it refused such a pin \
+        whenever its entry was gone; it now compares what the pin requested.
+        """
+}

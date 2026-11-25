@@ -1,0 +1,12 @@
+change release-two-routes {
+    summary "Read a release reached through both base and promotes as no cycle"
+    category fixed
+    impact public
+    touches "pkg/rs/release-model"
+    commit "107ebc3049b6787a15c79c31846e3341d424df7a"
+    detail """
+        A release that reaches an earlier one through both base and promotes was \
+        reported as a cycle, failing pending, derive and export. A release is now \
+        marked visited only while it is on the path being walked.
+        """
+}

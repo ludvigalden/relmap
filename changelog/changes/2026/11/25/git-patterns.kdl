@@ -1,0 +1,18 @@
+change git-patterns {
+    summary """
+        Scope a nested .gitattributes to its directory, read braces as git does
+        """
+    category fixed
+    impact public
+    touches "pkg/rs/file-model" "pkg/rs/map-model"
+    commit "de71eeaeabb0307f206e25213f11dbfa2559dede"
+    commit "c2e52ff9b5d1ab146d79ed7a8081634cca3806a3"
+    detail """
+        A nested .gitattributes applied to the whole repository: gen/.gitattributes \
+        with * linguist-generated made every file generated. Its rules now apply below \
+        its directory only, macro definitions are skipped, and a leading byte order \
+        mark no longer breaks the first line of .gitignore, .gitattributes or git \
+        config. Braces in ignore and attribute patterns were expanded, so *.{js,ts} \
+        matched both extensions; git reads them literally, and so does relmap now.
+        """
+}

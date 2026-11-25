@@ -1,0 +1,12 @@
+change accept-site {
+    summary "Point an acceptance's diagnostics at the line that writes it"
+    category fixed
+    impact public
+    touches "pkg/rs/run-model" "tools/relmap"
+    commit "7d5c54737f44503f96a503d14a4ddc82473f9939"
+    detail """
+        The diagnostics of an accept on an action (RELMAP-EXE027, EXE028 and EXE029) \
+        pointed at the library action it accepts findings of. They now point at the \
+        accept line of the map or configure that writes it.
+        """
+}

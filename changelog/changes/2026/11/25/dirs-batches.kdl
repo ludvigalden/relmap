@@ -1,0 +1,11 @@
+change dirs-batches {
+    summary "Split an action's {dirs} into batches as its {files} are"
+    category fixed
+    impact public
+    touches "pkg/rs/run-model"
+    commit "1b84bd441b793da65b70918f217a639f16117836"
+    detail """
+        An action that hands its members as {dirs} was never split into batches, so \
+        one task received every directory however long the command became.
+        """
+}
