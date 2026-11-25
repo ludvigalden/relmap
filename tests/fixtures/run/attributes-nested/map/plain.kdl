@@ -1,6 +1,9 @@
 // A lint that leaves generated files alone. gen/.gitattributes marks
 // every file below gen generated, and nothing else; the root file,
-// which opens with a byte-order mark, marks src/made.txt.
+// which opens with a byte-order mark, marks src/made.txt. The
+// .gitignore ignores src/ignored.txt, and its notes.{txt,md} names a
+// file of that name, braces and all, as git reads it: src/notes.txt
+// stays.
 repo demo {
     action plain kind=lint tool=demo.stub {
         on files {

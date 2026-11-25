@@ -132,7 +132,9 @@ fn rule(dir: &str, line: &str) -> Option<Rule> {
     }
     // Matched against the path from the file's own directory.
     let mut builder = GitignoreBuilder::new("");
-    builder.add_line(None, &pattern).ok()?;
+    builder
+        .add_line(None, &file_model::git::literal_braces(&pattern))
+        .ok()?;
     let pattern = builder.build().ok()?;
     Some(Rule {
         dir: dir.to_owned(),
