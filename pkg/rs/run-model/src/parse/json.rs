@@ -286,6 +286,7 @@ pub fn parse(
             status,
             path: None,
             line: None,
+            column: None,
             detail: None,
         };
         if status == TestStatus::Failed {
@@ -303,6 +304,9 @@ pub fn parse(
                 }
                 record.line = found
                     .name("line")
+                    .and_then(|group| group.as_str().parse().ok());
+                record.column = found
+                    .name("column")
                     .and_then(|group| group.as_str().parse().ok());
             }
             record.path = path.and_then(|path| normalize_path(cx, &path));

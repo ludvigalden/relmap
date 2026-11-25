@@ -1,0 +1,5 @@
+test
+--locked
+--no-fail-fast
+--manifest-path
+%CWD%/Cargo.toml

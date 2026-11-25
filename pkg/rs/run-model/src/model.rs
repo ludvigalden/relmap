@@ -1075,6 +1075,9 @@ pub enum LineRule {
     Amend(String),
     /// The line is ignored by every other rule.
     Skip(String),
+    /// The line, and every line after it, is read by no rule, test or
+    /// total of the parser.
+    Stop(String),
 }
 
 /// `test REGEX { map … }` in a `lines` parser: a verdict line with the
@@ -1083,6 +1086,19 @@ pub enum LineRule {
 pub struct LineTest {
     pub pattern: String,
     pub maps: Vec<(String, TestStatus)>,
+    /// `section REGEX [until=REGEX]`: the lines a test printed, opened
+    /// by a line naming it (group `name`).
+    pub section: Option<LineSection>,
+    /// Where a failed test's section places its failure (groups path,
+    /// line, column).
+    pub locate: Option<String>,
+}
+
+/// A test's section of a `lines` parser's output.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct LineSection {
+    pub pattern: String,
+    pub until: Option<String>,
 }
 
 /// `match "FIELD" REGEX [else=record]` in a JSON parser: positions inside

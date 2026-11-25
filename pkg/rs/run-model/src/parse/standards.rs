@@ -188,6 +188,7 @@ pub fn junit(
             status: TestStatus::Passed,
             path: None,
             line: None,
+            column: None,
             detail: None,
         };
         if let Some(failure) = failed {

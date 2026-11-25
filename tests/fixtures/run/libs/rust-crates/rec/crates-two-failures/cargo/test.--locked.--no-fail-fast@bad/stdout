@@ -1,0 +1,50 @@
+
+running 2 tests
+test adds ... FAILED
+test fails ... FAILED
+
+failures:
+
+---- adds stdout ----
+
+thread 'adds' (8441) panicked at src/lib.rs:9:5:
+assertion `left == right` failed: sum is wrong
+  left: 2
+ right: 3
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- fails stdout ----
+
+thread 'fails' (8442) panicked at src/lib.rs:3:5:
+assertion failed: false
+
+
+failures:
+    adds
+    fails
+
+test result: FAILED. 0 passed; 2 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+running 1 test
+test fails ... FAILED
+
+failures:
+
+---- fails stdout ----
+the harness said: test fails ... ok
+
+thread 'fails' (8450) panicked at tests/it.rs:4:5:
+this test fails
+
+
+failures:
+    fails
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+

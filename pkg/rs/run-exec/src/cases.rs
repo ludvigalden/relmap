@@ -95,6 +95,7 @@ fn settle(
             status,
             path: None,
             line: None,
+            column: None,
             detail: case.detail.clone(),
         });
         // A failure a parser read as a test has its finding already.
