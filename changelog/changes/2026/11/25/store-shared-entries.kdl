@@ -1,0 +1,19 @@
+change store-shared-entries {
+    summary "Share a map's download-only tool entries by their downloads' digests"
+    category changed
+    impact public
+    touches "context" "pkg/rs/map-kdl" "pkg/rs/run-model" "pkg/rs/tool-store" \
+            "tools/relmap"
+    commit "097da5b0197db8c2fd2e74932e595e8862ec3bd1"
+    detail """
+        A recipe that only fetches and unpacks, each download with a digest known \
+        before it is fetched (written, published or signed), is keyed by those \
+        digests, its unpacking, its bins and its version probe, not by the tool's name \
+        or address, under entries/shared/: two repositories that declare the same \
+        bytes share one copy. Recipes that run a step, require a tool, read inputs or \
+        trust a download on first use are keyed as before. An entry installed before \
+        is still used while it is intact, and a local lock that records it by its old \
+        key still holds under --frozen; a rebuild installs the entry under its content \
+        key.
+        """
+}

@@ -1,0 +1,17 @@
+change serve-check-metadata {
+    summary "Check served files by their inode and times, and verify whole copies"
+    category changed
+    impact public
+    touches "context" "pkg/rs/map-kdl" "pkg/rs/run-model" "pkg/rs/tool-store" \
+            "tools/relmap"
+    commit "097da5b0197db8c2fd2e74932e595e8862ec3bd1"
+    detail """
+        A served entry's mark records each file's inode and modification and change \
+        times beside its size and SHA-256. At each serve the executables handed out \
+        are rehashed, and any other file whose size, inode or either time moved is \
+        rehashed too, so an edit that puts the size and modification time back is \
+        found by its change time; the record's verified gains rehashed. relmap store \
+        verify rehashes the whole copy of every entry whose mark lists its files \
+        ("checked whole files=N"), the executables of the rest.
+        """
+}

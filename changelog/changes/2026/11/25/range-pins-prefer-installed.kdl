@@ -1,0 +1,15 @@
+change range-pins-prefer-installed {
+    summary "Resolve a map's range pin to the newest version the store holds"
+    category changed
+    impact public
+    touches "context" "pkg/rs/map-kdl" "pkg/rs/run-model" "pkg/rs/tool-store" \
+            "tools/relmap"
+    commit "097da5b0197db8c2fd2e74932e595e8862ec3bd1"
+    detail """
+        A range pin the local lock does not record resolves to the newest version in \
+        range of which the store holds a complete entry, offline too, and only then to \
+        the newest listed; the note says "the newest the store holds in it". --refresh \
+        lists anew and --frozen holds the lock. A pin that is one version resolves as \
+        before.
+        """
+}
