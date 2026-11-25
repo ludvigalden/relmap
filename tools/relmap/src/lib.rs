@@ -480,6 +480,11 @@ struct PlanArgs {
     /// The paths the verb would be given; for run, the action's NS.NAME
     #[arg(value_name = "PATH")]
     paths: Vec<String>,
+    /// After `--`: for run, the arguments appended to the action's
+    /// command line, as `relmap run NS.NAME -- ARGS` appends them; for
+    /// the other verbs, more paths
+    #[arg(value_name = "ARG", last = true)]
+    args: Vec<String>,
 }
 
 #[derive(Debug, clap::Args)]
@@ -1420,11 +1425,19 @@ pub fn run(cli: Cli) -> Exit {
             if let Err(exit) = filter_option(&mut args.flags, args.filter.take()) {
                 return exit;
             }
-            let (mut paths, work) =
-                match run::work_arguments(args.flags.json, args.work, args.paths) {
-                    Ok(request) => request,
-                    Err(exit) => return exit,
-                };
+            // What follows `--` is the action's for run, as `relmap run`
+            // takes it; for the other verbs, paths, as they take them.
+            let mut given = args.paths;
+            let extra = if verb == run::Verb::Run {
+                args.args
+            } else {
+                given.extend(args.args);
+                Vec::new()
+            };
+            let (mut paths, work) = match run::work_arguments(args.flags.json, args.work, given) {
+                Ok(request) => request,
+                Err(exit) => return exit,
+            };
             let action = if verb == run::Verb::Run {
                 if paths.is_empty() {
                     eprintln!("relmap: plan run takes the action to run, by its NS.NAME");
@@ -1440,7 +1453,7 @@ pub fn run(cli: Cli) -> Exit {
                     verb,
                     paths,
                     action,
-                    extra: Vec::new(),
+                    extra,
                     widen: args.widen,
                     work,
                     suites: run::SuiteFlags {
