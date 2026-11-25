@@ -9297,6 +9297,21 @@ case run-fetch-unpack-tar
     exit 0
     stderr demo.lint@.  check clean
 
+# An archive with a link that leads out of the entry through another
+# link (x/s is .., t is x/s/../..: inside as written, outside as the
+# kernel follows it) installs nothing.
+case run-fetch-unpack-link-escape
+    kind relmap
+    fixture run/base
+    layer run/fetch-unpack
+    layer run/fetch-unpack-escape
+    step sh links.sh
+    step stub tgz dist/ft.tar.gz payload
+    run check
+    exit 3
+    errors RELMAP-TOOL008
+    stderr the archive has a link that leads out of the entry
+
 # Recipes. `unpack gunzip as=NAME` unpacks one compressed file.
 case run-fetch-unpack-gunzip
     kind relmap

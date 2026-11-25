@@ -2303,8 +2303,46 @@ fn move_children(from: &Path, to: &Path) -> std::io::Result<()> {
     Ok(())
 }
 
-/// Refuses an unpacked tree with a symbolic link that leads out of it.
+/// Where `target`, the text of a link in `dir`, leads, as the kernel
+/// resolves it: each component that is itself a link is followed before
+/// the next is read, so `s/..` through a link `s` is the parent of what
+/// `s` names, not `dir`. `None` past 40 links (a loop).
+fn resolve_link(dir: &Path, target: &Path, hops: &mut u32) -> Option<PathBuf> {
+    let mut at = if target.is_absolute() {
+        PathBuf::from("/")
+    } else {
+        dir.to_path_buf()
+    };
+    for part in target.components() {
+        match part {
+            Component::Normal(name) => {
+                let next = at.join(name);
+                match fs::symlink_metadata(&next) {
+                    Ok(meta) if meta.file_type().is_symlink() => {
+                        *hops += 1;
+                        if *hops > 40 {
+                            return None;
+                        }
+                        let inner = fs::read_link(&next).ok()?;
+                        at = resolve_link(&at, &inner, hops)?;
+                    }
+                    _ => at = next,
+                }
+            }
+            Component::ParentDir => {
+                at.pop();
+            }
+            Component::CurDir => {}
+            Component::RootDir | Component::Prefix(_) => at = PathBuf::from("/"),
+        }
+    }
+    Some(at)
+}
+
+/// Refuses an unpacked tree with a symbolic link that leads out of it,
+/// followed as the kernel follows it (through the links on its way).
 fn links_stay_inside(build: &Path) -> Result<(), Fail> {
+    let build = &fs::canonicalize(build).unwrap_or_else(|_| build.to_path_buf());
     let mut pending = vec![build.to_path_buf()];
     while let Some(dir) = pending.pop() {
         let Ok(entries) = fs::read_dir(&dir) else {
@@ -2318,19 +2356,8 @@ fn links_stay_inside(build: &Path) -> Result<(), Fail> {
                 pending.push(entry.path());
             } else if kind.is_symlink() {
                 let target = fs::read_link(entry.path()).unwrap_or_default();
-                let mut resolved = dir.clone();
-                let mut inside = true;
-                for part in target.components() {
-                    match part {
-                        Component::Normal(name) => resolved.push(name),
-                        Component::CurDir => {}
-                        Component::ParentDir => {
-                            resolved.pop();
-                        }
-                        Component::RootDir | Component::Prefix(_) => inside = false,
-                    }
-                }
-                if !inside || !resolved.starts_with(build) {
+                let resolved = resolve_link(&dir, &target, &mut 0);
+                if !resolved.is_some_and(|resolved| resolved.starts_with(build)) {
                     return Err(install_failed(format!(
                         "the archive has a link that leads out of the entry: {}",
                         entry.path().display()
