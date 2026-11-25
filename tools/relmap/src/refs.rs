@@ -525,6 +525,28 @@ fn unresolved(
             });
         }
     }
+    // A record no commit has added yet (drafted, or staged) names what
+    // does not resolve all the same: it fails, with no rewrite to
+    // suggest, as no commit of its own could have been rewritten.
+    for found in resolution.refs() {
+        let Err(why) = found.outcome() else {
+            continue;
+        };
+        if adders.contains_key(found.path()) {
+            continue;
+        }
+        proposed.push(Unresolved {
+            file: paths::shown(root, found.path()),
+            field: match found.owner() {
+                Owner::Change(_) => None,
+                _ => Some("sealed at"),
+            },
+            raw: found.raw().to_owned(),
+            reason: git::reason(why, shallow),
+            beyond: git::beyond(why, shallow),
+            suggest: None,
+        });
+    }
     proposed.sort_by(|a, b| a.file.cmp(&b.file).then_with(|| a.raw.cmp(&b.raw)));
     Ok(proposed)
 }
