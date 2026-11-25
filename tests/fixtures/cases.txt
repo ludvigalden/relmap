@@ -8365,16 +8365,29 @@ case run-store-gc-keeps-recent
     exit 0
     stdout store: removed=0 busy=0
 
-# `relmap store gc --older-than DAYS` removes what was not used for that long.
+# `relmap store gc --older-than DAYS` removes what was not used for that
+# long, where no lock records it.
 case run-store-gc-removes-old
+    kind relmap
+    fixture run/base
+    layer run/provision
+    step relmap tools install
+    step stub rm map.local/tools.lock.kdl
+    run store gc --older-than 0
+    exit 0
+    stdout removed entry demo.rt version 3.1.4
+    stdout store: removed=1 busy=0
+
+# An entry the local lock of the repository records stays, however old.
+case run-store-gc-keeps-locked
     kind relmap
     fixture run/base
     layer run/provision
     step relmap tools install
     run store gc --older-than 0
     exit 0
-    stdout removed entry demo.rt version 3.1.4
-    stdout store: removed=1 busy=0
+    stdout store: removed=0 busy=0
+    stdout-lacks removed entry demo.rt
 
 # `--dry-run` says what would be removed and removes nothing.
 case run-store-gc-dry-run
