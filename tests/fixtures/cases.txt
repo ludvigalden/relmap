@@ -18105,6 +18105,20 @@ case libs-security-betterleaks-tree
     stdout "path":"secrets/app.env","line":2
     file-holds %case%/log betterleaks fs --no-banner --redact --output - --config %tree%/.betterleaks.toml .\n
 
+# security.betterleaks-check scans a copy of the files asked for, and
+# takes the repository's .betterleaksignore into that copy, so the value
+# fingerprints it holds suppress their findings when a few files are
+# checked (the pre-commit hook's staged paths) as when all are.
+case libs-security-betterleaks-ignore-file
+    kind relmap
+    fixture run/libs/security
+    layer run/libs/security-ignore
+    env FAKE_REC %tree%/rec
+    step cp fake/betterleaks %case%/bin/betterleaks
+    run check --only security.betterleaks-check secrets/app.env
+    exit 0
+    stderr security.betterleaks-check@.
+
 # security.betterleaks-check: a report of no finding.
 case libs-security-betterleaks-clean
     kind relmap
