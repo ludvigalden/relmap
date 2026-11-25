@@ -2660,16 +2660,19 @@ fn choose_tools(cx: &Cx<'_>, drafts: &mut Vec<Task>, plan: &mut Plan) {
 /// by count when declared. A batch never crosses a group.
 fn batches(cx: &Cx<'_>, task: Task) -> Vec<Task> {
     let action = cx.action(&task.action);
-    let takes_members = action.form(task.form).is_some_and(|form| {
-        let direct = |argv: &[String]| {
-            argv.iter()
-                .any(|arg| arg == "{files}" || arg == "{members}")
-        };
-        direct(&form.argv)
-            || action.args.iter().any(|group| {
-                form.argv.contains(&format!("{{{}}}", group.name)) && direct(&group.argv)
-            })
-    });
+    // `{dirs}` hands an action on directories its members as `{files}`
+    // hands one on files: both are split.
+    let takes_members = action.hands_members(task.form)
+        || action.form(task.form).is_some_and(|form| {
+            let direct = |argv: &[String]| {
+                argv.iter()
+                    .any(|arg| arg == "{files}" || arg == "{members}")
+            };
+            direct(&form.argv)
+                || action.args.iter().any(|group| {
+                    form.argv.contains(&format!("{{{}}}", group.name)) && direct(&group.argv)
+                })
+        });
     if task.on == On::Repo || !takes_members || task.members.is_empty() {
         return vec![task];
     }

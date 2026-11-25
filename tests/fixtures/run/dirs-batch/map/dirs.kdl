@@ -1,0 +1,13 @@
+// Directories of one package handed one per invocation.
+repo demo {
+    action dirs-one kind=lint tool=demo.stub {
+        on dirs {
+            classes text
+        }
+        group pkg
+        batch 1
+        check "stub" "echo" "{dirs}" {
+            ok 0
+        }
+    }
+}
