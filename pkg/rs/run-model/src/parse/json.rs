@@ -310,7 +310,16 @@ pub fn parse(
         parsed.tests.push(record);
     }
     if parser.json_total.is_some() {
+        // As the lines parser judges its summary line: nothing read and
+        // no total is no test run (a build that failed first), which the
+        // other parsers' findings may explain; tests and no total is
+        // output relmap cannot vouch for.
         match reported {
+            None if parsed.tests.is_empty() => {
+                return Err(ParseError::NoTestRan(
+                    "the tool printed no record where its parser declares a total".to_string(),
+                ));
+            }
             None => {
                 return Err(ParseError::Unreadable(
                     "the tool printed no record where its parser declares a total".to_string(),

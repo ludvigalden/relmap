@@ -6478,6 +6478,19 @@ case run-e4-all-skipped
     stdout "tests":{"passed":0,"failed":0,"skipped":2}
     stdout "state":"withheld","cause":"vacuous","exit":3
 
+# A JSON test parser that declares a total and read nothing, where the
+# build failed first, is no test run: the compiler's error is kept and
+# says why, as for a summary line.
+case run-e4-json-total-no-test-ran
+    kind relmap
+    fixture run/base
+    layer run/json-total
+    run test --only demo.suite --json
+    exit 3
+    errors RELMAP-EXE004
+    stderr no test ran; 1 finding(s) kept
+    stdout "message":"the test build does not compile"
+
 # A suite that ran no test and printed a warning executed none,
 # whatever the threshold: the warning is listed, the verdict withheld.
 case run-e4-zero-tests-with-finding
