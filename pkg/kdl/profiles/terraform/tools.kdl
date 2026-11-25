@@ -59,7 +59,7 @@ profile terraform layer=ecosystem {
         env TF_INPUT "0"
         version "tofu" "version" match=#"OpenTofu v(?<version>\d+\.\d+\.\d+\S*)"#
         versions git "https://github.com/opentofu/opentofu" require-asset=#true
-        default-version "1.13.9"
+        default-version "1.13.10"
         // The caller's arguments, data directory and workspace: a task
         // never sees them, the caller's own command keeps them.
         task-env-drop TF_CLI_ARGS TF_DATA_DIR TF_WORKSPACE

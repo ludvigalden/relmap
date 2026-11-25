@@ -26,7 +26,7 @@ profile node layer=ecosystem {
                 where "lts" differs="false"
             }
         }
-        default-version "22.23.4"
+        default-version "26.13.1"
         // A task resolves only the modules its tree installs; the
         // caller's own node keeps the caller's module path.
         task-env-drop NODE_PATH
@@ -62,7 +62,7 @@ profile node layer=ecosystem {
         version "pnpm" "--version" match=#"^(?<version>\d+\.\d+\.\d+)"#
         versions json "https://registry.npmjs.org/pnpm" path="versions" \
                 alias-path="dist-tags" keys=#true
-        default-version "10.28.0"
+        default-version "12.23.0"
         pin line "package.json" \
                 #"^\s*"packageManager":\s*"pnpm@(?<version>\d+\.\d+\.\d+)"#
         cache store env=npm_config_store_dir scope=user
@@ -100,7 +100,7 @@ profile node layer=ecosystem {
         versions git "https://github.com/biomejs/biome" \
                 tag=#"^@biomejs/biome@(?<version>\d+\.\d+\.\d+(?:-[0-9A-Za-z.]+)?)$"# \
                 require-asset=#true
-        default-version "2.2.4"
+        default-version "2.6.9"
         // The version the lockfile resolved, else the version the root
         // manifest or the pnpm catalog names, else the schema version the
         // configuration names (a version, or latest).
@@ -115,7 +115,7 @@ profile node layer=ecosystem {
                 "\"\\$schema\":\\s*\"https://biomejs\\.dev/schemas/(?<version>\\d+\\.\\d+\\.\\d+|latest)/schema\\.json\""
         pin line "biome.jsonc" \
                 "\"\\$schema\":\\s*\"https://biomejs\\.dev/schemas/(?<version>\\d+\\.\\d+\\.\\d+|latest)/schema\\.json\""
-        pin "2.2.4"
+        pin "2.6.9"
         provide host
         provide recipe {
             fetch "https://github.com/biomejs/biome/releases/download/%40biomejs%2Fbiome%40{version}/biome-{os}-{arch}" \
@@ -884,7 +884,7 @@ profile node layer=ecosystem {
         version "npm" "--version" match=#"^(?<version>\d+\.\d+\.\d+)"#
         versions json "https://registry.npmjs.org/npm" path="versions" \
                 alias-path="dist-tags" keys=#true
-        default-version "10.9.4"
+        default-version "12.2.3"
         pin line "package.json" \
                 #"^\s*"packageManager":\s*"npm@(?<version>\d+\.\d+\.\d+)"#
         cache packages env=npm_config_cache scope=user
@@ -916,7 +916,7 @@ profile node layer=ecosystem {
         version "yarn" "--version" match=#"^(?<version>\d+\.\d+\.\d+)"#
         versions json "https://registry.npmjs.org/@yarnpkg%2Fcli-dist" path="versions" \
                 alias-path="dist-tags" keys=#true
-        default-version "4.18.1"
+        default-version "4.19.0"
         pin line "package.json" \
                 #"^\s*"packageManager":\s*"yarn@(?<version>\d+\.\d+\.\d+)"#
         prune ".yarn"
@@ -960,7 +960,7 @@ profile node layer=ecosystem {
         version "nub" "--version" match=#"(?<version>\d+\.\d+\.\d+)"#
         versions json "https://registry.npmjs.org/@nubjs%2Fnub" path="versions" \
                 alias-path="dist-tags" keys=#true
-        default-version "0.11.0"
+        default-version "0.11.2"
         pin line "package.json" \
                 #"^\s*"packageManager":\s*"nub@(?<version>\d+\.\d+\.\d+)"#
         provide host
@@ -985,11 +985,11 @@ profile node layer=ecosystem {
         version "oxlint" "--version" match=#"(?<version>\d+\.\d+\.\d+)"#
         versions git "https://github.com/oxc-project/oxc" \
                 tag=#"^(?:apps|oxlint)_v(?<version>\d+\.\d+\.\d+)$"# require-asset=#true
-        default-version "1.93.0"
+        default-version "1.95.0"
         pin line "package.json" #"^\s*"oxlint":\s*"[\^~]?(?<version>\d+\.\d+\.\d+)""#
         pin line "pnpm-workspace.yaml" \
                 #"^\s*['"]?oxlint['"]?:\s*['"]?[\^~]?(?<version>\d+\.\d+\.\d+)"#
-        pin "1.93.0"
+        pin "1.95.0"
         provide host
         provide recipe {
             fetch "https://github.com/oxc-project/oxc/releases/download/{version.raw}/oxlint-{triple}.tar.gz" {
@@ -1017,7 +1017,7 @@ profile node layer=ecosystem {
             """
         versions json "https://registry.npmjs.org/oxlint-tsgolint" path="versions" \
                 alias-path="dist-tags" keys=#true
-        default-version "7.0.2007"
+        default-version "7.0.2008"
         pin line "package.json" \
                 #"^\s*"oxlint-tsgolint":\s*"[\^~]?(?<version>\d+\.\d+\.\d+)""#
         pin line "pnpm-workspace.yaml" \
@@ -1118,7 +1118,7 @@ profile node layer=ecosystem {
         version "oxfmt" "--version" match=#"(?<version>\d+\.\d+\.\d+)"#
         versions json "https://registry.npmjs.org/oxfmt" path="versions" \
                 alias-path="dist-tags" keys=#true
-        default-version "0.78.0"
+        default-version "0.80.0"
         pin line "package.json" #"^\s*"oxfmt":\s*"[\^~]?(?<version>\d+\.\d+\.\d+)""#
         pin line "pnpm-workspace.yaml" \
                 #"^\s*['"]?oxfmt['"]?:\s*['"]?[\^~]?(?<version>\d+\.\d+\.\d+)"#
@@ -1289,7 +1289,7 @@ profile node layer=ecosystem {
         version "knip" "--version" match=#"^(?<version>\d+\.\d+\.\d+)"#
         versions json "https://registry.npmjs.org/knip" path="versions" \
                 alias-path="dist-tags" keys=#true
-        default-version "6.45.1"
+        default-version "6.48.0"
         pin line "package.json" #"^\s*"knip":\s*"[\^~]?(?<version>\d+\.\d+\.\d+)""#
         pin line "pnpm-workspace.yaml" \
                 #"^\s*['"]?knip['"]?:\s*['"]?[\^~]?(?<version>\d+\.\d+\.\d+)"#
@@ -1309,7 +1309,7 @@ profile node layer=ecosystem {
         version "syncpack" "--version" match=#"(?<version>\d+\.\d+\.\d+)"#
         versions json "https://registry.npmjs.org/syncpack" path="versions" \
                 alias-path="dist-tags" keys=#true
-        default-version "15.3.3"
+        default-version "15.3.4"
         pin line "package.json" #"^\s*"syncpack":\s*"[\^~]?(?<version>\d+\.\d+\.\d+)""#
         pin line "pnpm-workspace.yaml" \
                 #"^\s*['"]?syncpack['"]?:\s*['"]?[\^~]?(?<version>\d+\.\d+\.\d+)"#

@@ -226,9 +226,9 @@ profile core layer=core {
         version "prettier" "--version" match=#"^(?<version>\d+\.\d+\.\d+)"#
         versions json "https://registry.npmjs.org/prettier" path="versions" \
                 alias-path="dist-tags" keys=#true
-        default-version "3.8.1"
+        default-version "3.10.1"
         pin line "package.json" #"^\s*"prettier":\s*"(?<version>\d+\.\d+\.\d+)""#
-        pin "3.8.1"
+        pin "3.10.1"
         prune "node_modules"
         provide host
         provide recipe {
@@ -430,8 +430,8 @@ profile core layer=core {
         about "Lints and formats markdown"
         version "rumdl" "--version" match=#"rumdl (?<version>\d+\.\d+\.\d+)"#
         versions git "https://github.com/rvben/rumdl" require-asset=#true
-        default-version "0.3.4"
-        pin "0.3.4"
+        default-version "0.3.6"
+        pin "0.3.6"
         // rumdl keeps what it found per file, keyed by the file's content
         // and the configuration: per checkout, outside the tree.
         cache lint env=RUMDL_CACHE_DIR scope=checkout
@@ -651,8 +651,8 @@ profile core layer=core {
         about "Lints Dockerfiles"
         version "hadolint" "--version" match=#"(?<version>\d+\.\d+\.\d+)"#
         versions git "https://github.com/hadolint/hadolint" require-asset=#true
-        default-version "2.14.0"
-        pin "2.14.0"
+        default-version "2.15.1"
+        pin "2.15.1"
         provide host
         provide recipe {
             fetch "https://github.com/hadolint/hadolint/releases/download/v{version}/hadolint-{os}-{arch}" \
@@ -701,8 +701,8 @@ profile core layer=core {
         about "Lints GitHub Actions workflows"
         version "actionlint" "--version" match=#"^v?(?<version>\d+\.\d+\.\d+)"#
         versions git "https://github.com/rhysd/actionlint" require-asset=#true
-        default-version "1.7.7"
-        pin "1.7.7"
+        default-version "1.7.12"
+        pin "1.7.12"
         provide host
         provide recipe {
             fetch "https://github.com/rhysd/actionlint/releases/download/v{version}/actionlint_{version}_{os}_{arch}.tar.gz" {
@@ -764,8 +764,8 @@ profile core layer=core {
         about "A pluggable formatter for many languages"
         version "dprint" "--version" match=#"dprint (?<version>\d+\.\d+\.\d+)"#
         versions git "https://github.com/dprint/dprint" require-asset=#true
-        default-version "0.64.3"
-        pin "0.64.3"
+        default-version "0.65.0"
+        pin "0.65.0"
         cache plugins env=DPRINT_CACHE_DIR scope=user
         provide host
         provide recipe {

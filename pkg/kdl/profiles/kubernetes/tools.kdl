@@ -55,7 +55,7 @@ profile kubernetes layer=ecosystem {
         needs kubernetes.helm
         version "helmfile" "--version" match=#"v?(?<version>\d+\.\d+\.\d+)"#
         versions git "https://github.com/helmfile/helmfile" require-asset=#true
-        default-version "1.8.4"
+        default-version "1.8.5"
         provide host
         provide recipe {
             size "42MB"
@@ -109,7 +109,7 @@ profile kubernetes layer=ecosystem {
         version "argocd" "version" "--client" "--short" \
                 match=#"argocd: v(?<version>\d+\.\d+\.\d+)"#
         versions git "https://github.com/argoproj/argo-cd" require-asset=#true
-        default-version "3.6.1"
+        default-version "3.6.3"
         provide host
         provide recipe {
             size "266MB"
@@ -132,7 +132,7 @@ profile kubernetes layer=ecosystem {
         about "The Flux CLI, GitOps for Kubernetes"
         version "flux" "version" "--client" match=#"flux: v(?<version>\d+\.\d+\.\d+)"#
         versions git "https://github.com/fluxcd/flux2" require-asset=#true
-        default-version "2.10.0"
+        default-version "2.10.1"
         provide host
         provide recipe {
             size "26MB"
@@ -187,7 +187,7 @@ profile kubernetes layer=ecosystem {
         about "kompose, Compose files translated to Kubernetes resources"
         version "kompose" "version" match=#"(?<version>\d+\.\d+\.\d+)"#
         versions git "https://github.com/kubernetes/kompose" require-asset=#true
-        default-version "1.38.0"
+        default-version "1.39.0"
         provide host
         provide recipe {
             size "9MB"
@@ -240,7 +240,7 @@ profile kubernetes layer=ecosystem {
         about "Tilt, the development loop of services on Kubernetes"
         version "tilt" "version" match=#"v(?<version>\d+\.\d+\.\d+)"#
         versions git "https://github.com/tilt-dev/tilt" require-asset=#true
-        default-version "0.37.8"
+        default-version "0.37.9"
         provide host
         provide recipe {
             size "43MB"
@@ -257,7 +257,7 @@ profile kubernetes layer=ecosystem {
         about "Timoni, the CUE-based package manager of Kubernetes"
         version "timoni" "version" match=#"client: v?(?<version>\d+\.\d+\.\d+)"#
         versions git "https://github.com/stefanprodan/timoni" require-asset=#true
-        default-version "0.37.0"
+        default-version "0.38.0"
         provide host
         provide recipe {
             size "22MB"

@@ -18,7 +18,7 @@ profile ruby layer=ecosystem {
         // version is the one used.
         versions git "https://github.com/jdx/ruby" \
                 tag=#"^(?<version>\d+\.\d+\.\d+)-\d+$"# require-asset=#true
-        default-version "4.0.9"
+        default-version "4.0.10"
         // Another Ruby's gems would load into this one; a task never
         // sees the caller's options or load path, and the caller's own
         // ruby keeps them.
