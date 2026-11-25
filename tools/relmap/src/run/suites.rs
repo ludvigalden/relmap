@@ -154,13 +154,14 @@ fn git_changes(world: &World, options: &Options) -> Result<Vec<(Change, String)>
                 .to_owned(),
         );
     };
+    // NUL-separated, so a path is read as it is, whatever it holds (a
+    // tab, a quote, a line break), never as git quotes it for a reader.
     let Some(diff) = commits::git(
         root,
         &[
-            "-c",
-            "core.quotepath=false",
             "diff",
             "--name-status",
+            "-z",
             "--find-renames",
             "--relative",
             &base,
@@ -170,21 +171,33 @@ fn git_changes(world: &World, options: &Options) -> Result<Vec<(Change, String)>
         return Err(format!("git cannot compare the work tree with {base}"));
     };
     let mut changes = Vec::new();
-    for line in diff.lines().filter(|line| !line.is_empty()) {
-        changes.extend(change_line(line)?);
+    let mut fields = diff.split('\0').filter(|field| !field.is_empty());
+    while let Some(status) = fields.next() {
+        let first = fields
+            .next()
+            .ok_or_else(|| format!("git listed the status {status} with no path"))?;
+        let paired = status.starts_with(['R', 'C']);
+        let second = if paired { fields.next() } else { None };
+        match (status.chars().next(), second) {
+            (Some('A'), _) => changes.push((Change::Added, first.to_owned())),
+            // An unmerged path, in a merge being resolved, is changed.
+            (Some('M' | 'T' | 'U'), _) => changes.push((Change::Modified, first.to_owned())),
+            (Some('D'), _) => changes.push((Change::Deleted, first.to_owned())),
+            (Some('R'), Some(new)) => {
+                changes.push((Change::Deleted, first.to_owned()));
+                changes.push((Change::Added, new.to_owned()));
+            }
+            (Some('C'), Some(new)) => changes.push((Change::Added, new.to_owned())),
+            _ => {
+                return Err(format!(
+                    "git listed the status {status}, which is no change"
+                ));
+            }
+        }
     }
-    let untracked = commits::git(
-        root,
-        &[
-            "-c",
-            "core.quotepath=false",
-            "ls-files",
-            "--others",
-            "--exclude-standard",
-        ],
-    )
-    .unwrap_or_default();
-    for path in untracked.lines().filter(|line| !line.is_empty()) {
+    let untracked = commits::git(root, &["ls-files", "-z", "--others", "--exclude-standard"])
+        .unwrap_or_default();
+    for path in untracked.split('\0').filter(|path| !path.is_empty()) {
         changes.push((Change::Added, path.to_owned()));
     }
     Ok(changes)

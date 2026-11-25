@@ -24349,6 +24349,21 @@ case suite-select-changed-since-base
     stdout "argv":["sh","tools/engine.sh","beta.case"]
     stdout "argv":["sh","tools/engine.sh","delta.case"]
 
+# A changed path git would quote for a reader (it holds a quote) is read
+# as it is.
+case suite-select-changed-quoted-path
+    kind relmap
+    fixture run/base
+    layer run/suite-select
+    step git init -q -b main
+    step git add -A
+    step git commit -q -m base
+    step stub write cases/say"so.case new
+    run test --changed --base HEAD --json --no-evidence
+    exit 0
+    errors
+    stdout {"type":"seed","path":"cases/say\"so.case","change":"A"
+
 case suite-select-changed-nothing
     kind relmap
     fixture run/base
