@@ -529,11 +529,16 @@ profile cloud layer=ecosystem {
             optional #true
         }
     }
+    // As cloud-run-deploy: a token login and a key-file login both reach
+    // gcloud.
     action gcloud-run kind=run tool=cloud.gcloud {
         about "Runs gcloud with the arguments given after --"
         on repo
         run "gcloud"
         secret CLOUDSDK_AUTH_ACCESS_TOKEN {
+            optional #true
+        }
+        secret GOOGLE_APPLICATION_CREDENTIALS {
             optional #true
         }
     }
