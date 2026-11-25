@@ -107,7 +107,8 @@ tool cargo {
 | `about "TEXT"`                                                                                                                        | what the tool is                                                                                                                                                                                        |
 | `version "PROGRAM" "ARG"… match=REGEX`                                                                                                | the probe that prints the installed version; every named group of the expression is a fact, `{fact.NAME}`, and the group `version` is required (`RELMAP-RUN002`)                                        |
 | `env NAME "VALUE"`                                                                                                                    | set for the probe and for every task of the tool                                                                                                                                                        |
-| `env-drop NAME…`                                                                                                                      | variables of the caller a task of the tool never sees                                                                                                                                                   |
+| `env-drop NAME…`                                                                                                                      | variables of the caller that would run another tool than the resolved one: no task of the tool sees them, nor the tool `tools exec` runs                                                                |
+| `task-env-drop NAME…`                                                                                                                 | variables of the caller a task of the tool never sees, such as build flags and module paths; the tool `tools exec` (a shim) runs keeps them                                                             |
 | `pin "VERSION"`                                                                                                                       | the version itself, `latest`, an alias (`lts`, a dist-tag) or a range (`^1.2`, `~1.2`, `>=20 <22`, `1.x`)                                                                                               |
 | `pin toml\|json\|yaml "FILE" "KEY" [match=REGEX] [range=#true]`                                                                       | the version read from a file of the repository: a dotted TOML key, a JSON or YAML pointer; `match` takes its `version` group (else the whole match), `range=#true` reads it as a range (`20` is `20.x`) |
 | `versions git\|json "WHERE" [tag=REGEX] [path=] [keys=#true] [alias-path=] [require-asset=#true] { where …; alias NAME { where … } }` | where the tool's versions are listed (below)                                                                                                                                                            |
@@ -794,10 +795,11 @@ option once, and `filter` with a value (`RELMAP-RUN026`). The request
 is refused where no action in effect takes an option it gives, or none
 of those it plans (`RELMAP-REQ036`), and where it gives a switch a
 value or an option that carries one none (`RELMAP-REQ037`). A tool's
-`env-drop` still keeps the caller's own variable from its tasks: only
-what the action declares, on the option the request names, reaches
-them. A `configure` of a tool writes no conditional `env`
-(`RELMAP-RUN008`): a tool's environment holds for each of its tasks.
+`env-drop` or `task-env-drop` still keeps the caller's own variable
+from its tasks: only what the action declares, on the option the
+request names, reaches them. A `configure` of a tool writes no
+conditional `env` (`RELMAP-RUN008`): a tool's environment holds for
+each of its tasks.
 
 An option changes what an action proves, so it bounds what the action
 stands in for. An action given an option that the action subsuming it
@@ -879,8 +881,8 @@ action of that library (`RELMAP-RUN007` when it names nothing).
   configured: narrow with `except`, or declare another action.
 - On a library: `except`, `env`, `needs` and `timeout` only.
 - On a tool: `env`, `prune` and `needs` add; `version`, `env-drop`,
-  `pin`, `require`, `cache`, `provide`, `versions` and
-  `default-version` replace.
+  `task-env-drop`, `pin`, `require`, `cache`, `provide`, `versions`
+  and `default-version` replace.
 
 A field the target does not have is `RELMAP-RUN008`.
 

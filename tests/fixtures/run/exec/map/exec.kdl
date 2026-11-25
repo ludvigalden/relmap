@@ -1,14 +1,16 @@
 // Tools for `tools path`, `tools exec` and `tools shims`: one a recipe
-// builds at the version a file pins, with a declared environment and a
-// cache; one an environment variable names; the stub from the host, in
-// use; one nothing uses that also provides `rt`, from the host alone, with
-// a name of its own; and one nothing uses that could build a `stub`, so
-// that name is one relmap can deliver and gets a shim.
+// builds at the version a file pins, with a declared environment, a
+// variable its tasks never see and a cache; one an environment variable
+// names; the stub from the host, in use; one nothing uses that also
+// provides `rt`, from the host alone, with a name of its own; and one
+// nothing uses that could build a `stub`, so that name is one relmap
+// can deliver and gets a shim.
 repo demo {
     tool rt {
         env RT_MODE "pinned"
         version "rt" "--version" match=#"rt (?<version>\S+)"#
         env-drop RT_DROPPED
+        task-env-drop RT_FLAGS
         pin line "rt.pin" #"^rt=(?<wanted>\S+)$"# capture=wanted
         cache build env=RT_BUILD scope=checkout
         cache scratch env=RT_SCRATCH scope=run
@@ -36,7 +38,9 @@ repo demo {
     action build-dir kind=lint tool=demo.rt {
         on repo
         env OUT "{repo}/build.log"
-        check "sh" "-c" #"echo "RT_BUILD=$RT_BUILD" > "$OUT""#
+        env FLAGS "{repo}/flags.log"
+        check "sh" "-c" \
+                #"echo "RT_BUILD=$RT_BUILD" > "$OUT"; echo "RT_FLAGS=$RT_FLAGS" > "$FLAGS""#
     }
     action stubbed kind=lint tool=demo.stub {
         on files {

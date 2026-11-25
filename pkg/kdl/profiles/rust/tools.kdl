@@ -52,10 +52,14 @@ profile rust layer=ecosystem {
         versions git "https://github.com/rust-lang/rust" \
                 tag=#"^(?<version>\d+\.\d+\.\d+)$"#
         default-version "1.97.0"
-        // A toolchain, compiler or flags named by the caller's shell
-        // would build something else than the pin says.
-        env-drop RUSTUP_TOOLCHAIN RUSTC RUSTC_WRAPPER RUSTDOC RUSTFLAGS \
-                CARGO_ENCODED_RUSTFLAGS RUSTDOCFLAGS CARGO_BUILD_TARGET
+        // A toolchain or compiler named by the caller's shell would run
+        // another one than the pin says.
+        env-drop RUSTUP_TOOLCHAIN RUSTC RUSTDOC
+        // The caller's wrapper, flags and target build otherwise than
+        // the action declares: a task never sees them, and the caller's
+        // own cargo keeps them.
+        task-env-drop RUSTC_WRAPPER RUSTFLAGS CARGO_ENCODED_RUSTFLAGS RUSTDOCFLAGS \
+                CARGO_BUILD_TARGET
         pin toml "rust-toolchain.toml" "toolchain.channel"
         pin line "rust-toolchain" #"^\s*(?<version>[0-9A-Za-z.-]+)\s*$"#
         // The build directory cargo creates beside a workspace.

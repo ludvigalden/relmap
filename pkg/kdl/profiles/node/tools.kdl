@@ -27,7 +27,9 @@ profile node layer=ecosystem {
             }
         }
         default-version "22.23.4"
-        env-drop NODE_PATH
+        // A task resolves only the modules its tree installs; the
+        // caller's own node keeps the caller's module path.
+        task-env-drop NODE_PATH
         // A version file of a major or minor version (24, 24.11) is the
         // newest release of it; `lts/*` is the newest long-term release.
         pin line ".nvmrc" #"^\s*v?(?<version>\d+(?:\.\d+)*)\s*$"# range=#true

@@ -12,7 +12,7 @@
 // `tags=LIST` (build tags) the packages' loaders, `goos=OS` and
 // `goarch=ARCH` the toolchain's target, and `race` and `filter=EXPR`
 // (go test's -run) the tests. The caller's GOOS and GOARCH never reach
-// a task (the toolchain's env-drop): only a request that names the
+// a task (the toolchain's task-env-drop): only a request that names the
 // target builds for another one. Tests built for a target the host
 // cannot run are refused (tool-unusable); go.build and go.vet compile
 // and vet them for it, the build as a test of the target.
@@ -36,10 +36,14 @@ profile go layer=ecosystem {
         versions git "https://github.com/golang/go" \
                 tag=#"^go(?<version>\d+\.\d+(?:\.\d+)?)$"#
         default-version "1.26.1"
+        // Another toolchain's tree would run another go than the pin
+        // says.
+        env-drop GOROOT
         // What would build something else than the declarations say:
         // a task builds for another platform only where its action sets
         // GOOS or GOARCH, from the request's goos and goarch options.
-        env-drop GOFLAGS GOOS GOARCH GOBIN GOROOT
+        // The caller's own go keeps them.
+        task-env-drop GOFLAGS GOOS GOARCH GOBIN
         // The toolchain go.mod names, else its language version.
         pin line "go.mod" #"^toolchain\s+go(?<version>\d+\.\d+(?:\.\d+)?)"#
         pin line "go.mod" #"^go\s+(?<version>\d+\.\d+(?:\.\d+)?)"#

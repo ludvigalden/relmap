@@ -14,8 +14,13 @@ pub struct ToolDecl {
     /// Variables set for the probe and for every task that uses the
     /// tool (for instance one that stops a probe from installing).
     pub env: Vec<(String, String)>,
-    /// Variables of the caller that a task using the tool never sees.
+    /// Variables of the caller that would run something else than the
+    /// resolved tool: neither a task using the tool nor the tool run in
+    /// the caller's place (`tools exec`) sees them.
     pub env_drop: Vec<String>,
+    /// Variables of the caller that a task using the tool never sees,
+    /// and the tool run in the caller's place keeps.
+    pub task_env_drop: Vec<String>,
     /// Pin sources, tried in order; the first that yields a value wins.
     pub pins: Vec<PinSource>,
     /// Providers, tried in order. Empty means `host`.

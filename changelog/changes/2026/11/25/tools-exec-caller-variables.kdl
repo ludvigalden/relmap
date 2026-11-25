@@ -1,0 +1,26 @@
+change tools-exec-caller-variables {
+    summary """
+        A shim keeps the caller's cache variables, build flags and module paths
+        """
+    category changed
+    impact public
+    touches "context" "input:library" "pkg/rs/map-kdl" "pkg/rs/run-model" \
+            "pkg/rs/tool-store" "tools/relmap"
+    commit "c4472f740ed9ec6c46e4375f9c544320634273b8"
+    detail """
+        tools exec, which every shim runs, sets a cache variable only where the caller \
+        sets none: CARGO_TARGET_DIR=target cargo build builds into target/, and relmap \
+        holds no store cache for it; with the variable unset, the shim and relmap \
+        check still share the checkout's cache. A tool's new task-env-drop names \
+        variables a task of the tool never sees but tools exec passes through; \
+        env-drop keeps meaning what would run another tool than the resolved one, and \
+        holds for both. The library profiles move the caller's build settings to \
+        task-env-drop: RUSTC_WRAPPER, RUSTFLAGS, CARGO_ENCODED_RUSTFLAGS, RUSTDOCFLAGS \
+        and CARGO_BUILD_TARGET (rust), GOFLAGS, GOOS, GOARCH and GOBIN (go), NODE_PATH \
+        (node), PYTHONPATH and VIRTUAL_ENV (python, uv), JAVA_TOOL_OPTIONS and \
+        _JAVA_OPTIONS (jvm), TF_CLI_ARGS, TF_DATA_DIR and TF_WORKSPACE (terraform, \
+        tofu), RUBYOPT and RUBYLIB (ruby). tools exec now drops before it sets, as a \
+        task does, so a variable a tool both drops and points at a cache (dart's \
+        PUB_CACHE) is the cache's. The answer file's schema is relmap-exec/2.
+        """
+}

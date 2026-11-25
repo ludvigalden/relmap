@@ -21,7 +21,9 @@ profile jvm layer=ecosystem {
                 "https://api.foojay.io/disco/v3.0/packages?distribution=temurin&package_type=jdk&archive_type=tar.gz&operating_system=linux&architecture=x64&release_status=ga" \
                 path="result[*].distribution_version"
         default-version "21.0.9"
-        env-drop JAVA_TOOL_OPTIONS _JAVA_OPTIONS
+        // The caller's JVM options: a task never sees them, the
+        // caller's own java keeps them.
+        task-env-drop JAVA_TOOL_OPTIONS _JAVA_OPTIONS
         pin line ".java-version" #"^\s*(?:temurin-)?(?<version>\d+(?:\.\d+)*)\s*$"# \
                 range=#true
         pin line ".sdkmanrc" #"^java=(?<version>\d+(?:\.\d+)*)"# range=#true
@@ -53,7 +55,9 @@ profile jvm layer=ecosystem {
                 "https://api.adoptium.net/v3/info/release_versions?release_type=ga&image_type=jdk&page_size=50&sort_order=DESC" \
                 tag=#"^(?<raw>(?<version>\d+\.\d+\.\d+)\+\d+)"# path="versions[*].semver"
         default-version "21.0.9"
-        env-drop JAVA_TOOL_OPTIONS _JAVA_OPTIONS
+        // The caller's JVM options: a task never sees them, the
+        // caller's own java keeps them.
+        task-env-drop JAVA_TOOL_OPTIONS _JAVA_OPTIONS
         provide host
         provide recipe {
             size "200MB"

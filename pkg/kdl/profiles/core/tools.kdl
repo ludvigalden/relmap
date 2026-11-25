@@ -48,7 +48,11 @@ profile core layer=core {
     tool python3 {
         about "CPython, from the host"
         version "python3" "--version" match=#"Python (?<version>\d+\.\d+\.\d+)"#
-        env-drop PYTHONPATH PYTHONHOME VIRTUAL_ENV
+        // Another Python's home would run its standard library; a
+        // task never sees the caller's module path or environment, and
+        // the caller's own python3 keeps them.
+        env-drop PYTHONHOME
+        task-env-drop PYTHONPATH VIRTUAL_ENV
         provide host
     }
 

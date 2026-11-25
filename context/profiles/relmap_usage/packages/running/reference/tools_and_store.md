@@ -207,17 +207,22 @@ at or above the current directory, in the current directory. relmap
 replaces itself with the tool, so the exit code, the signals and the
 terminal are the tool's. Write `--` before the tool's arguments.
 
-The tool gets what a task of it gets from the store: `PATH` led by the
-directories of the tool and of the tools it needs, the tool's `env`
-set, its `env-drop` removed, and each `cache` variable pointing at the
-directory relmap's runs use, held against `store gc` while the tool
-runs. A cache scoped to a run is left unset: there is no run. So
+The tool runs the caller's own command with what makes it the tool the
+map resolves: `PATH` led by the directories of the tool and of the
+tools it needs, the tool's `env` set and its `env-drop` removed. Each
+`cache` variable the caller does not set points at the directory
+relmap's runs use, held against `store gc` while the tool runs, so
 `relmap tools exec cargo -- build` and `relmap check` share one build
-directory. `--plain` sets `PATH` and nothing else. Nothing more of a
-task's environment applies: credentials are not withheld, and
-`NO_COLOR` and `TMPDIR` are the caller's. The shim directory stays on
-the tool's `PATH`, so what the tool starts by name is resolved the
-same way.
+directory; one the caller sets, such as `CARGO_TARGET_DIR=target`
+for a build another program reads back from `target/`, keeps the
+caller's value. A cache scoped to a run is left unset: there is no
+run. A `task-env-drop` is not applied: the caller's build flags,
+target and module paths (`RUSTFLAGS`, `GOOS`, `NODE_PATH`) reach the
+tool, where a task of it never sees them. `--plain` sets `PATH` and
+nothing else. Nothing more of a task's environment applies:
+credentials are not withheld, and `NO_COLOR` and `TMPDIR` are the
+caller's. The shim directory stays on the tool's `PATH`, so what the
+tool starts by name is resolved the same way.
 
 relmap's own failures exit 3 with one `relmap: EXE: …` line on stderr
 (a name several tools provide: the `RELMAP-REQ019` diagnostic), never
@@ -360,7 +365,8 @@ checkout-gone=PATH`, `removed exec co-KEY.json checkout-gone=PATH`;
 ## A task's environment
 
 With `--env inherit` (the default) a task starts from the caller's
-environment, less the variables its tool's `env-drop` names; with
+environment, less the variables its tool's `env-drop` and
+`task-env-drop` name; with
 `--env clean`, from `HOME`, `USER`, `LANG` and `PATH` and the proxy
 and certificate variables alone. Then, in both modes: relmap's own
 variables (`RELMAP_*`) and those that force colour on are removed; the

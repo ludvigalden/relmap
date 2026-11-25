@@ -1043,6 +1043,9 @@ fn lay_over_tool(effective: &mut EffectiveTool, configure: &Configure) {
     if let Some(value) = &configure.env_drop {
         tool.env_drop = value.clone();
     }
+    if let Some(value) = &configure.task_env_drop {
+        tool.task_env_drop = value.clone();
+    }
     if let Some(value) = &configure.pins {
         tool.pins = value.clone();
     }

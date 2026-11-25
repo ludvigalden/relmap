@@ -151,6 +151,11 @@ pub(crate) fn decls(
                 .iter()
                 .map(|name| name.as_str().to_owned())
                 .collect(),
+            task_env_drop: tool
+                .task_env_drop
+                .iter()
+                .map(|name| name.as_str().to_owned())
+                .collect(),
             pins: tool.pins.iter().filter_map(pin).collect(),
             provides: tool
                 .providers

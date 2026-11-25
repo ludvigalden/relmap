@@ -225,8 +225,13 @@ schema map version="0" {
             field version "optional<Probe>"
             // Set for the probe and for every task of the tool.
             field env "map<EnvName, EnvValue>"
-            // Variables of the caller a task of the tool never sees.
+            // Variables of the caller that would run something else than
+            // the resolved tool: neither a task of the tool nor the tool
+            // run in the caller's place sees them.
             field env-drop "list<EnvName>"
+            // Variables of the caller a task of the tool never sees; the
+            // tool run in the caller's place keeps them.
+            field task-env-drop "list<EnvName>"
             // Where the repository pins the version; the first that
             // yields a value wins.
             field pins "list<Pin>"
@@ -822,6 +827,7 @@ schema map version="0" {
             field destroy "optional<Invocation>"
             field version "optional<Probe>"
             field env-drop "optional<list<EnvName>>"
+            field task-env-drop "optional<list<EnvName>>"
             field pins "optional<list<Pin>>"
             field prune "optional<list<String>>"
             field caches "optional<map<Name, Cache>>"
@@ -899,6 +905,13 @@ schema map version="0" {
         field env-drop {
             from {
                 children env-drop {
+                    args
+                }
+            }
+        }
+        field task-env-drop {
+            from {
+                children task-env-drop {
                     args
                 }
             }
@@ -2085,6 +2098,13 @@ schema map version="0" {
         field env-drop {
             from {
                 children env-drop {
+                    args
+                }
+            }
+        }
+        field task-env-drop {
+            from {
+                children task-env-drop {
                     args
                 }
             }
