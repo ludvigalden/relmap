@@ -431,6 +431,9 @@ fn cumulative(
         };
         slugs.extend(deferred_out(earlier, cumulative(lookup, earlier, seen)?));
     }
+    // `seen` is the path walked to here: a record two routes reach (a
+    // base and a promoted prerelease that share one) is no circle.
+    seen.remove(release.version.as_str());
     Ok(slugs)
 }
 

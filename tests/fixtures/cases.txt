@@ -4342,6 +4342,17 @@ case export-delivery-promotion-build
     errors
     written out/delivery.json expected/delivery-promotion.json
 
+# A release that reaches an earlier one by two routes, its base and the
+# prerelease it promotes, is no circle.
+case pending-promotion-two-routes
+    kind relmap
+    fixture tern
+    layer valid/promotion-two-routes
+    run pending
+    exit 0
+    stderr-lacks reaches itself
+    stdout pending 6 changes
+
 # In a repository the documents name the commit HEAD names, read from
 # .git without git: detached, and through a branch's loose ref.
 case export-tree-detached

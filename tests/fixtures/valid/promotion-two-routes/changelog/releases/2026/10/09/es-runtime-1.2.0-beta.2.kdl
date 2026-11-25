@@ -1,0 +1,7 @@
+// A second beta on the first: it carries the first's changes.
+release es-runtime version="1.2.0-beta.2" channel=beta {
+    summary "Streaming results API (second beta)"
+    paragraph "A second beta of the streaming API, on the first."
+    base "1.2.0-beta.1"
+    compat tern ">=0.3.0 <0.5.0"
+}
