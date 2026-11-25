@@ -1,0 +1,15 @@
+change gcloud-run-key-file {
+    summary "gcloud runs receive a key-file login"
+    category fixed
+    impact public
+    touches "context" "input:library"
+    commit "5173b8be732f2a6ad92cf160fef7349c8841d9e8"
+    detail """
+        cloud.gcloud-run declared only gcloud's access token, so the key file of a \
+        key-file login (GOOGLE_APPLICATION_CREDENTIALS, which the core pattern \
+        *_CREDENTIALS withholds) never reached the tool, which then ran without the \
+        caller's login. The action now declares it as an optional secret beside the \
+        token, as cloud.cloud-run-deploy does: an exported one reaches gcloud, its \
+        path masked where relmap shows it.
+        """
+}
