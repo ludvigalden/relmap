@@ -9274,6 +9274,28 @@ case run-store-gc-keep-built
     exit 0
     stdout store: removed=1 busy=0
 
+# A bin run through its own tool is a circle too, refused before any
+# resolution waits on itself.
+case run-tool-cycle-via
+    kind relmap
+    fixture run/base
+    layer run/via-cycle
+    run tools install demo.loop
+    exit 3
+    stderr tools depend on each other: demo.loop -> demo.loop
+
+# A local tool lock that is there and cannot be read is never taken for
+# no lock, and never written over.
+case run-tool-lock-not-a-file
+    kind relmap
+    fixture run/base
+    layer run/provision
+    step mkdir -p map.local/tools.lock.kdl
+    run tools install
+    exit 3
+    stderr map.local/tools.lock.kdl
+    no-files-below %case%/home/.cache/relmap/store/v1/entries
+
 # Tools that need each other in a circle refuse the run.
 case run-tool-cycle
     kind relmap

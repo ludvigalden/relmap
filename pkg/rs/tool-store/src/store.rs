@@ -249,7 +249,15 @@ impl Store {
             Ok(text) => (opts.read_lock)(&lock_path, &text).map_err(|e| {
                 StoreError::new("lock-unreadable", format!("{}: {e}", lock_path.display()))
             })?,
-            Err(_) => LockFile::default(),
+            // A checkout without a lock starts one; a lock that is there
+            // and does not read is never written over.
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => LockFile::default(),
+            Err(error) => {
+                return Err(StoreError::new(
+                    "lock-unreadable",
+                    format!("{}: {error}", lock_path.display()),
+                ));
+            }
         };
         let tools: BTreeMap<String, ToolDecl> = tools
             .into_iter()
@@ -664,6 +672,7 @@ impl Store {
                 for provide in &decl.provides {
                     if let Provide::Recipe(recipe) = provide {
                         queue.extend(recipe.requires.iter().cloned());
+                        queue.extend(recipe.bins.iter().filter_map(|bin| bin.via.clone()));
                     }
                 }
             }
@@ -1635,12 +1644,22 @@ fn join_causes(causes: &[(Failure, String)]) -> String {
 /// Refuses references to undeclared tools and cycles among `needs` and
 /// recipe `requires`.
 fn check_graph(tools: &BTreeMap<String, ToolDecl>) -> Result<(), StoreError> {
+    // What resolving a tool resolves first: what it needs, and the tools
+    // a recipe requires or runs a `bin` through.
     fn edges(decl: &ToolDecl) -> impl Iterator<Item = &String> {
         decl.needs
             .iter()
-            .chain(decl.provides.iter().flat_map(|provide| match provide {
-                Provide::Recipe(recipe) => recipe.requires.iter(),
-                _ => [].iter(),
+            .chain(decl.provides.iter().flat_map(|provide| {
+                let recipe = match provide {
+                    Provide::Recipe(recipe) => Some(recipe),
+                    _ => None,
+                };
+                recipe.into_iter().flat_map(|recipe| {
+                    recipe
+                        .requires
+                        .iter()
+                        .chain(recipe.bins.iter().filter_map(|bin| bin.via.as_ref()))
+                })
             }))
     }
     fn visit<'a>(
