@@ -1,0 +1,8 @@
+// An owned JSON file holding a whole number too large to write without
+// an exponent, and one past a surrogate pair's worth of escapes.
+repo demo {
+    file big format=json {
+        path "big.json"
+        content #"{ "limit": 1e17, "emoji": "😀" }"#
+    }
+}

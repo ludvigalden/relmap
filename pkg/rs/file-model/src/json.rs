@@ -263,17 +263,22 @@ impl Reader<'_> {
                         Some(b't') => out.push('\t'),
                         Some(b'u') => {
                             let unit = self.hex4()?;
-                            let code = if (0xD800..0xDC00).contains(&unit)
+                            // A high surrogate pairs with a low one that
+                            // follows it; any other escape after it is read
+                            // on its own, and the lone half is U+FFFD.
+                            let mut code = unit;
+                            if (0xD800..0xDC00).contains(&unit)
                                 && self.text[self.at..].starts_with("\\u")
                             {
+                                let back = self.at;
                                 self.at += 2;
                                 let low = self.hex4()?;
-                                0x10000
-                                    + ((unit - 0xD800) << 10)
-                                    + (low.wrapping_sub(0xDC00) & 0x3FF)
-                            } else {
-                                unit
-                            };
+                                if (0xDC00..0xE000).contains(&low) {
+                                    code = 0x10000 + ((unit - 0xD800) << 10) + (low - 0xDC00);
+                                } else {
+                                    self.at = back;
+                                }
+                            }
                             out.push(char::from_u32(code).unwrap_or('\u{fffd}'));
                         }
                         _ => return Err(self.error("an unknown escape in a string")),
@@ -294,6 +299,10 @@ impl Reader<'_> {
             .text
             .get(self.at..self.at + 4)
             .ok_or_else(|| self.error("a \\u escape is cut short"))?;
+        // Four hex digits: no sign, which the radix parse would take.
+        if !digits.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+            return Err(self.error("a \\u escape is not hex"));
+        }
         let unit =
             u32::from_str_radix(digits, 16).map_err(|_| self.error("a \\u escape is not hex"))?;
         self.at += 4;

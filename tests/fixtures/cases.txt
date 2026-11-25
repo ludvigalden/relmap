@@ -19431,6 +19431,19 @@ case files-write-keeps-mode
     stdout wrote .stamp
     stdout mode kept
 
+# A whole number too large to write out stays a float once written, and
+# an escaped surrogate pair reads as its one character: the file is
+# current once written, not rewritten on every run.
+case files-big-float-current
+    kind relmap
+    fixture files/base
+    layer files/big-float
+    step relmap files
+    run files --check
+    exit 0
+    errors
+    file-holds big.json 1e17
+
 # Once written, every file is current.
 case files-check-after-write
     kind relmap
