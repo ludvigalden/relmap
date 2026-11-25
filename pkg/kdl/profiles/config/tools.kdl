@@ -14,7 +14,7 @@ profile config layer=ecosystem {
         about "CUE, the configure-unify-execute language"
         version "cue" "version" match=#"cue version v(?<version>\d+\.\d+\.\d+)"#
         versions git "https://github.com/cue-lang/cue" require-asset=#true
-        default-version "0.17.1"
+        default-version "0.18.0"
         // Modules are fetched into the user's cache, not the tree.
         cache modules env=CUE_CACHE_DIR scope=user
         provide host
@@ -31,7 +31,7 @@ profile config layer=ecosystem {
         about "The Pkl configuration language"
         version "pkl" "--version" match=#"Pkl (?<version>\d+\.\d+\.\d+)"#
         versions git "https://github.com/apple/pkl" require-asset=#true
-        default-version "0.33.0"
+        default-version "0.33.1"
         cache packages env=PKL_HOME scope=user
         provide host
         provide recipe {

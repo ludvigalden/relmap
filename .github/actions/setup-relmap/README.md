@@ -36,7 +36,7 @@ workspace version.
 revision of `repository`, or another relmap checkout (with its history).
 
 ```yaml
-- uses: actions/checkout@v4
+- uses: actions/checkout@v7
   with:
     fetch-depth: 0
 - id: relmap
@@ -204,7 +204,7 @@ jobs:
   check:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           # Changelog coverage, the per-version files and the commit
           # checks read the commit graph and the tags.
@@ -266,7 +266,7 @@ jobs:
       releases: ${{ steps.plan.outputs.releases }}
       count: ${{ steps.plan.outputs.count }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
       - uses: ludvigalden/relmap/.github/actions/setup-relmap@main
@@ -289,13 +289,13 @@ jobs:
           - { part: image, runner: ubuntu-latest }
     runs-on: ${{ matrix.runner }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ matrix.release.build_commit }}
       # Build this part's files, as matrix.release.components[].publish[]
       # .files[] names them (an OCI image as a layout archive:
       # `docker buildx build --output type=oci,dest=<name>`), into out/.
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: ${{ matrix.release.line }}-${{ matrix.release.version }}-${{ matrix.part }}
           path: out/*
@@ -312,7 +312,7 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           pattern: ${{ matrix.release.line }}-${{ matrix.release.version }}-*
           path: dist
@@ -356,12 +356,12 @@ jobs:
       contents: read
       id-token: write # npm --provenance, from a public repository
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           pattern: ${{ matrix.release.line }}-${{ matrix.release.version }}-npm
           path: dist
           merge-multiple: true
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           registry-url: https://registry.npmjs.org
@@ -383,13 +383,13 @@ jobs:
       contents: read
       packages: write
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           pattern: ${{ matrix.release.line }}-${{ matrix.release.version }}-image
           path: dist
           merge-multiple: true
-      - uses: imjasonh/setup-crane@v0.4
-      - uses: docker/login-action@v3
+      - uses: imjasonh/setup-crane@v0.7
+      - uses: docker/login-action@v4
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
@@ -410,12 +410,12 @@ jobs:
       contents: read
       id-token: write # the clouds' OIDC logins
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           pattern: ${{ matrix.release.line }}-${{ matrix.release.version }}-cli-*
           path: dist
           merge-multiple: true
-      - uses: aws-actions/configure-aws-credentials@v4
+      - uses: aws-actions/configure-aws-credentials@v6
         with:
           role-to-assume: ${{ vars.RELEASE_ROLE_ARN }}
           aws-region: eu-north-1
@@ -434,9 +434,9 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@v4 # the formula template
+      - uses: actions/checkout@v7 # the formula template
       - id: app
-        uses: actions/create-github-app-token@v1
+        uses: actions/create-github-app-token@v3
         with:
           app-id: ${{ vars.TAP_APP_ID }}
           private-key: ${{ secrets.TAP_APP_KEY }}

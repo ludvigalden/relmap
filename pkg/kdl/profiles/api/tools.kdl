@@ -102,7 +102,7 @@ profile api layer=ecosystem {
         about "openapi-changes, breaking changes between OpenAPI documents"
         version "openapi-changes" "version" match=#"(?<version>\d+\.\d+\.\d+)"#
         versions git "https://github.com/pb33f/openapi-changes" require-asset=#true
-        default-version "0.4.1"
+        default-version "0.4.4"
         provide host
         provide recipe {
             fetch "https://github.com/pb33f/openapi-changes/releases/download/v{version}/openapi-changes_{version}_{os}_{arch}.tar.gz" {
@@ -410,7 +410,7 @@ profile api layer=ecosystem {
         version "spectral" "--version" match=#"^(?<version>\d+\.\d+\.\d+)"#
         versions git "https://github.com/stoplightio/spectral" \
                 tag=#"^v(?<version>\d+\.\d+\.\d+)$"# require-asset=#true
-        default-version "6.15.0"
+        default-version "6.17.1"
         pin yaml "pnpm-lock.yaml" \
                 "/importers/./devDependencies/@stoplight~1spectral-cli/version" \
                 match=#"^(?<version>\d+\.\d+\.\d+)"#

@@ -228,7 +228,14 @@ tool, where a task of it never sees them. `--plain` sets `PATH` and
 nothing else. Nothing more of a task's environment applies:
 credentials are not withheld, and `NO_COLOR` and `TMPDIR` are the
 caller's. The shim directory stays on the tool's `PATH`, so what the
-tool starts by name is resolved the same way.
+tool starts by name is resolved the same way, with one exception. The
+tool is started with `RELMAP_SHIM_ROOT` and `RELMAP_SHIM_TOOL` naming
+the root and the tool. A shim it reaches for an executable of that same
+tool runs it for that root, in the environment the tool hands it, from
+whatever directory. cargo runs `rustc` from each dependency's checkout:
+another map there must not choose another compiler for the one build,
+and the `RUSTUP_TOOLCHAIN` rustup set for it must not be dropped again.
+Any other name a shim reaches resolves where it is run.
 
 relmap's own failures exit 3 with one `relmap: EXE: …` line on stderr
 (a name several tools provide: the `RELMAP-REQ019` diagnostic), never

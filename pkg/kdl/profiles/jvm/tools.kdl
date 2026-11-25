@@ -20,7 +20,7 @@ profile jvm layer=ecosystem {
         versions json \
                 "https://api.foojay.io/disco/v3.0/packages?distribution=temurin&package_type=jdk&archive_type=tar.gz&operating_system=linux&architecture=x64&release_status=ga" \
                 path="result[*].distribution_version"
-        default-version "21.0.9"
+        default-version "27.0.1.1"
         // The caller's JVM options: a task never sees them, the
         // caller's own java keeps them.
         task-env-drop JAVA_TOOL_OPTIONS _JAVA_OPTIONS
@@ -54,7 +54,7 @@ profile jvm layer=ecosystem {
         versions json \
                 "https://api.adoptium.net/v3/info/release_versions?release_type=ga&image_type=jdk&page_size=50&sort_order=DESC" \
                 tag=#"^(?<raw>(?<version>\d+\.\d+\.\d+)\+\d+)"# path="versions[*].semver"
-        default-version "21.0.9"
+        default-version "27.0.1"
         // The caller's JVM options: a task never sees them, the
         // caller's own java keeps them.
         task-env-drop JAVA_TOOL_OPTIONS _JAVA_OPTIONS
@@ -105,7 +105,7 @@ profile jvm layer=ecosystem {
                 tag=#"^(?<version>\d+\.\d+(?:\.\d+)?)$"# path="[*].version" {
             where "broken" equals="false"
         }
-        default-version "9.9.1"
+        default-version "9.9.2"
         prune ".gradle" "build"
         cache home env=GRADLE_USER_HOME scope=user
         provide host
@@ -129,7 +129,7 @@ profile jvm layer=ecosystem {
         version "mvn" "--version" match=#"Apache Maven (?<version>\d+\.\d+\.\d+)"#
         versions git "https://github.com/apache/maven" \
                 tag=#"^maven-(?<version>3\.\d+\.\d+)$"#
-        default-version "3.9.11"
+        default-version "3.10.2"
         pin line ".mvn/wrapper/maven-wrapper.properties" \
                 #"apache-maven-(?<version>\d+\.\d+\.\d+)-bin"#
         prune "target"

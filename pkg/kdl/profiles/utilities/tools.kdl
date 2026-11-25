@@ -192,7 +192,7 @@ profile utilities layer=ecosystem {
         env MISE_DISABLE_UPDATE_CHECK "1"
         version "mise" "--version" match=#"^(?<version>\d+\.\d+\.\d+)"#
         versions git "https://github.com/jdx/mise" require-asset=#true
-        default-version "2026.11.8"
+        default-version "2026.11.14"
         provide host
         provide recipe {
             fetch "https://github.com/jdx/mise/releases/download/v{version}/mise-v{version}-{os}-{arch}" \
@@ -210,7 +210,7 @@ profile utilities layer=ecosystem {
         version "sp" "--version" match=#"sp version (?<version>\d+\.\d+\.\d+)"#
         versions git "https://github.com/fclairamb/solidping" \
                 tag=#"^v(?<version>\d+\.\d+\.\d+)$"# require-asset=#true
-        default-version "0.49.2"
+        default-version "0.55.0"
         provide host
         provide recipe {
             fetch "https://github.com/fclairamb/solidping/releases/download/v{version}/sp-{os}-{arch}.gz" {

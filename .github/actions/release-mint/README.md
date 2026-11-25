@@ -124,7 +124,7 @@ expires within the hour, and nothing to rotate or tie to a person.
 ```yaml
 - id: app-token
   if: vars.RELMAP_APP_ID != ''
-  uses: actions/create-github-app-token@v2
+  uses: actions/create-github-app-token@v3
   with:
     app-id: ${{ vars.RELMAP_APP_ID }}
     private-key: ${{ secrets.RELMAP_APP_KEY }}

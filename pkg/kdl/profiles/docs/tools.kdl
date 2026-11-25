@@ -15,7 +15,7 @@ profile docs layer=ecosystem {
         about "Vale, a linter for prose"
         version "vale" "--version" match=#"vale version v?(?<version>\d+\.\d+\.\d+)"#
         versions git "https://github.com/errata-ai/vale" require-asset=#true
-        default-version "3.27.0"
+        default-version "3.28.1"
         provide host
         provide recipe {
             fetch "https://github.com/errata-ai/vale/releases/download/v{version}/vale_{version}_{os}_{arch}.tar.gz" {

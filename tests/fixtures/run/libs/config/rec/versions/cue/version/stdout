@@ -1,6 +1,6 @@
-cue version v0.17.1
+cue version v0.18.0
 
-CUE language version v0.17.1
+CUE language version v0.18.0
 
 Go version go1.26.5
       -buildmode exe

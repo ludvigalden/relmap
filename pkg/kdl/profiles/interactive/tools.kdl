@@ -24,7 +24,7 @@ profile interactive layer=ecosystem {
         version "claude" "--version" match=#"(?<version>\d+\.\d+\.\d+)"#
         versions json "https://registry.npmjs.org/@anthropic-ai%2Fclaude-code" \
                 path="versions" alias-path="dist-tags" keys=#true
-        default-version "2.1.311"
+        default-version "2.1.332"
         provide host
         // The package of the same name is a launcher that copies one of
         // these per-platform native packages into place on install; the
@@ -160,7 +160,7 @@ profile interactive layer=ecosystem {
         about "A terminal workspace and multiplexer"
         version "zellij" "--version" match=#"zellij (?<version>\d+\.\d+\.\d+)"#
         versions git "https://github.com/zellij-org/zellij" require-asset=#true
-        default-version "0.46.0"
+        default-version "0.46.1"
         provide host
         // The project publishes no checksum: the first download is
         // recorded in the local lock and every later one checked.
