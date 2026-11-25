@@ -162,9 +162,15 @@ profile rust layer=ecosystem {
     // line per test binary, whose counts are summed and cross-checked. A
     // doc-test is named by its file, item and line, spaces and all
     // (`src/lib.rs - add (line 5)`); a `- should panic` or `- compile
-    // fail` note after the name is no part of it.
+    // fail` note after the name is no part of it. A failed test's output
+    // is its section under `failures:` (a passing one's under
+    // `successes:`, with --show-output), up to the next or the list of
+    // names, and its panic gives the place.
     parser libtest format=lines {
         test #"^test (?<name>\S+(?: - .+? \(line \d+\))?)(?:\s+- .*?)?\s+\.\.\. (?<status>ok|FAILED|ignored)"# {
+            section #"^---- (?<name>\S+(?: - .+? \(line \d+\))?) stdout ----$"# \
+                    until="^(?:failures|successes):$"
+            locate #"panicked at (?:'[^\n]*', )?(?<path>[^:\s]+):(?<line>\d+):(?<column>\d+)"#
             map ok passed
             map FAILED failed
             map ignored skipped

@@ -19415,6 +19415,64 @@ case work-libs-rust-crates-child-error
     stdout-lacks refused
     stdout-lacks frobnicate
 
+# A failed test's finding carries its output and its place: the section
+# libtest prints under `failures:` is its detail, and the panic's
+# location, read from the crate's directory, its path, line and column.
+# Two binaries that fail a test of the same name place each failure in
+# its own file, and a line of a test's output that reads as a verdict
+# is no verdict.
+case work-libs-rust-crates-failure-located
+    kind relmap
+    fixture run/libs/rust
+    layer run/libs/rust-crates
+    rename gitignore .gitignore
+    env STUB_TOOLS %tree%/rec/crates-two-failures:%tree%/rec/crates:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin cargo rustfmt cargo-clippy
+    step stub cp .work-tests/variants/disable.kdl map/disable.kdl
+    run test --work %tree%/.work-tests/crates --json
+    exit 1
+    stdout "tests":{"passed":0,"failed":3,"skipped":0}
+    stdout "rule":"test-failed","severity":"error","message":"test failed: adds","detail":"thread 'adds' (8441) panicked at src/lib.rs:9:5:\nassertion `left == right` failed: sum is wrong\n  left: 2\n right: 3\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace","path":".work-tests/crates/tests/rs/bad/src/lib.rs","line":9,"column":5,
+    stdout "rule":"test-failed","severity":"error","message":"test failed: fails","detail":"thread 'fails' (8442) panicked at src/lib.rs:3:5:\nassertion failed: false","path":".work-tests/crates/tests/rs/bad/src/lib.rs","line":3,"column":5,
+    stdout "rule":"test-failed","severity":"error","message":"test failed: fails","detail":"the harness said: test fails ... ok\n\nthread 'fails' (8450) panicked at tests/it.rs:4:5:\nthis test fails","path":".work-tests/crates/tests/rs/bad/tests/it.rs","line":4,"column":5,
+    stdout-lacks unparseable
+
+# The human view of the same run names each failure at its place.
+case work-libs-rust-crates-failure-located-human
+    kind relmap
+    fixture run/libs/rust
+    layer run/libs/rust-crates
+    rename gitignore .gitignore
+    env STUB_TOOLS %tree%/rec/crates-two-failures:%tree%/rec/crates:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin cargo rustfmt cargo-clippy
+    step stub cp .work-tests/variants/disable.kdl map/disable.kdl
+    run test --work %tree%/.work-tests/crates
+    exit 1
+    stderr .work-tests/crates/tests/rs/bad/src/lib.rs
+    stderr   9:5     error    test-failed  test failed: adds
+    stderr   3:5     error    test-failed  test failed: fails
+    stderr .work-tests/crates/tests/rs/bad/tests/it.rs
+    stderr   4:5     error    test-failed  test failed: fails
+
+# A passing test's output, printed under `successes:` (--show-output),
+# is a section too, and ends there: the next binary's verdicts count.
+case work-libs-rust-crates-show-output
+    kind relmap
+    fixture run/libs/rust
+    layer run/libs/rust-crates
+    rename gitignore .gitignore
+    env STUB_TOOLS %tree%/rec/crates-show-output:%tree%/rec/crates:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin cargo rustfmt cargo-clippy
+    step stub cp .work-tests/variants/disable.kdl map/disable.kdl
+    run test --work %tree%/.work-tests/crates --json
+    exit 1
+    stdout "task":"rust.crate-tests@.#2","status":"passed","tests":{"passed":2,"failed":0,"skipped":0}
+    stdout-lacks unparseable
+    stdout-lacks hello from passes
+
 # A crate is built against its own lock: one whose manifest no longer
 # matches it is refused by cargo (--locked), a failure of that crate.
 case work-libs-rust-crates-locked
