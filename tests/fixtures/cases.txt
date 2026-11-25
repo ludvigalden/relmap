@@ -10119,6 +10119,26 @@ case run-code-path-outside-repository
     errors RELMAP-REQ001
     stdout "state":"vacuous","cause":"usage","exit":2
 
+# A path written absolute is the same request as the path from the
+# root, when it lies in the repository; one that lies outside is still
+# refused.
+case run-code-path-absolute-inside
+    kind relmap
+    fixture run/base
+    layer run/codes
+    run plan check %tree%/src --json
+    exit 0
+    stdout "type":"plan","verb":"check"
+    stdout-lacks is outside the repository
+
+case run-code-path-absolute-outside
+    kind relmap
+    fixture run/base
+    layer run/codes
+    run check %case% --json
+    exit 2
+    errors RELMAP-REQ001
+
 case run-code-path-missing
     kind relmap
     fixture run/base

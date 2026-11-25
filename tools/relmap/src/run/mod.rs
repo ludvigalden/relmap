@@ -470,7 +470,7 @@ impl World {
             .flat_map(|resolved| resolved.action.inputs.iter().map(String::as_str))
             .collect();
         let inputs = run_model::glob::GlobSet::new(&inputs);
-        scope::resolve(&index, cwd, paths, staged, &inputs).map_err(|errors| {
+        scope::resolve(&index, &self.root, cwd, paths, staged, &inputs).map_err(|errors| {
             for error in &errors {
                 eprintln!(
                     "{}",
