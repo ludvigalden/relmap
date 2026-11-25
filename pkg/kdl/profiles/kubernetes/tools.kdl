@@ -462,9 +462,10 @@ profile kubernetes layer=ecosystem {
         }
     }
 
-    // An exported KUBECONFIG reaches the cluster clients, as it reaches
-    // helm-deploy: withheld, they would read the default kubeconfig
+    // An exported KUBECONFIG reaches every cluster client, as it reaches
+    // helm-deploy: withheld, a client would read the default kubeconfig
     // under HOME and so reach another cluster than the one it names.
+    // kustomize and kompose work offline and do not read it.
     action kubectl-run kind=run tool=kubernetes.kubectl {
         about "Runs kubectl with the arguments given after --"
         on repo
@@ -485,6 +486,9 @@ profile kubernetes layer=ecosystem {
         about "Runs helmfile with the arguments given after --"
         on repo
         run "helmfile"
+        secret KUBECONFIG {
+            optional #true
+        }
     }
     action kustomize-run kind=run tool=kubernetes.kustomize {
         about "Runs kustomize with the arguments given after --"
@@ -495,12 +499,18 @@ profile kubernetes layer=ecosystem {
         about "Runs argo with the arguments given after --"
         on repo
         run "argo"
+        secret KUBECONFIG {
+            optional #true
+        }
     }
     action argocd-run kind=run tool=kubernetes.argocd {
         about "Runs argocd with the arguments given after --"
         on repo
         run "argocd"
         secret ARGOCD_AUTH_TOKEN {
+            optional #true
+        }
+        secret KUBECONFIG {
             optional #true
         }
     }
@@ -514,11 +524,17 @@ profile kubernetes layer=ecosystem {
         secret GITLAB_TOKEN {
             optional #true
         }
+        secret KUBECONFIG {
+            optional #true
+        }
     }
     action k3d-run kind=run tool=kubernetes.k3d {
         about "Runs k3d with the arguments given after --"
         on repo
         run "k3d"
+        secret KUBECONFIG {
+            optional #true
+        }
     }
     // A full-screen terminal UI: the session owns the terminal.
     action k9s-run kind=run tool=kubernetes.k9s {
@@ -526,6 +542,9 @@ profile kubernetes layer=ecosystem {
         on repo
         run "k9s"
         interactive #true
+        secret KUBECONFIG {
+            optional #true
+        }
     }
     action kompose-run kind=run tool=kubernetes.kompose {
         about "Runs kompose with the arguments given after --"
@@ -536,20 +555,32 @@ profile kubernetes layer=ecosystem {
         about "Runs kubeseal with the arguments given after --"
         on repo
         run "kubeseal"
+        secret KUBECONFIG {
+            optional #true
+        }
     }
     action stern-run kind=run tool=kubernetes.stern {
         about "Runs stern with the arguments given after --"
         on repo
         run "stern"
+        secret KUBECONFIG {
+            optional #true
+        }
     }
     action tilt-run kind=run tool=kubernetes.tilt {
         about "Runs tilt with the arguments given after --"
         on repo
         run "tilt"
+        secret KUBECONFIG {
+            optional #true
+        }
     }
     action timoni-run kind=run tool=kubernetes.timoni {
         about "Runs timoni with the arguments given after --"
         on repo
         run "timoni"
+        secret KUBECONFIG {
+            optional #true
+        }
     }
 }
