@@ -1,7 +1,7 @@
 # What was checked
 
-Read in this branch's code (main with #54's two commits, which change
-only the built-in library and its documentation) and in webprobe's
+Read in this branch's code (main as #54 left it; #54 changed only the
+built-in library and its documentation) and in webprobe's
 repository, or observed with this branch's release build
 (`relmap 0.6.0`, `cargo build --release --locked`) in a scratch
 directory. Nothing here was installed into a store.

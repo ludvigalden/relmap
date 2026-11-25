@@ -8,9 +8,11 @@ assumes the recommendation.
    that already prints absolute paths), or add `relmap assets path` /
    `relmap serve`?
 
-2. **#54.** Merge it as an interim and retire it once serving and a
-   webprobe that asks for it are released (recommended,
-   `70_migration.md`), or hold it open and rework it into step 1?
+2. **#54's retirement.** #54 merged as the interim. Deprecate it with a
+   `vet map` warning once serving and a webprobe that asks for it are
+   released, and remove it one minor version later (recommended,
+   `70_migration.md`), or keep it beside serving for maps that pin an
+   older webprobe?
 
 3. **Content keys beyond serving.** A5 keys served entries by their
    downloads' digests. Apply the same key to every fetch-and-unpack

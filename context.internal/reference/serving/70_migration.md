@@ -1,19 +1,20 @@
 # Migration
 
-## #54: merge as an interim — recommended
+## #54: the interim
 
 #54's library (`$relmap/profiles/webprobe/tools.kdl`) is **an interim,
-not reworked to this design.** It is merged as it is, and retired when
-serving and a webprobe that asks for it are both released.
+not reworked to this design.** It was merged to main on 2026-11-25 as
+it is, and is retired when serving and a webprobe that asks for it are
+both released.
 
-Why not rework #54 into the design:
+Why it was not reworked into the design first:
 
 - The design is several changes to `tool-store`, the schema, the CLI
   and the records (`60_fit.md`), and it needs a webprobe release to be
   of use. #54 is two files and works with what relmap has, so a
   repository waiting for browsers can take them from the store now.
-- #54 is the only branch for relmap work at present; holding it open
-  through the whole design holds every other relmap change behind it.
+- Holding #54 open through the whole design would have held every
+  other relmap change on its branch behind it.
 - The interim costs little to retire: one built-in library, imported
   by one repository (Stadga).
 - #54's library is the first draft of the carried library: the same
@@ -27,14 +28,11 @@ category `removed`. Its declaration of `webprobe.webprobe` (from the
 host, with its build hint) stays, as the place a map pins webprobe, and
 under A8 says `carries-library`.
 
-This design is committed on #54's branch so that it lands with the
-interim it replaces.
-
 ## The order of work
 
 | Step | Repository | Work                                                                                                                       | Worth on its own                                                        |
 | ---- | ---------- | -------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
-| 0    | relmap     | #54 merged: the interim                                                                                                    | Stadga's browsers from the store, wired by an action's `env`            |
+| 0    | relmap     | #54: the interim (merged)                                                                                                  | Stadga's browsers from the store, wired by an action's `env`            |
 | 1    | relmap     | A2, A4 and A5 (schema, integrity, content key), then A1, A3, A6 and A7 (serving), with their `context/` pages and fixtures | any program can be served a checked path, from any directory            |
 | 2    | webprobe   | the carried library, the served source, doctor, install (below); released                                                  | `webprobe doctor`, runs and readiness probes all see the store's builds |
 | 3    | Stadga     | adopts (below); #54's library is deprecated                                                                                | the browser wiring leaves Stadga's map                                  |

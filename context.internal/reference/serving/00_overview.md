@@ -19,7 +19,7 @@ relmap already does all of that for the tools a map declares: a
 per-user content-addressed store, recipes, version ranges, digests and
 signatures, a local lock, `--offline` and `--frozen`, `store gc`. What
 it cannot do is serve those things to a program that asks for them.
-The stopgap, #54 on this branch, shows where the gap is. It declares
+The stopgap, #54 (merged as an interim), shows where the gap is. It declares
 webprobe's two browsers in a built-in library
 (`$relmap/profiles/webprobe/tools.kdl`) and hands their store paths to
 webprobe through an action's `env`. That works, and has four faults
