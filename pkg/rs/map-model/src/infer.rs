@@ -9,7 +9,7 @@ use map_kdl::types::{InferMode, InferenceDef, Input};
 use crate::classify::Classification;
 use crate::graph::{Edge, Origin, edge_of};
 use crate::identity::Identities;
-use crate::identity::source::{strip_line_comments, yaml};
+use crate::identity::source::{json_of_jsonc, yaml};
 use crate::{Catalog, Finding, Site, Tree, glob};
 
 /// Every unit by the identifiers it is known by, per dimension.
@@ -239,7 +239,7 @@ fn read(operands: &[String], at: &str, tree: &Tree, findings: &mut Vec<Finding>)
             ),
             Err(error) => return unreadable(error.message().to_owned()),
         },
-        "json" => match serde_json::from_str(&strip_line_comments(&text)) {
+        "json" => match serde_json::from_str(&json_of_jsonc(&text)) {
             Ok(value) => (value, pointer(query)),
             Err(error) => return unreadable(error.to_string()),
         },

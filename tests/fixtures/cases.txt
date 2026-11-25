@@ -1139,6 +1139,18 @@ case identity-two-dimensions-differ
     stdout unit services/notify id - - claims [cloudflare:cf-worker=tern-notify node:node-package=@tern/notify-worker] binaries []
     errors
 
+# A worker manifest in JSONC, a block comment first, comments between
+# members and trailing commas, reads as the same identity.
+case identity-jsonc-worker
+    kind relmap
+    fixture tern
+    overlay jsonc-worker
+    layer valid/identity-two-dimensions
+    run identity services/notify
+    exit 0
+    stdout unit services/notify id - - claims [cloudflare:cf-worker=tern-notify node:node-package=@tern/notify-worker] binaries []
+    errors
+
 case identity-two-dimensions-differ-vet
     kind relmap
     fixture tern

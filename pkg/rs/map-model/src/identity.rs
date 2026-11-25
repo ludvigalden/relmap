@@ -544,7 +544,7 @@ pub fn document(
         }
         ExtractMethod::Yaml => source::yaml(text),
         ExtractMethod::Json => {
-            serde_json::from_str(&source::strip_line_comments(text)).map_err(|e| e.to_string())
+            serde_json::from_str(&source::json_of_jsonc(text)).map_err(|e| e.to_string())
         }
         _ => Err("no document reader for this method".to_owned()),
     }
@@ -574,7 +574,7 @@ pub(crate) mod source {
             }
             ExtractMethod::Json => {
                 let value: serde_json::Value =
-                    serde_json::from_str(&strip_line_comments(text)).map_err(|e| e.to_string())?;
+                    serde_json::from_str(&json_of_jsonc(text)).map_err(|e| e.to_string())?;
                 Ok(select(&value, pointer(query), keys))
             }
             ExtractMethod::Yaml => {
@@ -649,31 +649,77 @@ pub(crate) mod source {
         found
     }
 
-    /// JSON with the `//` line comments a JSONC file may carry removed;
-    /// a `//` inside a string is kept.
-    pub(crate) fn strip_line_comments(text: &str) -> String {
-        let mut out = String::with_capacity(text.len());
-        for line in text.lines() {
-            let mut in_string = false;
-            let mut escaped = false;
-            let mut cut = line.len();
-            let bytes = line.as_bytes();
-            for (i, &byte) in bytes.iter().enumerate() {
-                match byte {
-                    _ if escaped => escaped = false,
-                    b'\\' if in_string => escaped = true,
-                    b'"' => in_string = !in_string,
-                    b'/' if !in_string && bytes.get(i + 1) == Some(&b'/') => {
-                        cut = i;
-                        break;
+    /// JSON from the JSONC a manifest may be written in: `//` and
+    /// `/* */` comments, a comma before a closing bracket and a
+    /// byte-order mark removed, whatever lies inside a string kept.
+    pub(crate) fn json_of_jsonc(text: &str) -> String {
+        let text = text.strip_prefix('\u{feff}').unwrap_or(text);
+        let bytes = text.as_bytes();
+        let mut out: Vec<u8> = Vec::with_capacity(bytes.len());
+        // Where a comma was written that a closing bracket may make a
+        // trailing one, with only white space or comments after it.
+        let mut comma: Option<usize> = None;
+        let mut at = 0;
+        while at < bytes.len() {
+            let byte = bytes[at];
+            match byte {
+                b'"' => {
+                    comma = None;
+                    let start = at;
+                    at += 1;
+                    while at < bytes.len() {
+                        match bytes[at] {
+                            b'\\' => at += 2,
+                            b'"' => {
+                                at += 1;
+                                break;
+                            }
+                            _ => at += 1,
+                        }
                     }
-                    _ => {}
+                    out.extend_from_slice(&bytes[start..at.min(bytes.len())]);
+                    continue;
+                }
+                b'/' if bytes.get(at + 1) == Some(&b'/') => {
+                    while at < bytes.len() && bytes[at] != b'\n' {
+                        at += 1;
+                    }
+                    continue;
+                }
+                b'/' if bytes.get(at + 1) == Some(&b'*') => {
+                    at += 2;
+                    while at < bytes.len()
+                        && !(bytes[at] == b'*' && bytes.get(at + 1) == Some(&b'/'))
+                    {
+                        // Line breaks are kept, so positions keep their line.
+                        if bytes[at] == b'\n' {
+                            out.push(b'\n');
+                        }
+                        at += 1;
+                    }
+                    at = (at + 2).min(bytes.len());
+                    out.push(b' ');
+                    continue;
+                }
+                b',' => {
+                    comma = Some(out.len());
+                    out.push(byte);
+                }
+                b'}' | b']' => {
+                    if let Some(at_comma) = comma.take() {
+                        out[at_comma] = b' ';
+                    }
+                    out.push(byte);
+                }
+                b' ' | b'\t' | b'\r' | b'\n' => out.push(byte),
+                _ => {
+                    comma = None;
+                    out.push(byte);
                 }
             }
-            out.push_str(&line[..cut]);
-            out.push('\n');
+            at += 1;
         }
-        out
+        String::from_utf8(out).unwrap_or_default()
     }
 
     /// The first YAML document of `text` as a JSON value: mappings with

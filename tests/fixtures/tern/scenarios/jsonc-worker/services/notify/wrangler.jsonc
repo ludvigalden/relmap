@@ -1,0 +1,14 @@
+/**
+ * The notify worker, as create-cloudflare writes it: a block comment
+ * first, and a trailing comma after the last member.
+ */
+{
+  // its name, the worker identity
+  "name": "tern-notify",
+  "main": "src/digest.ts", /* the entry */
+  "env": {
+    "staging": {
+      "name": "tern-notify-staging",
+    },
+  },
+}
