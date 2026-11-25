@@ -712,17 +712,19 @@ fn settle_error(task: &Task, mut result: TaskResult) -> TaskResult {
 /// no path, lies inside the request, or lies on something that contains
 /// the request (its package, its unit).
 fn filter(scope: &Scope, task: &Task, findings: Vec<Finding>) -> (Vec<Finding>, Vec<Finding>) {
-    // A test that fails is the request's whatever file it lies in: a
-    // request for a source file runs the tests that exercise it, and
-    // they lie elsewhere.
-    if !task.widened || scope.is_whole() || task.kind == crate::model::ActionKind::Test {
+    if !task.widened || scope.is_whole() {
         return (findings, Vec::new());
     }
+    // A test that fails is the request's whatever file it lies in: a
+    // request for a source file runs the tests that exercise it, and
+    // they lie elsewhere. What else a test run reports (a warning of the
+    // build it compiled) is filtered as any task's.
     findings.into_iter().partition(|finding| {
-        finding
-            .path
-            .as_deref()
-            .is_none_or(|path| scope.touches(path))
+        finding.test_failure
+            || finding
+                .path
+                .as_deref()
+                .is_none_or(|path| scope.touches(path))
     })
 }
 

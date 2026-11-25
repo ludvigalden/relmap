@@ -6798,6 +6798,19 @@ case run-fail-on-flag-over-map
     run check --fail-on warn
     exit 1
 
+# E7. A widened test task keeps a failing test wherever it lies, and
+# filters what else it reports as any task: a warning of a file outside
+# the request is left out.
+case run-e7-widened-test-filters-other-findings
+    kind relmap
+    fixture run/base
+    layer run/e7-tests
+    layer run/e7-tests-widened
+    run test a/f.txt --only demo.whole --json
+    exit 1
+    stdout "rule":"test-failed"
+    stdout-lacks "message":"unused value"
+
 # E7a. The request filter applies to findings, never to task status. A
 # task widened to its group whose tool failed is unverified, not clean.
 case run-e7a-widened-tool-failed

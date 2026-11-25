@@ -48,6 +48,9 @@ pub struct Finding {
     /// found is all that is known, not all there is. Written only when
     /// set.
     pub partial: bool,
+    /// A failed test: kept by a widened task wherever it lies, as the
+    /// tests a request runs lie elsewhere. Never written.
+    pub test_failure: bool,
 }
 
 impl Finding {
@@ -69,6 +72,7 @@ impl Finding {
             incomplete: false,
             origin: None,
             partial: false,
+            test_failure: false,
         }
     }
 
