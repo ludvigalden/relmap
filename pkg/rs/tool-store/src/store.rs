@@ -249,9 +249,17 @@ impl Store {
             Ok(text) => (opts.read_lock)(&lock_path, &text).map_err(|e| {
                 StoreError::new("lock-unreadable", format!("{}: {e}", lock_path.display()))
             })?,
-            // A checkout without a lock starts one; a lock that is there
-            // and does not read is never written over.
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => LockFile::default(),
+            // A checkout without a lock starts one (nothing is there, or
+            // map.local is no directory to hold one); a lock that is
+            // there and does not read is never written over.
+            Err(error)
+                if matches!(
+                    error.kind(),
+                    std::io::ErrorKind::NotFound | std::io::ErrorKind::NotADirectory
+                ) =>
+            {
+                LockFile::default()
+            }
             Err(error) => {
                 return Err(StoreError::new(
                     "lock-unreadable",
