@@ -31,6 +31,10 @@ pub struct ToolDecl {
     pub versions: Option<VersionSource>,
     /// The version used when no pin source yields one.
     pub default_version: Option<String>,
+    /// The repository wrote the pin sources and no default version of
+    /// its own: where no source yields a value, the pin is unresolved
+    /// (`tool-pin-unresolved`) and `default_version` is not used.
+    pub pins_required: bool,
     /// The tool's licence, when installing it needs the repository to
     /// accept it.
     pub licence: Option<Licence>,
@@ -192,6 +196,17 @@ pub enum Provide {
     },
     /// Built into the store.
     Recipe(Recipe),
+    /// Built in the checkout by a build action of the map on each
+    /// resolution, through the store's builder: the path it captures
+    /// under `capture`. A failed build ends the search.
+    Build {
+        /// The action, `NS.NAME`.
+        action: String,
+        /// The key of its capture that holds the executable's path.
+        capture: String,
+        /// Tried only where the condition holds.
+        when: Option<String>,
+    },
 }
 
 /// Steps that fill an empty store prefix.
@@ -218,6 +233,18 @@ pub struct Recipe {
     /// Tools the recipe runs. They are resolved first, put on the
     /// installer's PATH, and their versions are part of the entry key.
     pub requires: Vec<String>,
+    /// Template (`{prefix}`, `{work}`, `{repo}`): the Makefile-style
+    /// dep-info file the steps write. Once they ran, every repository
+    /// file it names must be one `inputs` select, or the install fails
+    /// and the entry is not completed.
+    pub inputs_check: Option<String>,
+    /// Some of `inputs` were derived from units of the map: the files
+    /// the required tools read their pins from key the entry too.
+    pub units: bool,
+    /// Why the recipe cannot be carried out as the map writes it (an
+    /// input unit that names no unit): planning it is a declaration
+    /// failure.
+    pub refused: Option<String>,
     /// Tried only where the condition holds: conditions joined by
     /// ` and `, each `version OP V`, `os NAME`, `arch NAME`,
     /// `libc NAME`, `distro VALUE` or `file PATH`.
@@ -236,6 +263,9 @@ impl Default for Recipe {
             bins: Vec::new(),
             inputs: Vec::new(),
             requires: Vec::new(),
+            inputs_check: None,
+            units: false,
+            refused: None,
             when: None,
             size: None,
         }

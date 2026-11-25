@@ -80,6 +80,14 @@ pub fn vet(declared: &Declarations, catalog: &Catalog, index: &Index, root: &Pat
             }
         }
     }
+    for (name, action) in declared.actions() {
+        vet.accepts(name, &action.value.accepts, &action.site);
+    }
+    for (_, configure) in declared.configures() {
+        if let Some(accepts) = &configure.value.accepts {
+            vet.accepts(configure.value.target.as_str(), accepts, &configure.site);
+        }
+    }
     vet.work_nodes();
     vet.configures();
     vet.repeated();
@@ -610,6 +618,9 @@ impl Vet<'_> {
         if provider.method != ProvideMethod::Recipe && provider.from.is_some() {
             problem(self, "names a template, which only a recipe takes");
         }
+        if provider.method != ProvideMethod::Build && provider.capture.is_some() {
+            problem(self, "names a capture, which only a build takes");
+        }
         let template = provider
             .from
             .as_ref()
@@ -626,6 +637,56 @@ impl Vet<'_> {
             },
             // Each value is an executable PATH must hold.
             ProvideMethod::Host => {}
+            ProvideMethod::Build => {
+                match provider.values.as_slice() {
+                    [] => problem(
+                        self,
+                        "names no action; write provide build NS.ACTION capture=\"KEY\"",
+                    ),
+                    [action] => match self.declared.declared_action(action) {
+                        None => problem(
+                            self,
+                            &format!("names {action}, which is no action the map imports"),
+                        ),
+                        Some(declared) if declared.value.kind != ActionKind::Build => problem(
+                            self,
+                            &format!(
+                                "names {action}, which is an action of kind {}; a tool is built by an action of kind build",
+                                declared.value.kind.member()
+                            ),
+                        ),
+                        Some(declared)
+                            if declared.value.tool.as_ref().is_some_and(|own| {
+                                own.written() == tool || local_name(own.written()) == tool
+                            }) =>
+                        {
+                            problem(
+                                self,
+                                &format!("names {action}, which runs {tool} itself to build it"),
+                            );
+                        }
+                        Some(_) => {}
+                    },
+                    _ => problem(self, "names more than one action"),
+                }
+                if provider.capture.is_none() {
+                    problem(
+                        self,
+                        "names no capture; write capture=\"KEY\", the key of the build's capture that holds the executable",
+                    );
+                }
+                if !provider.steps.is_empty()
+                    || !provider.bins.is_empty()
+                    || !provider.inputs.is_empty()
+                    || !provider.input_units.is_empty()
+                    || !provider.requires.is_empty()
+                {
+                    problem(
+                        self,
+                        "has recipe steps, executables or inputs; a build's action says how it is built",
+                    );
+                }
+            }
             ProvideMethod::Recipe => {
                 if !provider.values.is_empty() {
                     problem(self, "takes no value; its steps go in a block");
@@ -2570,6 +2631,34 @@ impl Vet<'_> {
 
     // ---- configure ------------------------------------------------------
 
+    /// Each `accept` of an action's findings names a file of the
+    /// repository, the digest of its bytes and a reason.
+    fn accepts(&mut self, owner: &str, accepts: &[map_kdl::types::FindingAccept], site: &Site) {
+        for accept in accepts {
+            let file = accept.file.as_ref().map(|file| file.as_str());
+            let shown = file.map_or_else(|| "(no file)".to_owned(), |file| format!("{file:?}"));
+            let reason = match (file, &accept.sha256, &accept.reason) {
+                (None, _, _) => Some("names no file: write file=\"PATH\"".to_owned()),
+                (_, None, _) => Some(
+                    "is not bound to the file's content: write sha256= of its bytes, so that an edit makes it stale"
+                        .to_owned(),
+                ),
+                (_, _, None) => Some("gives no reason: write reason=\"…\"".to_owned()),
+                (Some(file), _, _) if !self.root.join(file).is_file() => {
+                    Some("names no file of the repository; remove the acceptance".to_owned())
+                }
+                _ => None,
+            };
+            if let Some(reason) = reason {
+                self.report(
+                    &diagnostics::FINDING_ACCEPT_SHAPE,
+                    format!("accept {shown} of {owner} {reason}"),
+                    site,
+                );
+            }
+        }
+    }
+
     fn configures(&mut self) {
         let declared = self.declared;
         let libraries: BTreeSet<&str> = declared
@@ -2863,6 +2952,7 @@ impl Vet<'_> {
 /// The fields a `configure` of an action may write.
 const ACTION_FIELDS: &[&str] = &[
     "except",
+    "accept",
     "group",
     "member",
     "batch",
@@ -2965,7 +3055,7 @@ fn written(configure: &Configure) -> Vec<&'static str> {
         };
     }
     written!(
-        except => "except", group => "group", member => "member", batch => "batch",
+        except => "except", accepts => "accept", group => "group", member => "member", batch => "batch",
         slots => "slots", narrow => "narrow", config => "config", vars => "var", env => "env",
         timeout => "timeout", exclusive => "exclusive", needs => "needs", attach => "attach",
         inputs => "inputs", outputs => "outputs", labels => "label", args => "args",

@@ -15,7 +15,7 @@ use tool_store::{
     VersionMethod, VersionProbe, VersionSource,
 };
 
-use map_model::{Finding, Index, Model, Tree};
+use map_model::{Catalog, Direction, EdgeKind, Finding, INPUT_PREFIX, Index, Model, Tree};
 
 use crate::vet::{self, Mapped};
 
@@ -23,10 +23,100 @@ use crate::vet::{self, Mapped};
 /// show what a damaged entry does, never set in ordinary use.
 const FAULT: &str = "RELMAP_STORE_FAULT";
 
+/// The units of a map, for a recipe's `inputs unit=`.
+#[derive(Clone, Copy)]
+pub(crate) struct Units<'a> {
+    pub(crate) index: &'a Index,
+    pub(crate) catalog: &'a Catalog,
+}
+
+/// The edges a build follows: what a unit is built from.
+const BUILD_EDGES: [EdgeKind; 4] = [
+    EdgeKind::Build,
+    EdgeKind::Generates,
+    EdgeKind::Contract,
+    EdgeKind::Data,
+];
+
+impl Units<'_> {
+    /// The files of the unit `KIND:ROOT`, of every unit it reaches by a
+    /// build edge, and of every declared input those name, with the
+    /// manifests of the workspaces they lie in; `Err` says why the
+    /// spelling names no unit.
+    pub(crate) fn files(&self, spec: &str) -> Result<Vec<String>, String> {
+        let Some((kind, root)) = spec.split_once(':') else {
+            return Err("is not written KIND:ROOT".to_owned());
+        };
+        let root = if root.is_empty() { "." } else { root };
+        match self.index.unit(root) {
+            Some(unit) if unit.kinds.contains(kind) => {}
+            Some(unit) => {
+                return Err(format!(
+                    "is no unit: the unit at {root} is of the kind(s) {}",
+                    unit.kinds.iter().cloned().collect::<Vec<_>>().join(", ")
+                ));
+            }
+            None => {
+                return Err(format!(
+                    "is no unit: no unit of the map has the root {root}"
+                ));
+            }
+        }
+        let reached = self
+            .index
+            .reach_with_witness([root], Direction::Dependencies, &BUILD_EDGES);
+        let mut files = std::collections::BTreeSet::new();
+        let mut workspaces = std::collections::BTreeSet::new();
+        for node in reached.keys() {
+            if let Some(name) = node.strip_prefix(INPUT_PREFIX) {
+                if let Some(input) = self.index.input(name) {
+                    files.extend(input.files.iter().cloned());
+                }
+                continue;
+            }
+            let Some(unit) = self.index.unit(node) else {
+                continue;
+            };
+            for file in self.index.files() {
+                if file.units.values().any(|held| held == node) {
+                    files.insert(file.path.clone());
+                }
+            }
+            workspaces.extend(unit.workspaces.iter());
+        }
+        for (kind, root) in workspaces {
+            let manifests = self.catalog.kind_manifests(kind);
+            for file in self.index.files() {
+                let dir = file.path.rsplit_once('/').map_or(".", |(dir, _)| dir);
+                if dir == root.as_str()
+                    && file
+                        .class
+                        .as_ref()
+                        .is_some_and(|class| manifests.contains(class))
+                {
+                    files.insert(file.path.clone());
+                }
+            }
+        }
+        Ok(files.into_iter().collect())
+    }
+}
+
+/// A repository path as an `inputs` glob: the path itself, a `*` in a
+/// name read as the one character it stands for.
+fn literal_glob(path: &str) -> String {
+    path.replace('*', "?")
+}
+
 /// Every tool the map and its libraries declare, each with its
 /// `configure` nodes laid over it. `root` is the repository root, which
-/// `{repo}` in a probe or an `env` value stands for.
-pub(crate) fn decls(declared: &Declarations, root: &Path) -> Vec<ToolDecl> {
+/// `{repo}` in a probe or an `env` value stands for; `units` expands a
+/// recipe's `inputs unit=`, which without it refuses the recipe.
+pub(crate) fn decls(
+    declared: &Declarations,
+    root: &Path,
+    units: Option<Units<'_>>,
+) -> Vec<ToolDecl> {
     let values: BTreeMap<String, String> =
         [("repo".to_owned(), root.to_string_lossy().into_owned())].into();
     let mut tools = Vec::new();
@@ -65,10 +155,11 @@ pub(crate) fn decls(declared: &Declarations, root: &Path) -> Vec<ToolDecl> {
             provides: tool
                 .providers
                 .iter()
-                .map(|provider| provide(declared, provider, own))
+                .map(|provider| provide(declared, provider, own, units))
                 .collect(),
             versions: tool.versions.as_ref().map(versions),
             default_version: tool.default_version.clone(),
+            pins_required: effective.pins_required(),
             licence: tool.licence.as_ref().map(|licence| Licence {
                 name: licence.name.as_str().to_owned(),
                 url: licence.url.clone(),
@@ -121,6 +212,40 @@ pub(crate) fn decls(declared: &Declarations, root: &Path) -> Vec<ToolDecl> {
                 })
                 .collect(),
         });
+    }
+    // A recipe keyed by units also takes the files its required tools
+    // read their pins from: the toolchain the build runs with.
+    let pin_files: BTreeMap<String, Vec<String>> = tools
+        .iter()
+        .map(|tool| {
+            let files = tool
+                .pins
+                .iter()
+                .filter_map(|pin| match pin {
+                    PinSource::File { path, .. } if root.join(path).is_file() => Some(path.clone()),
+                    _ => None,
+                })
+                .collect();
+            (tool.name.clone(), files)
+        })
+        .collect();
+    for tool in &mut tools {
+        for provide in &mut tool.provides {
+            let Provide::Recipe(recipe) = provide else {
+                continue;
+            };
+            if !recipe.units {
+                continue;
+            }
+            for required in &recipe.requires {
+                for path in pin_files.get(required).into_iter().flatten() {
+                    let glob = literal_glob(path);
+                    if !recipe.inputs.contains(&glob) {
+                        recipe.inputs.push(glob);
+                    }
+                }
+            }
+        }
     }
     tools
 }
@@ -196,7 +321,12 @@ fn pin(pin: &read::Pin) -> Option<PinSource> {
     })
 }
 
-fn provide(declared: &Declarations, provider: &read::Provider, own: &str) -> Provide {
+fn provide(
+    declared: &Declarations,
+    provider: &read::Provider,
+    own: &str,
+    units: Option<Units<'_>>,
+) -> Provide {
     let when = provider.when.as_ref().map(|when| when.as_str().to_owned());
     match provider.method {
         read::ProvideMethod::Host => Provide::Host {
@@ -207,7 +337,12 @@ fn provide(declared: &Declarations, provider: &read::Provider, own: &str) -> Pro
             var: provider.values.first().cloned().unwrap_or_default(),
             when,
         },
-        read::ProvideMethod::Recipe => Provide::Recipe(recipe(declared, provider, own)),
+        read::ProvideMethod::Recipe => Provide::Recipe(recipe(declared, provider, own, units)),
+        read::ProvideMethod::Build => Provide::Build {
+            action: provider.values.first().cloned().unwrap_or_default(),
+            capture: provider.capture.clone().unwrap_or_default(),
+            when,
+        },
     }
 }
 
@@ -224,7 +359,12 @@ fn fill(text: &str, args: &BTreeMap<String, String>) -> String {
 /// What the recipe of a provider says: the steps of the template it
 /// names, filled with its arguments, then its own; the executables,
 /// inputs and requirements of both.
-fn recipe(declared: &Declarations, provider: &read::Provider, own: &str) -> Recipe {
+fn recipe(
+    declared: &Declarations,
+    provider: &read::Provider,
+    own: &str,
+    units: Option<Units<'_>>,
+) -> Recipe {
     let template = provider
         .from
         .as_ref()
@@ -439,11 +579,39 @@ fn recipe(declared: &Declarations, provider: &read::Provider, own: &str) -> Reci
             }
         }
     }
+    // `inputs unit=`: the unit's files and what it is built from, each
+    // by its path.
+    let mut refused = None;
+    for spec in &provider.input_units {
+        let expanded = match units {
+            Some(units) => units.files(spec),
+            None => Err("cannot be read here: the map's units are not known".to_owned()),
+        };
+        match expanded {
+            Ok(files) => {
+                for file in files {
+                    let glob = literal_glob(&file);
+                    if !inputs.contains(&glob) {
+                        inputs.push(glob);
+                    }
+                }
+            }
+            Err(why) => {
+                refused.get_or_insert(format!("inputs unit=\"{spec}\" {why}"));
+            }
+        }
+    }
     Recipe {
         relocatable: provider.relocatable,
         steps,
         bins,
         inputs,
+        units: !provider.input_units.is_empty(),
+        inputs_check: provider
+            .inputs_check
+            .as_ref()
+            .map(|check| check.depfile.as_str().to_owned()),
+        refused,
         requires,
         when: provider.when.as_ref().map(|when| when.as_str().to_owned()),
         size: provider
@@ -490,10 +658,15 @@ pub(crate) fn open(
     root: &Path,
     refresh: bool,
 ) -> Result<Store, StoreError> {
-    let tools = decls(&mapped.declared, root);
+    let units = Units {
+        index: &mapped.index,
+        catalog: &mapped.catalog,
+    };
+    let tools = decls(&mapped.declared, root, Some(units));
     let files = input_files(&mapped.model, &mapped.index, root, &tools);
     let mut options = options(run, root, Some(files));
     options.accepted_licences = accepted(&mapped.declared);
+    options.builder = Some(super::build::builder(root.to_path_buf(), run.clone()));
     options.refresh = refresh;
     Store::open(options, tools)
 }
@@ -535,9 +708,10 @@ pub(crate) fn input_findings(
     declared: &Declarations,
     model: &Model,
     index: &Index,
+    catalog: &Catalog,
     root: &Path,
 ) -> Vec<Finding> {
-    let tools = decls(declared, root);
+    let tools = decls(declared, root, Some(Units { index, catalog }));
     let files = input_files(model, index, root, &tools);
     let mut findings = Vec::new();
     for tool in &tools {
@@ -549,6 +723,24 @@ pub(crate) fn input_findings(
         else {
             continue;
         };
+        for provide in &tool.provides {
+            if let Provide::Recipe(Recipe {
+                refused: Some(refused),
+                ..
+            }) = provide
+                && let Some(rest) = refused.strip_prefix("inputs unit=\"")
+                && let Some((unit, reason)) = rest.split_once("\" ")
+            {
+                findings.push(Finding::new(
+                    &diagnostics::RECIPE_INPUT_UNIT,
+                    format!(
+                        "provide recipe of {} takes the inputs of unit {unit}, which {reason}",
+                        tool.name
+                    ),
+                    site.clone(),
+                ));
+            }
+        }
         for glob in tool_store::unmatched_inputs(&globs, &files) {
             findings.push(Finding::new(
                 &diagnostics::RECIPE_INPUTS_EMPTY,

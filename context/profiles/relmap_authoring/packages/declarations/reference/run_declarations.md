@@ -111,7 +111,7 @@ tool cargo {
 | `pin "VERSION"`                                                                                                                       | the version itself, `latest`, an alias (`lts`, a dist-tag) or a range (`^1.2`, `~1.2`, `>=20 <22`, `1.x`)                                                                                               |
 | `pin toml\|json\|yaml "FILE" "KEY" [match=REGEX] [range=#true]`                                                                       | the version read from a file of the repository: a dotted TOML key, a JSON or YAML pointer; `match` takes its `version` group (else the whole match), `range=#true` reads it as a range (`20` is `20.x`) |
 | `versions git\|json "WHERE" [tag=REGEX] [path=] [keys=#true] [alias-path=] [require-asset=#true] { where …; alias NAME { where … } }` | where the tool's versions are listed (below)                                                                                                                                                            |
-| `default-version "VERSION"`                                                                                                           | the version used when no pin source yields one, and offline where nothing is recorded                                                                                                                   |
+| `default-version "VERSION"`                                                                                                           | the version used when no pin source yields one, and offline where nothing is recorded; a pin source the map writes falls back to a default version the map writes, never to a library's (below)         |
 | `licence "NAME" url="URL" accept=required`                                                                                            | installing the tool from a recipe needs the map's `accept-licence NS.T` (`RELMAP-TOOL014`)                                                                                                              |
 | `pin line "FILE" REGEX [capture=GROUP]`                                                                                               | the version captured from a line of a file; the group is `version` unless `capture` names another. Pins are tried in order; the first that yields a value stands                                        |
 | `require "VALUE" at-least= at-most= equals= why=`                                                                                     | a precondition on probed facts; at least one comparison (`RELMAP-RUN016`)                                                                                                                               |
@@ -121,6 +121,7 @@ tool cargo {
 | `provide host ["EXE"…]`                                                                                                               | found on PATH; with names, every one of them must be on PATH and the ones after the first must answer `--version` (a shim for a missing component does not), else the next `provide` is tried           |
 | `provide env "VAR"`                                                                                                                   | a path the named environment variable holds                                                                                                                                                             |
 | `provide recipe [relocatable=#false] [when=COND] [from=NS.TEMPLATE] { … }`                                                            | declared steps that fill an empty directory; `provide` nodes are tried in the order written, one whose `when` does not hold is passed over                                                              |
+| `provide build NS.ACTION capture="KEY" [when=COND]`                                                                                   | the executable a build action of the map makes in the checkout, built each time the tool is resolved (below)                                                                                            |
 | `hint "COMMAND" [when=COND]`                                                                                                          | a command that makes the host provide the tool, shown where the tool did not resolve from the host and never run (below)                                                                                |
 | `outside-runs #true`                                                                                                                  | the repository needs the tool outside its runs, whether or not an action uses it: `relmap tools install` and `relmap tools doctor` take it with the tools in use (below)                                |
 
@@ -128,6 +129,28 @@ A YAML pointer is read in each document of the file in turn, and the
 first document that holds it stands: pnpm's lockfile names the package
 manager in a document of its own before the one that holds the
 dependencies.
+
+A pin source the map writes must yield a version. The pin sources of a
+tool the map declares, and those a `configure` of the map (or of
+`map.local/`) writes in place of a library's, are the version the
+repository says it uses: where none of them yields one (the file is
+missing, the key or pointer is absent from every document, `match`
+does not capture, the value is empty), the pin is unresolved,
+`RELMAP-TOOL018` (`tool-pin-unresolved`), naming each file, where it
+was looked for and why it yielded nothing, and the tool is not used. A
+library's `default-version` does not stand in for it: that is the
+version the library would use, not the one the repository names. A
+`default-version` the map writes itself, in the tool or in a
+`configure` beside the pin, is the fallback the repository declares,
+and is used as before. A library's own pin sources keep the library's
+default version.
+
+```kdl
+configure core.prettier {
+    pin yaml "pnpm-lock.yaml" "/importers/./devDependencies/prettier/version" \
+            match=#"^(?<version>[0-9][^(]*)"#
+}
+```
 
 The names a tool's `provide host` nodes list and the `bin` names of its
 recipes are the executable names the tool provides outside a run:
@@ -163,7 +186,47 @@ list`; where it is not written, the lock records the bytes fetched;
   the repository that git's ignore rules and the map's exclusions leave
   in, inside an area or not; a pattern that selects no file is
   `RELMAP-RUN024` in `vet map`;
+- `inputs unit="KIND:ROOT"` — the files of a unit of the map, and of
+  every unit and declared input it reaches by an edge of kind `build`,
+  `generates`, `contract` or `data`, with the manifests of the
+  workspaces they lie in (the classes a workspace kind names as its
+  `manifests`: `Cargo.toml` and `Cargo.lock` of a Cargo workspace), and
+  the files the recipe's required tools read their pins from
+  (`rust-toolchain.toml`); patterns may be written beside it for what
+  no edge names (a file an `include_str!` reads, a `.cargo/config.toml`).
+  A unit the map does not have is `RELMAP-RUN028` in `vet map`, and the
+  recipe is refused where it is resolved (`RELMAP-TOOL009`);
+- `inputs-check depfile="PATH"` — the Makefile-style dep-info file the
+  steps write (`TARGET: DEP DEP …`, as cargo writes beside a binary and
+  `gcc -MD` and others write too), with `{prefix}`, `{work}` and
+  `{repo}`. Once the steps ran, every file it names that is a file of
+  the repository must be one the inputs select; where some are not, the
+  install fails as `RELMAP-TOOL019` (`tool-input-undeclared`), naming
+  each, and the entry is not completed. A file outside the repository,
+  or one git ignores, is the build's own. A recipe that writes it is
+  keyed apart from one that does not;
 - `requires NS.T…` — tools whose resolved versions key the entry.
+
+```kdl
+tool runner {
+    version "runner" "--version" match=#"^runner (?<version>\S+)"#
+    provide recipe {
+        run "cargo" "build" "--release" "--locked" "-p" "runner" {
+            env CARGO_TARGET_DIR "{work}/target"
+        }
+        run "cp" "{work}/target/release/runner" "{prefix}/runner"
+        bin runner "runner"
+        inputs unit="rust-crate:tests/tools/runner"
+        inputs "tests/tools/runner/assets/**"
+        inputs-check depfile="{work}/target/release/runner.d"
+        requires rust.cargo
+    }
+}
+```
+
+How many files key the entry, and the digest over them, are said by
+`relmap tools path --json` and `relmap tools doctor` (`inputs` in the
+usage profile's `reference/tools_and_store.md`).
 
 Every program the store runs (a version or fact probe, the fetcher, a
 signature check, `tar`, `unzip`, `gzip`, `pkgutil`, a `run` step) runs
@@ -260,6 +323,48 @@ repo demo {
 
 `outside-runs` is a tool's alone: a `configure` of an action or a file
 that writes it is `RELMAP-RUN008`.
+
+### Built in the checkout
+
+`provide build NS.ACTION capture="KEY"` gives a tool the executable a
+build action of the map makes, as this checkout builds it: the
+repository's own generators, checkers and test runners. Each time the
+tool is resolved (by `relmap tools exec`, `tools path`, a shim, or
+`{tool.NAME}` in an action), relmap plans and runs that action and its
+prerequisites for the repository at hand, as `relmap run NS.ACTION`
+would: in the checkout's own caches and under its `exclusive` keys, so
+the tool's own up-to-date check keeps a build with nothing to do cheap.
+The executable is the value the action's tasks captured under `KEY`
+(`capture key=… value=…`, as `{capture.ACTION.KEY}` reads it), a path
+from the root when it is relative.
+
+```kdl
+tool scenarios {
+    about "The scenario runner, as this checkout builds it"
+    provide build rust.build capture="scenarios-runner"
+}
+```
+
+- A build that does not deliver (a task that fails or does not run, no
+  value under `KEY`, or one that is no executable file) is
+  `RELMAP-TOOL020` (`tool-build-failed`): the build's report, the
+  compiler's words in it, goes to stderr, `tools exec` exits 3, and
+  nothing built before is used. It ends the search: no later `provide`
+  stands in.
+- The tool's provenance is `build:NS.ACTION`. Its executable is the
+  tool's own name (the program of its `version` probe, else its short
+  name), which gets a shim; inside another checkout the shim builds and
+  runs that checkout's, outside every root it runs the next of that
+  name on PATH.
+- Nothing of it is written to the local lock, and `tools exec` keeps no
+  answer for it: it is built anew each time.
+- A `version` probe and a pin are checked against what was built, as
+  for `provide env`.
+
+The action must be one of kind `build` the map imports, and `capture`
+is required (`RELMAP-RUN018`); a build takes no recipe steps, `bin`,
+`inputs` or `requires` (the schema refuses the nodes). An action that
+runs the tool itself to build it is refused too.
 
 A signature is checked by `minisign` or `gpg`, found where the
 recipe's `run` steps look (the tools it `requires`, then the host's
@@ -478,6 +583,7 @@ The header: `kind=` is one of `format`, `lint`, `typecheck`, `test`,
 | `interactive #true`                                           | (run actions) the task is a session on the terminal: `relmap run` gives it the terminal's standard streams and foreground process group, captures nothing, passes SIGINT, SIGTERM and SIGHUP on, and keeps the caller's `TERM`, `COLORTERM`, `TERMINFO`, `COLUMNS`, `LINES` and `TMPDIR`; it is refused (`RELMAP-EXE024`) under `--json` or where standard input or output is no terminal. Only a run action can be interactive (`RELMAP-RUN022`)                                                                                                                                          |
 | `cwd repo\|group\|unit\|"DIR"`                                | where the tasks run (below)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 | `except "PATTERN"…`                                           | paths the action never selects                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| `accept file="PATH" sha256="HEX" reason="TEXT"`               | what the action finds in the file is accepted while the SHA-256 of the file's bytes is HEX; the file is still selected (below)                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 | `group KIND\|config`                                          | one invocation per unit or workspace of the kind that holds the members, or per nearest configuration file. Absent: all members together for files, one invocation per member otherwise                                                                                                                                                                                                                                                                                                                                                                                                    |
 | `member "ARG"…`                                               | what each member becomes in `{members}`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 | `batch N`                                                     | at most N members per invocation                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
@@ -722,13 +828,48 @@ whose gate fails. `fix-order` is the order the namespace's fixers
 write in. One gate per kind and one `fix-order` per namespace
 (`RELMAP-RUN015`).
 
+### Accepting a finding
+
+`except` is a selection: a path it names is never handed to the tool,
+so nothing about the file is looked at again. To accept what an action
+reports for one file, as it is, write `accept` on the action or on a
+`configure` of it:
+
+```kdl
+configure core.large-files {
+    accept file="vendor/pkg-linux-x64-0.2.1.tgz" \
+            sha256="1bc3c8cc…" reason="vendored release tarball"
+}
+```
+
+The file stays selected and checked. Where a task of the action
+reports findings for it:
+
+- and the SHA-256 of its bytes is the one written, they are left out of
+  the task's verdict (a findings exit that only they made fails
+  nothing), and the acceptance is said on every run with its reason,
+  `RELMAP-EXE027` (`finding-accepted`, at the level `info`);
+- and its bytes differ, the findings stand, and `RELMAP-EXE028`
+  (`finding-accept-stale`) says the acceptance is stale, with the digest
+  it accepts and the file's: an edit, a swap or a corruption is never
+  taken for the file that was accepted.
+
+A task that checked the file and found nothing there says the
+acceptance accepts nothing, `RELMAP-EXE029` (`finding-accept-unused`,
+a warning), so stale entries do not pile up. An acceptance names one
+file: another file at another path is checked as any. Every field is
+required, and the file must be one the repository holds: otherwise
+`RELMAP-RUN027` (`finding-accept-shape`) in `vet map`. The acceptance
+applies to any action whose findings name paths; a tool does not take
+one (`RELMAP-RUN008`).
+
 ## configure
 
 `configure TARGET { … }` overrides declarations without restating
 them. The target is `NS.NAME`, an action or a tool, or `NS`, every
 action of that library (`RELMAP-RUN007` when it names nothing).
 
-- On an action: `except`, `env` and `needs` add to the action's; any
+- On an action: `except`, `accept`, `env` and `needs` add to the action's; any
   other field written (`group`, `member`, `batch`, `slots`, `narrow`,
   `config`, `var`, `timeout`, `exclusive`, `attach`, `inputs`,
   `outputs`, `label`, `args`, `require`, `network`, `cwd`, `config-key`)

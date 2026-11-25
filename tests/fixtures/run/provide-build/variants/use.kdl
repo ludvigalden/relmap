@@ -1,0 +1,7 @@
+// An action that runs the checkout's binary by its tool placeholder.
+repo demo {
+    action use-it kind=run tool=demo.demo-bin {
+        on repo
+        run "{tool.demo-bin}" "0"
+    }
+}

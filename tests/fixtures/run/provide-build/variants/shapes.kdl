@@ -1,0 +1,19 @@
+// Builds written in shapes vet refuses.
+repo demo {
+    action check-it kind=lint tool=demo.sh {
+        on repo
+        check "sh" "-c" "true"
+    }
+    tool no-action {
+        provide build capture="demo-bin"
+    }
+    tool not-build {
+        provide build demo.check-it capture="demo-bin"
+    }
+    tool no-capture {
+        provide build demo.build
+    }
+    tool unknown {
+        provide build demo.nothing capture="demo-bin"
+    }
+}

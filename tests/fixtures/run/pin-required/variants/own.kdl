@@ -1,0 +1,9 @@
+// A tool of the map's own that reads its pin from a file and writes no
+// default version.
+repo demo {
+    tool own {
+        version "stub" "--version" match=#"stub (?<version>\S+)"#
+        pin toml "own.toml" "tools.own"
+        provide host
+    }
+}

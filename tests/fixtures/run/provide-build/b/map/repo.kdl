@@ -1,0 +1,45 @@
+// A second checkout of the same repository, with a marker of its own.
+repo demo {
+    area "."
+
+    class text {
+        glob "*.txt"
+    }
+    class script {
+        glob "*.sh"
+    }
+
+    tool sh {
+        version "sh" "-c" "echo sh 1" match=#"sh (?<version>\S+)"#
+        cache build env=DEMO_BUILD_DIR scope=checkout
+        provide host
+    }
+    // path:line:column: error: message
+    parser compiler format=lines {
+        match #"^(?<path>[^:\s]+):(?<line>\d+):(?<column>\d+): (?<severity>error): (?<message>.*)$"#
+        rule default="compile"
+        severity {
+            map error error
+        }
+    }
+
+    // The checkout's build: what it makes is named by its capture.
+    action build kind=build tool=demo.sh {
+        on repo
+        exclusive "demo-build-dir"
+        run "sh" "tools/build.sh" {
+            ok 0
+            findings 1
+            parse demo.compiler
+            capture key="target.name" value="executable" {
+                where "reason" equals="artifact"
+            }
+        }
+    }
+
+    // The binary, as this checkout builds it.
+    tool demo-bin {
+        about "The demo binary, as this checkout builds it"
+        provide build demo.build capture="demo-bin"
+    }
+}

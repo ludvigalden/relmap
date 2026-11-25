@@ -634,7 +634,7 @@ impl Store {
             let pin = match self.pin(name) {
                 Ok(pin) => pin.map(|(value, _)| value),
                 Err(why) => {
-                    out.push(Err((name.clone(), why)));
+                    out.push(Err((name.clone(), why.cause)));
                     continue;
                 }
             };

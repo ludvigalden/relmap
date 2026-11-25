@@ -305,6 +305,9 @@ pub struct TaskRecord {
     /// The standing checks and the environment steps a batch's engine
     /// reported beside its cases.
     pub said: crate::records::Said,
+    /// The acceptances of the action's findings the task judged; the
+    /// error report says each. Never written.
+    pub acceptances: Vec<crate::outcome::Acceptance>,
 }
 
 impl TaskRecord {
@@ -349,6 +352,7 @@ impl TaskRecord {
             started: 0,
             case_errors: Vec::new(),
             said: crate::records::Said::default(),
+            acceptances: Vec::new(),
         }
     }
 
@@ -362,6 +366,7 @@ impl TaskRecord {
         self.failed = result.failure && result.status == TaskStatus::Findings;
         self.below_threshold = self.failed && result.below_threshold;
         self.partial = result.partial;
+        self.acceptances = result.acceptances.clone();
         self.output = (result.status == TaskStatus::Error && !result.excerpt.trim().is_empty())
             .then(|| result.excerpt.trim().to_string());
     }

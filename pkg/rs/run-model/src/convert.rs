@@ -824,6 +824,17 @@ fn action(effective: &EffectiveAction, state: State, site: &str) -> Action {
                 .map(|range| range.as_str().to_owned()),
         },
         except: file_patterns(&declared.except),
+        accepts: declared
+            .accepts
+            .iter()
+            .filter_map(|accept| {
+                Some(crate::model::FindingAccept {
+                    file: accept.file.as_ref()?.as_str().to_owned(),
+                    sha256: accept.sha256.as_ref()?.as_str().to_owned(),
+                    reason: accept.reason.as_ref()?.as_str().to_owned(),
+                })
+            })
+            .collect(),
         group: declared.group.as_ref().map(|group| match group.as_str() {
             "config" => Group::Config,
             kind => Group::Kind(kind.to_owned()),

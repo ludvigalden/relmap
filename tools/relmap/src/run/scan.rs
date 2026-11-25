@@ -895,5 +895,6 @@ pub(super) fn record_named(task: &str) -> TaskRecord {
         started: 0,
         case_errors: Vec::new(),
         said: Default::default(),
+        acceptances: Vec::new(),
     }
 }

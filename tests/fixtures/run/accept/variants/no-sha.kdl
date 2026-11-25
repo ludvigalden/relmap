@@ -1,0 +1,6 @@
+// An acceptance bound to no content.
+repo demo {
+    configure core.large-files {
+        accept file="vendor/pkg-linux-x64-0.2.1.tgz" reason="vendored release tarball"
+    }
+}

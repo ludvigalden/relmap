@@ -124,6 +124,11 @@ struct Plan {
     resolved: Vec<(String, String)>,
     /// The declared size.
     size: Option<u64>,
+    /// The repository files the inputs select, and how they key it.
+    input_files: std::collections::BTreeSet<String>,
+    inputs: Option<crate::InputsKey>,
+    /// The dep-info file the steps write, checked against the inputs.
+    inputs_check: Option<Template>,
 }
 
 /// The completion marker of an entry.
@@ -238,6 +243,55 @@ impl Meta {
                 .is_ok_and(|found| &found == digest)
         })
     }
+}
+
+/// The prerequisites a Makefile-style dep-info file names: every word
+/// after a rule's colon, a backslash-newline continuing the line, `\ `
+/// an escaped space. Lines without a colon, and comments, add nothing.
+pub(crate) fn depfile_deps(text: &str) -> Vec<String> {
+    let joined = text.replace("\\\r\n", " ").replace("\\\n", " ");
+    let mut deps = Vec::new();
+    for line in joined.lines() {
+        let line = line.trim();
+        if line.is_empty() || line.starts_with('#') {
+            continue;
+        }
+        // The rule's colon is the first one followed by white space or
+        // the end of the line, so a Windows drive letter stays.
+        let Some(colon) = line
+            .char_indices()
+            .find(|&(at, c)| {
+                c == ':'
+                    && line[at + 1..]
+                        .chars()
+                        .next()
+                        .is_none_or(char::is_whitespace)
+            })
+            .map(|(at, _)| at)
+        else {
+            continue;
+        };
+        let mut word = String::new();
+        let mut chars = line[colon + 1..].chars().peekable();
+        while let Some(c) = chars.next() {
+            match c {
+                '\\' if chars.peek() == Some(&' ') => {
+                    word.push(' ');
+                    chars.next();
+                }
+                c if c.is_whitespace() => {
+                    if !word.is_empty() {
+                        deps.push(std::mem::take(&mut word));
+                    }
+                }
+                c => word.push(c),
+            }
+        }
+        if !word.is_empty() {
+            deps.push(word);
+        }
+    }
+    deps
 }
 
 fn install_failed(cause: impl Into<String>) -> Fail {
@@ -493,6 +547,9 @@ impl Store {
         known: &[(String, String)],
     ) -> Result<Plan, Fail> {
         let declaration = |cause: String| Fail::hard(Failure::Declaration, cause);
+        if let Some(refused) = &recipe.refused {
+            return Err(declaration(refused.clone()));
+        }
         let version = pin.map(|pin| pin.value.clone());
         let raw = pin
             .and_then(|pin| pin.raw.clone())
@@ -926,7 +983,19 @@ impl Store {
                 }
             })
             .collect();
-        let normalised = json!([recipe.relocatable, canon, canon_bins]).to_string();
+        let inputs_check = recipe
+            .inputs_check
+            .as_deref()
+            .map(Template::parse)
+            .transpose()
+            .map_err(|e| declaration(format!("inputs-check depfile: {e}")))?;
+        // A recipe that checks what its build read is another recipe:
+        // an entry built without the check is not taken for it.
+        let normalised = match &inputs_check {
+            Some(check) => json!([recipe.relocatable, canon, canon_bins, check.canonical()]),
+            None => json!([recipe.relocatable, canon, canon_bins]),
+        }
+        .to_string();
         let recipe_hash = hash::blake3_text(&normalised);
 
         let mut requires = Vec::new();
@@ -942,14 +1011,23 @@ impl Store {
         required_versions.sort_by_key(Value::to_string);
 
         let mut notes = Vec::new();
+        let mut input_files = std::collections::BTreeSet::new();
         let inputs = if recipe.inputs.is_empty() {
             None
         } else {
-            let (digest, count) =
+            let (digest, files) =
                 hash::inputs_hash(&self.repo, &recipe.inputs, self.opts.files.as_deref())
                     .map_err(declaration)?;
-            notes.push(format!("{count} input file(s) hashed"));
-            Some(digest)
+            notes.push(format!(
+                "{} input file(s) hashed, digest {digest}",
+                files.len()
+            ));
+            let key = crate::InputsKey {
+                files: files.len(),
+                digest,
+            };
+            input_files = files;
+            Some(key)
         };
         let identity = json!([
             SCHEMA,
@@ -958,7 +1036,7 @@ impl Store {
             platform.id(),
             recipe_hash,
             required_versions,
-            inputs,
+            inputs.as_ref().map(|key| key.digest.clone()),
         ]);
         let key = hash::blake3_text(&identity.to_string())[..32].to_owned();
         Ok(Plan {
@@ -974,6 +1052,9 @@ impl Store {
             notes,
             resolved: resolved.into_inner(),
             size: recipe.size,
+            input_files,
+            inputs,
+            inputs_check,
         })
     }
 
@@ -1141,6 +1222,7 @@ impl Store {
                 notes,
                 size: plan.size.or((downloaded > 0).then_some(downloaded)),
                 resolved: plan.resolved.clone(),
+                inputs: plan.inputs.clone(),
             }
         };
 
@@ -1307,6 +1389,9 @@ impl Store {
             fs::create_dir_all(&work).map_err(|e| io_failed("staging", e))?;
             fs::create_dir_all(&build).map_err(|e| io_failed("staging", e))?;
             let fetches = self.run_steps(decl, plan, &build, &work, lock, known, notes)?;
+            if let Some(check) = &plan.inputs_check {
+                self.check_inputs(plan, check, &build, &work)?;
+            }
             let placed_bins = self.place_bins(plan, &build)?;
             if plan.relocatable {
                 if let Some(parent) = prefix.parent() {
@@ -1396,6 +1481,76 @@ impl Store {
             }
         }
         result
+    }
+
+    /// Every repository file the dep-info file names is one the inputs
+    /// select; the files it names outside the repository, or that the
+    /// repository's listing leaves out (what git ignores), are the
+    /// build's own.
+    fn check_inputs(
+        &self,
+        plan: &Plan,
+        check: &Template,
+        build: &Path,
+        work: &Path,
+    ) -> Result<(), Fail> {
+        let late = |name: &str| -> Option<String> {
+            match name {
+                "prefix" => Some(build.to_string_lossy().into_owned()),
+                "work" => Some(work.to_string_lossy().into_owned()),
+                "repo" => Some(self.repo.to_string_lossy().into_owned()),
+                _ => None,
+            }
+        };
+        let path = check
+            .finish(&late)
+            .map_err(|e| Fail::hard(Failure::Declaration, format!("inputs-check depfile: {e}")))?;
+        let text = fs::read_to_string(&path).map_err(|e| {
+            install_failed(format!(
+                "inputs-check: the build wrote no dep-info file at {path}: {e}"
+            ))
+        })?;
+        let repo = fs::canonicalize(&self.repo).unwrap_or_else(|_| self.repo.clone());
+        let listed: Option<std::collections::BTreeSet<&str>> = self
+            .opts
+            .files
+            .as_ref()
+            .map(|files| files.iter().map(String::as_str).collect());
+        let base = Path::new(&path).parent().unwrap_or(work).to_path_buf();
+        let mut undeclared = std::collections::BTreeSet::new();
+        for dep in depfile_deps(&text) {
+            let full = if Path::new(&dep).is_absolute() {
+                PathBuf::from(&dep)
+            } else {
+                base.join(&dep)
+            };
+            let full = fs::canonicalize(&full).unwrap_or(full);
+            let Ok(relative) = full.strip_prefix(&repo) else {
+                continue;
+            };
+            let relative = relative.to_string_lossy().replace('\\', "/");
+            if relative.is_empty()
+                || listed
+                    .as_ref()
+                    .is_some_and(|listed| !listed.contains(relative.as_str()))
+            {
+                continue;
+            }
+            if !plan.input_files.contains(&relative) {
+                undeclared.insert(relative);
+            }
+        }
+        if undeclared.is_empty() {
+            return Ok(());
+        }
+        Err(Fail::hard(
+            Failure::InputUndeclared,
+            format!(
+                "the build read {} repository file(s) its inputs do not select, so an edit to one would not rebuild the entry: {}; add them to inputs",
+                undeclared.len(),
+                undeclared.into_iter().collect::<Vec<_>>().join(", ")
+            ),
+        ))
     }
 
     /// Where each executable of a plan lies once the steps ran: a

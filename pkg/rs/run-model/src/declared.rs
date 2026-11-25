@@ -85,6 +85,24 @@ pub struct EffectiveTool {
     pub needs: Vec<String>,
     /// Each `configure` applied, lowest layer first.
     pub configured: Vec<(Layer, Site)>,
+    /// The layer that wrote the pin sources in effect: the declaration's
+    /// own, or that of the last `configure` that replaced them.
+    pub pins_layer: Layer,
+    /// The layer that wrote the default version in effect, if any.
+    pub default_version_layer: Option<Layer>,
+}
+
+impl EffectiveTool {
+    /// Whether the repository wrote the tool's pin sources and gave no
+    /// default version of its own: a library's default version is not
+    /// the version a repository says where to read.
+    pub fn pins_required(&self) -> bool {
+        self.pins_layer >= Layer::Repo
+            && !self.tool.pins.is_empty()
+            && self
+                .default_version_layer
+                .is_none_or(|layer| layer < Layer::Repo)
+    }
 }
 
 /// The run declarations of a map and of the libraries it imports.
@@ -841,7 +859,14 @@ impl Declarations {
                 .collect(),
             tool: declared.value.clone(),
             configured: Vec::new(),
+            pins_layer: Layer::Core,
+            default_version_layer: None,
         };
+        let own = self.own.contains(namespace_of(name)) && !is_library(declared.site.path());
+        effective.pins_layer = style_layer(&declared.site, own);
+        if declared.value.default_version.is_some() {
+            effective.default_version_layer = Some(effective.pins_layer);
+        }
         // A name both a tool and an action hold is the action's.
         if self.actions.contains_key(name) {
             return Some(effective);
@@ -851,6 +876,12 @@ impl Declarations {
                 continue;
             }
             lay_over_tool(&mut effective, &configure.value);
+            if configure.value.pins.is_some() {
+                effective.pins_layer = *layer;
+            }
+            if configure.value.default_version.is_some() {
+                effective.default_version_layer = Some(*layer);
+            }
             effective.configured.push((*layer, configure.site.clone()));
         }
         Some(effective)
@@ -916,6 +947,11 @@ fn lay_over_action(effective: &mut EffectiveAction, configure: &Configure) {
     for pattern in configure.except.iter().flatten() {
         if !action.except.contains(pattern) {
             action.except.push(pattern.clone());
+        }
+    }
+    for accept in configure.accepts.iter().flatten() {
+        if !action.accepts.contains(accept) {
+            action.accepts.push(accept.clone());
         }
     }
     for (name, value) in configure.env.iter().flatten() {

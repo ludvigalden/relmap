@@ -835,7 +835,7 @@ impl DocumentSet {
                 &run_model::convert::decls(&declared, &catalog),
             ));
             findings.extend(crate::run::input_findings(
-                &declared, &model, &index, &self.root,
+                &declared, &model, &index, &catalog, &self.root,
             ));
             findings.extend(run_model::commits::vet(&declared));
             findings.extend(run_model::policy::vet(&declared));

@@ -1,0 +1,19 @@
+// A repository that vendors a release tarball over the large-file
+// limit and accepts it bound to its bytes: the file stays selected, so
+// an edit to it is seen.
+repo demo {
+    import "$relmap/profiles/core/tools.kdl"
+
+    area "vendor"
+
+    class blob {
+        glob "*.tgz"
+    }
+
+    configure core.large-files {
+        args size "-size" "+1k"
+        accept file="vendor/pkg-linux-x64-0.2.1.tgz" \
+                sha256="a9b98d5e84db26fb9b52c243156b702de1b455fe68f9e65db8a55397c7a5a6ec" \
+                reason="vendored release tarball"
+    }
+}

@@ -84,12 +84,26 @@ pub(crate) fn compare_versions(a: &str, b: &str) -> Ordering {
     Ordering::Equal
 }
 
+/// What the pin sources of a tool yield: the first value, or, where
+/// none yields one, why each yielded nothing.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct Resolution {
+    pub(crate) pin: Option<Pin>,
+    /// One line per file source that yielded nothing, in the order
+    /// tried: the file, where in it the value was looked for, and why.
+    pub(crate) misses: Vec<String>,
+}
+
 /// The first source that yields a value.
-pub(crate) fn resolve(sources: &[PinSource], repo: &Path) -> Result<Option<Pin>, String> {
+pub(crate) fn resolve(sources: &[PinSource], repo: &Path) -> Result<Resolution, String> {
+    let mut misses = Vec::new();
     for source in sources {
         match source {
             PinSource::Literal(value) => {
-                return Ok(Some(Pin::new(value.clone(), "declared")));
+                return Ok(Resolution {
+                    pin: Some(Pin::new(value.clone(), "declared")),
+                    misses,
+                });
             }
             PinSource::File {
                 path,
@@ -97,33 +111,74 @@ pub(crate) fn resolve(sources: &[PinSource], repo: &Path) -> Result<Option<Pin>,
                 pattern,
                 range,
             } => {
-                let Ok(text) = std::fs::read_to_string(repo.join(path)) else {
-                    continue;
+                let missed = |why: &str| format!("{path} {}: {why}", where_of(select));
+                let text = match std::fs::read_to_string(repo.join(path)) {
+                    Ok(text) => text,
+                    Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                        misses.push(missed("the file is missing"));
+                        continue;
+                    }
+                    Err(error) => {
+                        misses.push(missed(&format!("the file does not read: {error}")));
+                        continue;
+                    }
                 };
                 let Some(mut value) =
                     select_value(&text, select).map_err(|e| format!("pin {path}: {e}"))?
                 else {
+                    misses.push(missed(absent(select)));
                     continue;
                 };
                 if let Some(pattern) = pattern {
                     let regex = Regex::new(pattern).map_err(|e| format!("pin {path}: {e}"))?;
                     match capture_version(&regex, &value) {
                         Some(found) => value = found,
-                        None => continue,
+                        None => {
+                            misses.push(missed(&format!(
+                                "match {pattern:?} did not capture in {:?}",
+                                value.trim()
+                            )));
+                            continue;
+                        }
                     }
                 }
                 let value = value.trim().to_owned();
                 if value.is_empty() {
+                    misses.push(missed("the value is empty"));
                     continue;
                 }
-                return Ok(Some(Pin {
-                    range: *range,
-                    ..Pin::new(value, path.clone())
-                }));
+                return Ok(Resolution {
+                    pin: Some(Pin {
+                        range: *range,
+                        ..Pin::new(value, path.clone())
+                    }),
+                    misses,
+                });
             }
         }
     }
-    Ok(None)
+    Ok(Resolution { pin: None, misses })
+}
+
+/// Where in a file a source looks for its value, as written.
+fn where_of(select: &PinSelect) -> String {
+    match select {
+        PinSelect::Text => "(the whole file)".to_owned(),
+        PinSelect::Line { pattern, .. } => format!("line {pattern:?}"),
+        PinSelect::Toml(key) => format!("{key:?}"),
+        PinSelect::Json(pointer) | PinSelect::Yaml(pointer) => format!("{pointer:?}"),
+    }
+}
+
+/// Why a select found no scalar value in a file that reads.
+fn absent(select: &PinSelect) -> &'static str {
+    match select {
+        PinSelect::Text => "the file is empty",
+        PinSelect::Line { .. } => "no line matches",
+        PinSelect::Toml(_) => "the key is absent or holds no scalar",
+        PinSelect::Json(_) => "the pointer is absent or selects no scalar",
+        PinSelect::Yaml(_) => "the pointer is absent in every document or selects no scalar",
+    }
 }
 
 fn capture_version(regex: &Regex, text: &str) -> Option<String> {

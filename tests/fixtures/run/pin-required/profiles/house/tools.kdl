@@ -1,0 +1,10 @@
+// A library's formatter: its own default version stands wherever the
+// library's pin sources yield nothing.
+profile house {
+    tool fmt {
+        version "stub" "--version" match=#"stub (?<version>\S+)"#
+        pin json "package.json" "/devDependencies/fmt"
+        default-version "1.2.3"
+        provide host
+    }
+}
