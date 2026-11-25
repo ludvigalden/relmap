@@ -542,6 +542,9 @@ pub fn interpret(
             .message
             .unwrap_or_else(|| format!("{} failed (exit {exit})", task.action));
         finding.detail = Some(parse::tail(&result.excerpt, 4000));
+        // Of this task: two tasks of one action that fail alike are two
+        // findings, not one.
+        finding.origin = Some(task.id.clone());
         findings.push(finding);
     }
     // A test action vouches for what it executed: tests skipped, or

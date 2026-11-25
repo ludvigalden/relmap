@@ -14405,6 +14405,17 @@ case registry-multivar-generated
     stdout-lacks gen/a/
     stdout-lacks gen/b/
 
+# Tasks of one action that fail alike, their exit all they say, are a
+# finding each: the summary counts every one.
+case run-exit-findings-per-task
+    kind relmap
+    fixture run/base
+    layer run/world
+    layer run/exit-twice
+    run check --only demo.broken --json
+    exit 1
+    stdout "counts":{"error":3,
+
 # Where a task runs: the root, a unit's root, a named directory;
 # paths in argv are relative to it, and {unit.path} is the unit's path
 # from the root.
