@@ -21,9 +21,9 @@ const TOOLS_SCHEMA: &str = "relmap-tools/1";
 
 /// One carried library passed: its profile's name, its digest, what it
 /// declares, and how it was passed.
-struct Carried {
-    library: Library,
-    declared: Declarations,
+pub(super) struct Carried {
+    pub(super) library: Library,
+    pub(super) declared: Declarations,
     shown: String,
 }
 
@@ -152,12 +152,30 @@ pub(super) fn path(args: ToolsPathArgs) -> Exit {
         root => root,
     };
     let repo = root.clone().unwrap_or_else(|| here.clone());
+    // Inside a root whose map carries the library, the map's pin of a
+    // tool narrows what the library accepts.
+    let map = root.as_deref().and_then(crate::vet::declarations);
     let mut tools = Vec::new();
     for carried in &libraries {
+        let narrows = map.as_ref().is_some_and(|map| {
+            map.carried_profiles()
+                .contains_key(carried.library.name.as_str())
+        });
         tools.extend(
             super::tools::decls(&carried.declared, &repo, None)
                 .into_iter()
-                .filter(|tool| tool.name.split('.').next() == Some(carried.library.name.as_str())),
+                .filter(|tool| tool.name.split('.').next() == Some(carried.library.name.as_str()))
+                .map(|mut tool| {
+                    tool.narrow = map
+                        .as_ref()
+                        .filter(|_| narrows)
+                        .and_then(|map| map.carried_pin(&tool.name))
+                        .map(|(pin, site)| {
+                            let at = super::tools::narrowed_at(&tool.name, &site, &repo);
+                            (pin, at)
+                        });
+                    tool
+                }),
         );
     }
     let run = run_exec::Options {
@@ -309,7 +327,7 @@ fn parse_request(written: &str) -> Result<Request, String> {
 }
 
 /// A carried library: read, its namespace found, its restrictions held.
-fn carried(here: &Path, text: &str, shown: &str) -> Result<Carried, Exit> {
+pub(super) fn carried(here: &Path, text: &str, shown: &str) -> Result<Carried, Exit> {
     let declared = crate::vet::carried_library(here, text).map_err(|_| {
         eprintln!("relmap: --library {shown} does not read as a carried library");
         Exit::Usage
@@ -548,6 +566,7 @@ fn record(
                     "paths": verified.paths,
                     "files": verified.files,
                     "bytes": verified.bytes,
+                    "rehashed": verified.rehashed,
                     "seconds": verified.seconds,
                 })),
                 "hold": if all { Some(served.hold.clone()) } else { None },

@@ -13,6 +13,9 @@ pub(crate) const NODES: &[NodeShape] = &[
         .under(&["profile", "repo"])
         .declaration()
         .ty("Tool"),
+    NodeShape::new("carries-library")
+        .under(&["tool", "configure"])
+        .ty("CarriesLibrary"),
     NodeShape::new("version")
         .under(&["tool", "configure"])
         .ty("Probe"),

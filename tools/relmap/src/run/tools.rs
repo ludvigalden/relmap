@@ -217,6 +217,8 @@ pub(crate) fn decls(
                     },
                 })
                 .collect(),
+            carried: None,
+            narrow: None,
         });
     }
     // A recipe keyed by units also takes the files its required tools
@@ -688,11 +690,183 @@ pub(crate) fn open(
     root: &Path,
     refresh: bool,
 ) -> Result<Store, StoreError> {
+    open_with(mapped, run, root, refresh, Vec::new())
+}
+
+/// What reaching the carried libraries the map's tools carry came to.
+#[derive(Default)]
+pub(crate) struct Carrying {
+    /// The tools of the libraries read: the map's tools for `tools`.
+    pub(crate) names: Vec<String>,
+    /// A library could not be had; each cause was written.
+    pub(crate) failed: bool,
+}
+
+/// The store of the repository at `root`, opened over the map's tools
+/// and the tools of every carried library a tool of the map carries
+/// (`carries-library`): each such tool resolved, run to print its
+/// library, the library vetted as one a request passes and kept in the
+/// store by the executable's digest and the arguments, so it is read
+/// once per build of the program. A map's pin of a carried tool
+/// narrows what the library accepts.
+pub(crate) fn open_carrying(
+    mapped: &Mapped,
+    run: &run_exec::Options,
+    root: &Path,
+    refresh: bool,
+) -> Result<(Store, Carrying), StoreError> {
+    let store = open(mapped, run, root, refresh)?;
+    let profiles = mapped.declared.carried_profiles();
+    if profiles.is_empty() {
+        return Ok((store, Carrying::default()));
+    }
+    let mut carrying = Carrying::default();
+    let mut extra = Vec::new();
+    for (profile, carrier) in &profiles {
+        match carried_tools(&store, &mapped.declared, root, run, profile, carrier) {
+            Ok(tools) => {
+                carrying
+                    .names
+                    .extend(tools.iter().map(|tool| tool.name.clone()));
+                extra.extend(tools);
+            }
+            Err(cause) => {
+                carrying.failed = true;
+                eprintln!(
+                    "{}",
+                    diagnostics::render(
+                        diagnostics::Level::Error,
+                        &diagnostics::CARRIED_LIBRARY,
+                        &format!("{carrier}: carries-library {profile}: {cause}"),
+                        carrier,
+                        None,
+                    )
+                );
+            }
+        }
+    }
+    drop(store);
+    let store = open_with(mapped, run, root, refresh, extra)?;
+    Ok((store, carrying))
+}
+
+/// The tools of the carried library `profile` that `carrier` prints.
+fn carried_tools(
+    store: &Store,
+    declared: &Declarations,
+    root: &Path,
+    run: &run_exec::Options,
+    profile: &str,
+    carrier: &str,
+) -> Result<Vec<ToolDecl>, String> {
+    let Some(carries) = declared
+        .tool(carrier)
+        .and_then(|effective| effective.tool.carries_library)
+    else {
+        return Err("the tool carries no library".to_owned());
+    };
+    let resolved = store
+        .resolve(carrier)
+        .map_err(|error| format!("{carrier} did not resolve: {}", error.cause))?;
+    let exe = resolved
+        .exe()
+        .ok_or_else(|| format!("{carrier} has no executable"))?
+        .clone();
+    let shown = format!("{} {}", exe.display(), carries.args.join(" "));
+    // Kept by what was run: the executable's bytes and the arguments.
+    let bytes = std::fs::read(&exe).map_err(|error| format!("{}: {error}", exe.display()))?;
+    let mut key = <sha2::Sha256 as sha2::Digest>::new();
+    sha2::Digest::update(&mut key, &bytes);
+    for arg in &carries.args {
+        sha2::Digest::update(&mut key, b"\0");
+        sha2::Digest::update(&mut key, arg.as_bytes());
+    }
+    let key: String = sha2::Digest::finalize(key)
+        .iter()
+        .take(16)
+        .map(|byte| format!("{byte:02x}"))
+        .collect();
+    let kept = store.root().join("libraries").join(format!("{key}.kdl"));
+    let (text, read_now) = match std::fs::read_to_string(&kept) {
+        Ok(text) => (text, false),
+        Err(_) => {
+            let mut path_dirs = resolved.path_dirs();
+            path_dirs.extend(
+                std::env::split_paths(run.env.get("PATH").map_or("", String::as_str))
+                    .collect::<Vec<_>>(),
+            );
+            let output = std::process::Command::new(&exe)
+                .args(&carries.args)
+                .env_clear()
+                .envs(&run.env)
+                .env("PATH", std::env::join_paths(&path_dirs).unwrap_or_default())
+                .current_dir(root)
+                .stdin(std::process::Stdio::null())
+                .stderr(std::process::Stdio::inherit())
+                .output()
+                .map_err(|error| format!("{shown} did not start: {error}"))?;
+            if !output.status.success() {
+                return Err(format!("{shown} exited {}", output.status));
+            }
+            let text =
+                String::from_utf8(output.stdout).map_err(|_| format!("{shown} printed no text"))?;
+            (text, true)
+        }
+    };
+    let carried = super::serve::carried(root, &text, &shown)
+        .map_err(|_| format!("{shown} printed no carried library relmap accepts"))?;
+    if carried.library.name != profile {
+        return Err(format!(
+            "{shown} printed a library of the profile {}, not {profile}",
+            carried.library.name
+        ));
+    }
+    if read_now {
+        let staged = kept.with_extension(format!("{}.tmp", std::process::id()));
+        let _ = std::fs::create_dir_all(kept.parent().unwrap_or(root))
+            .and_then(|()| std::fs::write(&staged, &text))
+            .and_then(|()| std::fs::rename(&staged, &kept));
+    }
+    let mut tools = decls(&carried.declared, root, None);
+    tools.retain(|tool| run_model::namespace_of(&tool.name) == profile);
+    for tool in &mut tools {
+        tool.carried = Some(carried.library.clone());
+        tool.narrow = declared
+            .carried_pin(&tool.name)
+            .map(|(pin, site)| (pin, narrowed_at(&tool.name, &site, root)));
+    }
+    Ok(tools)
+}
+
+/// Where a map narrows a carried tool, as a refusal names it:
+/// `configure NS.TOOL in map/FILE:LINE`.
+pub(crate) fn narrowed_at(tool: &str, site: &map_model::Site, root: &Path) -> String {
+    let path = Path::new(site.path());
+    let path = path
+        .strip_prefix(root)
+        .or_else(|_| path.strip_prefix(root.canonicalize().unwrap_or_default()))
+        .unwrap_or(path);
+    match site.position() {
+        Some((line, _)) => format!("configure {tool} in {}:{line}", path.display()),
+        None => format!("configure {tool} in {}", path.display()),
+    }
+}
+
+/// The store of the repository at `root`, opened over the map's tools
+/// and `extra`.
+fn open_with(
+    mapped: &Mapped,
+    run: &run_exec::Options,
+    root: &Path,
+    refresh: bool,
+    extra: Vec<ToolDecl>,
+) -> Result<Store, StoreError> {
     let units = Units {
         index: &mapped.index,
         catalog: &mapped.catalog,
     };
-    let tools = decls(&mapped.declared, root, Some(units));
+    let mut tools = decls(&mapped.declared, root, Some(units));
+    tools.extend(extra);
     let files = input_files(&mapped.model, &mapped.index, root, &tools);
     let mut options = options(run, root, Some(files));
     options.accepted_licences = accepted(&mapped.declared);

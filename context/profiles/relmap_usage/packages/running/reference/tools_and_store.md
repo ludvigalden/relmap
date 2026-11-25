@@ -45,10 +45,17 @@ it was looked for and why it yielded nothing, and `tools list` says
 for the repository's pin. A version
 satisfies a pin it equals, or extends by a dot component (`1.94`
 holds `1.94.1`). A pin that is no version (`latest`, `stable`, an
-alias, a range) is resolved once, against the versions the tool lists,
-and the result recorded; a host executable satisfies it only when its
-version is the recorded one. `relmap tools install --refresh`
-resolves such pins again.
+alias, a range) is resolved once and the result recorded; a host
+executable satisfies it only when its version is the recorded one. A
+moving pin resolves against the versions the tool lists. A range the
+lock does not record resolves to the newest version in it the store
+holds a complete entry of, so repositories that allow the same range
+share one copy, and only when the store holds none to the newest
+listed (the note says `resolved to V, the newest the store holds in
+it`); this needs no network. `relmap tools install --refresh` resolves
+such pins again against the listing, and `--frozen` holds what the
+lock records. A pin that is one version resolves to that version, as
+always.
 
 A tool that cannot be had makes every task that needs it a prominent
 skip (`tool-missing`, `tool-unusable` or `tool-pin-mismatch`, with the
@@ -289,11 +296,17 @@ What is served is checked:
   written `bytes`, or of another digest, is `RELMAP-TOOL006`; a digest
   the library writes that differs from the one the lock recorded for
   the same address is `RELMAP-TOOL006` too, naming both;
-- the entry's mark records every regular file it holds, with its size
-  and SHA-256. At each serve every executable served is rehashed in
-  full and every other file compared by size, and no file may be
-  missing or added; `--verify full` rehashes every file. An entry that
-  fails is rebuilt once; failing again is `RELMAP-TOOL007`.
+- the entry's mark records every regular file it holds, with its size,
+  SHA-256, inode, and modification and change times. At each serve
+  every executable served is rehashed in full; every other file is
+  compared by size, inode and both times, and rehashed in full when any
+  of them differs, so an edit that puts the size and modification time
+  back is still found by its change time, which no ordinary process can
+  set; no file may be missing or added. `--verify full` rehashes every
+  file, and `relmap store verify` rehashes whole copies on demand. An
+  entry that fails is rebuilt once; failing again is `RELMAP-TOOL007`.
+  The record's `verified.rehashed` counts the files rehashed because
+  their metadata moved.
 
 A served entry is keyed by what it holds: the platform, the version,
 and each step's download digest or unpacking, not the tool's name, its
@@ -432,6 +445,38 @@ recipe with `inputs`, or a `provide build`) is resolved every time: a
 recipe is keyed anew over its inputs, and a build action runs. `store gc` removes the
 answer file of a checkout that is gone.
 
+### A map that reaches a carried library
+
+A tool of the map can say that its program carries a library:
+
+```kdl
+configure webprobe.webprobe {
+    pin "0.3.0"
+    carries-library "relmap-library" profile="webprobe-browsers"
+}
+configure webprobe-browsers.lightpanda {
+    pin "1.0.4"
+}
+```
+
+`relmap tools install`, `tools doctor` and `tools list` then resolve
+the tool, run its executable with the arguments (`webprobe
+relmap-library`) and read the carried library it prints. The library is
+held to the restrictions above (`RELMAP-RUN046`) and must be of the
+profile named; it is kept in the store under `libraries/`, by the
+executable's SHA-256 and the arguments, so it is read once per build of
+the program. Its tools are then the map's for those verbs: in use
+outside the map's runs, installed as a request is served (the rule,
+the checks and the entry above) and recorded in the local lock, so
+`tools install` prefetches what a later request is served. A
+`configure` of one of them may write only `pin`, one version or range,
+which narrows what the library accepts and never widens it: it is
+intersected with `accept` and any request's range, for the map's verbs
+and for a `tools path --library` request made inside the root, and an
+empty intersection is `RELMAP-TOOL017`, naming the pin and where it is
+written. A program that does not run, or prints no library of that
+profile, is `RELMAP-RUN046` and withholds the verb's exit (3).
+
 ## The local lock
 
 `map.local/tools.lock.kdl` records what this host resolved, per tool
@@ -467,10 +512,25 @@ pre-commit hook's checks duty installs nothing.
 
 Installed tools live in one store per user: `RELMAP_STORE`, else
 `$XDG_CACHE_HOME/relmap/store`, else `~/.cache/relmap/store`
-(`relmap store path`). An entry is keyed by a BLAKE3 hash over the
+(`relmap store path`). An entry of a recipe that only fetches and
+unpacks, each download with a digest known before it is fetched (one
+the declaration writes, one its upstream publishes, or a signature), is
+keyed by what it holds: a BLAKE3 hash over the platform, the version,
+each download's digest and each unpacking, the executables and the
+version probe, and not the tool's name or the download's address. Two
+declarations of the same bytes, in one map or in two repositories,
+share that entry, which lies under `entries/shared/VERSION/PLATFORM/`
+and records every file it holds. A published digest is the one the
+local lock recorded, else the list kept in the download cache, which is
+read the first time the entry is installed. Every other entry (a
+recipe that runs a step, requires a tool, is keyed by inputs, or
+trusts a download on first use) is keyed by a BLAKE3 hash over the
 tool, the version, the platform (with the C library on Linux), the
 recipe, the resolved versions of the tools it `requires` and the
-content of its `inputs`. An installer holds the entry's lock while it
+content of its `inputs`. An entry installed under that key by an
+earlier relmap is still used while it is intact, and a local lock that
+records it by that key still holds under `--frozen`; a rebuild
+installs the entry under its content key. An installer holds the entry's lock while it
 runs the steps in a staging directory, verifies the executables,
 probes the version and only then marks the entry complete; an entry
 without that mark does not exist, so an interrupted install is never
@@ -498,7 +558,7 @@ checkout-gone=PATH`, `removed exec co-KEY.json checkout-gone=PATH`;
 | `store path`                                                                  | print the store's directory                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 | `store ls`                                                                    | every installed entry: tool, version, platform, key, size and the day it was last used                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | `store gc [--older-than DAYS] [--keep-built N] [--max-size SIZE] [--dry-run]` | remove entries, and downloads no entry is built from, not used for DAYS (30), all but the newest N entries built from a repository's own files (3), then the least recently used until the rest weigh at most SIZE (`500MB`, `2GB`); caches, work copies and `tools exec` answer files of checkouts that are gone, whatever their age; never an entry the local lock of the repository it runs in records, an entry an installer holds, a served entry whose hold file a program holds (`busy entry …`), or a cache or work copy a running task holds (`busy cache …`, `busy work-copy …`) |
-| `store verify`                                                                | hash every installed executable again; exit 1 when an entry is no longer what was installed                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| `store verify`                                                                | hash every entry again: the whole copy of an entry whose mark records every file (`checked whole files=N`), the executables of any other (`checked executables`); exit 1 when an entry is no longer what was installed                                                                                                                                                                                                                                                                                                                                                                     |
 
     $ relmap store gc --dry-run
     store: would-remove=0 busy=0 downloads=0 leftovers=0 bytes=0 caches=0 busy-caches=0 work-copies=0 busy-work-copies=0 exec=0

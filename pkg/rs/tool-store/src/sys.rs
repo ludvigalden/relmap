@@ -1,6 +1,6 @@
 //! The few operating-system calls the store needs.
 
-use std::fs::File;
+use std::fs::{self, File};
 use std::io;
 use std::path::Path;
 
@@ -171,4 +171,30 @@ pub(crate) fn now() -> u64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |d| d.as_secs())
+}
+
+/// What a file's metadata says beyond its size: the inode, and when its
+/// content and its inode last changed, in nanoseconds. An ordinary
+/// process can set the first two times and not the third, so an edit
+/// that puts the size and the modification time back still moves it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Stat {
+    pub(crate) inode: u64,
+    pub(crate) mtime_ns: i64,
+    pub(crate) ctime_ns: i64,
+}
+
+#[cfg(unix)]
+pub(crate) fn stat(meta: &fs::Metadata) -> Option<Stat> {
+    use std::os::unix::fs::MetadataExt as _;
+    Some(Stat {
+        inode: meta.ino(),
+        mtime_ns: meta.mtime().saturating_mul(1_000_000_000) + meta.mtime_nsec(),
+        ctime_ns: meta.ctime().saturating_mul(1_000_000_000) + meta.ctime_nsec(),
+    })
+}
+
+#[cfg(not(unix))]
+pub(crate) fn stat(_meta: &fs::Metadata) -> Option<Stat> {
+    None
 }

@@ -1,0 +1,24 @@
+// Download-only tools. fs is pinned by its digest, so its entry is
+// keyed by what it holds; fr pins a range and trusts its download on
+// first use, so its entry is keyed by its declaration as before.
+repo demo {
+    tool fs {
+        version "fs" "--version" match=#"f (?<version>\S+)"#
+        pin "1.2.7"
+        provide recipe {
+            fetch "file://{repo}/dist/{version}/f" as="bin/fs" {
+                sha256 "43a233283f5e1e520cbb67913074a31c3658d9f77d7006403700d4142312eeca"
+            }
+            bin fs "bin/fs"
+        }
+    }
+    tool fr {
+        version "fr" "--version" match=#"f (?<version>\S+)"#
+        versions git "file://{repo}/upstream"
+        pin "^1.2"
+        provide recipe {
+            fetch "file://{repo}/dist/{version}/f" as="bin/fr"
+            bin fr "bin/fr"
+        }
+    }
+}

@@ -254,6 +254,10 @@ schema map version="0" {
             // syntax pins use; a pin or a request is intersected with it
             // and never allowed past it. Absent, every version listed.
             field accept "optional<String>"
+            // The program carries a library of the tools it needs served:
+            // the arguments that make it print the library, and the
+            // profile the library is.
+            field carries-library "optional<CarriesLibrary>"
             field licence "optional<Licence>"
             // Credentials: the variables the tool reads them from, which
             // a task of an action that does not declare them never sees,
@@ -343,6 +347,13 @@ schema map version="0" {
             field program Arg
             field args "list<Arg>"
             field match Regex
+        }
+        // `carries-library "ARG"... profile=NAME`: the tool's executable,
+        // run with the arguments, prints a carried library of the
+        // profile NAME; its tools are the map's, served as a request is.
+        object CarriesLibrary {
+            field args "list<String>"
+            field profile Name
         }
         // One value is the version itself; a method (toml, json, yaml,
         // line), a file and a key read it from the repository.
@@ -868,6 +879,7 @@ schema map version="0" {
             field cwd "optional<WorkDir>"
             field versions "optional<VersionSource>"
             field default-version "optional<String>"
+            field carries-library "optional<CarriesLibrary>"
             // Added to the action's, a secret of the same name replaced.
             field secrets "optional<list<SecretUse>>"
             // Added to the tool's.
@@ -978,6 +990,7 @@ schema map version="0" {
                 }
             }
         }
+        field carries-library child=carries-library
         field licence child=licence
         field secret-names {
             from {
@@ -1012,8 +1025,19 @@ schema map version="0" {
         children versions max-occurs=1
         children default-version max-occurs=1
         children accept max-occurs=1
+        children carries-library max-occurs=1
         children licence max-occurs=1
         children outside-runs max-occurs=1
+    }
+
+    node carries-library type=CarriesLibrary {
+        parents tool configure
+        field args {
+            from {
+                args
+            }
+        }
+        field profile property=profile
     }
 
     node version type=Probe {
@@ -2146,6 +2170,7 @@ schema map version="0" {
             }
         }
         field version child=version
+        field carries-library child=carries-library
         field env-drop {
             from {
                 children env-drop {
@@ -2285,6 +2310,7 @@ schema map version="0" {
         children drift max-occurs=1
         children destroy max-occurs=1
         children version max-occurs=1
+        children carries-library max-occurs=1
         children work max-occurs=1
     }
 

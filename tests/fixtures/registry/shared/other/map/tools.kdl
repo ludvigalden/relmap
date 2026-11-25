@@ -1,0 +1,16 @@
+// A second repository that declares the same download under its own
+// name and address: the bytes are the identity, so it shares the entry.
+repo other {
+    area "."
+
+    tool fs {
+        version "fs" "--version" match=#"f (?<version>\S+)"#
+        pin "1.2.7"
+        provide recipe {
+            fetch "file://{repo}/dist/f-{version}" as="bin/fs" {
+                sha256 "43a233283f5e1e520cbb67913074a31c3658d9f77d7006403700d4142312eeca"
+            }
+            bin fs "bin/fs"
+        }
+    }
+}

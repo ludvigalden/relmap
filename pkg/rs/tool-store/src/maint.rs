@@ -221,15 +221,26 @@ impl Store {
             .collect()
     }
 
-    /// Re-hashes the executables of every entry; answers each entry with
-    /// whether it is intact.
-    pub fn verify(&self) -> Vec<(Entry, bool)> {
+    /// Re-hashes every entry: the whole copy where its mark lists every
+    /// file (an entry keyed by what it holds), else its executables.
+    /// Answers each entry with whether it is intact, and the number of
+    /// files rehashed where the whole copy was.
+    pub fn verify(&self) -> Vec<(Entry, bool, Option<u64>)> {
         self.entries()
             .into_iter()
             .map(|entry| {
                 let marker = entry.prefix.with_extension("ok");
-                let intact = Meta::read(&marker).is_some_and(|meta| meta.intact(&entry.prefix));
-                (entry, intact)
+                let Some(meta) = Meta::read(&marker) else {
+                    return (entry, false, None);
+                };
+                if meta.tree.is_empty() {
+                    let intact = meta.intact(&entry.prefix);
+                    return (entry, intact, None);
+                }
+                let files = meta.tree.len() as u64;
+                let intact = meta.check(&entry.prefix, true).is_some()
+                    && (meta.served || meta.intact(&entry.prefix));
+                (entry, intact, Some(files))
             })
             .collect()
     }

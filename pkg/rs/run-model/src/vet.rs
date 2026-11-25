@@ -2759,6 +2759,48 @@ impl Vet<'_> {
             .library_namespaces()
             .chain(declared.own_namespaces())
             .collect();
+        let carried = declared.carried_profiles();
+        for (name, _) in declared.tools() {
+            let Some(effective) = declared.tool(name) else {
+                continue;
+            };
+            let Some(carries) = &effective.tool.carries_library else {
+                continue;
+            };
+            let profile = carries.profile.as_str();
+            let site = &effective.configured.last().map_or_else(
+                || declared.declared_tool(name).map(|tool| tool.site.clone()),
+                |(_, site)| Some(site.clone()),
+            );
+            let Some(site) = site else {
+                continue;
+            };
+            let problem = if carries.args.is_empty() {
+                Some("names no argument that makes the tool print its carried library".to_owned())
+            } else if libraries.contains(profile)
+                || declared
+                    .tools()
+                    .any(|(tool, _)| namespace_of(tool) == profile)
+            {
+                Some(format!(
+                    "names the profile {profile}, a namespace the map's own tools hold; a carried library's tools must be named apart"
+                ))
+            } else if carried.get(profile).is_some_and(|carrier| carrier != name) {
+                Some(format!(
+                    "names the profile {profile}, which {} carries too",
+                    carried[profile]
+                ))
+            } else {
+                None
+            };
+            if let Some(problem) = problem {
+                self.report(
+                    &diagnostics::CARRIED_LIBRARY,
+                    format!("tool {name} carries-library {problem}"),
+                    site,
+                );
+            }
+        }
         for (layer, configure) in declared.configures() {
             let site = &configure.site;
             let value = &configure.value;
@@ -2804,6 +2846,26 @@ impl Vet<'_> {
                     "action",
                     fields(LIBRARY_FIELDS),
                     "cannot be set for every action of a library at once; a library takes except, env, needs and timeout",
+                )
+            } else if target.contains('.') && carried.contains_key(namespace_of(target)) {
+                let literal = value.pins.as_deref().is_none_or(|pins| {
+                    matches!(pins, [pin] if pin.capture.is_none()
+                        && pin.r#match.is_none()
+                        && matches!(pin.source.as_slice(), [one] if is_range(one)))
+                });
+                if !literal {
+                    self.report(
+                        &diagnostics::CONFIGURE_FIELD,
+                        format!(
+                            "configure {target} writes a pin that is not one version or range; a tool of a carried library is pinned by one, inside what the library accepts"
+                        ),
+                        site,
+                    );
+                }
+                (
+                    "carried",
+                    fields(&["pin"]),
+                    "a tool of a carried library does not take: a map may only narrow what the library accepts, with pin",
                 )
             } else {
                 self.report(
@@ -3090,6 +3152,7 @@ const TOOL_FIELDS: &[&str] = &[
     "secret-name",
     "login",
     "outside-runs",
+    "carries-library",
 ];
 
 /// The fields a `configure` of an owned file may write.
@@ -3164,6 +3227,7 @@ fn written(configure: &Configure) -> Vec<&'static str> {
         secrets => "secret", secret_names => "secret-name", logins => "login",
         versions => "versions", default_version => "default-version", work => "work",
         commit => "commit", header => "header", outside_runs => "outside-runs",
+        carries_library => "carries-library",
     );
     for edit in &configure.edits {
         let node = match edit {

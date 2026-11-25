@@ -98,19 +98,38 @@ impl Store {
         let parse = |text: &str, what: &str| {
             Range::parse(text).map_err(|why| fail(Failure::Declaration, format!("{what}: {why}")))
         };
-        let ranges = [parse(&accept, "accept")?, parse(request, "the request")?];
+        let mut ranges = vec![parse(&accept, "accept")?, parse(request, "the request")?];
+        // A map that reaches the carried library narrows what it accepts
+        // by its pin.
+        let narrow = decl.narrow.as_ref();
+        if let Some((pin, _)) = narrow {
+            ranges.push(parse(pin, "the map's pin")?);
+        }
         // An empty intersection is refused before anything is listed or
         // fetched.
         if !Range::overlap(&ranges.iter().collect::<Vec<_>>()) {
-            return Err(fail(
-                Failure::NoVersion,
-                format!(
+            let cause = match narrow {
+                None => format!(
                     "no version is in both accept \"{accept}\" (carried library {}) and the request {request}",
                     library.name
                 ),
-            ));
+                Some((pin, site)) => format!(
+                    "no version is in accept \"{accept}\" (carried library {}), the request {request} and the pin \"{pin}\" ({site})",
+                    library.name
+                ),
+            };
+            return Err(fail(Failure::NoVersion, cause));
         }
-        let effective = versions::conjoin(&[&accept, request]);
+        let mut written = vec![accept.as_str(), request];
+        written.extend(narrow.map(|(pin, _)| pin.as_str()));
+        let effective = versions::conjoin(&written);
+        // How a note or a refusal names the map's narrowing.
+        let narrowed = narrow.map_or_else(String::new, |(pin, site)| {
+            format!(" and the pin \"{pin}\" ({site})")
+        });
+        // What the lock and the record say was pinned: the map's pin of a
+        // carried tool, else the request.
+        let pinned = narrow.map_or(request, |(pin, _)| pin.as_str());
         let allows = |version: &str| {
             let pre = versions::is_pre(version);
             ranges.iter().all(|range| range.allows(version, pre))
@@ -195,7 +214,9 @@ impl Store {
                 return Err(if in_range.is_empty() {
                     fail(
                         Failure::NoVersion,
-                        format!("no version the tool lists is in the effective range {effective}"),
+                        format!(
+                            "no version the tool lists is in the effective range {effective}{narrowed}"
+                        ),
                     )
                 } else {
                     fail(
@@ -261,7 +282,7 @@ impl Store {
         notes.insert(
             0,
             format!(
-                "request {request} within accept {accept} served {version} ({})",
+                "request {request} within accept {accept}{narrowed} served {version} ({})",
                 chosen.name()
             ),
         );
@@ -279,7 +300,7 @@ impl Store {
                 tool: tool.to_owned(),
                 platform,
                 version: version.clone(),
-                pin: Some(request.to_owned()),
+                pin: Some(pinned.to_owned()),
                 provenance: draft.provenance.to_string(),
                 recipe: draft.recipe.clone(),
                 fetches: draft.fetches.clone(),
@@ -298,7 +319,7 @@ impl Store {
         let resolved = Resolved {
             tool: tool.to_owned(),
             version: Some(version),
-            pin: Some(request.to_owned()),
+            pin: Some(pinned.to_owned()),
             provenance: draft.provenance,
             bins: draft.bins,
             facts: draft.facts,
@@ -322,7 +343,7 @@ impl Store {
     }
 
     /// The recipe of a tool that holds for `version` on this platform.
-    fn recipe_for<'a>(&self, decl: &'a ToolDecl, version: &str) -> Option<&'a Recipe> {
+    pub(crate) fn recipe_for<'a>(&self, decl: &'a ToolDecl, version: &str) -> Option<&'a Recipe> {
         decl.provides.iter().find_map(|provide| match provide {
             Provide::Recipe(recipe)
                 if recipe

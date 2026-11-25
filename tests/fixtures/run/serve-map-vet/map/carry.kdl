@@ -1,0 +1,25 @@
+// A map that asks of a carried library what a map may not: a carried
+// tool configured beyond its pin, and a carried profile named as the
+// map's own namespace.
+repo demo {
+    tool prog {
+        version "prog" "--version" match=#"prog (?<version>\S+)"#
+        provide recipe {
+            fetch "file://{repo}/dist/prog" as="bin/prog"
+            bin prog "bin/prog"
+        }
+        carries-library "relmap-library" profile="browsers"
+    }
+    tool other {
+        version "other" "--version" match=#"other (?<version>\S+)"#
+        provide recipe {
+            fetch "file://{repo}/dist/other" as="bin/other"
+            bin other "bin/other"
+        }
+        carries-library "relmap-library" profile="demo"
+    }
+    configure browsers.lp {
+        pin "1.0.4"
+        env LP_FLAGS "--fast"
+    }
+}

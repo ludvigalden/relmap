@@ -1,0 +1,17 @@
+// A program whose release carries the library of the tools it needs
+// served, printed by `prog relmap-library`. The map narrows one of them
+// to a version the library accepts.
+repo demo {
+    tool prog {
+        about "A program that carries a library"
+        version "prog" "--version" match=#"prog (?<version>\S+)"#
+        provide recipe {
+            fetch "file://{repo}/dist/prog" as="bin/prog"
+            bin prog "bin/prog"
+        }
+        carries-library "relmap-library" profile="browsers"
+    }
+    configure browsers.lp {
+        pin "1.0.4"
+    }
+}

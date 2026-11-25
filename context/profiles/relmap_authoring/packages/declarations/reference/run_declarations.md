@@ -452,13 +452,15 @@ group, else the whole match; absent, an optional `v` and a version).
 Pre-releases are left out unless the pin names one. A name the listing knows neither as an
 alias nor as `latest` or `stable` (a channel such as `nightly`) is not
 resolved: it is installed as written, as for a tool that lists nothing. A pin that is one
-version is used as written; `latest`, an alias or a range resolves to
-the newest listed version it allows (with `require-asset=#true`, the
-newest whose first download answers), once: the local lock records the
-pin, what it resolved to (`listed`) and the tag (`raw`), and later runs
-reuse that until `relmap tools install --refresh`. Offline, a pin the
-lock does not record falls back to `default-version` where the pin
-allows it, else `RELMAP-TOOL004`. `relmap tools versions NS.T` lists the
+version is used as written; `latest` or an alias resolves to the
+newest listed version it allows (with `require-asset=#true`, the newest
+whose first download answers), and a range to the newest version in it
+the store already holds an entry of, else the newest listed, once: the
+local lock records the pin, what it resolved to (`listed`) and the tag
+(`raw`), and later runs reuse that until `relmap tools install
+--refresh`, which lists anew. Offline, a pin the lock does not record
+is the newest version in range the store holds, else falls back to
+`default-version` where the pin allows it, else `RELMAP-TOOL004`. `relmap tools versions NS.T` lists the
 versions, `relmap tools outdated` compares the lock with the newest
 each pin allows. A range pin of a tool without `versions` is
 `RELMAP-RUN021`.
@@ -518,6 +520,26 @@ A version probe stays, for `tools doctor`; serving never runs it. An
 open range rests on the upstream's published digests instead: `versions
 git|json`, `accept "^1.0"`, and a `fetch` with `sha256-from` (a digest
 list the upstream publishes) or a `signature`.
+
+A map reaches a program's carried library by
+`carries-library "ARG"... profile=NAME` on the program's tool (or in a
+`configure` of it): its executable, run with the arguments, prints the
+library of the profile NAME. The profile must be no namespace the map's
+own tools or the libraries it imports hold, and one tool carries it
+(`RELMAP-RUN046`). A `configure NAME.TOOL` of a tool of that library
+needs no declaration in the map and may write only `pin`, one version
+or range (`RELMAP-RUN008` otherwise), which narrows what the library
+accepts; the usage profile's `tools_and_store.md` says what the tools
+verbs do with it.
+
+```kdl
+configure webprobe.webprobe {
+    carries-library "relmap-library" profile="webprobe-browsers"
+}
+configure webprobe-browsers.chrome {
+    pin "156.0.8078.73"
+}
+```
 
 ### Recipe templates
 

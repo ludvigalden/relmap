@@ -457,6 +457,22 @@ impl World {
             .map_err(|error| store_refusal(options.json, &error))
     }
 
+    /// The store, as [`World::store`] opens it, over the tools of the
+    /// carried libraries the map's tools carry too.
+    pub(crate) fn store_carrying(
+        &self,
+        options: &Options,
+    ) -> Result<(Store, tools::Carrying), Exit> {
+        let withholding = run_model::secret::Withholding::of(&self.decls);
+        let mut options = options.clone();
+        let allowed = options.env_allow.clone();
+        options
+            .env
+            .retain(|name, _| allowed.contains(name) || !withholding.withholds(name));
+        tools::open_carrying(&self.mapped, &options, &self.root, false)
+            .map_err(|error| store_refusal(options.json, &error))
+    }
+
     /// The scope `paths` ask for, typed in the current directory; each
     /// path that cannot be honoured is a usage error. `staged` keeps a
     /// path that no longer exists or lies in no area, as the hook's do.

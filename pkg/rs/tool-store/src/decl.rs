@@ -49,6 +49,12 @@ pub struct ToolDecl {
     /// Commands that make the host provide the tool, in the order
     /// written. The store shows them and never runs one.
     pub hints: Vec<Hint>,
+    /// A tool of a carried library that a map reaches through
+    /// `carries-library`: it resolves as a served request does.
+    pub carried: Option<crate::Library>,
+    /// The pin a map writes for a carried tool, and where it is written:
+    /// a range every request for it is narrowed by, never widened.
+    pub narrow: Option<(String, String)>,
 }
 
 /// `hint "COMMAND" [when=COND]`: a command a person or a provisioner

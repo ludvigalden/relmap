@@ -796,6 +796,36 @@ impl Declarations {
         self.own.iter().map(String::as_str)
     }
 
+    /// The profiles the tools' `carries-library` name, each with the
+    /// tool that carries it, as every `configure` leaves them.
+    pub fn carried_profiles(&self) -> BTreeMap<String, String> {
+        self.tools
+            .keys()
+            .filter_map(|name| {
+                let carried = self.tool(name)?.tool.carries_library?;
+                Some((carried.profile.as_str().to_owned(), name.clone()))
+            })
+            .collect()
+    }
+
+    /// The pin a map writes for `NS.NAME`, a tool of a library a tool of
+    /// the map carries, with where it is written: one version or range,
+    /// the last `configure` that writes one winning.
+    pub fn carried_pin(&self, name: &str) -> Option<(String, Site)> {
+        let mut found = None;
+        for (_, configure) in &self.configures {
+            if configure.value.target.as_str() != name {
+                continue;
+            }
+            if let Some([pin]) = configure.value.pins.as_deref()
+                && let [value] = pin.source.as_slice()
+            {
+                found = Some((value.clone(), configure.site.clone()));
+            }
+        }
+        found
+    }
+
     /// The namespaces of the libraries the map imports.
     pub fn library_namespaces(&self) -> impl Iterator<Item = &str> {
         self.libraries.iter().map(String::as_str)
@@ -1066,5 +1096,8 @@ fn lay_over_tool(effective: &mut EffectiveTool, configure: &Configure) {
     }
     if configure.outside_runs.is_some() {
         tool.outside_runs = configure.outside_runs;
+    }
+    if configure.carries_library.is_some() {
+        tool.carries_library = configure.carries_library.clone();
     }
 }

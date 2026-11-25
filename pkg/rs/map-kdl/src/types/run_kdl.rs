@@ -255,6 +255,7 @@ object_type! {
         "versions" => versions: ::core::option::Option<VersionSource>,
         "default-version" => default_version: ::core::option::Option<String>,
         "accept" => accept: ::core::option::Option<String>,
+        "carries-library" => carries_library: ::core::option::Option<CarriesLibrary>,
         "licence" => licence: ::core::option::Option<Licence>,
         "secret-names" => secret_names: ::std::vec::Vec<EnvName>,
         "logins" => logins: ::std::vec::Vec<Login>,
@@ -353,6 +354,14 @@ object_type! {
         "program" => program: Arg,
         "args" => args: ::std::vec::Vec<Arg>,
         "match" => r#match: Regex,
+    }
+}
+
+object_type! {
+    exhaustive;
+    pub struct CarriesLibrary {
+        "args" => args: ::std::vec::Vec<String>,
+        "profile" => profile: Name,
     }
 }
 
@@ -861,6 +870,7 @@ object_type! {
         "cwd" => cwd: ::core::option::Option<WorkDir>,
         "versions" => versions: ::core::option::Option<VersionSource>,
         "default-version" => default_version: ::core::option::Option<String>,
+        "carries-library" => carries_library: ::core::option::Option<CarriesLibrary>,
         "secrets" => secrets: ::core::option::Option<::std::vec::Vec<SecretUse>>,
         "secret-names" => secret_names: ::core::option::Option<::std::vec::Vec<EnvName>>,
         "logins" => logins: ::core::option::Option<::std::vec::Vec<Login>>,
@@ -945,6 +955,7 @@ pub(crate) const TYPES: &[::kdlith_engine::TypeShape] = &[
     <TemplateArg as ::kdlith_engine::Shaped>::SHAPE,
     <TemplateValue as ::kdlith_engine::Shaped>::SHAPE,
     <Probe as ::kdlith_engine::Shaped>::SHAPE,
+    <CarriesLibrary as ::kdlith_engine::Shaped>::SHAPE,
     <Pin as ::kdlith_engine::Shaped>::SHAPE,
     <Requirement as ::kdlith_engine::Shaped>::SHAPE,
     <Cache as ::kdlith_engine::Shaped>::SHAPE,
