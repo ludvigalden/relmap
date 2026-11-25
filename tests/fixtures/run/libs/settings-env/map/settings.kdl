@@ -1,0 +1,25 @@
+// What a task that declares no secret is given of a cloud login's
+// settings and credentials beside a library's deploy actions, and what
+// it may carry in its arguments.
+repo sample {
+    tool stub {
+        about "The stand-in the cases run instead of a real tool"
+        version "stub" "--version" match=#"stub (?<version>\S+)"#
+        provide host
+    }
+
+    action settings kind=run tool=sample.stub {
+        about "Prints the cloud variables an action that declares none receives"
+        on repo
+        run "stub" "env" "AWS_REGION" "AWS_DEFAULT_REGION" "AWS_PROFILE" \
+                "AWS_SECRET_ACCESS_KEY" "GOOGLE_CLOUD_PROJECT" "CLOUDSDK_CORE_PROJECT" \
+                "CLOUDSDK_COMPUTE_REGION" "ARM_SUBSCRIPTION_ID" "ARM_TENANT_ID" \
+                "ARM_CLIENT_ID" "AZURE_CLIENT_ID" "AZURE_TENANT_ID" \
+                "AZURE_SUBSCRIPTION_ID"
+    }
+    action settings-echo kind=run tool=sample.stub {
+        about "Echoes the arguments given after --"
+        on repo
+        run "stub" "echo"
+    }
+}

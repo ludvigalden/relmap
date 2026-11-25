@@ -1,0 +1,8 @@
+// The cloud run library with the kubernetes one beside it, imported
+// after tern's profiles in place of the cloud deploy layer's: what
+// kubernetes.helm-deploy declares is withheld from every other task, a
+// Cloud Run deploy's among them.
+repo tern {
+    import "$relmap/profiles/cloud/tools.kdl"
+    import "$relmap/profiles/kubernetes/tools.kdl"
+}

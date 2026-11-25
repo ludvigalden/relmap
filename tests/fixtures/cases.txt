@@ -17967,6 +17967,372 @@ case libs-kubernetes-run-declared-kubeconfig
     stdout-lacks exported-kubeconfig
     stderr-lacks KUBECONFIG
 
+# Every other cluster client of the library declares KUBECONFIG too,
+# optional: an exported one reaches the cluster it names, masked where
+# relmap shows the value, and nothing is noted as withheld.
+case libs-kubernetes-helmfile-run-kubeconfig
+    kind relmap
+    fixture run/libs/kubernetes
+    layer run/libs/kubernetes-env
+    env KUBECONFIG %case%/exported-kubeconfig
+    step sh rec/env/install %case%/bin
+    run run kubernetes.helmfile-run -- list
+    exit 0
+    stdout KUBECONFIG=***
+    stdout HOME=%case%/home
+    stdout-lacks exported-kubeconfig
+    stderr-lacks KUBECONFIG
+
+case libs-kubernetes-argo-run-kubeconfig
+    kind relmap
+    fixture run/libs/kubernetes
+    layer run/libs/kubernetes-env
+    env KUBECONFIG %case%/exported-kubeconfig
+    step sh rec/env/install %case%/bin
+    run run kubernetes.argo-run -- list
+    exit 0
+    stdout KUBECONFIG=***
+    stdout HOME=%case%/home
+    stdout-lacks exported-kubeconfig
+    stderr-lacks KUBECONFIG
+
+case libs-kubernetes-argocd-run-kubeconfig
+    kind relmap
+    fixture run/libs/kubernetes
+    layer run/libs/kubernetes-env
+    env KUBECONFIG %case%/exported-kubeconfig
+    step sh rec/env/install %case%/bin
+    run run kubernetes.argocd-run -- app list
+    exit 0
+    stdout KUBECONFIG=***
+    stdout HOME=%case%/home
+    stdout-lacks exported-kubeconfig
+    stderr-lacks KUBECONFIG
+
+case libs-kubernetes-flux-run-kubeconfig
+    kind relmap
+    fixture run/libs/kubernetes
+    layer run/libs/kubernetes-env
+    env KUBECONFIG %case%/exported-kubeconfig
+    step sh rec/env/install %case%/bin
+    run run kubernetes.flux-run -- get all
+    exit 0
+    stdout KUBECONFIG=***
+    stdout HOME=%case%/home
+    stdout-lacks exported-kubeconfig
+    stderr-lacks KUBECONFIG
+
+case libs-kubernetes-k3d-run-kubeconfig
+    kind relmap
+    fixture run/libs/kubernetes
+    layer run/libs/kubernetes-env
+    env KUBECONFIG %case%/exported-kubeconfig
+    step sh rec/env/install %case%/bin
+    run run kubernetes.k3d-run -- kubeconfig get
+    exit 0
+    stdout KUBECONFIG=***
+    stdout HOME=%case%/home
+    stdout-lacks exported-kubeconfig
+    stderr-lacks KUBECONFIG
+
+case libs-kubernetes-kubeseal-run-kubeconfig
+    kind relmap
+    fixture run/libs/kubernetes
+    layer run/libs/kubernetes-env
+    env KUBECONFIG %case%/exported-kubeconfig
+    step sh rec/env/install %case%/bin
+    run run kubernetes.kubeseal-run -- --fetch-cert
+    exit 0
+    stdout KUBECONFIG=***
+    stdout HOME=%case%/home
+    stdout-lacks exported-kubeconfig
+    stderr-lacks KUBECONFIG
+
+case libs-kubernetes-stern-run-kubeconfig
+    kind relmap
+    fixture run/libs/kubernetes
+    layer run/libs/kubernetes-env
+    env KUBECONFIG %case%/exported-kubeconfig
+    step sh rec/env/install %case%/bin
+    run run kubernetes.stern-run -- api
+    exit 0
+    stdout KUBECONFIG=***
+    stdout HOME=%case%/home
+    stdout-lacks exported-kubeconfig
+    stderr-lacks KUBECONFIG
+
+case libs-kubernetes-tilt-run-kubeconfig
+    kind relmap
+    fixture run/libs/kubernetes
+    layer run/libs/kubernetes-env
+    env KUBECONFIG %case%/exported-kubeconfig
+    step sh rec/env/install %case%/bin
+    run run kubernetes.tilt-run -- get
+    exit 0
+    stdout KUBECONFIG=***
+    stdout HOME=%case%/home
+    stdout-lacks exported-kubeconfig
+    stderr-lacks KUBECONFIG
+
+case libs-kubernetes-timoni-run-kubeconfig
+    kind relmap
+    fixture run/libs/kubernetes
+    layer run/libs/kubernetes-env
+    env KUBECONFIG %case%/exported-kubeconfig
+    step sh rec/env/install %case%/bin
+    run run kubernetes.timoni-run -- list
+    exit 0
+    stdout KUBECONFIG=***
+    stdout HOME=%case%/home
+    stdout-lacks exported-kubeconfig
+    stderr-lacks KUBECONFIG
+
+# k9s draws on a terminal, which the harness has not: its plan shows the
+# KUBECONFIG its task receives.
+case libs-kubernetes-k9s-run-kubeconfig
+    kind relmap
+    fixture run/libs/kubernetes
+    layer run/libs/kubernetes-env
+    env KUBECONFIG %case%/exported-kubeconfig
+    step sh rec/env/install %case%/bin
+    run plan run kubernetes.k9s-run
+    exit 0
+    stdout kubernetes.k9s-run@.
+    stdout secret KUBECONFIG (optional) from env
+    stdout-lacks exported-kubeconfig
+
+
+# ---- cloud logins' settings beside the deploy libraries ----
+
+# The cloud library's lambda, ECS and Container Apps deploys declare their logins' credentials by name: the
+# region, project, profile and ids a login exports beside them are
+# settings, and reach a task that declares no secret as they are; a
+# credential is withheld from it still, and the note names it.
+case libs-cloud-login-settings-pass
+    kind relmap
+    fixture run/libs/cloud
+    layer run/libs/settings-env
+    env AWS_REGION eu-north-1
+    env AWS_DEFAULT_REGION eu-north-1
+    env AWS_PROFILE ci-deploy
+    env GOOGLE_CLOUD_PROJECT tern-project
+    env CLOUDSDK_CORE_PROJECT tern-project
+    env CLOUDSDK_COMPUTE_REGION europe-north1
+    env ARM_SUBSCRIPTION_ID 0451-subscription
+    env ARM_TENANT_ID 0451-tenant
+    env ARM_CLIENT_ID 0451-client
+    env AZURE_CLIENT_ID 0451-client
+    env AZURE_TENANT_ID 0451-tenant
+    env AZURE_SUBSCRIPTION_ID 0451-subscription
+    env AWS_SECRET_ACCESS_KEY fixture-aws-secret-value-0451
+    run run sample.settings
+    exit 0
+    stdout AWS_REGION=eu-north-1
+    stdout AWS_DEFAULT_REGION=eu-north-1
+    stdout AWS_PROFILE=ci-deploy
+    stdout GOOGLE_CLOUD_PROJECT=tern-project
+    stdout CLOUDSDK_CORE_PROJECT=tern-project
+    stdout CLOUDSDK_COMPUTE_REGION=europe-north1
+    stdout ARM_SUBSCRIPTION_ID=0451-subscription
+    stdout ARM_TENANT_ID=0451-tenant
+    stdout ARM_CLIENT_ID=0451-client
+    stdout AZURE_CLIENT_ID=0451-client
+    stdout AZURE_TENANT_ID=0451-tenant
+    stdout AZURE_SUBSCRIPTION_ID=0451-subscription
+    stdout AWS_SECRET_ACCESS_KEY is not set
+    stdout-lacks fixture-aws-secret
+    stderr from the tasks that do not declare them:
+    stderr AWS_SECRET_ACCESS_KEY
+    stderr-lacks AWS_REGION
+    stderr-lacks ARM_SUBSCRIPTION_ID
+
+# A setting's value in an argument is not a secret's: the task runs.
+case libs-cloud-login-settings-in-argv
+    kind relmap
+    fixture run/libs/cloud
+    layer run/libs/settings-env
+    env AWS_REGION eu-north-1
+    env AWS_DEFAULT_REGION eu-north-1
+    env AWS_PROFILE ci-deploy
+    env GOOGLE_CLOUD_PROJECT tern-project
+    env CLOUDSDK_CORE_PROJECT tern-project
+    env CLOUDSDK_COMPUTE_REGION europe-north1
+    env ARM_SUBSCRIPTION_ID 0451-subscription
+    env ARM_TENANT_ID 0451-tenant
+    env ARM_CLIENT_ID 0451-client
+    env AZURE_CLIENT_ID 0451-client
+    env AZURE_TENANT_ID 0451-tenant
+    env AZURE_SUBSCRIPTION_ID 0451-subscription
+    run run sample.settings-echo -- --region eu-north-1 --project tern-project --subscription 0451-subscription
+    exit 0
+    stdout eu-north-1
+    stdout tern-project
+    stdout 0451-subscription
+    stdout-lacks ***
+    stderr-lacks secret-in-argv
+
+# The terraform library's deploys declare their logins' credentials by name: the
+# region, project, profile and ids a login exports beside them are
+# settings, and reach a task that declares no secret as they are; a
+# credential is withheld from it still, and the note names it.
+case libs-terraform-login-settings-pass
+    kind relmap
+    fixture run/libs/terraform
+    layer run/libs/settings-env
+    env AWS_REGION eu-north-1
+    env AWS_DEFAULT_REGION eu-north-1
+    env AWS_PROFILE ci-deploy
+    env GOOGLE_CLOUD_PROJECT tern-project
+    env CLOUDSDK_CORE_PROJECT tern-project
+    env CLOUDSDK_COMPUTE_REGION europe-north1
+    env ARM_SUBSCRIPTION_ID 0451-subscription
+    env ARM_TENANT_ID 0451-tenant
+    env ARM_CLIENT_ID 0451-client
+    env AZURE_CLIENT_ID 0451-client
+    env AZURE_TENANT_ID 0451-tenant
+    env AZURE_SUBSCRIPTION_ID 0451-subscription
+    env AWS_SECRET_ACCESS_KEY fixture-aws-secret-value-0451
+    run run sample.settings
+    exit 0
+    stdout AWS_REGION=eu-north-1
+    stdout AWS_DEFAULT_REGION=eu-north-1
+    stdout AWS_PROFILE=ci-deploy
+    stdout GOOGLE_CLOUD_PROJECT=tern-project
+    stdout CLOUDSDK_CORE_PROJECT=tern-project
+    stdout CLOUDSDK_COMPUTE_REGION=europe-north1
+    stdout ARM_SUBSCRIPTION_ID=0451-subscription
+    stdout ARM_TENANT_ID=0451-tenant
+    stdout ARM_CLIENT_ID=0451-client
+    stdout AZURE_CLIENT_ID=0451-client
+    stdout AZURE_TENANT_ID=0451-tenant
+    stdout AZURE_SUBSCRIPTION_ID=0451-subscription
+    stdout AWS_SECRET_ACCESS_KEY is not set
+    stdout-lacks fixture-aws-secret
+    stderr from the tasks that do not declare them:
+    stderr AWS_SECRET_ACCESS_KEY
+    stderr-lacks AWS_REGION
+    stderr-lacks ARM_SUBSCRIPTION_ID
+
+# A setting's value in an argument is not a secret's: the task runs.
+case libs-terraform-login-settings-in-argv
+    kind relmap
+    fixture run/libs/terraform
+    layer run/libs/settings-env
+    env AWS_REGION eu-north-1
+    env AWS_DEFAULT_REGION eu-north-1
+    env AWS_PROFILE ci-deploy
+    env GOOGLE_CLOUD_PROJECT tern-project
+    env CLOUDSDK_CORE_PROJECT tern-project
+    env CLOUDSDK_COMPUTE_REGION europe-north1
+    env ARM_SUBSCRIPTION_ID 0451-subscription
+    env ARM_TENANT_ID 0451-tenant
+    env ARM_CLIENT_ID 0451-client
+    env AZURE_CLIENT_ID 0451-client
+    env AZURE_TENANT_ID 0451-tenant
+    env AZURE_SUBSCRIPTION_ID 0451-subscription
+    run run sample.settings-echo -- --region eu-north-1 --project tern-project --subscription 0451-subscription
+    exit 0
+    stdout eu-north-1
+    stdout tern-project
+    stdout 0451-subscription
+    stdout-lacks ***
+    stderr-lacks secret-in-argv
+
+# Kubernetes.helm-deploy declare their logins' credentials by name: the
+# region, project, profile and ids a login exports beside them are
+# settings, and reach a task that declares no secret as they are; a
+# credential is withheld from it still, and the note names it.
+case libs-kubernetes-login-settings-pass
+    kind relmap
+    fixture run/libs/kubernetes
+    layer run/libs/settings-env
+    env AWS_REGION eu-north-1
+    env AWS_DEFAULT_REGION eu-north-1
+    env AWS_PROFILE ci-deploy
+    env GOOGLE_CLOUD_PROJECT tern-project
+    env CLOUDSDK_CORE_PROJECT tern-project
+    env CLOUDSDK_COMPUTE_REGION europe-north1
+    env ARM_SUBSCRIPTION_ID 0451-subscription
+    env ARM_TENANT_ID 0451-tenant
+    env ARM_CLIENT_ID 0451-client
+    env AZURE_CLIENT_ID 0451-client
+    env AZURE_TENANT_ID 0451-tenant
+    env AZURE_SUBSCRIPTION_ID 0451-subscription
+    env AWS_SECRET_ACCESS_KEY fixture-aws-secret-value-0451
+    run run sample.settings
+    exit 0
+    stdout AWS_REGION=eu-north-1
+    stdout AWS_DEFAULT_REGION=eu-north-1
+    stdout AWS_PROFILE=ci-deploy
+    stdout GOOGLE_CLOUD_PROJECT=tern-project
+    stdout CLOUDSDK_CORE_PROJECT=tern-project
+    stdout CLOUDSDK_COMPUTE_REGION=europe-north1
+    stdout ARM_SUBSCRIPTION_ID=0451-subscription
+    stdout ARM_TENANT_ID=0451-tenant
+    stdout ARM_CLIENT_ID=0451-client
+    stdout AZURE_CLIENT_ID=0451-client
+    stdout AZURE_TENANT_ID=0451-tenant
+    stdout AZURE_SUBSCRIPTION_ID=0451-subscription
+    stdout AWS_SECRET_ACCESS_KEY is not set
+    stdout-lacks fixture-aws-secret
+    stderr from the tasks that do not declare them:
+    stderr AWS_SECRET_ACCESS_KEY
+    stderr-lacks AWS_REGION
+    stderr-lacks ARM_SUBSCRIPTION_ID
+
+# A setting's value in an argument is not a secret's: the task runs.
+case libs-kubernetes-login-settings-in-argv
+    kind relmap
+    fixture run/libs/kubernetes
+    layer run/libs/settings-env
+    env AWS_REGION eu-north-1
+    env AWS_DEFAULT_REGION eu-north-1
+    env AWS_PROFILE ci-deploy
+    env GOOGLE_CLOUD_PROJECT tern-project
+    env CLOUDSDK_CORE_PROJECT tern-project
+    env CLOUDSDK_COMPUTE_REGION europe-north1
+    env ARM_SUBSCRIPTION_ID 0451-subscription
+    env ARM_TENANT_ID 0451-tenant
+    env ARM_CLIENT_ID 0451-client
+    env AZURE_CLIENT_ID 0451-client
+    env AZURE_TENANT_ID 0451-tenant
+    env AZURE_SUBSCRIPTION_ID 0451-subscription
+    run run sample.settings-echo -- --region eu-north-1 --project tern-project --subscription 0451-subscription
+    exit 0
+    stdout eu-north-1
+    stdout tern-project
+    stdout 0451-subscription
+    stdout-lacks ***
+    stderr-lacks secret-in-argv
+
+# A credential's value in an argument is refused still, a name only
+# the azurerm provider's declaration withholds among them.
+case libs-terraform-login-credential-in-argv
+    kind relmap
+    fixture run/libs/terraform
+    layer run/libs/settings-env
+    env AWS_REGION eu-north-1
+    env ARM_CLIENT_CERTIFICATE fixture-arm-certificate-0451
+    run run sample.settings-echo --json -- --region eu-north-1 fixture-arm-certificate-0451
+    exit 3
+    errors RELMAP-RUN030
+    stdout "cause":"secret-in-argv"
+    stdout-lacks fixture-arm-certificate
+    stderr-lacks fixture-arm-certificate
+
+case libs-cloud-login-credential-in-argv
+    kind relmap
+    fixture run/libs/cloud
+    layer run/libs/settings-env
+    env AWS_REGION eu-north-1
+    env AWS_SECRET_ACCESS_KEY fixture-aws-secret-value-0451
+    run run sample.settings-echo --json -- --region eu-north-1 fixture-aws-secret-value-0451
+    exit 3
+    errors RELMAP-RUN030
+    stdout "cause":"secret-in-argv"
+    stdout-lacks fixture-aws-secret
+    stderr-lacks fixture-aws-secret
+
 
 # ---- security library ----
 
@@ -36849,6 +37215,59 @@ case libs-cloud-run-apply-key-file-with-settings
     file-holds %case%/bin/gcloud-env CLOUDSDK_CORE_PROJECT=tern
     file-holds %case%/bin/gcloud-env CLOUDSDK_COMPUTE_REGION=europe-north1
     file-holds %case%/log --region europe-north1 --update-env-vars
+
+# Beside the kubernetes library, whose helm-deploy declares its
+# logins' credentials by name, the project and region a Google Cloud
+# login exports still reach the Cloud Run deploy as settings, and the
+# apply's --region carries the region's value without being refused.
+case libs-cloud-run-apply-beside-kubernetes
+    kind relmap
+    fixture tern
+    overlay sealed-releases
+    layer valid/deploy
+    layer run/libs/cloud-deploy
+    layer run/libs/cloud-deploy-kubernetes
+    layer contract/deploy at=expected/contract
+    in-history
+    remote-tags fixtures/deploy-tags.txt
+    env STUB_TOOLS %tree%/fixtures/rec/run-apply:%tree%/fixtures/rec/ca-apply:%tree%/fixtures/rec/versions
+    env STUB_STATE %case%/stub-applied
+    env STUB_LOG %case%/log
+    env GOOGLE_APPLICATION_CREDENTIALS %case%/login-key.json
+    env GOOGLE_CLOUD_PROJECT tern-project
+    env CLOUDSDK_CORE_PROJECT tern-project
+    env CLOUDSDK_COMPUTE_REGION europe-north1
+    step stub link %case%/bin az
+    step sh fixtures/cloud/gcloud-env %case%/bin
+    step sh fixtures/cloud/relmap-into fixtures/live/live-staging.json deploy probe --env staging --now 2026-11-22T11:58:02Z --json
+    step sh fixtures/cloud/relmap-into fixtures/plan.json deploy plan --branch main --env staging --live fixtures/live --now 2026-11-22T12:00:00Z --json
+    run deploy apply --plan fixtures/plan.json --env staging --now 2026-11-22T12:03:10Z
+    exit 0
+    errors
+    stdout deployment api-bundle@api-worker/staging deployed version 3.0.0
+    stderr-lacks secret-in-argv
+    stderr-lacks CLOUDSDK_COMPUTE_REGION
+    stderr-lacks CLOUDSDK_CORE_PROJECT
+    file-holds %case%/bin/gcloud-env GOOGLE_APPLICATION_CREDENTIALS=%case%/login-key.json
+    file-holds %case%/bin/gcloud-env CLOUDSDK_CORE_PROJECT=tern-project
+    file-holds %case%/bin/gcloud-env CLOUDSDK_COMPUTE_REGION=europe-north1
+    file-holds %case%/log --region europe-north1 --update-env-vars
+
+# cloud.gcloud-run declares the key file of a key-file login beside the
+# token: exported by the caller, it reaches gcloud, masked where relmap
+# shows the value, and nothing is noted as withheld.
+case libs-cloud-gcloud-run-key-file
+    kind relmap
+    fixture run/libs/cloud
+    layer run/libs/cloud-env
+    env GOOGLE_APPLICATION_CREDENTIALS %case%/login-key.json
+    step sh rec/env/install %case%/bin
+    run run cloud.gcloud-run -- config list
+    exit 0
+    stdout GOOGLE_APPLICATION_CREDENTIALS=***
+    stdout-lacks login-key
+    stderr-lacks login-key
+    stderr-lacks GOOGLE_APPLICATION_CREDENTIALS
 
 # The cloudflare and kubernetes libraries' deploy probes and applies,
 # run as shipped against recorded wrangler and helm answers.

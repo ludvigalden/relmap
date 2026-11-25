@@ -1,0 +1,18 @@
+#!/bin/sh
+# Puts a gcloud at the directory named that answers the version probe
+# and otherwise prints what it was given of the caller's Google Cloud
+# variables.
+set -e
+mkdir -p "$1"
+cat > "$1/gcloud" <<'SCRIPT'
+#!/bin/sh
+case "$1" in
+version)
+    echo "Google Cloud SDK 593.0.0"
+    exit 0
+    ;;
+esac
+exec stub env CLOUDSDK_AUTH_ACCESS_TOKEN GOOGLE_APPLICATION_CREDENTIALS \
+    CLOUDSDK_CORE_PROJECT HOME
+SCRIPT
+chmod +x "$1/gcloud"
