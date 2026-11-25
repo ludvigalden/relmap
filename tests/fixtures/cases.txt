@@ -8057,6 +8057,19 @@ case run-adapter-secrets-withheld
     file-holds adapter-env.txt unset
     file-lacks adapter-env.txt lint-t0ken
 
+# A JSON stream is read value by value, whatever white space is between
+# them: an indented first value and two values on one line are each a
+# finding.
+case run-parse-json-stream-spacing
+    kind relmap
+    fixture run/base
+    layer run/json-stream
+    run check --only demo.objs --json
+    exit 1
+    stdout "message":"first"
+    stdout "message":"second"
+    stdout "message":"third"
+
 # Parsers. An adapter that fails leaves nothing to read: the task is a
 # tool error, not a pass.
 case run-adapter-fails
