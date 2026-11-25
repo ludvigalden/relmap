@@ -19843,7 +19843,8 @@ case work-libs-rust-crates-show-output
 # path package's artifacts by its name, version and path inside its own
 # workspace, so two crates spelled alike would otherwise run each
 # other's binaries. The stub cargo refuses a target directory another
-# crate's run claimed first.
+# crate's run claimed first. A caller's own CARGO_TARGET_DIR is set
+# within the case, never inherited, and no crate builds there.
 case work-libs-rust-crates-own-target
     kind relmap
     fixture run/libs/rust
@@ -19852,6 +19853,24 @@ case work-libs-rust-crates-own-target
     env STUB_TOOLS %tree%/rec/crates:%tree%/rec/versions
     env STUB_ROOT %tree%
     env STUB_OWNED_DIR CARGO_TARGET_DIR
+    env CARGO_TARGET_DIR %case%/caller-target
+    step stub link %case%/bin cargo rustfmt cargo-clippy
+    step stub cp .work-tests/variants/disable.kdl map/disable.kdl
+    run test --work %tree%/.work-tests/crates --json
+    exit 1
+    records expect/work-crates.jsonl
+    stderr-lacks belongs to
+
+# The same without a CARGO_TARGET_DIR from the caller.
+case work-libs-rust-crates-own-target-unset
+    kind relmap
+    fixture run/libs/rust
+    layer run/libs/rust-crates
+    rename gitignore .gitignore
+    env STUB_TOOLS %tree%/rec/crates:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    env STUB_OWNED_DIR CARGO_TARGET_DIR
+    unset CARGO_TARGET_DIR
     step stub link %case%/bin cargo rustfmt cargo-clippy
     step stub cp .work-tests/variants/disable.kdl map/disable.kdl
     run test --work %tree%/.work-tests/crates --json
