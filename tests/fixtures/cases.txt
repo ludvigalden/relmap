@@ -18304,6 +18304,17 @@ case libs-containers-run
 # HTTP basic credentials after any user name; a credential its action
 # does not declare (OTHER_TOKEN, by the core pattern *_TOKEN) is
 # withheld, and the run says so.
+# A source whose command names `{name}` is run for each name it is
+# bound to: two secrets of one source get their own values.
+case secrets-source-per-name
+    kind relmap
+    fixture run/base
+    layer run/secrets
+    step stub cp variants/named.kdl map/named.kdl
+    run run demo.both
+    exit 0
+    file-holds both.out ALPHA_TOKEN-from-source\nBETA_TOKEN-from-source
+
 case secrets-env-redacted
     kind relmap
     fixture run/base

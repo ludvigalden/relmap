@@ -30,8 +30,11 @@ pub(crate) enum Resolution {
     Missing { tried: Vec<String> },
 }
 
-/// One run of a source's command, with the arguments a binding gave.
-type RunKey = (Ref, Vec<(String, String)>);
+/// One run of a source's command, with the arguments a binding gave,
+/// and the name it was run for where its output is that name's alone
+/// (`{name}` may be on its command line): only a dotenv source's output
+/// serves every name it holds.
+type RunKey = (Ref, Vec<(String, String)>, Option<String>);
 
 /// What one run of a source's command came to.
 #[derive(Clone, Debug)]
@@ -261,7 +264,9 @@ impl<'a> Vault<'a> {
                 if declared.network && self.options.offline {
                     return Err("skipped: it needs the network and the run is offline".to_owned());
                 }
-                let key: RunKey = (source.clone(), args.clone());
+                let for_name =
+                    (declared.format != secret::SourceFormat::Dotenv).then(|| name.to_owned());
+                let key: RunKey = (source.clone(), args.clone(), for_name);
                 let ran = {
                     let runs = self.runs.lock().unwrap_or_else(PoisonError::into_inner);
                     runs.get(&key).cloned()
@@ -282,7 +287,7 @@ impl<'a> Vault<'a> {
                     Ran::Failed(why) => return Err(why),
                 };
                 // A dotenv source yields every name it prints; the others
-                // yield one value, whatever name asked first.
+                // yield one value, run for this name.
                 let found = if declared.format == secret::SourceFormat::Dotenv {
                     yields.get(name)
                 } else {
