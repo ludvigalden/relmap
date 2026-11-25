@@ -19393,6 +19393,28 @@ case work-libs-rust-crates-not-built
     stdout "rule":"E0308","severity":"error","message":"mismatched types","detail":null,"path":".work-tests/crates/tests/rs/bad/src/lib.rs","line":3,"column":18
     stdout {"type":"work","path":".work-tests/crates/tests/rs/ok/Cargo.toml","mirror":"tests/rs/ok/Cargo.toml","placed":".work-tests/crates/tests/rs/ok/Cargo.toml","method":"project","task":"rust.crate-tests@.#2","status":"passed"
 
+# Once cargo runs a test binary, its standard error is the tests' and
+# their children's as well as cargo's: a passing test whose child writes
+# `error: refused` there, and a doc-test run that does the same, leave
+# the crate passed and the run's verdict the failing crate's alone.
+case work-libs-rust-crates-child-error
+    kind relmap
+    fixture run/libs/rust
+    layer run/libs/rust-crates
+    rename gitignore .gitignore
+    env STUB_TOOLS %tree%/rec/crates-child-error:%tree%/rec/crates:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin cargo rustfmt cargo-clippy
+    step stub cp .work-tests/variants/disable.kdl map/disable.kdl
+    run test --work %tree%/.work-tests/crates --json
+    exit 1
+    stdout {"type":"task","id":"rust.crate-tests@.#2","action":"rust.crate-tests","form":"run","status":"clean","cause":null,"detail":null,"exit":0
+    stdout {"type":"work","path":".work-tests/crates/tests/rs/ok/Cargo.toml","mirror":"tests/rs/ok/Cargo.toml","placed":".work-tests/crates/tests/rs/ok/Cargo.toml","method":"project","task":"rust.crate-tests@.#2","status":"passed","tests":{"passed":1,"failed":0,"skipped":0},"detail":null
+    stdout "counts":{"error":1,
+    stdout-lacks "rule":"cargo"
+    stdout-lacks refused
+    stdout-lacks frobnicate
+
 # A crate is built against its own lock: one whose manifest no longer
 # matches it is refused by cargo (--locked), a failure of that crate.
 case work-libs-rust-crates-locked
