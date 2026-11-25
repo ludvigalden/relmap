@@ -3491,9 +3491,10 @@ pub fn generated_outputs(decls: &Decls, index: &dyn Index) -> Vec<(String, Strin
 }
 
 /// Whether an output pattern is placed by the task's group: read from
-/// its directory (`./PATTERN`), or under its unit (`{unit.path}`).
+/// its directory (`./PATTERN`), under its unit (`{unit.path}`), or by
+/// the values a variable of the group reads (`{var.NAME}`).
 fn group_placed(pattern: &str) -> bool {
-    pattern.starts_with("./") || pattern.contains("{unit.path}")
+    pattern.starts_with("./") || pattern.contains("{unit.path}") || pattern.contains("{var.")
 }
 
 /// Output patterns with the ones relative to the task's group
@@ -3531,7 +3532,8 @@ fn expand_outputs(outputs: &[String], vars: &[(String, String)], group: &str) ->
                         value
                             .split(MANY)
                             .map(|one| {
-                                let one = one.trim_matches('/').strip_prefix("./").unwrap_or(one);
+                                let trimmed = one.trim_matches('/');
+                                let one = trimmed.strip_prefix("./").unwrap_or(trimmed);
                                 pattern.replace(&placeholder, one)
                             })
                             .collect()

@@ -14391,6 +14391,20 @@ case registry-multivar-plan
     exit 0
     stdout "argv":["stub","echo","gen/a","gen/b"]
 
+# What a variable names as outputs is generated: an action that leaves
+# generated files alone selects none of them, however the manifest
+# spells the directories (a trailing slash, a leading ./).
+case registry-multivar-generated
+    kind relmap
+    fixture run/base
+    layer registry/multivar
+    layer registry/multivar-tags
+    run plan check --json --only demo.plain
+    exit 0
+    stdout "argv":["stub","echo","src/keep.txt"]
+    stdout-lacks gen/a/
+    stdout-lacks gen/b/
+
 # Where a task runs: the root, a unit's root, a named directory;
 # paths in argv are relative to it, and {unit.path} is the unit's path
 # from the root.
