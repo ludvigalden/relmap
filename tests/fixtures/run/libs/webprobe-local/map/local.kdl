@@ -1,0 +1,13 @@
+// The same repository taking lightpanda from a directory: the recipe
+// keeps the library's shape, a written digest per build, and fetches
+// the stand-in under payload/ in place of the release.
+repo demo {
+    configure webprobe.lightpanda {
+        provide recipe when="version = 1.0.4" {
+            fetch "file://{repo}/payload/lightpanda" as="bin/lightpanda" {
+                sha256 "d5043898524f01e0ef5f050ec8b33254d24369df7bc5035e34ee95b08da4355f"
+            }
+            bin lightpanda "bin/lightpanda"
+        }
+    }
+}

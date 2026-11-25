@@ -671,7 +671,7 @@ case library-matches-checkout
     fixture tern
     run library check ../../../pkg/kdl
     exit 0
-    stdout ok: library check files=105
+    stdout ok: library check files=106
     errors
 
 # Classification controls.
@@ -4871,7 +4871,7 @@ case library-check-without-git
     path-without git
     run library check ../../../pkg/kdl
     exit 0
-    stdout ok: library check files=105
+    stdout ok: library check files=106
     errors
 
 # Writing the version files needs the commit graph as checking them
@@ -33694,6 +33694,93 @@ case env-release-tool-default-versions
     stdout 9.9.10 raw v9.9.10
     stdout 9.9.9 raw v9.9.9
     stdout-lacks nightly
+# webprobe's browsers are tools of the store: the webprobe library
+# declares lightpanda and Chrome for Testing at the builds webprobe's
+# manifest pins, each with its digests written, so every repository on a
+# host shares one checked copy. A repository that imports it vets clean.
+case env-webprobe-browsers-vet
+    kind relmap
+    fixture run/libs/webprobe
+    run vet map
+    exit 0
+    errors
+
+case env-webprobe-browsers-listed
+    kind relmap
+    fixture run/libs/webprobe
+    run list tools
+    exit 0
+    stdout tool webprobe.lightpanda provide [recipe] prune [] configured [] hints 0
+    stdout tool webprobe.chrome provide [recipe recipe] prune [] configured [] hints 0
+    stdout tool webprobe.webprobe provide [host] prune [] configured [] hints 1
+
+# Neither browser is taken from the host: a lightpanda or chrome on PATH
+# is not the checked build. Before an install both are installable.
+case env-webprobe-browsers-doctor-installable
+    kind relmap
+    fixture run/libs/webprobe
+    run tools doctor webprobe.lightpanda webprobe.chrome
+    exit 0
+    errors
+    stdout tool webprobe.lightpanda installable: recipe: not in the store
+    stdout tool webprobe.chrome installable: recipe: not in the store
+
+# By default each build is fetched from where webprobe's manifest pins
+# it. Offline, the refusal names the release it would fetch.
+case env-webprobe-browsers-default-urls
+    kind relmap
+    fixture run/libs/webprobe
+    run tools install --offline webprobe.lightpanda webprobe.chrome
+    exit 3
+    errors RELMAP-TOOL004 RELMAP-TOOL004
+    stdout tool webprobe.lightpanda tool-offline-refused
+    stdout tool webprobe.chrome tool-offline-refused
+    stderr https://github.com/lightpanda-io/browser/releases/download/1.0.4/lightpanda-
+    stderr https://storage.googleapis.com/chrome-for-testing-public/156.0.8078.73/
+
+# Installed from a directory, the stand-in lands in the store checked
+# against its written digest, which the local lock records; the check
+# runs it by the path an action hands webprobe.
+case env-webprobe-browsers-installs-pinned
+    kind relmap
+    fixture run/libs/webprobe
+    layer run/libs/webprobe-local
+    run tools install webprobe.lightpanda
+    exit 0
+    errors
+    stdout tool webprobe.lightpanda ok version 1.0.4 provenance store:
+    stdout installed
+    file-holds map.local/tools.lock.kdl /payload/lightpanda" digest="sha256:d5043898524f01e0ef5f050ec8b33254d24369df7bc5035e34ee95b08da4355f" origin=pinned
+
+case env-webprobe-browsers-handed-over
+    kind relmap
+    fixture run/libs/webprobe
+    layer run/libs/webprobe-local
+    run check --json
+    exit 0
+    errors
+    stdout "id":"demo.light-ready@.","action":"demo.light-ready","form":"check","status":"clean"
+
+# A build that is not the one the digest names installs nothing.
+case env-webprobe-browsers-digest-mismatch
+    kind relmap
+    fixture run/libs/webprobe
+    layer run/libs/webprobe-local
+    step sh tamper.sh
+    run tools install webprobe.lightpanda
+    exit 3
+    errors RELMAP-TOOL006
+    stdout tool webprobe.lightpanda tool-checksum-mismatch
+    stderr nothing was installed
+
+# A version webprobe verified no build of has no recipe here.
+case env-webprobe-browsers-other-pin
+    kind relmap
+    fixture run/libs/webprobe
+    layer run/libs/webprobe-other-pin
+    run tools doctor webprobe.lightpanda
+    exit 3
+    stdout tool webprobe.lightpanda tool-missing
 # ---- environments: changelog ----
 
 # Where a dated record is filed. `vet changelog` reads no git: it holds

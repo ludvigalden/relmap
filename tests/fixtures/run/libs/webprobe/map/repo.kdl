@@ -1,0 +1,20 @@
+// A repository whose browser tests take webprobe's browsers from the
+// store, and one check that runs the lightpanda the store holds, handed
+// over as webprobe takes an override.
+repo demo {
+    import "$relmap/profiles/core/profile.kdl"
+    import "$relmap/profiles/webprobe/tools.kdl"
+
+    area "."
+    exclude "stand-in browser" {
+        path "payload"
+    }
+
+    action light-ready kind=lint {
+        about "Runs the store's lightpanda by the path webprobe is handed"
+        on repo
+        needs-tool webprobe.lightpanda
+        env WEBPROBE_LIGHT_BINARY "{tool.lightpanda}"
+        check "sh" "-c" #"test "$("$WEBPROBE_LIGHT_BINARY" version)" = 1.0.4"#
+    }
+}
