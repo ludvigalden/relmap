@@ -179,20 +179,29 @@ action does not declare them: `AWS_ACCESS_KEY_ID`,
 `*_ACCESS_KEY` and `*_TOKEN`; `GOOGLE_APPLICATION_CREDENTIALS` matches
 `*_CREDENTIALS`; `ACTIONS_ID_TOKEN_REQUEST_TOKEN`, which the OIDC
 providers of terraform's azurerm and aws read, matches `*_TOKEN`. The
-terraform library's deploy actions declare `secret "AWS_*"`,
-`"GOOGLE_*"`, `"CLOUDSDK_*"`, `"ARM_*"`, `ACTIONS_ID_TOKEN_REQUEST_TOKEN`
-and `ACTIONS_ID_TOKEN_REQUEST_URL`, each optional; the cloud library's
-declare their own cloud's; `kubernetes.helm-deploy` declares all of
-them and `KUBECONFIG`, which the exec plugins of managed clusters'
-kubeconfigs read, as `kubernetes.kubectl-run` and
-`kubernetes.helm-run` declare `KUBECONFIG` alone: an exported one
-reaches the cluster it names, not the default kubeconfig under `HOME`,
-and without one they run as they are; a map adds others with `configure`
+terraform library's deploy actions declare these credentials by name,
+each optional: AWS's three; `GOOGLE_APPLICATION_CREDENTIALS`,
+`GOOGLE_CREDENTIALS`, `GOOGLE_OAUTH_ACCESS_TOKEN` and
+`CLOUDSDK_AUTH_ACCESS_TOKEN`; the azurerm provider's
+`ARM_CLIENT_SECRET`, `ARM_CLIENT_CERTIFICATE`,
+`ARM_CLIENT_CERTIFICATE_PASSWORD`, `ARM_OIDC_TOKEN`, `ARM_ACCESS_KEY`
+and `ARM_SAS_TOKEN`; and `ACTIONS_ID_TOKEN_REQUEST_TOKEN` and
+`ACTIONS_ID_TOKEN_REQUEST_URL`. The cloud library's declare their own
+cloud's, and `kubernetes.helm-deploy` those its clusters' exec plugins
+read (`reference/run_libraries.md`). The region, project, profile and
+ids a login exports beside them (`AWS_REGION`, `CLOUDSDK_CORE_PROJECT`,
+`ARM_SUBSCRIPTION_ID`, `AZURE_CLIENT_ID`) are settings: no library
+declares them, so they reach every task as they are, unmasked, and an
+argument may carry their values. `KUBECONFIG` is declared by
+`kubernetes.helm-deploy` and by every cluster client of the
+kubernetes library, each optional: an exported one reaches the cluster
+it names, not the default kubeconfig under `HOME`, and without one
+they run as they are. A map adds others with `configure`
 (`reference/deployments.md`). A value of six characters or more under
-a matched name is masked wherever relmap shows it, a non-secret one
-too, on stdout as on stderr: `AWS_REGION=eu-north-1` reads
-`AWS_REGION=***` in a deploy's output, a probe's `detail` and a
-prepared plan's `plan.txt`.
+a declared or withheld name is masked wherever relmap shows it, on
+stdout as on stderr, in a deploy's output, a probe's `detail` and a
+prepared plan's `plan.txt`; a map that declares a name that holds a
+setting has that setting masked, and refused in arguments, too.
 
 Isolation covers credentials in the environment only. `HOME` passes in
 both modes, so what lies under it (`~/.aws`, `~/.npmrc`, a CLI's

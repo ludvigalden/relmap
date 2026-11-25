@@ -1,9 +1,10 @@
 #!/bin/sh
-# Puts the cluster tool at the directory named, as kubectl and as helm.
+# Puts the cluster tool at the directory named, as each cluster client
+# of the library.
 set -e
 here=$(dirname "$0")
 mkdir -p "$1"
-for tool in kubectl helm; do
+for tool in kubectl helm helmfile argo argocd flux k3d k9s kubeseal stern tilt timoni; do
     cp "$here/cluster-tool" "$1/$tool"
     chmod +x "$1/$tool"
 done

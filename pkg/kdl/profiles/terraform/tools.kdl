@@ -486,21 +486,47 @@ profile terraform layer=ecosystem {
         }
         network #true
         cwd "{deploy.setting.stack}"
-        // What the official login actions leave in the environment:
-        // optional, and withheld from every task that does not declare
-        // it. A non-secret value of six or more characters under one of
-        // these names (AWS_REGION=eu-north-1) is masked in what relmap
-        // shows, too.
-        secret "AWS_*" {
+        // The credentials the official login actions leave in the
+        // environment, by name: optional, and withheld from every task
+        // that does not declare them. The region, project and ids beside
+        // them are settings and reach the task unmasked.
+        secret AWS_ACCESS_KEY_ID {
             optional #true
         }
-        secret "GOOGLE_*" {
+        secret AWS_SECRET_ACCESS_KEY {
             optional #true
         }
-        secret "CLOUDSDK_*" {
+        secret AWS_SESSION_TOKEN {
             optional #true
         }
-        secret "ARM_*" {
+        secret GOOGLE_APPLICATION_CREDENTIALS {
+            optional #true
+        }
+        secret GOOGLE_CREDENTIALS {
+            optional #true
+        }
+        secret GOOGLE_OAUTH_ACCESS_TOKEN {
+            optional #true
+        }
+        secret CLOUDSDK_AUTH_ACCESS_TOKEN {
+            optional #true
+        }
+        secret ARM_CLIENT_SECRET {
+            optional #true
+        }
+        secret ARM_CLIENT_CERTIFICATE {
+            optional #true
+        }
+        secret ARM_CLIENT_CERTIFICATE_PASSWORD {
+            optional #true
+        }
+        secret ARM_OIDC_TOKEN {
+            optional #true
+        }
+        secret ARM_ACCESS_KEY {
+            optional #true
+        }
+        secret ARM_SAS_TOKEN {
             optional #true
         }
         secret ACTIONS_ID_TOKEN_REQUEST_TOKEN {
@@ -555,16 +581,43 @@ profile terraform layer=ecosystem {
         }
         network #true
         cwd "{deploy.setting.stack}"
-        secret "AWS_*" {
+        secret AWS_ACCESS_KEY_ID {
             optional #true
         }
-        secret "GOOGLE_*" {
+        secret AWS_SECRET_ACCESS_KEY {
             optional #true
         }
-        secret "CLOUDSDK_*" {
+        secret AWS_SESSION_TOKEN {
             optional #true
         }
-        secret "ARM_*" {
+        secret GOOGLE_APPLICATION_CREDENTIALS {
+            optional #true
+        }
+        secret GOOGLE_CREDENTIALS {
+            optional #true
+        }
+        secret GOOGLE_OAUTH_ACCESS_TOKEN {
+            optional #true
+        }
+        secret CLOUDSDK_AUTH_ACCESS_TOKEN {
+            optional #true
+        }
+        secret ARM_CLIENT_SECRET {
+            optional #true
+        }
+        secret ARM_CLIENT_CERTIFICATE {
+            optional #true
+        }
+        secret ARM_CLIENT_CERTIFICATE_PASSWORD {
+            optional #true
+        }
+        secret ARM_OIDC_TOKEN {
+            optional #true
+        }
+        secret ARM_ACCESS_KEY {
+            optional #true
+        }
+        secret ARM_SAS_TOKEN {
             optional #true
         }
         secret ACTIONS_ID_TOKEN_REQUEST_TOKEN {

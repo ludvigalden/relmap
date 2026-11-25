@@ -1,12 +1,22 @@
 #!/bin/sh
-# kubectl or helm for the exposure cases: the version probe is
+# A cluster client for the exposure cases: the version probe is
 # answered, anything else prints what the tool was given of the
 # caller's cluster variables.
 case "$1" in
-version)
+version | --version)
     case "${0##*/}" in
     kubectl) echo "Client Version: v1.37.2" ;;
     helm) echo "v4.3.2" ;;
+    helmfile) echo "helmfile version v1.8.5" ;;
+    argo) echo "argo: v4.1.6" ;;
+    argocd) echo "argocd: v3.6.3+0000000" ;;
+    flux) echo "flux: v2.10.1" ;;
+    k3d) echo "k3d version v5.9.0" ;;
+    k9s) echo "Version              v0.51.0" ;;
+    kubeseal) echo "kubeseal version: 0.41.2" ;;
+    stern) echo "version: 1.35.0" ;;
+    tilt) echo "v0.37.9, built 2026-01-01" ;;
+    timoni) echo "client: v0.38.0" ;;
     esac
     exit 0
     ;;

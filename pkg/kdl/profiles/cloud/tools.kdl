@@ -385,7 +385,13 @@ profile cloud layer=ecosystem {
             "relmap-version=$RELMAP_DEPLOY_VERSION,relmap-build=$RELMAP_DEPLOY_BUILD"
             """
         network #true
-        secret "AWS_*" {
+        secret AWS_ACCESS_KEY_ID {
+            optional #true
+        }
+        secret AWS_SECRET_ACCESS_KEY {
+            optional #true
+        }
+        secret AWS_SESSION_TOKEN {
             optional #true
         }
         secret ACTIONS_ID_TOKEN_REQUEST_TOKEN {
@@ -455,7 +461,13 @@ profile cloud layer=ecosystem {
             """ "sh" "{deploy.setting.cluster}"
         network #true
         needs-tool cloud.python3
-        secret "AWS_*" {
+        secret AWS_ACCESS_KEY_ID {
+            optional #true
+        }
+        secret AWS_SECRET_ACCESS_KEY {
+            optional #true
+        }
+        secret AWS_SESSION_TOKEN {
             optional #true
         }
         secret ACTIONS_ID_TOKEN_REQUEST_TOKEN {
@@ -486,10 +498,13 @@ profile cloud layer=ecosystem {
             exec az tag update --resource-id "$id" --operation Merge --tags "relmap-version=$RELMAP_DEPLOY_VERSION" "relmap-build=$RELMAP_DEPLOY_BUILD" --output none
             """ "sh" "{deploy.setting.resource-group}"
         network #true
-        secret "ARM_*" {
+        secret ARM_CLIENT_SECRET {
             optional #true
         }
-        secret "AZURE_*" {
+        secret AZURE_CLIENT_SECRET {
+            optional #true
+        }
+        secret AZURE_CLIENT_CERTIFICATE_PASSWORD {
             optional #true
         }
     }
@@ -529,11 +544,16 @@ profile cloud layer=ecosystem {
             optional #true
         }
     }
+    // As cloud-run-deploy: a token login and a key-file login both reach
+    // gcloud.
     action gcloud-run kind=run tool=cloud.gcloud {
         about "Runs gcloud with the arguments given after --"
         on repo
         run "gcloud"
         secret CLOUDSDK_AUTH_ACCESS_TOKEN {
+            optional #true
+        }
+        secret GOOGLE_APPLICATION_CREDENTIALS {
             optional #true
         }
     }
