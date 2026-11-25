@@ -83,7 +83,9 @@ fn rules(dir: &str, file: &Path) -> io::Result<Gitignore> {
         }
     };
     let mut builder = GitignoreBuilder::new(dir);
-    for line in String::from_utf8_lossy(&bytes).lines() {
+    let text = String::from_utf8_lossy(&bytes);
+    // git reads past a byte-order mark.
+    for line in text.strip_prefix('\u{feff}').unwrap_or(&text).lines() {
         let _invalid_pattern_never_matches = builder.add_line(None, line);
     }
     builder.build().map_err(|error| {

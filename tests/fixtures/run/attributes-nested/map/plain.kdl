@@ -1,0 +1,12 @@
+// A lint that leaves generated files alone. gen/.gitattributes marks
+// every file below gen generated, and nothing else; the root file,
+// which opens with a byte-order mark, marks src/made.txt.
+repo demo {
+    action plain kind=lint tool=demo.stub {
+        on files {
+            classes text
+            not-tags generated
+        }
+        check "stub" "echo" "{files}"
+    }
+}

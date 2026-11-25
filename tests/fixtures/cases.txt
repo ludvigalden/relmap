@@ -12905,6 +12905,20 @@ case libs-web-vet
     errors
     stderr-lacks RELMAP-MAP005
 
+# A .gitattributes speaks for what lies below its directory alone, and
+# the first line of it, and of a .gitignore, counts past a byte-order
+# mark.
+case run-attributes-nested-generated
+    kind relmap
+    fixture run/base
+    layer run/attributes-nested
+    rename gitignore .gitignore
+    rename gitattributes .gitattributes
+    rename gen/gitattributes gen/.gitattributes
+    run plan check --json --only demo.plain
+    exit 0
+    stdout "argv":["stub","echo","src/keep.txt"]
+
 case libs-web-classify
     kind relmap
     fixture run/libs/web

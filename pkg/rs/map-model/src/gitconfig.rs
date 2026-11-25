@@ -412,6 +412,8 @@ type Chars<'a> = std::iter::Peekable<std::str::Chars<'a>>;
 /// quoting, escapes, comments and line continuations. A line git would
 /// reject is skipped.
 fn entries(text: &str) -> Vec<Entry> {
+    // git reads past a byte-order mark.
+    let text = text.strip_prefix('\u{feff}').unwrap_or(text);
     let mut chars = text.chars().peekable();
     let mut section = String::new();
     let mut subsection = None;

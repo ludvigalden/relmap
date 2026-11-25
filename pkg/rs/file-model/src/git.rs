@@ -293,7 +293,8 @@ impl Attributes {
     /// nothing.
     pub fn new(text: &str) -> Attributes {
         let mut lines = Vec::new();
-        for line in text.lines() {
+        // git reads past a byte-order mark.
+        for line in text.strip_prefix('\u{feff}').unwrap_or(text).lines() {
             let line = line.trim();
             if line.is_empty() || line.starts_with('#') || line.starts_with('!') {
                 continue;
