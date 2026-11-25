@@ -1,0 +1,98 @@
+// The webprobe run library: webprobe, and the two browser builds it
+// launches by an override, as tools of the store. A repository whose
+// tests run webprobe takes lightpanda and Chrome for Testing from here,
+// so every repository on a host shares one copy of each in the store,
+// checked against the digests webprobe's own manifest pins, and the
+// local lock records them. What it declares is named webprobe.NAME,
+// here too.
+//
+// webprobe launches a browser it did not install only through its two
+// override spellings, `--light-binary` (WEBPROBE_LIGHT_BINARY) for the
+// light class and `--browser-path` (WEBPROBE_BROWSER_PATH) for the full
+// one, so an action that runs webprobe names the browsers it needs and
+// hands their paths over:
+//
+//   action e2e kind=test tool=webprobe.webprobe {
+//       needs-tool webprobe.lightpanda webprobe.chrome
+//       env WEBPROBE_LIGHT_BINARY "{tool.lightpanda}"
+//       env WEBPROBE_BROWSER_PATH "{tool.chrome}"
+//       …
+//   }
+//
+// webprobe names a build it verified by its version (`lightpanda
+// version`, `chrome --version`) and runs it on that build's recorded
+// capabilities. The headless shell, firefox and webkit are left out:
+// webprobe takes none of them by an override.
+//
+// The versions and digests are those webprobe 0.2.0's manifest pins
+// (tools/webprobe/browsers.manifest.json in webprobe's repository):
+// lightpanda 1.0.4 and Chrome for Testing 156.0.8078.73. A recipe is
+// written for those versions alone, with their digests; another pin
+// has no recipe, since webprobe verified no other build. The Linux x64
+// recipes were run here; the others follow the same published names.
+profile webprobe layer=ecosystem {
+    tool webprobe {
+        about "webprobe, the browser probe engine"
+        version "webprobe" "--version" match=#"^webprobe (?<version>\S+)"#
+        // webprobe's releases are served from a private repository,
+        // which the store cannot fetch from without a credential.
+        provide host
+        hint """
+            cargo build --release -p webprobe && install -m 0755 target/release/webprobe \
+            ~/.local/bin/webprobe
+            """
+    }
+
+    tool lightpanda {
+        about "lightpanda, webprobe's light-class browser, at the build webprobe pins"
+        version "lightpanda" "version" match=#"^(?<version>\d+\.\d+\.\d+)"#
+        default-version "1.0.4"
+        // No host provider: a lightpanda on PATH at the same version is
+        // not the checked build.
+        provide recipe when="version = 1.0.4" {
+            size "78MB"
+            fetch "https://github.com/lightpanda-io/browser/releases/download/{version}/lightpanda-{arch}-{os}" \
+                    as="bin/lightpanda" {
+                os linux="linux" macos="macos"
+                arch x64="x86_64" arm64="aarch64"
+                sha256 linux-x64="7d22651129901203abdb95c64f49069c49e88f5211f4d8c4c6828c123c4adab4" \
+                        linux-arm64="f021d49a0b66d07bf2633f8e00870b9075293516f872695b0ca4aeb5848b6ea8" \
+                        macos-x64="8c02127c6fc2a713d166349bf1b511d470c8fcd684681927c978cc8bb5952d55" \
+                        macos-arm64="83b0ba5ae31086b675fb3ba50644bda075a13bebabe46dc5f7543952bc41ae46"
+            }
+            bin lightpanda "bin/lightpanda"
+        }
+    }
+
+    tool chrome {
+        about """
+            Chrome for Testing, webprobe's full-class chromium, at the build webprobe pins
+            """
+        version "chrome" "--version" \
+                match=#"^Google Chrome for Testing (?<version>\S+)"#
+        default-version "156.0.8078.73"
+        // No host provider: a chrome on PATH is a channel build, not
+        // the pinned Chrome for Testing one.
+        provide recipe when="version = 156.0.8078.73 and os linux" {
+            size "201MB"
+            fetch "https://storage.googleapis.com/chrome-for-testing-public/{version}/{triple}/chrome-{triple}.zip" {
+                triple linux-x64="linux64" linux-arm64="linux-arm64"
+                sha256 linux-x64="c51c24f0126534aaf6d21d1f85b8e243934b3951989dbb59a1f8aab8e32b20c1" \
+                        linux-arm64="043ac31ba6ffea06d3c58144f9c602dd8769830de5ad6e13689fd0ce27788c34"
+            }
+            unpack unzip strip=1
+            bin chrome "chrome"
+        }
+        provide recipe when="version = 156.0.8078.73 and os macos" {
+            size "206MB"
+            fetch "https://storage.googleapis.com/chrome-for-testing-public/{version}/{triple}/chrome-{triple}.zip" {
+                triple macos-x64="mac-x64" macos-arm64="mac-arm64"
+                sha256 macos-x64="06198cb668e451741be787eeefc049e57af6031e5e49f53c989c93d38896a3ac" \
+                        macos-arm64="a46be48ee2e33b3edc1a98a39668b9f0abb8f23f031bc4df195e2388e6de28d1"
+            }
+            unpack unzip strip=1
+            bin chrome \
+                    "Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing"
+        }
+    }
+}

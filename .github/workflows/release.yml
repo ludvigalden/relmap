@@ -68,7 +68,7 @@ jobs:
       published: ${{ steps.plan.outputs.published }}
       published-count: ${{ steps.plan.outputs.published-count }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ github.event.workflow_run.head_sha }}
           # decide reads the commit graph and the release tags.
@@ -136,7 +136,7 @@ jobs:
       TARGET: ${{ matrix.target }}
       ARCHIVE: relmap-${{ matrix.release.version }}-${{ matrix.target }}.tar.gz
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ matrix.release.build_commit }}
       - name: Install the pinned toolchain
@@ -166,7 +166,7 @@ jobs:
             echo "::error::$ARCHIVE holds a relmap that says: $said"
             exit 1
           fi
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: archive-${{ matrix.release.line }}-${{ matrix.release.version }}-${{ matrix.target }}
           path: ${{ env.ARCHIVE }}
@@ -193,8 +193,8 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
         with:
           pattern: archive-${{ matrix.release.line }}-${{ matrix.release.version }}-*
           path: ${{ runner.temp }}/release
@@ -208,7 +208,7 @@ jobs:
       # secret RELMAP_RELEASE_TOKEN, else the workflow's own.
       - id: app-token
         if: vars.RELMAP_APP_ID != ''
-        uses: actions/create-github-app-token@v2
+        uses: actions/create-github-app-token@v3
         with:
           app-id: ${{ vars.RELMAP_APP_ID }}
           private-key: ${{ secrets.RELMAP_APP_KEY }}
@@ -258,7 +258,7 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - id: verify
         uses: ./.github/actions/release-verify
         with:

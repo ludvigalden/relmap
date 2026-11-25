@@ -1,0 +1,16 @@
+change shim-tool-own-executables {
+    summary "Keep a tool's own executables to its root when shims run them"
+    category fixed
+    impact public
+    touches "context" "tests/tools/relmap-stub" "tools/relmap"
+    commit "aa22f7057f246c0aa7bd83ff5f279fd5c1a1a6d3"
+    detail """
+        cargo runs rustc from each dependency's directory. Through relmap's shims, a \
+        dependency checked out with a map/ of its own made the shim resolve that map's \
+        Rust, and rust.cargo's env-drop removed the RUSTUP_TOOLCHAIN rustup's cargo \
+        proxy had set, so one build compiled crates with two compilers (E0514). relmap \
+        now starts a tool with RELMAP_SHIM_ROOT and RELMAP_SHIM_TOOL: a shim reached \
+        for an executable of that same tool runs it for that root, in the environment \
+        the tool hands it. Any other name a shim reaches resolves where it is run.
+        """
+}

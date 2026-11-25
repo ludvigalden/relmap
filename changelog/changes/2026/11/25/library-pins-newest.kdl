@@ -1,0 +1,15 @@
+change library-pins-newest {
+    summary "Move every library tool's default and pin to its newest release"
+    category changed
+    impact public
+    touches "input:library"
+    commit "f822a249adc364dd9a18e63c5669f73a20d37ee9"
+    detail """
+        The 85 library tools whose default-version was behind now default to their \
+        newest release, pre-release pins along their own line (betterleaks \
+        2.0.0-rc.14, cf 1.0.0-rc.5). Majors move for node 26, npm 12, pnpm 12, java \
+        and openjdk 27, dotnet 11, python 3.15, uv 0.13, gcloud 594 and wasmtime 51: a \
+        map that relies on a default rather than a pin file of its own installs the \
+        new version on its next run.
+        """
+}

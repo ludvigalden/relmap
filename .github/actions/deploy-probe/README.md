@@ -14,7 +14,7 @@ be the plan's `head` with its history.
   with:
     environment: ${{ matrix.environment.name }}
     out: ${{ runner.temp }}/deploy
-- uses: actions/upload-artifact@v4
+- uses: actions/upload-artifact@v7
   with:
     name: deploy-live-${{ matrix.environment.name }}
     path: ${{ runner.temp }}/deploy

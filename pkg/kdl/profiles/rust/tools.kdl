@@ -21,7 +21,7 @@ profile rust layer=ecosystem {
         version "rustup" "--version" match=#"rustup (?<version>\d+\.\d+\.\d+)"#
         versions git "https://github.com/rust-lang/rustup" \
                 tag=#"^(?<version>\d+\.\d+\.\d+)$"#
-        default-version "1.28.2"
+        default-version "1.29.3"
         provide host
         // rustup-init is rustup itself: called by the name rustup, it
         // acts as rustup, with the homes the caller's environment names.
@@ -51,7 +51,7 @@ profile rust layer=ecosystem {
         // written.
         versions git "https://github.com/rust-lang/rust" \
                 tag=#"^(?<version>\d+\.\d+\.\d+)$"#
-        default-version "1.97.0"
+        default-version "1.100.0"
         // A toolchain or compiler named by the caller's shell would run
         // another one than the pin says.
         env-drop RUSTUP_TOOLCHAIN RUSTC RUSTDOC

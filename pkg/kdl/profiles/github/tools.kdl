@@ -14,7 +14,7 @@ profile github layer=ecosystem {
         about "Runs GitHub Actions workflows locally"
         version "act" "--version" match=#"act version (?<version>\d+\.\d+\.\d+)"#
         versions git "https://github.com/nektos/act" require-asset=#true
-        default-version "0.2.97"
+        default-version "0.2.98"
         provide host
         provide recipe {
             fetch "https://github.com/nektos/act/releases/download/v{version}/act_{os}_{arch}.tar.gz" {
@@ -39,7 +39,7 @@ profile github layer=ecosystem {
         env NO_COLOR "1"
         version "gh" "--version" match=#"gh version (?<version>\d+\.\d+\.\d+)"#
         versions git "https://github.com/cli/cli" require-asset=#true
-        default-version "2.104.0"
+        default-version "2.105.0"
         provide host
         provide recipe {
             fetch linux="https://github.com/cli/cli/releases/download/v{version}/gh_{version}_linux_{arch}.tar.gz" \

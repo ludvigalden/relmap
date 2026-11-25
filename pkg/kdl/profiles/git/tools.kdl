@@ -19,7 +19,7 @@ profile git layer=ecosystem {
                 match=#"commitlint version v(?<version>\d+\.\d+\.\d+)"#
         versions git "https://github.com/conventionalcommit/commitlint" \
                 require-asset=#true
-        default-version "0.12.0"
+        default-version "0.13.0"
         provide host
         provide recipe {
             fetch "https://github.com/conventionalcommit/commitlint/releases/download/v{version}/commitlint_v{version}_{os}_{arch}.tar.gz" {
@@ -35,7 +35,7 @@ profile git layer=ecosystem {
         about "Lefthook, a git hook manager"
         version "lefthook" "version" match=#"(?<version>\d+\.\d+\.\d+)"#
         versions git "https://github.com/evilmartians/lefthook" require-asset=#true
-        default-version "2.2.2"
+        default-version "2.2.3"
         provide host
         provide recipe {
             fetch "https://github.com/evilmartians/lefthook/releases/download/v{version}/lefthook_{version}_{os}_{arch}.gz" {
@@ -51,7 +51,7 @@ profile git layer=ecosystem {
         about "hk, a git hook manager"
         version "hk" "--version" match=#"hk (?<version>\d+\.\d+\.\d+)"#
         versions git "https://github.com/jdx/hk" require-asset=#true
-        default-version "2.12.0"
+        default-version "2.14.0"
         pin line ".hk-version" #"^\s*v?(?<version>\d+\.\d+\.\d+)\s*$"#
         provide host
         provide recipe when="os linux" {

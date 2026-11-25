@@ -18,9 +18,9 @@ profile python layer=ecosystem {
         version "ruff" "--version" match=#"ruff (?<version>\d+\.\d+\.\d+)"#
         versions git "https://github.com/astral-sh/ruff" \
                 tag=#"^(?<version>\d+\.\d+\.\d+)$"# require-asset=#true
-        default-version "0.16.9"
+        default-version "0.17.6"
         pin line "pyproject.toml" #"^\s*"ruff==(?<version>\d+\.\d+\.\d+)""#
-        pin "0.16.9"
+        pin "0.17.6"
         // ruff keeps what it read of each file, keyed by the file's
         // modification time and the settings in effect, and reads only
         // what changed: per checkout, outside the tree.
@@ -40,7 +40,7 @@ profile python layer=ecosystem {
         version "uv" "--version" match=#"uv (?<version>\d+\.\d+\.\d+)"#
         versions git "https://github.com/astral-sh/uv" \
                 tag=#"^(?<version>\d+\.\d+\.\d+)$"# require-asset=#true
-        default-version "0.11.32"
+        default-version "0.13.10"
         // Another Python's home would run its standard library; a
         // task never sees the caller's environment or module path, and
         // the caller's own uv keeps them.
@@ -324,7 +324,7 @@ profile python layer=ecosystem {
         version "python3" "--version" match=#"Python (?<version>\d+\.\d+\.\d+)"#
         versions git "https://github.com/python/cpython" \
                 tag=#"^v(?<version>\d+\.\d+\.\d+)$"#
-        default-version "3.13.1"
+        default-version "3.15.2"
         // Another Python's home would run its standard library; a
         // task never sees the caller's module path or environment, and
         // the caller's own python keeps them.
@@ -385,8 +385,8 @@ profile python layer=ecosystem {
         version "ty" "--version" match=#"ty (?<version>\d+\.\d+\.\d+)"#
         versions git "https://github.com/astral-sh/ty" \
                 tag=#"^(?<version>\d+\.\d+\.\d+)$"# require-asset=#true
-        default-version "0.0.103"
-        pin "0.0.103"
+        default-version "0.0.110"
+        pin "0.0.110"
         provide host
         provide recipe {
             fetch "https://github.com/astral-sh/ty/releases/download/{version}/ty-{triple}.tar.gz" {
@@ -406,7 +406,7 @@ profile python layer=ecosystem {
         env PIXI_NO_UPDATE_CHECK "1"
         version "pixi" "--version" match=#"pixi (?<version>\d+\.\d+\.\d+)"#
         versions git "https://github.com/prefix-dev/pixi" require-asset=#true
-        default-version "0.84.2"
+        default-version "0.85.0"
         pin toml "pixi.toml" "workspace.requires-pixi" range=#true
         prune ".pixi"
         cache packages env=PIXI_CACHE_DIR scope=user
@@ -434,7 +434,7 @@ profile python layer=ecosystem {
         version "poetry" "--version" match=#"version (?<version>\d+\.\d+\.\d+)"#
         versions git "https://github.com/python-poetry/poetry" \
                 tag=#"^(?<version>\d+\.\d+\.\d+)$"#
-        default-version "2.5.1"
+        default-version "2.5.2"
         pin line ".poetry-version" #"^\s*(?<version>\d+\.\d+\.\d+)\s*$"#
         prune ".venv"
         cache packages env=POETRY_CACHE_DIR scope=user

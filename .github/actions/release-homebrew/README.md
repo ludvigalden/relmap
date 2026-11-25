@@ -8,7 +8,7 @@ the release's GitHub assets, so the GitHub release must be published
 
 ```yaml
 - id: app
-  uses: actions/create-github-app-token@v1
+  uses: actions/create-github-app-token@v3
   with:
     app-id: ${{ vars.TAP_APP_ID }}
     private-key: ${{ secrets.TAP_APP_KEY }}

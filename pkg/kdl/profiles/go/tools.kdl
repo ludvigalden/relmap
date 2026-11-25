@@ -35,7 +35,7 @@ profile go layer=ecosystem {
         // first release without its .0.
         versions git "https://github.com/golang/go" \
                 tag=#"^go(?<version>\d+\.\d+(?:\.\d+)?)$"#
-        default-version "1.26.1"
+        default-version "1.27.4"
         // Another toolchain's tree would run another go than the pin
         // says.
         env-drop GOROOT
@@ -67,8 +67,8 @@ profile go layer=ecosystem {
         about "A stricter gofmt"
         version "gofumpt" "--version" match=#"v(?<version>\d+\.\d+\.\d+)"#
         versions git "https://github.com/mvdan/gofumpt" require-asset=#true
-        default-version "0.9.1"
-        pin "0.9.1"
+        default-version "0.12.0"
+        pin "0.12.0"
         provide host
         provide recipe {
             fetch "https://github.com/mvdan/gofumpt/releases/download/v{version}/gofumpt_v{version}_{os}_{arch}" \
@@ -495,8 +495,8 @@ profile go layer=ecosystem {
         needs go.go
         version "mockery" "version" match=#"v?(?<version>\d+\.\d+\.\d+)"#
         versions git "https://github.com/vektra/mockery" require-asset=#true
-        default-version "3.9.1"
-        pin "3.9.1"
+        default-version "3.9.2"
+        pin "3.9.2"
         provide host
         provide recipe {
             fetch "https://github.com/vektra/mockery/releases/download/v{version}/mockery_{version}_{os}_{arch}.tar.gz" {
@@ -624,8 +624,8 @@ profile go layer=ecosystem {
         version "govulncheck" "-version" \
                 match=#"Scanner: govulncheck@v(?<version>\d+\.\d+\.\d+)"#
         versions git "https://go.googlesource.com/vuln"
-        default-version "1.9.0"
-        pin "1.9.0"
+        default-version "1.10.0"
+        pin "1.10.0"
         provide host
         provide recipe {
             run "go" "install" "golang.org/x/vuln/cmd/govulncheck@v{version}" {

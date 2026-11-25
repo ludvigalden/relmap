@@ -1,2 +1,2 @@
-Scanner: govulncheck@v1.9.0
+Scanner: govulncheck@v1.10.0
 DB: https://vuln.go.dev

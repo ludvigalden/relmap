@@ -98,6 +98,7 @@ const FILES: &[(&str, &str)] = embed![
     "profiles/terraform/profile.kdl",
     "profiles/terraform/tools.kdl",
     "profiles/utilities/tools.kdl",
+    "profiles/webprobe/tools.kdl",
     "profiles/wasm/profile.kdl",
     "profiles/wasm/tools.kdl",
     "profiles/zig/profile.kdl",

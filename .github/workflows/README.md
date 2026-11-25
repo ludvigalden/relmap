@@ -134,7 +134,7 @@ credentials, a template.
 | the workflow's own | the caller's checkout, decide's run query, reading tags, ghcr.io | `github.token`                                                                                |
 
 Each job mints its App tokens itself, with
-`actions/create-github-app-token@v2`, asking only for what the job
+`actions/create-github-app-token@v3`, asking only for what the job
 uses, whenever `app-id` (or the variable `RELMAP_APP_ID`) is set; the
 key is the Actions secret `RELMAP_APP_KEY`, the organization's or the
 repository's. For that, the App must be

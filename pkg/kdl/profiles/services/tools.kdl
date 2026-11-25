@@ -69,7 +69,7 @@ profile services layer=ecosystem {
         about "OpenFGA, the authorization server"
         version "openfga" "version" match=#"(?<version>\d+\.\d+\.\d+)"#
         versions git "https://github.com/openfga/openfga" require-asset=#true
-        default-version "1.22.1"
+        default-version "1.23.0"
         provide host
         provide recipe {
             size "22MB"
@@ -141,7 +141,7 @@ profile services layer=ecosystem {
         about "Traefik, the reverse proxy"
         version "traefik" "version" match=#"Version:\s+(?<version>\d+\.\d+\.\d+)"#
         versions git "https://github.com/traefik/traefik" require-asset=#true
-        default-version "3.7.19"
+        default-version "3.8.0"
         provide host
         provide recipe {
             size "51MB"

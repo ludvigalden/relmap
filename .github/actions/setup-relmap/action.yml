@@ -135,7 +135,7 @@ runs:
     # run saves under a key of its own, per job, and restores the newest
     # of the same job and tools, else of the same job, else of any.
     - if: inputs.cache == 'true' && inputs.save-cache == 'true'
-      uses: actions/cache@v4
+      uses: actions/cache@v6
       with:
         path: |
           ${{ steps.plan.outputs.store }}/v1/cache
@@ -154,7 +154,7 @@ runs:
 
           ${{ inputs.cache-prefix }}-build-${{ steps.plan.outputs.target }}-
     - if: inputs.cache == 'true' && inputs.save-cache != 'true'
-      uses: actions/cache/restore@v4
+      uses: actions/cache/restore@v6
       with:
         path: |
           ${{ steps.plan.outputs.store }}/v1/cache
@@ -178,12 +178,12 @@ runs:
     # hit builds and downloads nothing. A release's is saved whatever
     # save-cache says.
     - if: inputs.cache == 'true' && (steps.plan.outputs.mode == 'release' || inputs.save-cache == 'true')
-      uses: actions/cache@v4
+      uses: actions/cache@v6
       with:
         path: ${{ steps.plan.outputs.bin-dir }}
         key: ${{ steps.plan.outputs.bin-key }}
     - if: inputs.cache == 'true' && steps.plan.outputs.mode != 'release' && inputs.save-cache != 'true'
-      uses: actions/cache/restore@v4
+      uses: actions/cache/restore@v6
       with:
         path: ${{ steps.plan.outputs.bin-dir }}
         key: ${{ steps.plan.outputs.bin-key }}
@@ -215,7 +215,7 @@ runs:
     # new key.
     - id: tools-save
       if: inputs.cache == 'true' && inputs.save-cache == 'true'
-      uses: actions/cache@v4
+      uses: actions/cache@v6
       with:
         path: |
           ${{ steps.plan.outputs.store }}/v1/entries
@@ -229,7 +229,7 @@ runs:
           ${{ inputs.cache-prefix }}-tools-${{ steps.plan.outputs.target }}-
     - id: tools-restore
       if: inputs.cache == 'true' && inputs.save-cache != 'true'
-      uses: actions/cache/restore@v4
+      uses: actions/cache/restore@v6
       with:
         path: |
           ${{ steps.plan.outputs.store }}/v1/entries
