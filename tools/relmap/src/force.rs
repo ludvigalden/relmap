@@ -104,20 +104,8 @@ impl Slot {
             "component": self.component,
             "changes": changes,
         });
-        if let Some(parent) = self.path.parent() {
-            std::fs::create_dir_all(parent)?;
-        }
-        let mut temporary = self.path.as_os_str().to_owned();
-        temporary.push(".relmap-tmp");
-        let temporary = PathBuf::from(temporary);
         let bytes = diagnostics::json::pretty(&document).map_err(io::Error::other)?;
-        if let Err(error) =
-            std::fs::write(&temporary, bytes).and_then(|()| std::fs::rename(&temporary, &self.path))
-        {
-            let _ = std::fs::remove_file(&temporary);
-            return Err(error);
-        }
-        Ok(())
+        crate::paths::write_replacing(&self.path, bytes.as_bytes())
     }
 
     pub(crate) fn clear(&self) -> io::Result<()> {

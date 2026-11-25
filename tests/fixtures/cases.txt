@@ -19249,6 +19249,17 @@ case files-write
     written .editorconfig scenarios/oracles/editorconfig
     file-holds pkgs/two/pkg.json "name": "two"
 
+# A file written again keeps the mode it has: an owned script stays
+# executable.
+case files-write-keeps-mode
+    kind program
+    fixture files/base
+    layer files/mode
+    run sh mode.sh
+    exit 0
+    stdout wrote .stamp
+    stdout mode kept
+
 # Once written, every file is current.
 case files-check-after-write
     kind relmap
