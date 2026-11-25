@@ -62,3 +62,29 @@ case fixture-crate-manifest-is-input-data kind=relmap {
         stdout "file tests/fixtures/codegen/demo/Cargo.toml class rust-manifest part - components [] workspaces [] inputs [codegen-fixtures]"
     }
 }
+
+case decide-unreleased-code-json kind=relmap {
+    overlay "sealed-releases"
+    layer "valid/decide-unreleased-code"
+    in-history
+    remote-tags "fixtures/tags.txt"
+    step "relmap" "map"
+    run "decide" "--branch" "main" "--json"
+    exit 1
+    errors
+    json "expected/decide-unreleased-code.json"
+}
+
+// Nothing is delivered, so nothing is published; decide says a release
+// record is wanted on every channel of the line.
+case release-undelivered-decide kind=relmap {
+    overlay "unknown-undeclared"
+    layer "valid/release-undelivered"
+    in-history
+    remote-tags "fixtures/tags.txt"
+    run "decide" "--branch" "main"
+    exit 1
+    stdout "decision notify stable none version 1.0.0 tag notify-v1.0.0 reason unreleased changes need a release record pending 1"
+    stdout "decision notify rc none version null reason unreleased changes need a release record pending 1"
+    stdout-lacks "decision notify stable release"
+}

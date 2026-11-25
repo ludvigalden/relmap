@@ -95,3 +95,10 @@ case roots-refused-other kind=relmap {
     exit 2
     stderr "unexpected argument '--roots'"
 }
+
+// Two `*` are refused: a layout two levels deep is two patterns.
+case roots-pattern-two-stars kind=relmap {
+    run "tools" "list" "--roots" "%tree%/*/*"
+    exit 2
+    stderr "a pattern holds exactly one *, which never crosses a /"
+}

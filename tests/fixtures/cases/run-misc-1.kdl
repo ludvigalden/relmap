@@ -278,3 +278,16 @@ case run-code-no-tasks kind=relmap {
     errors "RELMAP-EXE019"
     stdout "\"state\":\"vacuous\",\"cause\":\"no-tasks\",\"exit\":3"
 }
+
+case run-interrupt-term kind=relmap {
+    layer "run/interrupt"
+    signal "TERM" "started.marker"
+    settle 1.5
+    run "check"
+    exit 3
+    errors "RELMAP-EXE018"
+    stderr "demo.slow@.  check error          2     0"
+    stderr "partial (interrupted); exit 3"
+    no-file "late.marker"
+    no-files-below "%case%/tmp"
+}

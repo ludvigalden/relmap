@@ -33,3 +33,14 @@ case comments-local-vet {
     errors "RELMAP-POL010"
     stderr "comments in map.local/ would change the limits on this machine alone"
 }
+
+// Script and data comments are unlimited until the map limits a kind;
+// a script's interpreter line is no comment.
+case comments-script-kind {
+    overlay "script-limited"
+    run "check" "--only" "comments"
+    exit 1
+    stderr "scripts/run.sh:2: a script comment block of 4 line(s) and 300 character(s) is over its limits (250 character(s), 5 line(s))"
+    stderr-lacks "data/conf.toml:"
+    stderr "7 error(s)"
+}

@@ -109,3 +109,23 @@ case commit-policy-floor-aside-from-head-refused {
     stderr "RELMAP-COMMIT009"
     stderr "the floor side names a commit HEAD does not descend from"
 }
+
+// Conventional subjects pass, scoped and scopeless, over the window the
+// floor names.
+case commit-policy-conventional-subjects-pass {
+    overlay "policy"
+    step "git" "commit" "-q" "-F" "variants/base-ok.txt"
+    step "git" "switch" "-c" "work"
+    step "stub" "write" "variants/track.txt" "two"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-F" "variants/ok.txt"
+    step "stub" "write" "variants/track.txt" "three"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-F" "variants/scopeless.txt"
+    run "check"
+    exit 0
+    stderr "commits          check clean"
+    stderr "2 commit(s) since"
+    stderr "(the floor)"
+    stderr-lacks "RELMAP-COMMIT"
+}

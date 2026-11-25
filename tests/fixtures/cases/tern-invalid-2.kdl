@@ -480,3 +480,18 @@ case invalid-yank-unsealed {
     errors "RELMAP-REL005"
     stderr "release tern 0.4.0-rc.2 is yanked but not sealed"
 }
+
+case invalid-run-forms {
+    layer "invalid/run-vet-forms"
+    run "vet" "map"
+    exit 1
+    errors "RELMAP-RUN009" "RELMAP-RUN009" "RELMAP-RUN009" "RELMAP-RUN009" "RELMAP-RUN009" "RELMAP-RUN009" "RELMAP-RUN009" "RELMAP-RUN009"
+    stderr "action tern.formless has neither a check nor a run form"
+    stderr "action tern.lint-by-run has no check form"
+    stderr "action tern.lint-by-run has a run form"
+    stderr "action tern.test-by-check has no run form"
+    stderr "action tern.build-with-fix has a fix form; only a format or lint action fixes"
+    stderr "action tern.lint-with-outputs declares outputs; only a generate action owns files"
+    stderr "action tern.units-attached declares attach; only an action on the repository is attached to units"
+    stderr "action tern.bare-outcome writes an outcome of its check form with neither exit nor match"
+}

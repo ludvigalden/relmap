@@ -26,4 +26,6 @@ table parsers {
     row lint-findings only=php.php-lint rec=lint-findings stub-tools="%tree%/rec/lint-findings:%tree%/rec/versions"
     // php.mago-format: the dry run's diff headers, and a parse error.
     row magofmt-findings only=php.mago-format rec=magofmt-findings stub-tools="%tree%/rec/mago-format-findings:%tree%/rec/versions"
+    // php.mago-lint: SARIF, absolute file URIs made relative.
+    row magolint-findings only=php.mago-lint rec=magolint-findings stub-tools="%tree%/rec/mago-lint-findings:%tree%/rec/versions"
 }
