@@ -100,9 +100,10 @@ fn read_plan(path: &Path) -> Result<Value, Exit> {
 /// fetched; `None` when the remote has no such branch.
 fn remote_branch(root: &Path, remote: &str, branch: &str) -> Result<Option<String>, String> {
     let reference = format!("refs/heads/{branch}");
-    let output = std::process::Command::new("git")
+    // Through the one git command relmap runs: never waiting on a
+    // credential prompt, its messages in one locale.
+    let output = crate::git::command(root)
         .args(["ls-remote", "--", remote, &reference])
-        .current_dir(root)
         .stdin(std::process::Stdio::null())
         .output()
         .map_err(|error| format!("cannot run git: {error}"))?;

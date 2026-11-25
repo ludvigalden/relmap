@@ -3404,6 +3404,18 @@ case hook-pre-commit-first-commit
     stdout hook pre-commit: ok
     stderr-lacks HEAD names no commit
 
+# A commit that adds a file whose name is not UTF-8 is read all the
+# same: coverage judges the history around it.
+case coverage-non-utf8-path
+    kind relmap
+    fixture valid/no-releases-dir
+    layer changes/latin1-path
+    step sh latin1.sh
+    run coverage
+    exit 0
+    stdout coverage verdict=pass
+    stderr-lacks non-UTF-8
+
 # Every hook needs git: without it each fails closed, naming git.
 case hook-pre-commit-without-git
     kind relmap

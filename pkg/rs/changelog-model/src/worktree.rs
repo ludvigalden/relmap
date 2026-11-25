@@ -26,10 +26,8 @@ pub fn staged(root: &Path) -> Result<(Vec<Staged>, Probe), GitError> {
         &["diff", "--cached", "--name-status", "--no-renames", "-z"],
         b"",
     )?;
-    let text = String::from_utf8(output).map_err(|_| GitError::Output {
-        command: DIFF_CACHED.to_owned(),
-        detail: "non-UTF-8 output".to_owned(),
-    })?;
+    // A staged path that is not UTF-8 is read with its bytes replaced.
+    let text = String::from_utf8_lossy(&output);
     let mut fields = text.split('\0').filter(|field| !field.is_empty());
     let mut found = Vec::new();
     while let Some(status) = fields.next() {
