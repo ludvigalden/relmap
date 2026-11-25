@@ -16761,7 +16761,7 @@ case libs-rust-eco-configure
     step stub link %case%/bin cargo rustfmt cargo-clippy
     run run rust.cargo-run --json -- --version
     exit 3
-    stdout "cause":"tool-pin-mismatch","detail":"rust.cargo: host: it is 1.97.0, the pin wants 1.96.0; hint: rust.cargo: rustup toolchain install 1.96.0 --profile minimal --component rustfmt --component clippy"
+    stdout "cause":"tool-pin-mismatch","detail":"rust.cargo: host: it is 1.100.0, the pin wants 1.96.0; hint: rust.cargo: rustup toolchain install 1.96.0 --profile minimal --component rustfmt --component clippy"
 
 # A name the listing neither knows as an alias nor as latest or stable
 # (a channel such as nightly) is not resolved against the listed
