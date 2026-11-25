@@ -1,0 +1,20 @@
+change webprobe-browser-library {
+    summary "Take webprobe's browsers from the store with the webprobe library"
+    category added
+    impact public
+    touches "context" "input:library" "tools/relmap"
+    commit "ebba417af57909e598e5520884583753b2ad1e04"
+    detail """
+        A repository that runs webprobe had each install root download its own \
+        browsers, none recorded in the lock. The new \
+        $relmap/profiles/webprobe/tools.kdl declares webprobe.lightpanda (1.0.4) and \
+        webprobe.chrome (Chrome for Testing 156.0.8078.73), the builds webprobe 0.2.0 \
+        pins, each fetched into the store with the digests webprobe's manifest pins \
+        written per platform, so one checked copy serves every repository on the host \
+        and the local lock records each file with origin=pinned. Another pin has no \
+        recipe, and neither browser is taken from the host. webprobe.webprobe is taken \
+        from the host. An action hands the builds to webprobe with needs-tool and env \
+        WEBPROBE_LIGHT_BINARY "{tool.lightpanda}" and WEBPROBE_BROWSER_PATH \
+        "{tool.chrome}", webprobe's own override spellings.
+        """
+}
