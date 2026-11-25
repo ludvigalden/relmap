@@ -1,0 +1,14 @@
+change plan-run-arguments {
+    summary "plan run takes the action's arguments after --, as run does"
+    category fixed
+    impact public
+    touches "context" "tools/relmap"
+    commit "9f05d19464488308983b72a9ebce3b927be28889"
+    detail """
+        relmap plan run NS.NAME -- ARGS read the arguments after -- as paths, so a \
+        flag among them was refused as a path that does not exist (RELMAP-REQ002). \
+        They are now appended to the action's command line as relmap run appends them, \
+        and the plan shows them in the task's command and argv. For the other verbs, \
+        what follows -- stays paths.
+        """
+}
