@@ -1955,7 +1955,7 @@ impl Store {
             }
         };
         let cached = cache_path(&digest);
-        let staged = downloads.join(format!(".{}.{name}", std::process::id()));
+        let staged = downloads.join(format!(".{}.{name}", crate::store::writer()));
         fs::copy(&dest, &staged)
             .and_then(|_| fs::rename(&staged, &cached))
             .map_err(|e| io_failed("download cache", e))?;

@@ -1815,6 +1815,15 @@ pub fn checkout_cache(
     Ok(dir)
 }
 
+/// A name no other writer of this process or of another has: the
+/// process and a count of its own, so that two threads resolving tools
+/// at once never stage through one file.
+pub(crate) fn writer() -> String {
+    static WRITES: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let write = WRITES.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    format!("{}.{write}", std::process::id())
+}
+
 /// Writes `checkout`'s path to `marker`, unless it holds it already.
 pub fn record_checkout(marker: &Path, checkout: &Path) -> std::io::Result<()> {
     let text = format!("{}\n", checkout.display());
@@ -1823,10 +1832,8 @@ pub fn record_checkout(marker: &Path, checkout: &Path) -> std::io::Result<()> {
     }
     // A name of this writer's own: tasks of one run record the same
     // checkout at once.
-    static WRITES: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
-    let write = WRITES.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     let mut temporary = marker.as_os_str().to_owned();
-    temporary.push(format!(".{}.{write}", std::process::id()));
+    temporary.push(format!(".{}", writer()));
     fs::write(&temporary, &text)?;
     fs::rename(&temporary, marker)
 }

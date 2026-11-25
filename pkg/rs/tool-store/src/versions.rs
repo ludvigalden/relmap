@@ -601,7 +601,7 @@ impl Store {
             .map_err(|e| Fail::hard(Failure::InstallFailed, format!("staging: {e}")))?;
         let out = tmp.join(format!(
             "doc.{}.{}",
-            std::process::id(),
+            crate::store::writer(),
             crate::hash::blake3_text(url).get(..12).unwrap_or("x")
         ));
         let result = self.download(tool, &crate::recipe::mirrored(self, url), &out);
