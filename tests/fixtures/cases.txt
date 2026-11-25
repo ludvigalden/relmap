@@ -17906,7 +17906,8 @@ case libs-kubernetes-helm-run-without-kubeconfig
 
 # An action of the repository that declares no secret does not receive
 # an exported KUBECONFIG: helm-deploy and the cluster clients declare
-# it, so it is withheld from every other task, and the note names it.
+# it, so it is withheld from every other task, and the note names it,
+# wherever the caller's own credential variables sort it in the list.
 case libs-kubernetes-run-withheld-kubeconfig
     kind relmap
     fixture run/libs/kubernetes
@@ -17918,7 +17919,7 @@ case libs-kubernetes-run-withheld-kubeconfig
     stdout HOME=%case%/home
     stdout-lacks exported-kubeconfig
     stderr from the tasks that do not declare them:
-    stderr KUBECONFIG; --env-allow NAME passes one
+    stderr KUBECONFIG
 
 # An action of the repository that declares KUBECONFIG itself receives
 # an exported one, masked where relmap shows the value, and nothing is
