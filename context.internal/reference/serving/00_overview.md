@@ -1,10 +1,12 @@
 # Serving tools to the programs that need them
 
-Status: **design, revision 2.** A1 to A7 are built on the branch of
-draft PR #56 (`75_built.md` says what, and the details the building
-settled); A8 and A9 stay deferred. The owner's rulings
-(`90_open-questions.md`) are still pending: what was built takes each
-recommendation. It is independent of `../proposal/` and builds on what
+Status: **design, revision 2, ruled.** A1 to A8 are built on the
+branch of draft PR #56 (`75_built.md` says what, and the details the
+building settled); A9 stays deferred. The owner ruled on 2026-11-25
+(`90_open-questions.md`): four recommendations as built, and four
+exceptions, now built too (content keys for every download-only recipe
+of a map, preferring what is installed for a map's ranges, the
+per-serve check by metadata, and A8 now). It is independent of `../proposal/` and builds on what
 `../environments/` built (E2's `tools path`, E6's records).
 
 ## The problem
@@ -81,6 +83,7 @@ this design removes:
 
 As in the other design trees:
 
+- **ruled** — the owner's ruling (`90_open-questions.md`).
 - **recommended** — a position awaiting the owner's ruling.
 - **deferred** — no consumer needs it yet; the trigger is stated.
 - **verified** — read in the code or observed by running the branch's
@@ -90,17 +93,17 @@ As in the other design trees:
 
 ## The changes
 
-| Change | What                                                                     | Mark        | File              |
-| ------ | ------------------------------------------------------------------------ | ----------- | ----------------- |
-| A1     | a carried library: a run library a program passes to relmap              | recommended | `20_declaring.md` |
-| A2     | `accept`, `versions recipes` and `bytes` in a tool declaration           | recommended | `20_declaring.md` |
-| A3     | resolving a served request: locked, then installed, then listed          | recommended | `30_resolving.md` |
-| A4     | no trust on first use, a mark of every file, a check at every serve      | recommended | `40_integrity.md` |
-| A5     | entries of served tools keyed by what they hold, not by who declared it  | recommended | `30_resolving.md` |
-| A6     | `tools path` serves `NS.TOOL@RANGE` from a carried library, with records | recommended | `50_serving.md`   |
-| A7     | a task given `{relmap}` is given the run's store too                     | recommended | `50_serving.md`   |
-| A8     | `carries-library`: a map reaches a tool's carried library                | deferred    | `20_declaring.md` |
-| A9     | `file` beside `bin`: a served path that is no executable                 | deferred    | `20_declaring.md` |
+| Change | What                                                                        | Mark     | File              |
+| ------ | --------------------------------------------------------------------------- | -------- | ----------------- |
+| A1     | a carried library: a run library a program passes to relmap                 | ruled    | `20_declaring.md` |
+| A2     | `accept`, `versions recipes` and `bytes` in a tool declaration              | ruled    | `20_declaring.md` |
+| A3     | resolving a request, and a map's range: locked, then installed, then listed | ruled    | `30_resolving.md` |
+| A4     | no trust on first use, a mark of every file, a check at every serve         | ruled    | `40_integrity.md` |
+| A5     | entries of download-only recipes keyed by what they hold                    | ruled    | `30_resolving.md` |
+| A6     | `tools path` serves `NS.TOOL@RANGE` from a carried library, with records    | ruled    | `50_serving.md`   |
+| A7     | a task given `{relmap}` is given the run's store too                        | ruled    | `50_serving.md`   |
+| A8     | `carries-library`: a map reaches a tool's carried library                   | ruled    | `20_declaring.md` |
+| A9     | `file` beside `bin`: a served path that is no executable                    | deferred | `20_declaring.md` |
 
 `60_fit.md` says, change by change, what is reused and what is new.
 `70_migration.md` is what happens to #54, what webprobe adds and what

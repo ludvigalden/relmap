@@ -130,7 +130,7 @@ The two shapes a consumer can declare, with what they cost:
 
 ## Reaching a carried library from a map
 
-### A8. `carries-library` — deferred
+### A8. `carries-library` — ruled: built now
 
 A map that wants `relmap tools install` to fetch a program's served
 tools ahead of time (a CI image, an offline laptop), or wants to narrow
@@ -155,12 +155,14 @@ tools are then the map's tools for `tools install`, `tools doctor`,
 `tools list`, `configure` and the lock, and the map's `configure`
 of one of them may set a `pin` inside `accept` and nothing else.
 
-Deferred: a closed set needs no narrowing (the map pins the program,
-and the program's version fixes the builds), and webprobe's own
-`browsers install` can prefetch by asking relmap (`70_migration.md`).
-The trigger is the first consumer with an open range whose repository
-wants a version narrower than the consumer accepts, or a CI image that
-must prefetch without running the consumer.
+Revision 2 deferred it, since a closed set needs no narrowing and
+webprobe's own `browsers install` can prefetch by asking relmap; the
+owner ruled it built now (`90_open-questions.md`, 8). As built, the
+node names the profile too (`carries-library "relmap-library"
+profile="webprobe-browsers"`), so `vet map` knows which `configure` are
+a carried tool's without running the program, and the map's tools
+verbs have the carried tools as a request is served, so `tools install`
+prefetches the entry a later request is served (`75_built.md`).
 
 ### Not taken: imports from outside the repository
 

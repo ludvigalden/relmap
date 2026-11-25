@@ -27,7 +27,7 @@ The **effective range** of a request is the intersection of:
 
 1. the tool's `accept` in the carried library (absent: `*`);
 2. the request's `@RANGE` (absent: `*`);
-3. inside a root whose map narrows the tool (A8, deferred), the map's
+3. inside a root whose map narrows the tool (A8), the map's
    pin.
 
 An empty intersection is refused before anything is listed or fetched:
@@ -175,6 +175,22 @@ for that version (a small file, kept in the download cache by its
 URL, under `downloads/lists/`); offline, the kept list is read again, so
 an entry is confirmed only against the list it was keyed by.
 
-Limited to served tools here: applying it to every fetch-only recipe
-of a map would re-key existing entries once, and is a question for the
-owner (`90_open-questions.md`).
+Revision 2 limited this to served tools. The owner ruled it for every
+download-only recipe of a map too (`90_open-questions.md`, 3): a
+recipe that only fetches and unpacks, each download with a digest
+known before it is fetched, is keyed by those digests, its unpacking,
+its bins and its version probe, under `entries/shared/`; a recipe that
+runs a step, requires a tool, reads inputs or trusts a download on
+first use keeps its declaration's key. Entries and locks written under
+the old key are read too, and an entry moves to its content key when
+it is next installed (`75_built.md`).
+
+## A map's range prefers what is installed
+
+The owner ruled the rule above for a map's own tools too
+(`90_open-questions.md`, 4): a range pin the local lock does not
+record resolves to the newest version in range of which the store
+holds a complete entry the declaration would make, and only then to
+the newest listed. `--refresh` lists anew, `--frozen` holds the lock,
+and a pin that is one version resolves to that version as before. Two
+repositories that allow `^1.2` a month apart then share one entry.

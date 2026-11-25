@@ -70,7 +70,8 @@ size: a larger body is a mismatch, not a truncation.
 ### The mark of a served entry
 
 When a served entry is completed, its mark records, for **every**
-regular file under the entry: the path, the size and the SHA-256; and
+regular file under the entry: the path, the size, the SHA-256, the
+inode, and the modification and change times; and
 for each download, the URL, its digest, its size and the digest's
 origin. A served entry holding a symlink that leaves the entry, or a
 special file, is not completed (`RELMAP-TOOL008`).
@@ -81,8 +82,12 @@ Before a path is printed:
 
 - each served path (each `bin` of the request) is rehashed in full and
   compared with the mark, size and SHA-256;
-- every other file of the entry is compared with the mark by size, and
-  no file is missing or added;
+- every other file of the entry is compared with the mark by size,
+  inode, modification time and change time, and rehashed in full when
+  any of them differs (ruled, `90_open-questions.md`, 5: an ordinary
+  process cannot set a change time, so an edit that puts the size and
+  the modification time back is still found); no file is missing or
+  added;
 - a failure rebuilds the entry once from the download cache (or the
   network, unless `--offline`), as a run does; a second failure is
   `RELMAP-TOOL007`, and nothing is served.
@@ -105,9 +110,10 @@ largest, Chrome for Testing 156's `chrome` in #54's store entry, is
 302,742,856 bytes, and its SHA-256 took 0.26 s here with the file in
 the page cache and the CPU's SHA extensions (1.3 s cold, through
 `sha256sum`), beside a browser launch of seconds. That entry holds 301
-files and 405 MB; hashing all of it on every serve is `--verify full`
-and `store verify`, and whether it should be the default is a question
-for the owner (`90_open-questions.md`).
+files and 405 MB; hashing all of it on every serve is `--verify full`,
+and on demand `store verify`, which rehashes whole copies. The owner
+ruled the default as above: the served paths in full, the rest by
+their metadata (`90_open-questions.md`, 5).
 
 ### What relmap never does
 

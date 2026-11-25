@@ -35,7 +35,7 @@ is listed below, and nothing else is.
 | A5     | the content key of a served entry                                                                                                                | `tool-store` key              |
 | A6     | `NS.TOOL@RANGE` requests; a root found or not; all-or-nothing output; the record's added fields; the hold file and `gc`'s respect for it         | CLI, records, `maint.rs`      |
 | A7     | `RELMAP_STORE` for a task given `{relmap}`                                                                                                       | task environment              |
-| A8     | `carries-library` (deferred)                                                                                                                     | schema, resolution            |
+| A8     | `carries-library` on a tool or a `configure`, the profile it names; a carried tool's `configure` takes only `pin`                                | schema, resolution            |
 | A9     | `file` beside `bin` (deferred)                                                                                                                   | schema                        |
 
 New codes are numbered when built, after main's.

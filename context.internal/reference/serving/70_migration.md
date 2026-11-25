@@ -36,7 +36,7 @@ under A8 says `carries-library`.
 | 1    | relmap     | A2, A4 and A5 (schema, integrity, content key), then A1, A3, A6 and A7 (serving), with their `context/` pages and fixtures | any program can be served a checked path, from any directory            |
 | 2    | webprobe   | the carried library, the served source, doctor, install (below); released                                                  | `webprobe doctor`, runs and readiness probes all see the store's builds |
 | 3    | Stadga     | adopts (below); #54's library is deprecated                                                                                | the browser wiring leaves Stadga's map                                  |
-| 4    | relmap     | #54's library removed; A8 and A9 when their triggers come                                                                  | —                                                                       |
+| 4    | relmap     | #54's library removed; A9 when its trigger comes                                                                           | —                                                                       |
 
 Step 1's verification, as fixtures (the suite's conventions):
 
