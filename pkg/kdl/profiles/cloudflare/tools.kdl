@@ -26,7 +26,7 @@ profile cloudflare layer=ecosystem {
         version "wrangler" "--version" match=#"(?<version>\d+\.\d+\.\d+)"#
         versions json "https://registry.npmjs.org/wrangler" path="versions" \
                 alias-path="dist-tags" keys=#true
-        default-version "4.151.1"
+        default-version "4.168.0"
         pin line "package.json" #"^\s*"wrangler":\s*"[\^~]?(?<version>\d+\.\d+\.\d+)""#
         pin line "pnpm-workspace.yaml" \
                 #"^\s*['"]?wrangler['"]?:\s*['"]?[\^~]?(?<version>\d+\.\d+\.\d+)"#
@@ -58,7 +58,7 @@ profile cloudflare layer=ecosystem {
         version "cf" "--version" match=#"^(?<version>\d+\.\d+\.\d+\S*)"#
         versions json "https://registry.npmjs.org/cf" path="versions" \
                 alias-path="dist-tags" keys=#true
-        default-version "1.0.0-beta.32"
+        default-version "1.0.0-rc.5"
         pin line "package.json" #"^\s*"cf":\s*"[\^~]?(?<version>\d+\.\d+\.\d+\S*)""#
         provide host
         provide recipe {

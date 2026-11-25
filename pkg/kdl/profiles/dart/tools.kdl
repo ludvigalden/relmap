@@ -19,7 +19,7 @@ profile dart layer=ecosystem {
         versions json \
                 "https://storage.googleapis.com/storage/v1/b/dart-archive/o?delimiter=/&prefix=channels/stable/release/" \
                 tag=#"release/(?<version>\d+\.\d+\.\d+)/$"# path="prefixes[*]"
-        default-version "3.14.0"
+        default-version "3.14.1"
         env-drop PUB_CACHE
         prune ".dart_tool"
         cache pub env=PUB_CACHE scope=user
@@ -48,7 +48,7 @@ profile dart layer=ecosystem {
                 path="releases[*].version" {
             where "channel" equals="stable"
         }
-        default-version "3.50.0"
+        default-version "3.50.1"
         prune ".dart_tool" "build"
         provide host
         provide recipe when="os linux and arch x64" {

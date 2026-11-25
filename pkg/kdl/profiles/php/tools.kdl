@@ -39,7 +39,7 @@ profile php layer=ecosystem {
                 match=#"Composer version (?<version>\d+\.\d+\.\d+)"#
         versions git "https://github.com/composer/composer" \
                 tag=#"^(?<version>\d+\.\d+\.\d+)$"# require-asset=#true
-        default-version "2.11.2"
+        default-version "2.11.3"
         prune "vendor"
         cache packages env=COMPOSER_CACHE_DIR scope=user
         provide host
@@ -57,7 +57,7 @@ profile php layer=ecosystem {
         version "mago" "--version" match=#"mago (?<version>\d+\.\d+\.\d+)"#
         versions git "https://github.com/carthage-software/mago" \
                 tag=#"^(?<version>\d+\.\d+\.\d+)$"# require-asset=#true
-        default-version "1.59.0"
+        default-version "1.61.0"
         provide host
         provide recipe {
             fetch "https://github.com/carthage-software/mago/releases/download/{version}/mago-{version}-{triple}.tar.gz" {

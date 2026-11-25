@@ -27,7 +27,7 @@ profile cloud layer=ecosystem {
         version "aws" "--version" match=#"aws-cli/(?<version>\d+\.\d+\.\d+)"#
         versions git "https://github.com/aws/aws-cli" tag=#"^(?<version>2\.\d+\.\d+)$"# \
                 require-asset=#true
-        default-version "2.40.2"
+        default-version "2.42.3"
         provide host
         // The installer the archive carries lays the CLI out under the
         // prefix, its launcher a link to where it was laid out; the
@@ -72,7 +72,7 @@ profile cloud layer=ecosystem {
                 match=#"\"azure-cli\":\s*\"(?<version>\d+\.\d+\.\d+)\""#
         versions git "https://github.com/Azure/azure-cli" \
                 tag=#"^azure-cli-(?<version>\d+\.\d+\.\d+)$"#
-        default-version "2.92.0"
+        default-version "2.93.0"
         provide host
         // Linux has no release archive: the CLI is a Python package,
         // installed into a virtual environment of its own whose scripts
@@ -100,7 +100,7 @@ profile cloud layer=ecosystem {
         version "flyctl" "version" match=#"v(?<version>\d+\.\d+\.\d+)"#
         versions git "https://github.com/superfly/flyctl" \
                 tag=#"^v(?<version>\d{1,3}\.\d+\.\d+)$"# require-asset=#true
-        default-version "0.5.10"
+        default-version "0.5.17"
         provide host
         provide recipe {
             size "52MB"
@@ -130,7 +130,7 @@ profile cloud layer=ecosystem {
         versions json \
                 "https://dl.google.com/dl/cloudsdk/channels/rapid/components-2.json" \
                 path="version"
-        default-version "593.0.0"
+        default-version "594.0.1"
         provide host
         provide recipe {
             size "95MB"
@@ -172,7 +172,7 @@ profile cloud layer=ecosystem {
         env CHECKPOINT_DISABLE "1"
         version "packer" "version" match=#"Packer v(?<version>\d+\.\d+\.\d+)"#
         versions git "https://github.com/hashicorp/packer" require-asset=#true
-        default-version "1.16.2"
+        default-version "1.16.3"
         prune "packer_cache"
         cache plugins env=PACKER_PLUGIN_PATH scope=user
         provide host

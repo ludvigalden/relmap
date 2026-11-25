@@ -8,7 +8,7 @@ never builds, tags or publishes anything. relmap must be on `PATH`
 (`fetch-depth: 0`).
 
 ```yaml
-- uses: actions/checkout@v4
+- uses: actions/checkout@v7
   with:
     fetch-depth: 0
 - uses: ludvigalden/relmap/.github/actions/setup-relmap@main

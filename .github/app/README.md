@@ -114,7 +114,7 @@ this where it needs less: the release job mints its token with
 ```yaml
 - id: app
   if: vars.RELMAP_APP_ID != ''
-  uses: actions/create-github-app-token@v2
+  uses: actions/create-github-app-token@v3
   with:
     app-id: ${{ vars.RELMAP_APP_ID }}
     private-key: ${{ secrets.RELMAP_APP_KEY }}

@@ -23,7 +23,7 @@ Darwin) triple=$arch-apple-darwin ;;
 esac
 case "$1 $2" in
 "--version ")
-    echo "rustup 1.28.2 (e4f3ad6f8 2025-04-28)"
+    echo "rustup 1.29.3 (e4f3ad6f8 2025-04-28)"
     ;;
 "toolchain install")
     bin="$RUSTUP_HOME/toolchains/$3-$triple/bin"

@@ -18,7 +18,7 @@ profile containers layer=ecosystem {
         env DO_NOT_TRACK "1"
         version "dagger" "version" match=#"dagger v(?<version>\d+\.\d+\.\d+)"#
         versions git "https://github.com/dagger/dagger" require-asset=#true
-        default-version "0.21.11"
+        default-version "0.21.12"
         provide host
         provide recipe {
             size "1MB"

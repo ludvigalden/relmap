@@ -6,7 +6,7 @@ go to, once [release-mint](../release-mint/README.md) has minted the
 release's tag.
 
 ```yaml
-- uses: actions/setup-node@v4
+- uses: actions/setup-node@v7
   with:
     node-version: 22
     registry-url: https://registry.npmjs.org

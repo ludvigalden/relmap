@@ -15,7 +15,7 @@ repo demo {
     import "$relmap/profiles/rust/tools.kdl"
     area "pkg" "tools" "*.md"
     enable core.shell-lint core.prettier-format
-    configure rust.cargo { pin "1.94.1" }
+    configure rust.cargo { pin "1.100.0" }
 }
 ```
 

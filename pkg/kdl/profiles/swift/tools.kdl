@@ -21,7 +21,7 @@ profile swift layer=ecosystem {
                 match=#"Swift version (?<version>\d+\.\d+(?:\.\d+)?)"#
         versions git "https://github.com/swiftlang/swift" \
                 tag=#"^swift-(?<version>\d+\.\d+(?:\.\d+)?)-RELEASE$"#
-        default-version "6.4.2"
+        default-version "6.4.3"
         pin line ".swift-version" #"^\s*(?<version>\d+\.\d+(?:\.\d+)?)\s*$"#
         prune ".build" ".swiftpm"
         provide host
@@ -49,7 +49,7 @@ profile swift layer=ecosystem {
         about "xcodes, the Xcode installer (macOS)"
         version "xcodes" "version" match=#"(?<version>\d+\.\d+\.\d+)"#
         versions git "https://github.com/XcodesOrg/xcodes" require-asset=#true
-        default-version "2.2.0"
+        default-version "2.2.1"
         provide host
         provide recipe when="os macos" {
             fetch "https://github.com/XcodesOrg/xcodes/releases/download/{version}/xcodes.zip"

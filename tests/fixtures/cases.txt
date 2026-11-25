@@ -11974,7 +11974,7 @@ case libs-rust-check-target
     stdout "argv":["cargo","check","--locked","--keep-going","--all-targets","--message-format=json","--target","aarch64-apple-darwin","-p","broken","-p","good","-p","lint"]
     stdout "provenance":{"binary":"store:
     stdout "rule":"E0308"
-    file-holds %case%/log rustup toolchain install 1.97.0 --profile minimal --component clippy --component rustfmt --no-self-update\nrustup target add --toolchain 1.97.0 aarch64-apple-darwin\n
+    file-holds %case%/log rustup toolchain install 1.100.0 --profile minimal --component clippy --component rustfmt --no-self-update\nrustup target add --toolchain 1.100.0 aarch64-apple-darwin\n
     file-holds %case%/log cargo check --locked --keep-going --all-targets --message-format=json --target aarch64-apple-darwin -p broken -p good -p lint\n
 
 # Without the option rust.check runs as it always has: the host's cargo,
@@ -12010,7 +12010,7 @@ case libs-rust-check-target-repeated
     step chmod +x %case%/bin/rustup
     run check --only rust.check crates/good --option target=x86_64-apple-darwin --option target=aarch64-apple-darwin --json
     exit 0
-    file-holds %case%/log rustup target add --toolchain 1.97.0 aarch64-apple-darwin\n
+    file-holds %case%/log rustup target add --toolchain 1.100.0 aarch64-apple-darwin\n
     file-holds %case%/log --target aarch64-apple-darwin -p good\n
     file-lacks %case%/log x86_64-apple-darwin
 
@@ -12045,7 +12045,7 @@ case libs-rust-check-target-frozen
     step relmap check --only rust.check crates/good
     run check --only rust.check crates/good --frozen --option target=aarch64-apple-darwin
     exit 0
-    file-holds %case%/log rustup target add --toolchain 1.97.0 aarch64-apple-darwin\n
+    file-holds %case%/log rustup target add --toolchain 1.100.0 aarch64-apple-darwin\n
     file-holds map.local/tools.lock.kdl provenance="host:
     file-lacks map.local/tools.lock.kdl store:
 
@@ -13161,7 +13161,7 @@ case libs-web-biome-pin-schema
 case libs-web-node-major-pin
     kind relmap
     fixture run/libs/web
-    step stub subst .nvmrc 22 21
+    step stub subst .nvmrc 26 21
     env STUB_TOOLS %tree%/rec/versions
     env STUB_ROOT %tree%
     step stub link %case%/bin node
@@ -13178,7 +13178,7 @@ case libs-web-node-major-pin-default
     step stub link %case%/bin node
     run tools install node.node --offline
     exit 0
-    stdout tool node.node ok version 22.23.4
+    stdout tool node.node ok version 26.13.1
 
 # node.vitest: one task per configuration, from its directory; a
 # package that does not depend on vitest cannot run it, a skip. A test
@@ -16748,7 +16748,7 @@ case libs-rust-eco-cargo-run
     step stub link %case%/bin cargo rustfmt cargo-clippy
     run run rust.cargo-run -- --version
     exit 0
-    stdout cargo 1.97.0 (c980f4866 2026-06-30)
+    stdout cargo 1.100.0 (c980f4866 2026-06-30)
 
 # A repository's configure pins cargo and leaves only the host to
 # provide it: the host's 1.97.0 is not the pin, so the task is skipped.
@@ -16761,7 +16761,7 @@ case libs-rust-eco-configure
     step stub link %case%/bin cargo rustfmt cargo-clippy
     run run rust.cargo-run --json -- --version
     exit 3
-    stdout "cause":"tool-pin-mismatch","detail":"rust.cargo: host: it is 1.97.0, the pin wants 1.96.0; hint: rust.cargo: rustup toolchain install 1.96.0 --profile minimal --component rustfmt --component clippy"
+    stdout "cause":"tool-pin-mismatch","detail":"rust.cargo: host: it is 1.100.0, the pin wants 1.96.0; hint: rust.cargo: rustup toolchain install 1.96.0 --profile minimal --component rustfmt --component clippy"
 
 # A name the listing neither knows as an alias nor as latest or stable
 # (a channel such as nightly) is not resolved against the listed
@@ -16905,7 +16905,7 @@ case libs-node-pin-nvmrc-major
     step stub link %case%/bin node
     run run --offline node.node-run -- --version
     exit 0
-    stdout v22.23.4
+    stdout v26.13.1
 
 # Biome is pinned by the version the lockfile resolved, though the
 # manifest names a range.
@@ -17033,7 +17033,7 @@ case libs-python-extra-run
     step stub link %case%/bin python3
     run run python.python-run -- --version
     exit 0
-    stdout Python 3.13.1
+    stdout Python 3.15.2
 
 # ---- github: act and gh ----
 
@@ -17077,7 +17077,7 @@ case libs-github-gh-run
     step stub link %case%/bin gh
     run run github.gh-run -- --version
     exit 0
-    stdout gh version 2.104.0
+    stdout gh version 2.105.0
 
 # A repository's configure adds to gh's environment: every task of the
 # tool sees it.
@@ -17221,7 +17221,7 @@ case libs-bun-run
     step stub link %case%/bin bun
     run run bun.bun-run -- --version
     exit 0
-    stdout 1.4.4
+    stdout 1.4.5
 
 # A repository's configure replaces bun test's run form.
 case libs-bun-configure
@@ -32932,6 +32932,23 @@ case env-tools-shims-two-roots
     stdout b: rt 4.0.0
     stdout b extra: rt 4.0.0
     stdout top: rt 3.1.4
+
+# A tool relmap became keeps its own executables, run through a shim
+# from another root's directory, to the root it was resolved for and to
+# the environment it hands them: c's hrt runs hrt-extra and hrt in d at
+# c's version, as cargo runs rustc from a dependency's checkout under
+# the toolchain rustup chose. Another tool's name resolves where it is
+# run.
+case env-tools-shims-nested
+    kind program
+    fixture run/base
+    layer run/exec
+    run sh shim-nested.sh
+    exit 0
+    stdout d alone: hrt 2.0.0
+    stdout c's hrt, in d: hrt 1.0.0
+    stdout c's hrt, hrt in d: hrt 1.0.0
+    stdout c's hrt, another tool at the top: stub 1.2.3
 
 # Outside any root, and in a root whose map does not provide the name,
 # a shim runs the next executable of that name on PATH; with none it

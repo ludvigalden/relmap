@@ -169,7 +169,7 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           # Changelog coverage, the commit checks and the per-version
           # files read the commit graph and the tags.
@@ -179,14 +179,14 @@ jobs:
         # Where the App is not installed on relmap, the step says so and
         # the job reads relmap with RELMAP_READ_TOKEN or its own token.
         continue-on-error: true
-        uses: actions/create-github-app-token@v2
+        uses: actions/create-github-app-token@v3
         with:
           app-id: ${{ inputs.app-id || vars.RELMAP_APP_ID }}
           private-key: ${{ secrets.RELMAP_APP_KEY }}
           owner: ludvigalden
           repositories: relmap
           permission-contents: read
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           repository: ${{ job.workflow_repository }}
           ref: ${{ job.workflow_sha }}
@@ -266,7 +266,7 @@ jobs:
       object-store: ${{ steps.new.outputs.object-store }}
       homebrew-tap: ${{ steps.new.outputs.homebrew-tap }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           # decide reads the commit graph and the release tags.
           fetch-depth: 0
@@ -275,14 +275,14 @@ jobs:
         # Where the App is not installed on relmap, the step says so and
         # the job reads relmap with RELMAP_READ_TOKEN or its own token.
         continue-on-error: true
-        uses: actions/create-github-app-token@v2
+        uses: actions/create-github-app-token@v3
         with:
           app-id: ${{ inputs.app-id || vars.RELMAP_APP_ID }}
           private-key: ${{ secrets.RELMAP_APP_KEY }}
           owner: ludvigalden
           repositories: relmap
           permission-contents: read
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           repository: ${{ job.workflow_repository }}
           ref: ${{ job.workflow_sha }}
@@ -381,7 +381,7 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ matrix.release.build_commit }}
           fetch-depth: 0
@@ -390,14 +390,14 @@ jobs:
         # Where the App is not installed on relmap, the step says so and
         # the job reads relmap with RELMAP_READ_TOKEN or its own token.
         continue-on-error: true
-        uses: actions/create-github-app-token@v2
+        uses: actions/create-github-app-token@v3
         with:
           app-id: ${{ inputs.app-id || vars.RELMAP_APP_ID }}
           private-key: ${{ secrets.RELMAP_APP_KEY }}
           owner: ludvigalden
           repositories: relmap
           permission-contents: read
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           repository: ${{ job.workflow_repository }}
           ref: ${{ job.workflow_sha }}
@@ -436,7 +436,7 @@ jobs:
           stray="$(LC_ALL=C comm -23 <(echo "$written") <(echo "$RELEASE_FILES" | LC_ALL=C sort))"
           [ -z "$stray" ] || { echo "::error title=relmap build::$BUILD wrote files no artifact of $RELEASE_LINE $RELEASE_VERSION names: $(echo "$stray" | tr '\n' ' ')"; exit 1; }
           echo "built: $(echo "$written" | tr '\n' ' ')"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: relmap-files-${{ matrix.release.line }}-${{ matrix.release.version }}-${{ strategy.job-index }}
           path: ${{ runner.temp }}/relmap-release/*
@@ -469,14 +469,14 @@ jobs:
         # Where the App is not installed on relmap, the step says so and
         # the job reads relmap with RELMAP_READ_TOKEN or its own token.
         continue-on-error: true
-        uses: actions/create-github-app-token@v2
+        uses: actions/create-github-app-token@v3
         with:
           app-id: ${{ inputs.app-id || vars.RELMAP_APP_ID }}
           private-key: ${{ secrets.RELMAP_APP_KEY }}
           owner: ludvigalden
           repositories: relmap
           permission-contents: read
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           repository: ${{ job.workflow_repository }}
           ref: ${{ job.workflow_sha }}
@@ -490,7 +490,7 @@ jobs:
           releases: ${{ toJSON(matrix.release) }}
       - run: mkdir -p "$RUNNER_TEMP/release"
       - if: steps.ships.outputs.files != '0'
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           pattern: relmap-files-${{ matrix.release.line }}-${{ matrix.release.version }}-*
           path: ${{ runner.temp }}/release
@@ -500,7 +500,7 @@ jobs:
       # branch's), else RELMAP_RELEASE_TOKEN, else the workflow's own.
       - id: release-token
         if: (inputs.app-id || vars.RELMAP_APP_ID) != ''
-        uses: actions/create-github-app-token@v2
+        uses: actions/create-github-app-token@v3
         with:
           app-id: ${{ inputs.app-id || vars.RELMAP_APP_ID }}
           private-key: ${{ secrets.RELMAP_APP_KEY }}
@@ -553,14 +553,14 @@ jobs:
         # Where the App is not installed on relmap, the step says so and
         # the job reads relmap with RELMAP_READ_TOKEN or its own token.
         continue-on-error: true
-        uses: actions/create-github-app-token@v2
+        uses: actions/create-github-app-token@v3
         with:
           app-id: ${{ inputs.app-id || vars.RELMAP_APP_ID }}
           private-key: ${{ secrets.RELMAP_APP_KEY }}
           owner: ludvigalden
           repositories: relmap
           permission-contents: read
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           repository: ${{ job.workflow_repository }}
           ref: ${{ job.workflow_sha }}
@@ -573,13 +573,13 @@ jobs:
         with:
           releases: ${{ toJSON(matrix.release) }}
       - if: steps.ships.outputs.npm-registry == 'true'
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           pattern: relmap-files-${{ matrix.release.line }}-${{ matrix.release.version }}-*
           path: ${{ runner.temp }}/release
           merge-multiple: true
       - if: steps.ships.outputs.npm-registry == 'true'
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: lts/*
           registry-url: ${{ inputs.npm-registry }}
@@ -617,14 +617,14 @@ jobs:
         # Where the App is not installed on relmap, the step says so and
         # the job reads relmap with RELMAP_READ_TOKEN or its own token.
         continue-on-error: true
-        uses: actions/create-github-app-token@v2
+        uses: actions/create-github-app-token@v3
         with:
           app-id: ${{ inputs.app-id || vars.RELMAP_APP_ID }}
           private-key: ${{ secrets.RELMAP_APP_KEY }}
           owner: ludvigalden
           repositories: relmap
           permission-contents: read
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           repository: ${{ job.workflow_repository }}
           ref: ${{ job.workflow_sha }}
@@ -637,25 +637,25 @@ jobs:
         with:
           releases: ${{ toJSON(matrix.release) }}
       - if: steps.ships.outputs.oci-registry == 'true'
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           pattern: relmap-files-${{ matrix.release.line }}-${{ matrix.release.version }}-*
           path: ${{ runner.temp }}/release
           merge-multiple: true
       - if: steps.ships.outputs.oci-registry == 'true'
-        uses: imjasonh/setup-crane@v0.4
+        uses: imjasonh/setup-crane@v0.7
       - if: steps.ships.outputs.oci-registry == 'true' && inputs.aws-role != ''
-        uses: aws-actions/configure-aws-credentials@v4
+        uses: aws-actions/configure-aws-credentials@v6
         with:
           role-to-assume: ${{ inputs.aws-role }}
           aws-region: ${{ inputs.aws-region }}
       - if: steps.ships.outputs.oci-registry == 'true' && inputs.gcp-workload-identity-provider != ''
-        uses: google-github-actions/auth@v2
+        uses: google-github-actions/auth@v3
         with:
           workload_identity_provider: ${{ inputs.gcp-workload-identity-provider }}
           service_account: ${{ inputs.gcp-service-account }}
       - if: steps.ships.outputs.oci-registry == 'true' && inputs.azure-client-id != ''
-        uses: azure/login@v2
+        uses: azure/login@v3
         with:
           client-id: ${{ inputs.azure-client-id }}
           tenant-id: ${{ inputs.azure-tenant-id }}
@@ -715,14 +715,14 @@ jobs:
         # Where the App is not installed on relmap, the step says so and
         # the job reads relmap with RELMAP_READ_TOKEN or its own token.
         continue-on-error: true
-        uses: actions/create-github-app-token@v2
+        uses: actions/create-github-app-token@v3
         with:
           app-id: ${{ inputs.app-id || vars.RELMAP_APP_ID }}
           private-key: ${{ secrets.RELMAP_APP_KEY }}
           owner: ludvigalden
           repositories: relmap
           permission-contents: read
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           repository: ${{ job.workflow_repository }}
           ref: ${{ job.workflow_sha }}
@@ -735,23 +735,23 @@ jobs:
         with:
           releases: ${{ toJSON(matrix.release) }}
       - if: steps.ships.outputs.object-store == 'true'
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           pattern: relmap-files-${{ matrix.release.line }}-${{ matrix.release.version }}-*
           path: ${{ runner.temp }}/release
           merge-multiple: true
       - if: steps.ships.outputs.object-store == 'true' && inputs.aws-role != ''
-        uses: aws-actions/configure-aws-credentials@v4
+        uses: aws-actions/configure-aws-credentials@v6
         with:
           role-to-assume: ${{ inputs.aws-role }}
           aws-region: ${{ inputs.aws-region }}
       - if: steps.ships.outputs.object-store == 'true' && inputs.gcp-workload-identity-provider != ''
-        uses: google-github-actions/auth@v2
+        uses: google-github-actions/auth@v3
         with:
           workload_identity_provider: ${{ inputs.gcp-workload-identity-provider }}
           service_account: ${{ inputs.gcp-service-account }}
       - if: steps.ships.outputs.object-store == 'true' && inputs.azure-client-id != ''
-        uses: azure/login@v2
+        uses: azure/login@v3
         with:
           client-id: ${{ inputs.azure-client-id }}
           tenant-id: ${{ inputs.azure-tenant-id }}
@@ -783,20 +783,20 @@ jobs:
       contents: read
     steps:
       # The formula template, as the pushed commit has it.
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - id: relmap-token
         if: (inputs.app-id || vars.RELMAP_APP_ID) != ''
         # Where the App is not installed on relmap, the step says so and
         # the job reads relmap with RELMAP_READ_TOKEN or its own token.
         continue-on-error: true
-        uses: actions/create-github-app-token@v2
+        uses: actions/create-github-app-token@v3
         with:
           app-id: ${{ inputs.app-id || vars.RELMAP_APP_ID }}
           private-key: ${{ secrets.RELMAP_APP_KEY }}
           owner: ludvigalden
           repositories: relmap
           permission-contents: read
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           repository: ${{ job.workflow_repository }}
           ref: ${{ job.workflow_sha }}
@@ -814,7 +814,7 @@ jobs:
           exit 1
       - id: tap-token
         if: steps.ships.outputs.homebrew-tap == 'true' && (inputs.app-id || vars.RELMAP_APP_ID) != ''
-        uses: actions/create-github-app-token@v2
+        uses: actions/create-github-app-token@v3
         with:
           app-id: ${{ inputs.app-id || vars.RELMAP_APP_ID }}
           private-key: ${{ secrets.RELMAP_APP_KEY }}
@@ -849,14 +849,14 @@ jobs:
         # Where the App is not installed on relmap, the step says so and
         # the job reads relmap with RELMAP_READ_TOKEN or its own token.
         continue-on-error: true
-        uses: actions/create-github-app-token@v2
+        uses: actions/create-github-app-token@v3
         with:
           app-id: ${{ inputs.app-id || vars.RELMAP_APP_ID }}
           private-key: ${{ secrets.RELMAP_APP_KEY }}
           owner: ludvigalden
           repositories: relmap
           permission-contents: read
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           repository: ${{ job.workflow_repository }}
           ref: ${{ job.workflow_sha }}
@@ -870,31 +870,31 @@ jobs:
           releases: ${{ needs.plan.outputs.published }}
       # The read credentials of the targets it probes.
       - if: steps.ships.outputs.oci-registry == 'true'
-        uses: imjasonh/setup-crane@v0.4
+        uses: imjasonh/setup-crane@v0.7
       - if: steps.ships.outputs.npm-registry == 'true'
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: lts/*
           registry-url: ${{ inputs.npm-registry }}
       - if: steps.ships.outputs.object-store == 'true' && inputs.aws-role != ''
-        uses: aws-actions/configure-aws-credentials@v4
+        uses: aws-actions/configure-aws-credentials@v6
         with:
           role-to-assume: ${{ inputs.aws-role }}
           aws-region: ${{ inputs.aws-region }}
       - if: steps.ships.outputs.object-store == 'true' && inputs.gcp-workload-identity-provider != ''
-        uses: google-github-actions/auth@v2
+        uses: google-github-actions/auth@v3
         with:
           workload_identity_provider: ${{ inputs.gcp-workload-identity-provider }}
           service_account: ${{ inputs.gcp-service-account }}
       - if: steps.ships.outputs.object-store == 'true' && inputs.azure-client-id != ''
-        uses: azure/login@v2
+        uses: azure/login@v3
         with:
           client-id: ${{ inputs.azure-client-id }}
           tenant-id: ${{ inputs.azure-tenant-id }}
           subscription-id: ${{ inputs.azure-subscription-id }}
       - id: tap-token
         if: steps.ships.outputs.homebrew-tap == 'true' && (inputs.app-id || vars.RELMAP_APP_ID) != ''
-        uses: actions/create-github-app-token@v2
+        uses: actions/create-github-app-token@v3
         with:
           app-id: ${{ inputs.app-id || vars.RELMAP_APP_ID }}
           private-key: ${{ secrets.RELMAP_APP_KEY }}

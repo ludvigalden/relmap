@@ -575,9 +575,15 @@ fn become_tool(
     args: &[OsString],
     answer: Option<&Answer>,
     plain: bool,
+    owner: Option<(&Path, &str)>,
 ) -> Exit {
     let mut command = Command::new(exe);
     command.args(args);
+    // What the tool runs of itself, through a shim from another
+    // directory, is still this root's tool (see `inherited`).
+    if let Some((root, tool)) = owner {
+        command.env(SHIM_ROOT, root).env(SHIM_TOOL, tool);
+    }
     if let Some(answer) = answer {
         let inherited = std::env::var_os("PATH").unwrap_or_default();
         let env = TaskEnv {
@@ -649,7 +655,7 @@ fn replace(_command: &mut Command) -> std::io::Error {
 fn fall_through(name: &str, args: &[OsString], here: &Path) -> Exit {
     let path = std::env::var_os("PATH").unwrap_or_default();
     match tool_store::which_without_shims(name, &path.to_string_lossy()) {
-        Some(exe) => become_tool(name, &exe, args, None, true),
+        Some(exe) => become_tool(name, &exe, args, None, true, None),
         None => {
             eprintln!(
                 "relmap: {name}: no map at or above {} provides it, and no other {name} is on PATH",
@@ -672,14 +678,23 @@ pub(super) fn exec(args: ToolsExecArgs) -> Exit {
             return Exit::Withheld;
         }
     };
-    let Some(root) = super::nearest_root(&here) else {
+    let options = Options::default();
+    // A shim the tool relmap became runs for one of that tool's own
+    // executables, from whatever directory, keeps to that root and to
+    // the environment the tool hands it.
+    let inherited = args.shim.then(|| inherited(name, &options)).flatten();
+    let found = match &inherited {
+        Some(root) => Some(root.clone()),
+        None => super::nearest_root(&here),
+    };
+    let Some(root) = found else {
         if args.shim {
             return fall_through(name, &args.args, &here);
         }
         eprintln!("relmap: {name}: no map at or above {}", here.display());
         return Exit::Withheld;
     };
-    let options = Options::default();
+    let plain = args.plain || inherited.is_some();
     let file = match tool_store::exec_answers(&options.env, &root) {
         Ok(file) => file,
         Err(error) => {
@@ -695,9 +710,16 @@ pub(super) fn exec(args: ToolsExecArgs) -> Exit {
     if let Some(answers) = Answers::valid(&file, &root, &path) {
         match answers.meaning(name) {
             None if args.shim => return fall_through(name, &args.args, &here),
-            Some(Provided::One { .. }) => {
+            Some(Provided::One { tool, .. }) => {
                 if let Some(answer) = answers.answer(name) {
-                    return become_tool(name, &answer.exe, &args.args, Some(&answer), args.plain);
+                    return become_tool(
+                        name,
+                        &answer.exe,
+                        &args.args,
+                        Some(&answer),
+                        plain,
+                        Some((&root, &tool)),
+                    );
                 }
             }
             // Said below, where the map is read: the errors are rare
@@ -705,7 +727,36 @@ pub(super) fn exec(args: ToolsExecArgs) -> Exit {
             None | Some(Provided::Ambiguous(_)) => {}
         }
     }
-    resolve_and_exec(&args, &here, &root, &file, &path, &options)
+    resolve_and_exec(&args, &here, &root, &file, &path, &options, plain)
+}
+
+/// What a nested shim inherits: set on the tool relmap becomes, the
+/// root it was resolved for and the tool it is.
+const SHIM_ROOT: &str = "RELMAP_SHIM_ROOT";
+const SHIM_TOOL: &str = "RELMAP_SHIM_TOOL";
+
+/// The root of the tool relmap became, when `name` is that tool's own:
+/// cargo runs rustc from each dependency's directory, and another map
+/// there must not pick another compiler for one build.
+fn inherited(name: &str, options: &Options) -> Option<PathBuf> {
+    let root = PathBuf::from(options.env.get(SHIM_ROOT)?);
+    let tool = options.env.get(SHIM_TOOL)?;
+    if !root.join("map").is_dir() {
+        return None;
+    }
+    let path = tool_store::without_shims(options.env.get("PATH").map_or("", String::as_str));
+    let meaning = match tool_store::exec_answers(&options.env, &root)
+        .ok()
+        .and_then(|file| Answers::valid(&file, &root, &path))
+    {
+        Some(answers) => answers.meaning(name),
+        None => {
+            let world = World::open(Some(root.clone()), false).ok()?;
+            let store = world.store(options).ok()?;
+            provided(&store, &InUse::of(&world).all()).remove(name)
+        }
+    };
+    matches!(meaning, Some(Provided::One { tool: of, .. }) if &of == tool).then_some(root)
 }
 
 /// The slow way of `tools exec`: the map is read and the tool resolved
@@ -718,6 +769,7 @@ fn resolve_and_exec(
     file: &Path,
     path: &str,
     options: &Options,
+    plain: bool,
 ) -> Exit {
     let name = args.exe.as_str();
     let Ok(world) = World::open(Some(root.to_path_buf()), false) else {
@@ -817,7 +869,14 @@ fn resolve_and_exec(
         answers.keep(name, &answer);
     }
     answers.write();
-    become_tool(name, &answer.exe, &args.args, Some(&answer), args.plain)
+    become_tool(
+        name,
+        &answer.exe,
+        &args.args,
+        Some(&answer),
+        plain,
+        Some((root, &tool)),
+    )
 }
 
 /// The first two lines of a shim, before the path of the relmap that

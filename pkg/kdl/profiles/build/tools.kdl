@@ -19,7 +19,7 @@ profile build layer=ecosystem {
         version "bazel" "--version" match=#"bazel (?<version>\d+\.\d+\.\d+)"#
         versions git "https://github.com/bazelbuild/bazel" \
                 tag=#"^(?<version>\d+\.\d+\.\d+(?:rc\d+)?)$"# require-asset=#true
-        default-version "9.3.2"
+        default-version "9.3.3"
         pin line ".bazelversion" #"^\s*(?<version>\d+\.\d+\.\d+)\s*$"#
         prune "bazel-bin" "bazel-out" "bazel-testlogs"
         cache output env=TEST_TMPDIR scope=user
@@ -55,7 +55,7 @@ profile build layer=ecosystem {
         about "CMake, the build system generator"
         version "cmake" "--version" match=#"cmake version (?<version>\d+\.\d+\.\d+)"#
         versions git "https://github.com/Kitware/CMake" require-asset=#true
-        default-version "4.5.0"
+        default-version "4.5.1"
         provide host
         provide recipe when="os linux" {
             size "55MB"
@@ -174,7 +174,7 @@ profile build layer=ecosystem {
         version "moon" "--version" match=#"moon (?<version>\d+\.\d+\.\d+)"#
         versions git "https://github.com/moonrepo/moon" \
                 tag=#"^v(?<version>\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)$"# require-asset=#true
-        default-version "2.6.5"
+        default-version "2.6.6"
         prune ".moon"
         provide host
         provide recipe when="version >= 2.0.0" {
@@ -205,7 +205,7 @@ profile build layer=ecosystem {
         version "rattler-build" "--version" \
                 match=#"rattler-build (?<version>\d+\.\d+\.\d+)"#
         versions git "https://github.com/prefix-dev/rattler-build" require-asset=#true
-        default-version "0.80.1"
+        default-version "0.81.0"
         provide host
         provide recipe {
             fetch "https://github.com/prefix-dev/rattler-build/releases/download/v{version}/rattler-build-{triple}" \
@@ -222,7 +222,7 @@ profile build layer=ecosystem {
         about "sccache, a compiler cache"
         version "sccache" "--version" match=#"sccache (?<version>\d+\.\d+\.\d+)"#
         versions git "https://github.com/mozilla/sccache" require-asset=#true
-        default-version "0.19.0"
+        default-version "0.20.1"
         cache objects env=SCCACHE_DIR scope=user
         provide host
         provide recipe {

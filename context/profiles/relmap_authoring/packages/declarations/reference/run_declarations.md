@@ -46,7 +46,7 @@ repo demo {
     disable rust.rustfmt
     configure rust { except "vendor/**" }        // every action of a library
     configure rust.rustfmt { timeout "5m" }      // one action, field by field
-    configure rust.cargo { pin "1.94.1" }        // one tool
+    configure rust.cargo { pin "1.100.0" }        // one tool
     env CI "1"
     fail-on warn
     // tool, parser, action, gate, fix-order: the repository's own, demo.NAME

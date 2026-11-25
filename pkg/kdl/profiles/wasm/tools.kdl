@@ -14,7 +14,7 @@ profile wasm layer=ecosystem {
         about "Wasmtime, a WebAssembly runtime"
         version "wasmtime" "--version" match=#"wasmtime (?<version>\d+\.\d+\.\d+)"#
         versions git "https://github.com/bytecodealliance/wasmtime" require-asset=#true
-        default-version "50.0.1"
+        default-version "51.0.0"
         provide host
         provide recipe {
             fetch "https://github.com/bytecodealliance/wasmtime/releases/download/v{version}/wasmtime-v{version}-{arch}-{os}.tar.xz" {

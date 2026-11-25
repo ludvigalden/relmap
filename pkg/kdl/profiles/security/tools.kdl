@@ -20,7 +20,7 @@ profile security layer=ecosystem {
         env ARCHGATE_TELEMETRY "0"
         version "archgate" "--version" match=#"(?<version>\d+\.\d+\.\d+)"#
         versions git "https://github.com/archgate/cli" require-asset=#true
-        default-version "0.61.0"
+        default-version "0.62.0"
         provide host
         provide recipe when="os macos" {
             size "46MB"
@@ -47,7 +47,7 @@ profile security layer=ecosystem {
         about "cosign, the signing and verification of containers and blobs"
         version "cosign" "version" match=#"GitVersion:\s+v(?<version>\d+\.\d+\.\d+)"#
         versions git "https://github.com/sigstore/cosign" require-asset=#true
-        default-version "3.1.4"
+        default-version "3.1.5"
         provide host
         provide recipe {
             size "146MB"
@@ -110,7 +110,7 @@ profile security layer=ecosystem {
         env INFISICAL_DISABLE_UPDATE_CHECK "true"
         version "infisical" "--version" match=#"(?<version>\d+\.\d+\.\d+)"#
         versions git "https://github.com/Infisical/cli" require-asset=#true
-        default-version "0.45.8"
+        default-version "0.45.14"
         provide host
         provide recipe {
             size "67MB"
@@ -153,7 +153,7 @@ profile security layer=ecosystem {
         version "op" "--version" match=#"^(?<version>\d+\.\d+\.\d+)"#
         versions json "https://app-updates.agilebits.com/check/1/0/CLI2/en/2.0.0/N" \
                 path="version"
-        default-version "2.32.0"
+        default-version "2.42.0"
         provide host
         provide recipe {
             size "30MB"
@@ -243,7 +243,7 @@ profile security layer=ecosystem {
         about "TruffleHog, the secret scanner that classifies what it finds"
         version "trufflehog" "--version" match=#"trufflehog (?<version>\d+\.\d+\.\d+)"#
         versions git "https://github.com/trufflesecurity/trufflehog" require-asset=#true
-        default-version "3.99.9"
+        default-version "3.100.1"
         provide host
         provide recipe {
             size "36MB"
@@ -483,7 +483,7 @@ profile security layer=ecosystem {
         version "betterleaks" "--version" \
                 match=#"v?(?<version>\d+\.\d+\.\d+(?:-[0-9A-Za-z.]+)?)"#
         versions git "https://github.com/betterleaks/betterleaks" require-asset=#true
-        default-version "2.0.0-rc.7"
+        default-version "2.0.0-rc.14"
         provide host
         provide recipe {
             fetch "https://github.com/betterleaks/betterleaks/releases/download/v{version}/betterleaks_{version}_{os}_{arch}.tar.gz" {

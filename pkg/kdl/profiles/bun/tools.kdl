@@ -30,7 +30,7 @@ profile bun layer=ecosystem {
         version "bun" "--version" match=#"^(?<version>\d+\.\d+\.\d+)"#
         versions git "https://github.com/oven-sh/bun" \
                 tag=#"^bun-v(?<version>\d+\.\d+\.\d+)$"# require-asset=#true
-        default-version "1.4.4"
+        default-version "1.4.5"
         pin line ".bun-version" #"^\s*v?(?<version>\d+\.\d+\.\d+)\s*$"#
         pin line "package.json" \
                 #"^\s*"packageManager":\s*"bun@(?<version>\d+\.\d+\.\d+)"#

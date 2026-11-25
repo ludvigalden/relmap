@@ -43,7 +43,7 @@ profile sql layer=ecosystem {
         about "dbmate, a database migration tool"
         version "dbmate" "--version" match=#"dbmate version (?<version>\d+\.\d+\.\d+)"#
         versions git "https://github.com/amacneil/dbmate" require-asset=#true
-        default-version "2.38.1"
+        default-version "2.38.2"
         provide host
         provide recipe {
             size "34MB"
