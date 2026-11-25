@@ -1248,7 +1248,9 @@ impl Store {
         let locked = self.locked(tool);
         // An entry an option asked for is no lock's.
         if self.opts.frozen && self.recipe_options(decl).is_empty() {
-            let pin_value = pin.map(|pin| pin.value.as_str());
+            // The lock records the pin as written: a moving pin or a
+            // range, not what it resolved to.
+            let pin_value = pin.map(|pin| pin.requested.as_deref().unwrap_or(&pin.value));
             match &locked {
                 Some(entry)
                     if entry.recipe.as_deref() == Some(&plan.recipe_hash)

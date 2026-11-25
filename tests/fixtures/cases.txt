@@ -13925,6 +13925,45 @@ case registry-pins-from-files
     stdout tool demo.fb ok version 1.2.7
     stdout tool demo.fc ok version 1.3.0
 
+# A range read from a file that names a whole version is that version;
+# a wildcard range lets no pre-release in.
+case registry-pins-ranges-from-files
+    kind relmap
+    fixture run/base
+    layer registry/pins
+    layer registry/pins-ranges
+    step git init -q upstream
+    step git -C upstream commit -q --allow-empty -m one
+    step git -C upstream tag 1.2.0
+    step git -C upstream tag 1.2.7
+    step git -C upstream tag 1.3.0
+    step git -C upstream tag 1.4.0-rc.1
+    step git -C upstream tag 2.0.0
+    run tools install demo.fb demo.fc
+    exit 0
+    stdout tool demo.fb ok version 1.2.7
+    stdout tool demo.fc ok version 1.3.0
+
+# Frozen, a range the lock records resolves as recorded: an entry gone
+# from the store is installed again, at the recorded version.
+case registry-pins-range-frozen-reinstalls
+    kind relmap
+    fixture run/base
+    layer registry/pins
+    step git init -q upstream
+    step git -C upstream commit -q --allow-empty -m one
+    step git -C upstream tag 1.2.0
+    step git -C upstream tag 1.2.7
+    step git -C upstream tag 1.3.0
+    step git -C upstream tag 2.0.0
+    step relmap tools install demo.fc
+    step stub rm %case%/home/.cache/relmap/store/v1/entries
+    run tools install demo.fc --frozen
+    exit 0
+    errors
+    stdout tool demo.fc ok version 1.3.0
+    stdout installed
+
 # A version's parts and the tag as published name the download.
 case registry-version-parts
     kind relmap
