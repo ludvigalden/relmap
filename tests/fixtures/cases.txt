@@ -32933,6 +32933,23 @@ case env-tools-shims-two-roots
     stdout b extra: rt 4.0.0
     stdout top: rt 3.1.4
 
+# A tool relmap became keeps its own executables, run through a shim
+# from another root's directory, to the root it was resolved for and to
+# the environment it hands them: c's hrt runs hrt-extra and hrt in d at
+# c's version, as cargo runs rustc from a dependency's checkout under
+# the toolchain rustup chose. Another tool's name resolves where it is
+# run.
+case env-tools-shims-nested
+    kind program
+    fixture run/base
+    layer run/exec
+    run sh shim-nested.sh
+    exit 0
+    stdout d alone: hrt 2.0.0
+    stdout c's hrt, in d: hrt 1.0.0
+    stdout c's hrt, hrt in d: hrt 1.0.0
+    stdout c's hrt, another tool at the top: stub 1.2.3
+
 # Outside any root, and in a root whose map does not provide the name,
 # a shim runs the next executable of that name on PATH; with none it
 # says so and exits 3. In a root that provides the name, a tool that

@@ -617,6 +617,16 @@ fn run(command: &str, args: &[String]) -> Result<u8, String> {
             };
             return run(then, then_args);
         }
+        "exec" => {
+            // A program the tool runs of its own, found on PATH: what a
+            // build tool does with its compiler.
+            let program = arg(0)?;
+            let status = Command::new(program)
+                .args(&args[1..])
+                .status()
+                .map_err(|error| format!("{program}: {error}"))?;
+            return Ok(u8::try_from(status.code().unwrap_or(1)).unwrap_or(1));
+        }
         "hold" => {
             let (log, name) = (arg(0)?, arg(1)?);
             write_lines(log, &[format!("start {name}")], true).map_err(io)?;
