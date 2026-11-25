@@ -147,7 +147,7 @@ broken() {
 broken "another ref" "not $uses" 's|relmap.yml@v0|relmap.yml@v9|'
 broken "an input the workflow does not take" "passes retries" 's|^      app-id: .*|&\n      retries: "3"|'
 broken "an override shown with another default" "shows releases: true, not its default" 's|^      # releases: auto|      # releases: true|'
-broken "an override shown that the workflow does not take" "shows colour" 's|^      # tests: true|&\n      # colour: "on"|'
+broken "an override shown that the workflow does not take" "shows colour" 's|^      # releases: auto|&\n      # colour: "on"|'
 broken "an input neither passed nor shown" "neither passes nor shows the input runs-on" '/^      # runs-on: /d'
 broken "a permission a job needs" "grants id-token: none, and a job asks for write" '/^      id-token: write/d'
 broken "a permission no job needs" "grants pages: write, more than any job" 's|^      contents: write.*|&\n      pages: write|'

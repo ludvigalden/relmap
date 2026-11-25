@@ -1,8 +1,12 @@
-# Publishes what the changelog releases, with no tag pushed by hand,
-# once the gate (ci.yml) has passed on a push to main.
+# Publishes what the changelog releases, with no tag pushed by hand, on
+# a push to main that changes a sealed release (changelog/releases or
+# changelog/versions), and by hand (`gh workflow run release --ref main`)
+# when a session knows a release's build is clean. CI runs no checks:
+# they run in the session before a change is pushed, and the gate
+# (ci.yml) runs only by hand.
 #
-# `plan` asks `relmap decide` (the release-plan action) at the commit the
-# gate passed, `archives` builds each planned release from its own
+# `plan` asks `relmap decide` (the release-plan action) at this run's
+# commit, `archives` builds each planned release from its own
 # commit for six platforms, and `publish` stages the archives on a draft
 # GitHub release, mints the annotated tag that commits to their digests
 # (release-mint) and publishes the draft (the release-github action),
@@ -11,19 +15,20 @@
 # release (decide's `published` decisions) and fails the run when one is
 # incomplete. With nothing planned, the jobs after `plan` are skipped.
 #
-# A release is built from its own commit, which needs a green gate run:
-# the run that started this one vouches for its own commit, and an older
-# one is asked of ci.yml's runs (release-plan's gate-workflow). The gate
-# cancels a run that a newer push to main overtakes, but never the run
-# of a release's merge; this workflow is never cancelled, so a publish
-# is never cut off: its runs wait for each other.
+# A run vouches for its own commit, so a release whose build commit is
+# this run's commit publishes at once; one built from an older commit
+# waits for a run of this workflow on that commit (start it by hand).
+# This workflow is never cancelled, so a publish is never cut off: its
+# runs wait for each other.
 name: release
 
 on:
-  workflow_run:
-    workflows: [gate]
-    types: [completed]
+  push:
     branches: [main]
+    paths:
+      - "changelog/releases/**"
+      - "changelog/versions/**"
+  workflow_dispatch:
 
 concurrency:
   group: ${{ github.workflow }}
@@ -51,12 +56,10 @@ env:
     pkg/rs/map-kdl/kdlith-manifest
 
 jobs:
-  # What the gated push releases: the release decisions whose build
-  # commit the gate passed, at this commit or in an earlier green run.
+  # What this commit releases: the release decisions whose build commit
+  # is this commit, or an earlier one this workflow ran green on.
   plan:
-    if: >-
-      github.event.workflow_run.conclusion == 'success' &&
-      github.event.workflow_run.event == 'push'
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -70,7 +73,6 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ github.event.workflow_run.head_sha }}
           # decide reads the commit graph and the release tags.
           fetch-depth: 0
       - uses: ./.github/actions/setup-relmap
@@ -83,8 +85,7 @@ jobs:
         uses: ./.github/actions/release-plan
         with:
           branch: main
-          sha: ${{ github.event.workflow_run.head_sha }}
-          gate-workflow: ci.yml
+          sha: ${{ github.sha }}
 
   # One archive of relmap per planned release and platform, built from
   # the release's own commit with the toolchain that commit pins. The
