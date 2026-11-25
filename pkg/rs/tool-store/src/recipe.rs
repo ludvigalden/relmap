@@ -2303,10 +2303,9 @@ fn move_children(from: &Path, to: &Path) -> std::io::Result<()> {
     Ok(())
 }
 
-/// Where `target`, the text of a link in `dir`, leads, as the kernel
-/// resolves it: each component that is itself a link is followed before
-/// the next is read, so `s/..` through a link `s` is the parent of what
-/// `s` names, not `dir`. `None` past 40 links (a loop).
+/// Where `target`, a link's text in `dir`, leads as the kernel resolves
+/// it: a component that is a link is followed before the next is read
+/// (`s/..` is the parent of what `s` names). `None` past 40 links.
 fn resolve_link(dir: &Path, target: &Path, hops: &mut u32) -> Option<PathBuf> {
     let mut at = if target.is_absolute() {
         PathBuf::from("/")

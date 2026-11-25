@@ -601,11 +601,9 @@ impl Redactor {
         self.forms.is_empty()
     }
 
-    /// Where the forms lie in `bytes`, left to right and not
-    /// overlapping, the longest of those that start at one place. The
-    /// expression finds them; where it could not be built (forms too
-    /// many or too long for its size limit) a scan of the forms does,
-    /// so nothing is ever let through for want of it.
+    /// Where the forms lie in `bytes`, left to right, the longest at
+    /// each place: by the expression, or, where its size limit kept it
+    /// from being built, by a scan of the forms, never by nothing.
     fn found(&self, bytes: &[u8]) -> Vec<(usize, usize)> {
         if let Some(pattern) = &self.pattern {
             return pattern

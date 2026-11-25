@@ -75,15 +75,6 @@ fn routed(index: &dyn Index, inputs: &GlobSet, path: &str) -> bool {
         .any(|glob| glob.matches(&inside) || (glob.prefix() != "." && under(glob.prefix(), path)))
 }
 
-/// Resolves request paths, given relative to `cwd` (itself
-/// repository-relative), into a scope.
-///
-/// `staged` is the hook's mode: a path that no longer exists (a staged
-/// deletion) or lies outside every area is kept: it still selects its
-/// directory and unit, or is listed as selected by nothing.
-///
-/// `inputs` are the `inputs` patterns of the actions in effect: a path
-/// outside every area that one of them reaches (a fixture corpus no
 /// An absolute path as a path from the repository `root`, when it lies
 /// in it: as written, or as its nearest existing ancestor resolves (a
 /// root reached through a link); `None` outside.
@@ -116,6 +107,16 @@ fn within(root: &std::path::Path, absolute: &str) -> Option<String> {
     }
 }
 
+/// Resolves request paths, given relative to `cwd` (itself
+/// repository-relative), into a scope; one written absolute is read
+/// from `root` (see [`within`]).
+///
+/// `staged` is the hook's mode: a path that no longer exists (a staged
+/// deletion) or lies outside every area is kept: it still selects its
+/// directory and unit, or is listed as selected by nothing.
+///
+/// `inputs` are the `inputs` patterns of the actions in effect: a path
+/// outside every area that one of them reaches (a fixture corpus no
 /// area walks) is routed to those actions, not refused.
 pub fn resolve(
     index: &dyn Index,
