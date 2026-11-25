@@ -545,7 +545,15 @@ fn adapters(
         if argv.is_empty() {
             continue;
         }
+        // An adapter reads output; it declares no secret, so it is
+        // handed none of those the task's action receives, by value or
+        // by file.
         let mut env = launched.env.clone();
+        if let Some(action) = cx.decls.action(&task.action) {
+            for secret in &action.secrets {
+                env.remove(&secret.name);
+            }
+        }
         for (name, value) in &parser.adapter_env {
             env.insert(name.clone(), expand::substitute(value, &values));
         }

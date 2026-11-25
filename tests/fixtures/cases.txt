@@ -8032,6 +8032,18 @@ case run-adapter
     errors
     stdout "type":"finding","tool":"demo.stub","action":"demo.lint","rule":"adapted","severity":"warn","message":"needs-love","detail":null,"path":"src/a.txt"
 
+# An adapter declares no secret: it is handed none of those its action
+# receives.
+case run-adapter-secrets-withheld
+    kind relmap
+    fixture run/base
+    layer run/adapter
+    env DEMO_LINT_TOKEN lint-t0ken-value-4242
+    run run demo.secretive
+    exit 1
+    file-holds adapter-env.txt unset
+    file-lacks adapter-env.txt lint-t0ken
+
 # Parsers. An adapter that fails leaves nothing to read: the task is a
 # tool error, not a pass.
 case run-adapter-fails
