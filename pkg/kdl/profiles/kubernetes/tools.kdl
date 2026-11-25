@@ -352,8 +352,10 @@ profile kubernetes layer=ecosystem {
     // --rollback-on-failure (helm 4's name
     // for --atomic) rolls a failed upgrade back. The kubeconfig of EKS,
     // GKE and AKS authenticates through an exec plugin that reads the
-    // cloud login's variables, so they are declared, with KUBECONFIG,
-    // where a login action writes the cluster's configuration.
+    // cloud login's credentials, so they are declared by name, with
+    // KUBECONFIG, where a login action writes the cluster's
+    // configuration. Region, project and ids are settings and reach the
+    // task unmasked.
     action helm-deploy kind=deploy tool=kubernetes.helm {
         about """
             Installs or upgrades a Helm release per deployment, its values the deployment's
@@ -375,19 +377,31 @@ profile kubernetes layer=ecosystem {
         secret KUBECONFIG {
             optional #true
         }
-        secret "AWS_*" {
+        secret AWS_ACCESS_KEY_ID {
             optional #true
         }
-        secret "GOOGLE_*" {
+        secret AWS_SECRET_ACCESS_KEY {
             optional #true
         }
-        secret "CLOUDSDK_*" {
+        secret AWS_SESSION_TOKEN {
             optional #true
         }
-        secret "ARM_*" {
+        secret CLOUDSDK_AUTH_ACCESS_TOKEN {
             optional #true
         }
-        secret "AZURE_*" {
+        secret GOOGLE_APPLICATION_CREDENTIALS {
+            optional #true
+        }
+        secret AZURE_CLIENT_SECRET {
+            optional #true
+        }
+        secret AZURE_CLIENT_CERTIFICATE_PASSWORD {
+            optional #true
+        }
+        secret AAD_SERVICE_PRINCIPAL_CLIENT_SECRET {
+            optional #true
+        }
+        secret ARM_CLIENT_SECRET {
             optional #true
         }
         secret ACTIONS_ID_TOKEN_REQUEST_TOKEN {
