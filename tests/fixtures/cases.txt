@@ -7871,6 +7871,17 @@ case run-big-output-over-limit
     stdout "status":"error","cause":"output-truncated"
     stdout "state":"partial","cause":"output-truncated","exit":3
 
+# The spill file holds no more than is read back: the rest of a stream
+# that runs on is counted, not stored.
+case run-big-output-spill-bounded
+    kind program
+    fixture run/base
+    layer run/big-output
+    layer run/big-output-kept
+    run sh spill-size.sh
+    exit 0
+    stdout spill bytes: 1048576
+
 # A stream whose spill file cannot be written loses what does not fit in
 # memory: the task says so, and is withheld.
 case run-big-output-spill-lost

@@ -130,6 +130,11 @@ struct Sink {
     failed: Option<String>,
     /// Bytes dropped for that reason.
     dropped: u64,
+    /// Bytes in the spill file; it holds at most `read`, as no more is
+    /// ever read back.
+    written: u64,
+    /// Bytes of the stream after the spill file held `read` of it.
+    beyond: u64,
     name: &'static str,
 }
 
@@ -162,10 +167,16 @@ impl Sink {
         if self.file.is_none() && self.memory.len() + bytes.len() > self.limit {
             match File::create(&self.path) {
                 Ok(mut file) => {
-                    if let Err(error) = file.write_all(&self.memory) {
+                    let held = std::mem::take(&mut self.memory);
+                    let kept = held.len().min(self.read);
+                    if let Err(error) = file.write_all(&held[..kept]) {
+                        // What was held and what came are both lost.
                         self.failed = Some(format!("its spill file could not be written: {error}"));
+                        self.dropped += (held.len() + bytes.len()) as u64;
+                        return;
                     }
-                    self.memory = Vec::new();
+                    self.written = kept as u64;
+                    self.beyond = (held.len() - kept) as u64;
                     self.file = Some(file);
                 }
                 Err(error) => {
@@ -179,10 +190,19 @@ impl Sink {
         }
         match &mut self.file {
             Some(file) => {
-                if let Err(error) = file.write_all(bytes) {
-                    self.failed = Some(format!("its spill file could not be written: {error}"));
-                    self.dropped += bytes.len() as u64;
+                // No more than is read back is written: a stream that runs
+                // on is counted, not stored.
+                let room = (self.read as u64).saturating_sub(self.written);
+                let kept = (bytes.len() as u64).min(room) as usize;
+                if kept > 0 {
+                    if let Err(error) = file.write_all(&bytes[..kept]) {
+                        self.failed = Some(format!("its spill file could not be written: {error}"));
+                        self.dropped += bytes.len() as u64;
+                        return;
+                    }
+                    self.written += kept as u64;
                 }
+                self.beyond += (bytes.len() - kept) as u64;
             }
             None => self.memory.extend_from_slice(bytes),
         }
@@ -201,7 +221,7 @@ impl Sink {
                 let _ = file.flush();
                 drop(file);
                 let mut bytes = Vec::new();
-                let size = std::fs::metadata(&self.path).map_or(0, |meta| meta.len());
+                let size = self.written + self.beyond;
                 match File::open(&self.path) {
                     Ok(file) => {
                         let _ = file.take(self.read as u64).read_to_end(&mut bytes);
@@ -484,6 +504,8 @@ pub fn run(spec: Spec<'_>, limits: Limits, cancel: &Cancel) -> io::Result<Output
             read: limits.read,
             failed: None,
             dropped: 0,
+            written: 0,
+            beyond: 0,
             name,
         }))
     };
