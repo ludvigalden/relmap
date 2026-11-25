@@ -1,0 +1,12 @@
+// An interpreter from the host and a package probed through it that
+// says outright that it provides no executable, needing nothing.
+repo demo {
+    tool interp {
+        version "interp" "--version" match=#"hosty (?<version>\S+)"#
+        provide host
+    }
+    tool pkg-bare {
+        version "interp" "1.2.0" match=#"ran: (?<version>\S+)"#
+        provide host names=#false
+    }
+}

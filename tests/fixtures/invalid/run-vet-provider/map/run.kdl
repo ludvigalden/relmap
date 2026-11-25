@@ -12,6 +12,17 @@ repo tern {
     tool empty-recipe {
         provide recipe
     }
+    // names=#false says the host provider claims no name; it lists none
+    tool named-unnamed {
+        provide host "named" names=#false
+    }
+    // a recipe's names are its bins
+    tool recipe-unnamed {
+        provide recipe names=#false {
+            run "true"
+            bin quiet "quiet"
+        }
+    }
     // an unpack follows a fetch; a fetch has one source for its digest
     tool odd-recipe {
         provide recipe {

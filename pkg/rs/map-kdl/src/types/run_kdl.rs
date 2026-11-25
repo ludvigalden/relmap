@@ -389,6 +389,7 @@ object_type! {
     pub struct Provider {
         "method" => method: ProvideMethod,
         "values" => values: ::std::vec::Vec<String>,
+        "names" => names: ::core::option::Option<bool>,
         "relocatable" => relocatable: bool,
         "steps" => steps: ::std::vec::Vec<RecipeStep>,
         "bins" => bins: ::std::collections::BTreeMap<BinName, BinPath>,

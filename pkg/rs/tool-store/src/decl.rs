@@ -187,6 +187,9 @@ pub enum Provide {
         /// Executables that must all be on PATH; empty means the probe's
         /// `argv[0]`, or the tool's short name.
         names: Vec<String>,
+        /// `names=#false`: the tool's own executable is found and probed
+        /// but is no executable name the tool provides outside a run.
+        unnamed: bool,
         /// Tried only where the condition holds.
         when: Option<String>,
     },
@@ -196,6 +199,8 @@ pub enum Provide {
     Env {
         /// The variable's name.
         var: String,
+        /// `names=#false`, as for `Host`.
+        unnamed: bool,
         /// Tried only where the condition holds.
         when: Option<String>,
     },

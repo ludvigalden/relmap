@@ -17,7 +17,9 @@ Three verbs under `relmap tools`, all new.
 
 A tool provides the names of its `provide host` node (or, with none
 written, the first word of its `version` probe, else its short name)
-and the `bin` names of its recipes. `rust.cargo` provides `cargo`,
+and the `bin` names of its recipes. (Amended 2026-11-25 in
+`23_probe-names.md`: that first word is not claimed under
+`names=#false`, nor when a tool it `needs` provides it.) `rust.cargo` provides `cargo`,
 `rustfmt`, `cargo-clippy` (host) and also `rustc`, `rustdoc`,
 `clippy-driver` (recipe).
 

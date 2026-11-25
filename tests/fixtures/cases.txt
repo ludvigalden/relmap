@@ -6397,9 +6397,11 @@ case invalid-run-provider-shape
     layer invalid/run-vet-provider
     run vet map
     exit 1
-    errors RELMAP-RUN018 RELMAP-RUN018 RELMAP-RUN018 RELMAP-RUN018 RELMAP-RUN018 RELMAP-RUN018
+    errors RELMAP-RUN018 RELMAP-RUN018 RELMAP-RUN018 RELMAP-RUN018 RELMAP-RUN018 RELMAP-RUN018 RELMAP-RUN018 RELMAP-RUN018
     stderr provide env of tern.by-env names no variable; write provide env "VAR"
     stderr provide env of tern.by-two-envs names more than one variable
+    stderr provide host of tern.named-unnamed lists executables and says names=#false; write one or the other
+    stderr provide recipe of tern.recipe-unnamed takes no names=; its bin names are what it provides
     stderr provide recipe of tern.empty-recipe has no fetch, unpack or run step
     stderr provide recipe of tern.empty-recipe names no executable; write bin NAME "PATH"
     stderr provide recipe of tern.odd-recipe gives a fetch both sha256 and sha256-from
@@ -32556,6 +32558,65 @@ case env-tools-path-ambiguous-settled
     exit 0
     errors
     stdout exe stub tool demo.stub version 1.2.3 provenance host:
+
+# A package probed through an interpreter it needs does not claim the
+# interpreter's name: with nothing in use, `interp` means the one tool
+# left that provides it, not an ambiguity among the packages.
+case env-tools-path-package-needs
+    kind relmap
+    fixture run/base
+    layer run/exec
+    step stub cp variants/packages.kdl map/packages.kdl
+    step stub cp %tree%/tools/hosty %case%/bin/interp
+    step stub chmod 755 %case%/bin/interp
+    run tools path interp --no-install
+    exit 0
+    errors
+    stdout exe interp tool demo.interp version 1.0 provenance host:
+    stdout-lacks demo.pkg
+
+# Named by its NS.TOOL, such a package still resolves through the
+# interpreter, and prints the executable it was found as.
+case env-tools-path-package-by-tool
+    kind relmap
+    fixture run/base
+    layer run/exec
+    step stub cp variants/packages.kdl map/packages.kdl
+    step stub cp %tree%/tools/hosty %case%/bin/interp
+    step stub chmod 755 %case%/bin/interp
+    run tools path demo.pkg-one --no-install
+    exit 0
+    errors
+    stdout exe interp tool demo.pkg-one version 1.2.0 provenance host:
+
+# `provide host names=#false` claims no name, with no tool needed.
+case env-tools-path-package-unnamed
+    kind relmap
+    fixture run/base
+    layer run/exec
+    step stub cp variants/unnamed.kdl map/unnamed.kdl
+    step stub cp %tree%/tools/hosty %case%/bin/interp
+    step stub chmod 755 %case%/bin/interp
+    run tools path interp --no-install
+    exit 0
+    errors
+    stdout exe interp tool demo.interp version 1.0 provenance host:
+    stdout-lacks demo.pkg-bare
+
+# Two interpreters that both provide `interp`, neither needing the
+# other, still collide; the package that needs one of them is not a
+# third candidate.
+case env-tools-path-interpreters-ambiguous
+    kind relmap
+    fixture run/base
+    layer run/exec
+    step stub cp variants/interpreters.kdl map/interpreters.kdl
+    step stub cp %tree%/tools/hosty %case%/bin/interp
+    step stub chmod 755 %case%/bin/interp
+    run tools path interp --no-install
+    exit 2
+    errors RELMAP-REQ019
+    stderr interp is an executable several tools provide (demo.interp, demo.interp-next); name one as NS.TOOL
 
 # ==== tools exec ====
 

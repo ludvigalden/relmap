@@ -594,34 +594,80 @@ impl Store {
     /// provider at all, means the first word of the version probe, else
     /// the tool's short name; so does `provide env`), then the `bin`
     /// names of its recipes. In that order, each once.
+    ///
+    /// The tool's own name (the probe's first word, else its short name)
+    /// is left out where a provider says `names=#false`, and where a tool
+    /// it needs, directly or through others, provides that name: a
+    /// package probed through `python3 -c "import …"` that needs the
+    /// interpreter's tool does not claim `python3`.
     pub fn executables(&self, tool: &str) -> Vec<String> {
         let Some(decl) = self.tools.get(tool) else {
             return Vec::new();
         };
+        let (mut names, own) = Self::declared_names(decl);
+        if let Some(own) = own
+            && self.needed_names(decl).contains(&own)
+        {
+            names.retain(|name| *name != own);
+        }
+        names
+    }
+
+    /// The names a declaration provides, each once and in order, and the
+    /// tool's own name where it is among them only because a provider
+    /// lists none (no listed name or `bin` spells it).
+    fn declared_names(decl: &ToolDecl) -> (Vec<String>, Option<String>) {
+        let own = Self::exe_name(decl);
         let mut names: Vec<String> = Vec::new();
         let mut add = |name: &str| {
             if !names.iter().any(|known| known == name) {
                 names.push(name.to_owned());
             }
         };
-        if decl.provides.is_empty() {
-            add(&Self::exe_name(decl));
+        let mut by_default = decl.provides.is_empty();
+        if by_default {
+            add(&own);
         }
+        let mut named = false;
         for provide in &decl.provides {
             match provide {
                 Provide::Host { names, .. } if !names.is_empty() => {
+                    named |= names.contains(&own);
                     names.iter().for_each(|name| add(name));
                 }
+                Provide::Host { unnamed: true, .. } | Provide::Env { unnamed: true, .. } => {}
                 Provide::Host { .. } | Provide::Env { .. } | Provide::Build { .. } => {
-                    add(&Self::exe_name(decl));
+                    by_default = true;
+                    add(&own);
                 }
                 Provide::Recipe(_) => {}
             }
         }
         for provide in &decl.provides {
             if let Provide::Recipe(recipe) = provide {
+                named |= recipe.bins.iter().any(|bin| bin.name == own);
                 recipe.bins.iter().for_each(|bin| add(&bin.name));
             }
+        }
+        let own = (by_default && !named).then_some(own);
+        (names, own)
+    }
+
+    /// The names the tools a declaration needs provide, through `needs`
+    /// at any depth, as their declarations give them.
+    fn needed_names(&self, decl: &ToolDecl) -> BTreeSet<String> {
+        let mut seen: BTreeSet<&str> = BTreeSet::new();
+        let mut queue: Vec<&str> = decl.needs.iter().map(String::as_str).collect();
+        let mut names = BTreeSet::new();
+        while let Some(tool) = queue.pop() {
+            if tool == decl.name || !seen.insert(tool) {
+                continue;
+            }
+            let Some(needed) = self.tools.get(tool) else {
+                continue;
+            };
+            names.extend(Self::declared_names(needed).0);
+            queue.extend(needed.needs.iter().map(String::as_str));
         }
         names
     }
@@ -830,6 +876,7 @@ impl Store {
         }
         let host_only = [Provide::Host {
             names: Vec::new(),
+            unnamed: false,
             when: None,
         }];
         let provides = if decl.provides.is_empty() {

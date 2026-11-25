@@ -636,8 +636,18 @@ impl Vet<'_> {
                 _ => problem(self, "names more than one variable"),
             },
             // Each value is an executable PATH must hold.
-            ProvideMethod::Host => {}
+            ProvideMethod::Host => {
+                if provider.names == Some(false) && !provider.values.is_empty() {
+                    problem(
+                        self,
+                        "lists executables and says names=#false; write one or the other",
+                    );
+                }
+            }
             ProvideMethod::Build => {
+                if provider.names.is_some() {
+                    problem(self, "takes no names=; its capture is what it provides");
+                }
                 match provider.values.as_slice() {
                     [] => problem(
                         self,
@@ -690,6 +700,9 @@ impl Vet<'_> {
             ProvideMethod::Recipe => {
                 if !provider.values.is_empty() {
                     problem(self, "takes no value; its steps go in a block");
+                }
+                if provider.names.is_some() {
+                    problem(self, "takes no names=; its bin names are what it provides");
                 }
                 let template_steps = template.as_ref().is_some_and(|t| !t.steps.is_empty());
                 let template_bins = template.as_ref().is_some_and(|t| !t.bins.is_empty());

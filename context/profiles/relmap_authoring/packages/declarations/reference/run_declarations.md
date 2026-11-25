@@ -102,29 +102,29 @@ tool cargo {
 }
 ```
 
-| Child                                                                                                                                 | Meaning                                                                                                                                                                                                 |
-| ------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `about "TEXT"`                                                                                                                        | what the tool is                                                                                                                                                                                        |
-| `version "PROGRAM" "ARG"… match=REGEX`                                                                                                | the probe that prints the installed version; every named group of the expression is a fact, `{fact.NAME}`, and the group `version` is required (`RELMAP-RUN002`)                                        |
-| `env NAME "VALUE"`                                                                                                                    | set for the probe and for every task of the tool                                                                                                                                                        |
-| `env-drop NAME…`                                                                                                                      | variables of the caller that would run another tool than the resolved one: no task of the tool sees them, nor the tool `tools exec` runs                                                                |
-| `task-env-drop NAME…`                                                                                                                 | variables of the caller a task of the tool never sees, such as build flags and module paths; the tool `tools exec` (a shim) runs keeps them                                                             |
-| `pin "VERSION"`                                                                                                                       | the version itself, `latest`, an alias (`lts`, a dist-tag) or a range (`^1.2`, `~1.2`, `>=20 <22`, `1.x`)                                                                                               |
-| `pin toml\|json\|yaml "FILE" "KEY" [match=REGEX] [range=#true]`                                                                       | the version read from a file of the repository: a dotted TOML key, a JSON or YAML pointer; `match` takes its `version` group (else the whole match), `range=#true` reads it as a range (`20` is `20.x`) |
-| `versions git\|json "WHERE" [tag=REGEX] [path=] [keys=#true] [alias-path=] [require-asset=#true] { where …; alias NAME { where … } }` | where the tool's versions are listed (below)                                                                                                                                                            |
-| `default-version "VERSION"`                                                                                                           | the version used when no pin source yields one, and offline where nothing is recorded; a pin source the map writes falls back to a default version the map writes, never to a library's (below)         |
-| `licence "NAME" url="URL" accept=required`                                                                                            | installing the tool from a recipe needs the map's `accept-licence NS.T` (`RELMAP-TOOL014`)                                                                                                              |
-| `pin line "FILE" REGEX [capture=GROUP]`                                                                                               | the version captured from a line of a file; the group is `version` unless `capture` names another. Pins are tried in order; the first that yields a value stands                                        |
-| `require "VALUE" at-least= at-most= equals= why=`                                                                                     | a precondition on probed facts; at least one comparison (`RELMAP-RUN016`)                                                                                                                               |
-| `needs NS.T…`                                                                                                                         | tools put before this one on a task's PATH                                                                                                                                                              |
-| `prune "DIR"…`                                                                                                                        | directory names the tool creates: never walked, at any depth (`reference/map_tree.md`); a name, not a path (`RELMAP-AREA006`)                                                                           |
-| `cache NAME env=VAR scope=checkout\|user\|run`                                                                                        | where a tool-native cache lives: per checkout, per user, or per run                                                                                                                                     |
-| `provide host ["EXE"…]`                                                                                                               | found on PATH; with names, every one of them must be on PATH and the ones after the first must answer `--version` (a shim for a missing component does not), else the next `provide` is tried           |
-| `provide env "VAR"`                                                                                                                   | a path the named environment variable holds                                                                                                                                                             |
-| `provide recipe [relocatable=#false] [when=COND] [from=NS.TEMPLATE] { … }`                                                            | declared steps that fill an empty directory; `provide` nodes are tried in the order written, one whose `when` does not hold is passed over                                                              |
-| `provide build NS.ACTION capture="KEY" [when=COND]`                                                                                   | the executable a build action of the map makes in the checkout, built each time the tool is resolved (below)                                                                                            |
-| `hint "COMMAND" [when=COND]`                                                                                                          | a command that makes the host provide the tool, shown where the tool did not resolve from the host and never run (below)                                                                                |
-| `outside-runs #true`                                                                                                                  | the repository needs the tool outside its runs, whether or not an action uses it: `relmap tools install` and `relmap tools doctor` take it with the tools in use (below)                                |
+| Child                                                                                                                                 | Meaning                                                                                                                                                                                                                                                                      |
+| ------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `about "TEXT"`                                                                                                                        | what the tool is                                                                                                                                                                                                                                                             |
+| `version "PROGRAM" "ARG"… match=REGEX`                                                                                                | the probe that prints the installed version; every named group of the expression is a fact, `{fact.NAME}`, and the group `version` is required (`RELMAP-RUN002`)                                                                                                             |
+| `env NAME "VALUE"`                                                                                                                    | set for the probe and for every task of the tool                                                                                                                                                                                                                             |
+| `env-drop NAME…`                                                                                                                      | variables of the caller that would run another tool than the resolved one: no task of the tool sees them, nor the tool `tools exec` runs                                                                                                                                     |
+| `task-env-drop NAME…`                                                                                                                 | variables of the caller a task of the tool never sees, such as build flags and module paths; the tool `tools exec` (a shim) runs keeps them                                                                                                                                  |
+| `pin "VERSION"`                                                                                                                       | the version itself, `latest`, an alias (`lts`, a dist-tag) or a range (`^1.2`, `~1.2`, `>=20 <22`, `1.x`)                                                                                                                                                                    |
+| `pin toml\|json\|yaml "FILE" "KEY" [match=REGEX] [range=#true]`                                                                       | the version read from a file of the repository: a dotted TOML key, a JSON or YAML pointer; `match` takes its `version` group (else the whole match), `range=#true` reads it as a range (`20` is `20.x`)                                                                      |
+| `versions git\|json "WHERE" [tag=REGEX] [path=] [keys=#true] [alias-path=] [require-asset=#true] { where …; alias NAME { where … } }` | where the tool's versions are listed (below)                                                                                                                                                                                                                                 |
+| `default-version "VERSION"`                                                                                                           | the version used when no pin source yields one, and offline where nothing is recorded; a pin source the map writes falls back to a default version the map writes, never to a library's (below)                                                                              |
+| `licence "NAME" url="URL" accept=required`                                                                                            | installing the tool from a recipe needs the map's `accept-licence NS.T` (`RELMAP-TOOL014`)                                                                                                                                                                                   |
+| `pin line "FILE" REGEX [capture=GROUP]`                                                                                               | the version captured from a line of a file; the group is `version` unless `capture` names another. Pins are tried in order; the first that yields a value stands                                                                                                             |
+| `require "VALUE" at-least= at-most= equals= why=`                                                                                     | a precondition on probed facts; at least one comparison (`RELMAP-RUN016`)                                                                                                                                                                                                    |
+| `needs NS.T…`                                                                                                                         | tools put before this one on a task's PATH                                                                                                                                                                                                                                   |
+| `prune "DIR"…`                                                                                                                        | directory names the tool creates: never walked, at any depth (`reference/map_tree.md`); a name, not a path (`RELMAP-AREA006`)                                                                                                                                                |
+| `cache NAME env=VAR scope=checkout\|user\|run`                                                                                        | where a tool-native cache lives: per checkout, per user, or per run                                                                                                                                                                                                          |
+| `provide host ["EXE"…] [names=#false]`                                                                                                | found on PATH; with names, every one of them must be on PATH and the ones after the first must answer `--version` (a shim for a missing component does not), else the next `provide` is tried; `names=#false` (with no names): the tool provides no executable outside a run |
+| `provide env "VAR" [names=#false]`                                                                                                    | a path the named environment variable holds; `names=#false` as for `provide host`                                                                                                                                                                                            |
+| `provide recipe [relocatable=#false] [when=COND] [from=NS.TEMPLATE] { … }`                                                            | declared steps that fill an empty directory; `provide` nodes are tried in the order written, one whose `when` does not hold is passed over                                                                                                                                   |
+| `provide build NS.ACTION capture="KEY" [when=COND]`                                                                                   | the executable a build action of the map makes in the checkout, built each time the tool is resolved (below)                                                                                                                                                                 |
+| `hint "COMMAND" [when=COND]`                                                                                                          | a command that makes the host provide the tool, shown where the tool did not resolve from the host and never run (below)                                                                                                                                                     |
+| `outside-runs #true`                                                                                                                  | the repository needs the tool outside its runs, whether or not an action uses it: `relmap tools install` and `relmap tools doctor` take it with the tools in use (below)                                                                                                     |
 
 A YAML pointer is read in each document of the file in turn, and the
 first document that holds it stands: pnpm's lockfile names the package
@@ -157,9 +157,46 @@ The names a tool's `provide host` nodes list and the `bin` names of its
 recipes are the executable names the tool provides outside a run:
 `relmap tools path`, `relmap tools exec` and the shims of `relmap tools
 shims` take them (`reference/tools_and_store.md` in the usage profile).
-A name two tools in use provide must be asked for by the tool's
-`NS.TOOL` (`RELMAP-REQ019`), so give each executable to one tool. A
-directory of shims is never searched by `provide host`.
+A `provide host` that lists none, and a `provide env`, provide the
+program of the `version` probe, else the tool's short name, except in
+two cases. With `names=#false` the provider provides no name: the
+program is still what it finds and probes. And the program is no name
+the tool provides when a tool it `needs`, directly or through another,
+provides it. A name two tools in use provide must be asked for by the
+tool's `NS.TOOL` (`RELMAP-REQ019`), so give each executable to one tool.
+A directory of shims is never searched by `provide host`.
+
+A tool probed through another program, such as a Python package whose
+probe runs the interpreter, takes that program's name unless it says
+otherwise. Declare the interpreter's tool as one it needs, which also
+puts the interpreter first on the PATH of its tasks; or, where it needs
+no tool, as for a library probed through `pkg-config`, write
+`names=#false`:
+
+```kdl
+repo demo {
+    import "$relmap/profiles/core/tools.kdl"
+    tool pyyaml {
+        about "PyYAML, read by the repository's scripts"
+        needs core.python3
+        version "python3" "-I" "-c" "import yaml; print(yaml.__version__)" \
+                match=#"(?<version>\d+\.\d+(\.\d+)?)"#
+        provide host
+        outside-runs #true
+    }
+    tool libssl {
+        about "OpenSSL's library and headers, for a build script"
+        version "pkg-config" "--modversion" "openssl" \
+                match=#"(?<version>\d+\.\d+\.\d+)"#
+        provide host names=#false
+        outside-runs #true
+    }
+}
+```
+
+`python3` then means `core.python3` alone, and `pkg-config` does not
+mean `demo.libssl`. Two tools that each provide a name of their own,
+such as two interpreters, still collide.
 
 A recipe's steps run in the order written:
 

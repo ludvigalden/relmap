@@ -19,6 +19,7 @@ reference for what relmap does now.
 | `10_verified.md`       | what was checked against the code, how, and what it showed         |
 | `20_roots.md`          | E1: several roots in one invocation                                |
 | `22_tools.md`          | E2: the resolved tools outside a run (`path`, `exec`, `shims`)     |
+| `23_probe-names.md`    | E2a: names a probe's program does not claim (2026-11-25)           |
 | `24_repositories.md`   | E3: the repositories a repository needs                            |
 | `26_host-tools.md`     | E4 and E5: hints for tools relmap does not install; toolchains     |
 | `28_contract.md`       | E6: the JSON records an environment reads                          |

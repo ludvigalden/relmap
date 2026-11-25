@@ -336,10 +336,12 @@ fn provide(
     match provider.method {
         read::ProvideMethod::Host => Provide::Host {
             names: provider.values.clone(),
+            unnamed: provider.names == Some(false),
             when,
         },
         read::ProvideMethod::Env => Provide::Env {
             var: provider.values.first().cloned().unwrap_or_default(),
+            unnamed: provider.names == Some(false),
             when,
         },
         read::ProvideMethod::Recipe => Provide::Recipe(recipe(declared, provider, own, units)),
