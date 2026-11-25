@@ -8,7 +8,7 @@ use crate::declared::{Declarations, EffectiveAction, EffectiveTool, Layer, State
 use crate::model::{
     Action, ActionKind, ArgsGroup, Attach, Capture, Choose, Claim, ClaimBase, ClaimForm, ClaimThen,
     Concern, Cond, ConfigKey, Constants, Decls, DeployForms, EnvSet, Field, FieldMatch, FieldSpec,
-    Form, Format, Framing, Gate, Group, JsonTotal, LineRule, LineTest, On, OptionDecl,
+    Form, Format, Framing, Gate, Group, JsonTotal, LineRule, LineSection, LineTest, On, OptionDecl,
     OutcomeClass, OutcomeRule, ParseUse, Parser, Prefer, Require, ResolvedAction, Selector,
     Severity, Signal, SignalSource, Stream, SwitchTest, TestSpec, TestStatus, Tool, ValueTest, Var,
     VarRead, Where, WorkDir,
@@ -1244,6 +1244,9 @@ fn parser(name: &str, declared: &read::Parser) -> Parser {
             read::ParseRule::Skip(pattern) => out
                 .lines
                 .push(LineRule::Skip(pattern.regex.as_str().to_owned())),
+            read::ParseRule::Stop(pattern) => out
+                .lines
+                .push(LineRule::Stop(pattern.regex.as_str().to_owned())),
         }
     }
     let fields = [
@@ -1312,6 +1315,17 @@ fn parser(name: &str, declared: &read::Parser) -> Parser {
             Some(pattern) => out.line_tests.push(LineTest {
                 pattern: pattern.as_str().to_owned(),
                 maps,
+                section: test.section.as_ref().map(|section| LineSection {
+                    pattern: section.regex.as_str().to_owned(),
+                    until: section
+                        .until
+                        .as_ref()
+                        .map(|until| until.as_str().to_owned()),
+                }),
+                locate: test
+                    .locate
+                    .as_ref()
+                    .map(|pattern| pattern.as_str().to_owned()),
             }),
             None => out.tests.push(TestSpec {
                 key: test

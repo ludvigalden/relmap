@@ -158,6 +158,32 @@ fn as_tool(name: &str, args: &[String]) -> Result<u8, String> {
         words.extend(args.iter().map(String::as_str));
         write_lines(&log, &[words.join(" ")], true).map_err(|error| error.to_string())?;
     }
+    // STUB_OWNED_DIR names a variable whose directory belongs to the
+    // first directory the tool ran in: a later run from another one is
+    // refused, as a build directory two projects share would serve one
+    // project's artifacts to the other.
+    if let Some(dir) = std::env::var("STUB_OWNED_DIR")
+        .ok()
+        .and_then(std::env::var_os)
+    {
+        let owner = Path::new(&dir).join("stub-owner");
+        let here = std::env::current_dir().map_err(|error| error.to_string())?;
+        let here = here.to_string_lossy().into_owned();
+        match fs::read_to_string(&owner) {
+            Ok(first) if first != here => {
+                eprintln!(
+                    "{name}: {} belongs to {first}, not {here}",
+                    dir.to_string_lossy()
+                );
+                return Ok(99);
+            }
+            Ok(_) => {}
+            Err(_) => {
+                fs::create_dir_all(&dir).map_err(|error| error.to_string())?;
+                fs::write(&owner, &here).map_err(|error| error.to_string())?;
+            }
+        }
+    }
     // Where a write is remembered: STUB_STATE, as each task of a run
     // may have a temporary directory of its own.
     let marker = std::env::var_os("STUB_STATE").map_or_else(

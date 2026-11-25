@@ -1,0 +1,6 @@
+   Compiling ok v0.1.0 (%CWD%)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.00s
+     Running unittests src/lib.rs (/cargo-target/debug/deps/ok-f80a91855143e501)
+error: refused
+   Doc-tests ok
+error: unknown flag --frobnicate

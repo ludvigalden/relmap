@@ -422,7 +422,10 @@ action crate-tests kind=test tool=rust.cargo {
   `{work.files}` is FILE's absolute path and `{work.source-dir}` the
   project's directory. Nothing is placed and nothing is written into
   the directory; the caches of the task's tools that are scoped to the
-  checkout are keyed by `work`, as in a work copy.
+  checkout are keyed by `work` and the project's directory, so no two
+  projects share one. Cargo names a path package's artifacts by its
+  name, version and path inside its own workspace: two crates spelled
+  alike in one build directory would run each other's binaries.
 - Its tool names its tests: every test record of the task is the
   project's. Its `work` row (`"method":"project"`) is `passed` or
   `failed` by them; a project that ran no test because it does not

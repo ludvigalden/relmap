@@ -1,0 +1,16 @@
+change rust-test-failure-located {
+    summary "Place a failed libtest test where it panicked, with its output"
+    category fixed
+    impact public
+    touches "input:library"
+    commit "57ac396dc1c8baa05d4d2392aaedcccc3806e9d7"
+    detail """
+        A failed test that rust.libtest read carried only test failed: NAME, placed on \
+        the crate's Cargo.toml or nowhere. Its section under failures: is now the \
+        finding's detail (the panic message, assert_eq!'s left and right), and the \
+        panic's location its path, line and column, read from the task's directory: a \
+        standalone work crate's failure is placed in the crate's own source file. A \
+        passing test's output under successes: (--show-output) ends there too, so the \
+        verdicts after it still count.
+        """
+}

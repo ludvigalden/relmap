@@ -1,0 +1,15 @@
+change work-project-own-cache {
+    summary "Build each work project in a cache directory of its own"
+    category fixed
+    impact public
+    touches "context" "pkg/rs/run-exec" "tests/tools/relmap-stub"
+    commit "ec7efe0474fea3113b77beacce9cdea95c0806cd"
+    detail """
+        Every work project's checkout-scoped caches were keyed by work alone, so all \
+        standalone crates that rust.crate-tests runs built into one cargo target \
+        directory. Cargo names a path package's artifacts by its name, version and \
+        path inside its own workspace, so two crates spelled alike shared a test \
+        binary, and one crate's verdict was the other's: a failing crate could pass. A \
+        work project's caches are now keyed by its directory too.
+        """
+}

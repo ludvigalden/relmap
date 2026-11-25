@@ -1,0 +1,33 @@
+// Test sections that do not fit their parser.
+repo tern {
+    // a section is what a lines test printed; json reads output "PATH"
+    parser json-section format=json framing=lines {
+        test {
+            key "Test"
+            status "Action"
+            section #"^--- (?<name>\S+)$"#
+            map pass passed
+        }
+    }
+    // in lines, locate reads a test's section
+    parser lines-locate-unsectioned format=lines {
+        test #"^(?<status>ok|FAIL) (?<name>\S+)$"# {
+            locate #"at (?<path>\S+):(?<line>\d+)"#
+            map ok passed
+            map FAIL failed
+        }
+    }
+    // a section is opened by the line that names its test
+    parser lines-section-unnamed format=lines {
+        test #"^(?<status>ok|FAIL) (?<name>\S+)$"# {
+            section #"^--- output ---$"# until=#"^=+$"#
+            map ok passed
+            map FAIL failed
+        }
+    }
+    // a stop is a regular expression too
+    parser lines-stop-broken format=lines {
+        stop #"^(unclosed"#
+        match #"^(?<path>\S+): (?<message>.*)$"#
+    }
+}

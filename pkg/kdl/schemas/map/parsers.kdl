@@ -115,6 +115,7 @@ schema map version="0" {
             variant header LinePattern
             variant amend LinePattern
             variant skip LinePattern
+            variant stop LinePattern
         }
         // lines: one expression whose groups path, line, column,
         // end-line, end-column, severity, rule and message fill a
@@ -125,7 +126,8 @@ schema map version="0" {
         }
         // header: the groups it captures fill the findings of the lines
         // that follow. amend: its groups are added to the finding before
-        // it. skip: the line is dropped.
+        // it. skip: the line is dropped. stop: the line and every line
+        // after it are read by no rule, test or total of the parser.
         object LinePattern {
             field regex Regex
         }
@@ -186,8 +188,9 @@ schema map version="0" {
                 exactly-one-field contains equals exists
             }
         }
-        // Test results. lines: `match` with the groups name and status.
-        // json: the records sharing the values at `key` are one test,
+        // Test results. lines: `match` with the groups name and status,
+        // and the failed test's output as the `section` its name opens,
+        // located by `locate` in it. json: the records sharing the values at `key` are one test,
         // whose status is the last mapped value at `status`, whose output
         // is the values at `output` joined, whose directory is the value
         // at `dir`, and whose failure is located by `locate` (groups
@@ -199,6 +202,7 @@ schema map version="0" {
             field output "optional<JsonPath>"
             field dir "optional<FieldSource>"
             field locate "optional<Regex>"
+            field section "optional<Section>"
             field statuses "map<String, StatusName>"
             constraints {
                 exactly-one-field match key
@@ -207,6 +211,13 @@ schema map version="0" {
         }
         object StatusName {
             field status TestStatus
+        }
+        // The lines a test printed: from a line `regex` matches, whose
+        // group `name` names the test, to the next line it matches, the
+        // next line `until` matches, or the end of the output.
+        object Section {
+            field regex Regex
+            field until "optional<Regex>"
         }
         // The tool's own count of what it ran, cross-checked against the
         // verdicts read. lines: `match` with the groups passed, failed,
@@ -239,6 +250,7 @@ schema map version="0" {
                 children header
                 children amend
                 children skip
+                children stop
             }
         }
         field records {
@@ -290,6 +302,9 @@ schema map version="0" {
             when property=format equals=lines
         }
         children skip max-occurs=0 {
+            when property=format equals=lines
+        }
+        children stop max-occurs=0 {
             when property=format equals=lines
         }
         children records max-occurs=0 {
@@ -388,7 +403,7 @@ schema map version="0" {
         field path arg=0
     }
 
-    node header amend skip type=LinePattern parent=parser {
+    node header amend skip stop type=LinePattern parent=parser {
         field regex arg=0
     }
 
@@ -536,6 +551,7 @@ schema map version="0" {
             }
         }
         field dir child=dir
+        field section child=section
         field locate {
             from {
                 child locate {
@@ -554,7 +570,13 @@ schema map version="0" {
         children output max-occurs=1
         children dir max-occurs=1
         children locate max-occurs=1
+        children section max-occurs=1
         children map min-occurs=1
+    }
+
+    node section type=Section parent=test {
+        field regex arg=0
+        field until property=until
     }
 
     node map type=StatusName parent=test {

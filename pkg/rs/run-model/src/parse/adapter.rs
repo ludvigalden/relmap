@@ -56,6 +56,7 @@ pub fn read(
                     status,
                     path: field("path").and_then(|path| normalize_path(cx, &path)),
                     line: field("line").and_then(|line| line.parse().ok()),
+                    column: None,
                     detail: field("detail"),
                 });
             }

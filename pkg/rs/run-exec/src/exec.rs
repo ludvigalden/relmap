@@ -229,6 +229,21 @@ fn at(root: &Path, path: &str) -> PathBuf {
     }
 }
 
+/// The key of a task's checkout-scoped caches: `work` in a work copy,
+/// so the checkout's builds stay its own, and a work project's own
+/// directory too, so no two projects share a build.
+fn cache_key(task: &Task, root: &Path, repo: &Path) -> Option<String> {
+    let work = task.work.as_deref()?;
+    if root == repo {
+        return None;
+    }
+    if work.method != run_model::work::PlaceMethod::Project {
+        return Some("work".to_owned());
+    }
+    let dir = blake3::hash(root.to_string_lossy().as_bytes()).to_hex();
+    Some(format!("work-{}", &dir[..16]))
+}
+
 /// Fills the late arguments of a form and runs it. `root` stands for the
 /// repository root: the tree itself, or a scratch copy of part of it.
 fn launch(
@@ -322,12 +337,10 @@ fn launch(
 
     let names = tool_names(cx.decls, task);
     let names: Vec<&str> = names.iter().map(String::as_str).collect();
-    // A work task run in its work copy keys the checkout's caches by
-    // `work`: what it builds never replaces what the checkout built.
-    let key = (task.work.is_some() && root != cx.repo.as_path()).then_some("work");
+    let key = cache_key(task, root, &cx.repo);
     let tools = cx
         .store
-        .task_env_keyed(&names, Some(&dirs.root), key)
+        .task_env_keyed(&names, Some(&dirs.root), key.as_deref())
         .map_err(|unresolved| {
             let (reason, evidence) = tool_skip(&unresolved);
             TaskResult::skipped(reason, &evidence)

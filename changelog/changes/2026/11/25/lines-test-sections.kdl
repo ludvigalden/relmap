@@ -1,0 +1,20 @@
+change lines-test-sections {
+    summary "Read a lines test's output section, and stop a lines parser at a line"
+    category added
+    impact public
+    touches "context" "input:library" "pkg/rs/map-kdl" "pkg/rs/run-exec" \
+            "pkg/rs/run-model"
+    commit "34a32810241b839b9f66d0b68ee4866ec196532a"
+    detail """
+        A test of a lines parser takes section REGEX [until=REGEX]: the lines from one \
+        the expression matches, whose group name names the test, to the next it \
+        matches, the next until matches, or the end of the output. They are read by no \
+        other node, and when the latest test of that name failed they are its \
+        finding's detail, and locate REGEX places the failure from them, with its \
+        path, line and column. A lines parser's stop REGEX ends its reading: the first \
+        line it matches and every line after it are read by no rule, test or total. \
+        Vet refuses a section in a json parser and a lines locate without a section \
+        (RELMAP-RUN012), and a section that captures no name (RELMAP-RUN002). A json \
+        test's located failure now carries its column too.
+        """
+}
