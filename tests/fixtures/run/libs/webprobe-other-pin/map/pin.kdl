@@ -1,0 +1,7 @@
+// The same repository pinning a lightpanda webprobe verified no build
+// of: the library has no recipe for it.
+repo demo {
+    configure webprobe.lightpanda {
+        pin "1.0.5"
+    }
+}

@@ -1,0 +1,6 @@
+#!/bin/sh
+# A stand-in for lightpanda: answers its version probe as 1.0.4.
+case "$1" in
+version) echo 1.0.4 ;;
+*) exit 2 ;;
+esac

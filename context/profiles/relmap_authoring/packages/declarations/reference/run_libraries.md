@@ -31,8 +31,8 @@ not gated: a formatter only parses, so a member that does not compile
 is still formatted, save in dotnet, whose `dotnet format` builds the
 project. The libraries with fixers or generators order them
 `fix-order generate lint format`, core `fix-order lint format`; build,
-bun, ctxmod, docs, git, github, interactive, jvm, relmap, security and
-utilities declare neither a gate nor an order, and cloud, containers,
+bun, ctxmod, docs, git, github, interactive, jvm, relmap, security,
+utilities and webprobe declare neither a gate nor an order, and cloud, containers,
 kubernetes, services, sql and terraform an order alone.
 
 A tool that reads credentials names them (`secret-name`) and the login
@@ -826,6 +826,54 @@ The library declares no default version and no action: a repository
 names the tool in the actions that run relmap (`tool=relmap.relmap`).
 A repository named `relmap` cannot import a library of its own name;
 relmap's own repository runs the relmap it builds.
+
+## webprobe
+
+`webprobe/tools.kdl` declares webprobe (`webprobe.webprobe`, taken from
+the host) and the two browser builds webprobe launches by an override,
+as tools of the store: lightpanda (`webprobe.lightpanda`) and Chrome for
+Testing (`webprobe.chrome`). Each is installed once into the store,
+shared by every repository on the host, and checked against the
+digests webprobe's own manifest pins, which the declaration writes; the
+local lock records the file and its digest (`origin=pinned`). Neither
+is taken from the host: a lightpanda or chrome on PATH is not the
+checked build.
+
+| Tool                  | Default version | Recipe                                                                           |
+| --------------------- | --------------- | -------------------------------------------------------------------------------- |
+| `webprobe.lightpanda` | 1.0.4           | the release binary of lightpanda-io/browser, one per platform                    |
+| `webprobe.chrome`     | 156.0.8078.73   | the Chrome for Testing zip of `storage.googleapis.com/chrome-for-testing-public` |
+
+These are the builds webprobe 0.2.0 pins. A recipe is written for
+those versions alone: webprobe verified no other build, so another pin
+has no recipe and the tool is missing. The headless shell, firefox and
+webkit are left out, since webprobe takes none of them by an override.
+
+webprobe takes a browser it did not install through `--light-binary`
+(`WEBPROBE_LIGHT_BINARY`) and `--browser-path` (`WEBPROBE_BROWSER_PATH`),
+so an action that runs it names the browsers it needs and hands their
+paths over:
+
+```kdl
+repo demo {
+    import "$relmap/profiles/webprobe/tools.kdl"
+    action e2e kind=run tool=webprobe.webprobe {
+        on repo
+        needs-tool webprobe.lightpanda webprobe.chrome
+        env WEBPROBE_LIGHT_BINARY "{tool.lightpanda}"
+        env WEBPROBE_BROWSER_PATH "{tool.chrome}"
+        run "sh" "-c" #"exec "$0" run --root tests/e2e <tests/e2e/home.kdl"# "{tool.webprobe}" {
+            ok 0
+        }
+    }
+}
+```
+
+webprobe names a build it verified by its version and runs it on that
+build's recorded capabilities. What webprobe realizes over its own
+managed install alone, a client certificate's or a forced extension's
+policy, is refused under an override, as it is for any override. The
+library declares no action.
 
 ## interactive
 
