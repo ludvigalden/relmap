@@ -352,6 +352,7 @@ pub fn read(content: &str, action: &str, tool: Option<&str>, plain: bool) -> Str
                                 .get("line")
                                 .and_then(Value::as_u64)
                                 .and_then(|line| u32::try_from(line).ok()),
+                            column: None,
                             detail: text(&record, "detail"),
                         });
                         Ok(())

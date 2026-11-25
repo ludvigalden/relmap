@@ -1202,10 +1202,15 @@ impl Vet<'_> {
                         Some(FINDING_GROUPS),
                     );
                 }
-                ParseRule::Skip(pattern) => {
+                ParseRule::Skip(pattern) | ParseRule::Stop(pattern) => {
+                    let what = if matches!(rule, ParseRule::Skip(_)) {
+                        "skip"
+                    } else {
+                        "stop"
+                    };
                     self.regex(
                         pattern.regex.as_str(),
-                        &format!("a skip of parser {name}"),
+                        &format!("a {what} of parser {name}"),
                         site,
                         &[],
                         &[],
@@ -1274,6 +1279,38 @@ impl Vet<'_> {
                     "writes a test with an expression; in format=json a test is test { key …; status … }".to_owned(),
                 ),
                 (_, None) => {}
+            }
+            if let Some(section) = &test.section {
+                if format == ParserFormat::Lines {
+                    self.regex(
+                        section.regex.as_str(),
+                        &format!("the section of a test in parser {name}"),
+                        site,
+                        &["name"],
+                        &[],
+                        None,
+                    );
+                    if let Some(until) = &section.until {
+                        self.regex(
+                            until.as_str(),
+                            &format!("the until of a test's section in parser {name}"),
+                            site,
+                            &[],
+                            &[],
+                            None,
+                        );
+                    }
+                } else {
+                    shape(
+                        self,
+                        "writes a test with a section; in format=json a test's output is output \"PATH\"".to_owned(),
+                    );
+                }
+            } else if format == ParserFormat::Lines && test.locate.is_some() {
+                shape(
+                    self,
+                    "writes a test that locates failures in no section; in format=lines locate reads the section REGEX a test writes".to_owned(),
+                );
             }
             if let Some(locate) = &test.locate {
                 self.regex(

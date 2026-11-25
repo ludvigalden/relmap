@@ -16,6 +16,7 @@ pub(crate) const NODES: &[NodeShape] = &[
         .ty("LinePattern"),
     NodeShape::new("amend").under(&["parser"]).ty("LinePattern"),
     NodeShape::new("skip").under(&["parser"]).ty("LinePattern"),
+    NodeShape::new("stop").under(&["parser"]).ty("LinePattern"),
     NodeShape::new("where")
         .under(&["parser", "capture", "total", "versions", "alias"])
         .ty("Where"),
@@ -83,6 +84,7 @@ pub(crate) const NODES: &[NodeShape] = &[
         .under(&["parser"])
         .ty("FlagSource"),
     NodeShape::new("test").under(&["parser"]).ty("TestSource"),
+    NodeShape::new("section").under(&["test"]).ty("Section"),
     NodeShape::new("map").under(&["test"]).ty("StatusName"),
     NodeShape::new("total").under(&["parser"]).ty("TotalSource"),
 ];

@@ -118,6 +118,9 @@ pub struct TestRecord {
     /// Where a failure was located, when the output says.
     pub path: Option<String>,
     pub line: Option<u32>,
+    /// The column of a located failure: the finding's, not the test
+    /// record's.
+    pub column: Option<u32>,
     /// A failed test's output.
     pub detail: Option<String>,
 }

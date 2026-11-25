@@ -377,6 +377,9 @@ pub fn test_failure(
     if let Some(line) = test.line {
         raw.set(Field::Line, &line.to_string());
     }
+    if let Some(column) = test.column {
+        raw.set(Field::Column, &column.to_string());
+    }
     let mut out = build(cx, parser, parse, &raw, false);
     out.test_failure = true;
     // The path of a located failure is already repository-relative.
@@ -458,6 +461,12 @@ pub fn run(
     adapter_output: Option<&str>,
     cx: &ParseCx<'_>,
 ) -> Result<Parsed, ParseError> {
+    // A lines parser reads what comes before its first stop line, its
+    // total too.
+    let text = match parser.format {
+        Format::Lines => lines::read_part(parser, text)?,
+        _ => text,
+    };
     let mut parsed = match parser.format {
         Format::Exit => Parsed::default(),
         Format::Lines => lines::parse(parser, parse, text, cx)?,

@@ -536,7 +536,9 @@ name name, the one under the task's directory where several do.
 ### lines
 
 Each rule is tried on each line in the order written; the first that
-matches decides the line.
+matches decides the line. A `stop` rule instead ends the parser's
+reading: the first line one matches, and every line after it, is read
+by no rule, test or total of the parser.
 
 | Node                                 | Meaning                                                                                                                                                                                                                                                                                                      |
 | ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -544,8 +546,20 @@ matches decides the line.
 | `header REGEX`                       | its groups fill the findings of the lines that follow                                                                                                                                                                                                                                                        |
 | `amend REGEX`                        | its groups are added to the finding before it                                                                                                                                                                                                                                                                |
 | `skip REGEX`                         | the line is dropped                                                                                                                                                                                                                                                                                          |
+| `stop REGEX`                         | the line and every line after it are read by none of the parser's nodes: what a tool's own messages share a stream with from there on (a test binary's output on cargo's standard error) is no finding of the tool's                                                                                         |
 | `test REGEX { map SPELLING STATUS }` | a test result: the groups `name` and `status`, the status mapped to `passed`, `failed` or `skipped`. With a `count` group instead of (or beside) `name`, the line is a tally: that many unnamed tests of the status; every tally rule that matches a line is read, and a line a named rule reads is one test |
 | `total REGEX`                        | the tool's own count, cross-checked against the results read: any of the groups `passed`, `failed`, `skipped`, `total`                                                                                                                                                                                       |
+
+Inside a `test`, `section REGEX [until=REGEX]` takes a test's output:
+the lines from one the expression matches, whose group `name` names the
+test, to the next line it matches, the next line `until` matches, or
+the end of the output. Those lines are read by no other node. When the
+latest test of that name read before the section failed, the section
+is its finding's `detail`, and `locate REGEX` (groups `path`, `line`,
+`column`) places the failure from it, a relative path read from the
+task's directory. A `locate` is refused without a `section`, and a
+`section` in a `json` parser (`RELMAP-RUN012`), where the output is
+`output "PATH"`.
 
 The groups a finding reads are `path`, `line`, `column`, `end_line`,
 `end_column`, `severity`, `rule`, `message` and `detail`; a group of

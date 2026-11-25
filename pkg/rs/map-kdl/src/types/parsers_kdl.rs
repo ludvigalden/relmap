@@ -107,6 +107,7 @@ union_type! {
         "header" => Header(LinePattern),
         "amend" => Amend(LinePattern),
         "skip" => Skip(LinePattern),
+        "stop" => Stop(LinePattern),
     }
 }
 
@@ -212,6 +213,7 @@ object_type! {
         "output" => output: ::core::option::Option<JsonPath>,
         "dir" => dir: ::core::option::Option<FieldSource>,
         "locate" => locate: ::core::option::Option<Regex>,
+        "section" => section: ::core::option::Option<Section>,
         "statuses" => statuses: ::std::collections::BTreeMap<String, StatusName>,
     }
 }
@@ -220,6 +222,14 @@ object_type! {
     exhaustive;
     pub struct StatusName {
         "status" => status: TestStatus,
+    }
+}
+
+object_type! {
+    exhaustive;
+    pub struct Section {
+        "regex" => regex: Regex,
+        "until" => until: ::core::option::Option<Regex>,
     }
 }
 
@@ -258,5 +268,6 @@ pub(crate) const TYPES: &[::kdlith_engine::TypeShape] = &[
     <FlagSource as ::kdlith_engine::Shaped>::SHAPE,
     <TestSource as ::kdlith_engine::Shaped>::SHAPE,
     <StatusName as ::kdlith_engine::Shaped>::SHAPE,
+    <Section as ::kdlith_engine::Shaped>::SHAPE,
     <TotalSource as ::kdlith_engine::Shaped>::SHAPE,
 ];

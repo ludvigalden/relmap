@@ -1,8 +1,43 @@
 //! The `lines` format: each line is matched against declared patterns.
 
-use super::{ParseCx, ParseError, Parsed, Raw, Shaper, compile, finding, strip_ansi};
+use super::{
+    ParseCx, ParseError, Parsed, Raw, Shaper, compile, finding, normalize_path, strip_ansi, tail,
+};
 use crate::model::{LineRule, ParseUse, Parser, TestStatus};
 use crate::record::TestRecord;
+
+/// The part of `text` a `lines` parser reads: what comes before the
+/// first line one of its `stop` rules matches.
+pub fn read_part<'a>(parser: &Parser, text: &'a str) -> Result<&'a str, ParseError> {
+    let stops: Vec<regex::Regex> = parser
+        .lines
+        .iter()
+        .filter_map(|rule| match rule {
+            LineRule::Stop(pattern) => Some(compile(pattern)),
+            _ => None,
+        })
+        .collect::<Result<_, ParseError>>()?;
+    if stops.is_empty() {
+        return Ok(text);
+    }
+    let mut at = 0;
+    for line in text.split_inclusive('\n') {
+        let plain = strip_ansi(line.trim_end_matches('\n').trim_end_matches('\r'));
+        if stops.iter().any(|stop| stop.is_match(&plain)) {
+            return Ok(&text[..at]);
+        }
+        at += line.len();
+    }
+    Ok(text)
+}
+
+/// A test's section being read: the test it is of (the latest record
+/// of its name, when that one failed), its rule, and its lines.
+struct Open {
+    record: Option<usize>,
+    spec: usize,
+    lines: Vec<String>,
+}
 
 pub fn parse(
     parser: &Parser,
@@ -14,14 +49,41 @@ pub fn parse(
     let rules: Vec<(&LineRule, regex::Regex)> = parser
         .lines
         .iter()
-        .map(|rule| {
-            let (LineRule::Skip(pattern)
+        .filter_map(|rule| match rule {
+            LineRule::Skip(pattern)
             | LineRule::Header(pattern)
             | LineRule::Match(pattern)
-            | LineRule::Amend(pattern)) = rule;
-            Ok((rule, compile(pattern)?))
+            | LineRule::Amend(pattern) => Some(compile(pattern).map(|regex| (rule, regex))),
+            // What follows a stop line is not handed to the parser.
+            LineRule::Stop(_) => None,
         })
         .collect::<Result<_, ParseError>>()?;
+    let sections: Vec<Option<(regex::Regex, Option<regex::Regex>)>> = parser
+        .line_tests
+        .iter()
+        .map(|test| {
+            test.section
+                .as_ref()
+                .map(|section| {
+                    Ok((
+                        compile(&section.pattern)?,
+                        section.until.as_deref().map(compile).transpose()?,
+                    ))
+                })
+                .transpose()
+        })
+        .collect::<Result<_, ParseError>>()?;
+    let locates: Vec<Option<regex::Regex>> = parser
+        .line_tests
+        .iter()
+        .map(|test| {
+            test.locate
+                .as_deref()
+                .map(|pattern| compile(&format!("(?m){pattern}")))
+                .transpose()
+        })
+        .collect::<Result<_, ParseError>>()?;
+    let mut open: Option<Open> = None;
     let testers: Vec<(regex::Regex, &[(String, TestStatus)])> = parser
         .line_tests
         .iter()
@@ -35,6 +97,40 @@ pub fn parse(
     'lines: for line in text.lines() {
         let line = strip_ansi(line.trim_end_matches('\r'));
         let line = line.as_ref();
+        // A section ends where the next opens, at its `until` line, or
+        // at the end of the output; its lines are the test's output and
+        // read by no other rule.
+        if let Some(reading) = &mut open {
+            let ends = sections[reading.spec]
+                .as_ref()
+                .is_some_and(|(start, until)| {
+                    start.is_match(line) || until.as_ref().is_some_and(|until| until.is_match(line))
+                });
+            if !ends {
+                reading.lines.push(line.to_owned());
+                continue 'lines;
+            }
+            if let Some(done) = open.take() {
+                close(done, &mut parsed.tests, &locates, cx);
+            }
+        }
+        if let Some((spec, name)) = sections.iter().enumerate().find_map(|(spec, section)| {
+            let (start, _) = section.as_ref()?;
+            let name = start.captures(line)?.name("name")?.as_str().to_owned();
+            Some((spec, name))
+        }) {
+            let record = parsed
+                .tests
+                .iter()
+                .rposition(|test| test.name == name)
+                .filter(|at| parsed.tests[*at].status == TestStatus::Failed);
+            open = Some(Open {
+                record,
+                spec,
+                lines: Vec::new(),
+            });
+            continue 'lines;
+        }
         // The first test rule naming a verdict decides the line: one test
         // at most, and never also a finding. Every matching `count` rule
         // instead adds that many unnamed tests of its status.
@@ -84,6 +180,7 @@ pub fn parse(
                         status,
                         path: None,
                         line: None,
+                        column: None,
                         detail: None,
                     });
                 }
@@ -98,6 +195,7 @@ pub fn parse(
                 status,
                 path: None,
                 line: None,
+                column: None,
                 detail: None,
             });
             continue 'lines;
@@ -113,7 +211,7 @@ pub fn parse(
                 continue;
             };
             match rule {
-                LineRule::Skip(_) => {}
+                LineRule::Skip(_) | LineRule::Stop(_) => {}
                 LineRule::Header(_) => header.take_groups(regex, &found),
                 LineRule::Match(_) => {
                     let mut raw = header.clone();
@@ -131,6 +229,9 @@ pub fn parse(
             break;
         }
     }
+    if let Some(done) = open.take() {
+        close(done, &mut parsed.tests, &locates, cx);
+    }
     for (mut raw, _) in raws {
         for (field, spec) in &parser.fields {
             let supplied: Vec<String> = raw.values.get(field).cloned().into_iter().collect();
@@ -144,4 +245,43 @@ pub fn parse(
         parsed.findings.push(finding(cx, parser, parse, &raw));
     }
     Ok(parsed)
+}
+
+/// Gives a failed test its section: the output, without the blank lines
+/// around it, as its detail, and where `locate` places the failure in
+/// it, read from the task's directory.
+fn close(
+    section: Open,
+    tests: &mut [TestRecord],
+    locates: &[Option<regex::Regex>],
+    cx: &ParseCx<'_>,
+) {
+    let Some(record) = section.record.and_then(|at| tests.get_mut(at)) else {
+        return;
+    };
+    let output = section.lines.join("\n");
+    let output = output.trim_matches('\n');
+    if output.trim().is_empty() {
+        return;
+    }
+    record.detail = Some(tail(output, 4000));
+    let Some(found) = locates[section.spec]
+        .as_ref()
+        .and_then(|regex| regex.captures(output))
+    else {
+        return;
+    };
+    let Some(path) = found
+        .name("path")
+        .and_then(|path| normalize_path(cx, path.as_str()))
+    else {
+        return;
+    };
+    record.path = Some(path);
+    record.line = found
+        .name("line")
+        .and_then(|line| line.as_str().parse().ok());
+    record.column = found
+        .name("column")
+        .and_then(|column| column.as_str().parse().ok());
 }
