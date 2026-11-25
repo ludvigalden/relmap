@@ -737,6 +737,8 @@ pub struct FindingAccept {
     /// Sixty-four lowercase hexadecimal digits.
     pub sha256: String,
     pub reason: String,
+    /// Where the acceptance is written, as diagnostics show it.
+    pub site: String,
 }
 
 /// An action: everything the engine runs.

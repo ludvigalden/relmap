@@ -10994,6 +10994,7 @@ case run-accept-digest-holds
     stdout "members":["vendor/pkg-linux-x64-0.2.1.tgz"]
     stdout-lacks "type":"finding"
     stderr info[RELMAP-EXE027]: core.large-files@.: accept vendor/pkg-linux-x64-0.2.1.tgz (large-file): vendored release tarball
+    stderr --> map/repo.kdl:13:5
 
 # One byte appended: the acceptance is stale, with the digest it accepts
 # and the one the file has, and the finding is reported again.

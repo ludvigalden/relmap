@@ -76,6 +76,8 @@ pub struct Acceptance {
     pub file: String,
     pub sha256: String,
     pub reason: String,
+    /// Where the acceptance is written.
+    pub site: String,
     pub state: AcceptState,
 }
 
@@ -666,6 +668,7 @@ fn accept(
             file: accept.file.clone(),
             sha256: accept.sha256.clone(),
             reason: accept.reason.clone(),
+            site: accept.site.clone(),
             state,
         });
     }

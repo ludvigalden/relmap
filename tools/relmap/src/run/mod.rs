@@ -285,6 +285,11 @@ pub(crate) fn decls_of(mapped: &Mapped, root: &Path) -> Decls {
         if let Some(shown) = resolved.action.site.strip_prefix(&prefix) {
             resolved.action.site = shown.to_owned();
         }
+        for accept in &mut resolved.action.accepts {
+            if let Some(shown) = accept.site.strip_prefix(&prefix) {
+                accept.site = shown.to_owned();
+            }
+        }
     }
     for choose in &mut decls.chooses {
         if let Some(shown) = choose.site.strip_prefix(&prefix) {
