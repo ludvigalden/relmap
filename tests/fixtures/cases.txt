@@ -34293,6 +34293,62 @@ case scan-added-line-in-history
     stderr-lacks RELMAP-POL004  src/a.txt:1:
     stderr 1 error(s)
 
+# The history is read the same whatever the repository's git config:
+# diff headers without prefixes are not taken for no file.
+case scan-added-line-in-history-noprefix
+    kind relmap
+    fixture scan/base
+    overlay ticket
+    step stub cp variants/gitignore .gitignore
+    step git init -q -b main
+    step git config diff.noprefix true
+    step git add -A
+    step git commit -q -m base
+    step stub cp variants/ticket.txt src/a.txt
+    step git commit -q -am add
+    step stub write src/a.txt hello
+    step git commit -q -am drop
+    run check --only scan
+    exit 1
+    stderr adds src/a.txt:1: ticket matches "TKT-12"
+    stderr 1 error(s)
+
+# A path git quotes in a diff header (it holds a quote) is named as it
+# is, its escapes read.
+case scan-added-line-in-history-quoted-path
+    kind relmap
+    fixture scan/base
+    overlay ticket
+    step stub cp variants/gitignore .gitignore
+    step git init -q -b main
+    step git add -A
+    step git commit -q -m base
+    step stub cp variants/ticket.txt src/say"so.txt
+    step git add -A
+    step git commit -q -m add
+    step stub rm src/say"so.txt
+    step git commit -q -am drop
+    run check --only scan
+    exit 1
+    stderr adds src/say"so.txt:1: ticket matches "TKT-12"
+
+# A root commit's lines are read though log.showRoot is off.
+case scan-root-commit-without-show-root
+    kind relmap
+    fixture scan/base
+    overlay ticket
+    step stub cp variants/gitignore .gitignore
+    step stub cp variants/ticket.txt src/a.txt
+    step git init -q -b main
+    step git config log.showRoot false
+    step git add -A
+    step git commit -q -m base
+    step stub write src/a.txt hello
+    step git commit -q -am drop
+    run check --only scan
+    exit 1
+    stderr adds src/a.txt:1: ticket matches "TKT-12"
+
 # A pattern disabled everywhere, with its reason said.
 case scan-disable-everywhere
     kind relmap
