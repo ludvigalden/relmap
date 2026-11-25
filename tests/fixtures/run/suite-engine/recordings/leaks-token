@@ -1,0 +1,9 @@
+{"type":"env","provider":"stack","phase":"setup","status":"ok","seconds":0.1}
+{"type":"case-start","id":"a/one.case"}
+{"type":"case","id":"a/one.case","status":"passed","duration_ms":5,"checks":2}
+{"type":"case-start","id":"a/two.case"}
+{"type":"case","id":"a/two.case","status":"failed","duration_ms":5,"checks":2,"reason":"the server answered suite-t0ken-secret-1234"}
+{"type":"case-start","id":"b/three.case"}
+{"type":"case","id":"b/three.case","status":"passed","duration_ms":5,"checks":2}
+{"type":"env","provider":"stack","phase":"teardown","status":"ok"}
+{"type":"end","dispatched":3,"terminal":3}

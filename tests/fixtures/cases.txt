@@ -28381,6 +28381,21 @@ case suite-engine-run-records-are-read
     stdout "standing":{"checks":[],"opt_outs":[]}
     file-holds handed.txt a/one.case\na/two.case\nb/three.case
 
+# A record that echoes a secret the engine was handed is kept masked, as
+# its output is, and the report shows it masked too.
+case suite-engine-run-records-masked
+    kind program
+    fixture run/base
+    layer run/suite-engine
+    env DEMO_SUITE_TOKEN suite-t0ken-secret-1234
+    step stub cp variants/token.kdl map/token.kdl
+    step stub cp recordings/leaks-token records/current
+    run sh tools/token-evidence.sh %case%/ev
+    exit 0
+    stdout exit 1
+    stdout records masked
+    stdout-lacks leak
+
 # The records are kept in the evidence tree as they were read.
 case suite-engine-run-records-are-kept
     kind program
