@@ -1,0 +1,5 @@
+rewrite rebase-9f9bbd81b4dc mode=hook {
+    reason "rewritten by git rebase"
+    replace from="c4472f740ed9ec6c46e4375f9c544320634273b8" \
+            to="9f9bbd81b4dc5a1af036847b2ecd523e1fd30d16" committed="2026-11-25T00:18:35Z"
+}
