@@ -41,7 +41,11 @@ profile python layer=ecosystem {
         versions git "https://github.com/astral-sh/uv" \
                 tag=#"^(?<version>\d+\.\d+\.\d+)$"# require-asset=#true
         default-version "0.11.32"
-        env-drop VIRTUAL_ENV PYTHONPATH PYTHONHOME
+        // Another Python's home would run its standard library; a
+        // task never sees the caller's environment or module path, and
+        // the caller's own uv keeps them.
+        env-drop PYTHONHOME
+        task-env-drop VIRTUAL_ENV PYTHONPATH
         cache packages env=UV_CACHE_DIR scope=user
         provide host
         provide recipe {
@@ -321,7 +325,11 @@ profile python layer=ecosystem {
         versions git "https://github.com/python/cpython" \
                 tag=#"^v(?<version>\d+\.\d+\.\d+)$"#
         default-version "3.13.1"
-        env-drop PYTHONPATH PYTHONHOME VIRTUAL_ENV
+        // Another Python's home would run its standard library; a
+        // task never sees the caller's module path or environment, and
+        // the caller's own python keeps them.
+        env-drop PYTHONHOME
+        task-env-drop PYTHONPATH VIRTUAL_ENV
         // A .python-version of a minor version (3.13) is the newest
         // release of it.
         pin line ".python-version" #"^\s*(?<version>\d+\.\d+(?:\.\d+)?)\s*$"# \

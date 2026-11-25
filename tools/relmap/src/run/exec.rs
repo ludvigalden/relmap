@@ -263,7 +263,7 @@ pub(super) fn path(args: ToolsPathArgs) -> Exit {
 }
 
 /// The schema of the answer file.
-const ANSWERS_SCHEMA: &str = "relmap-exec/1";
+const ANSWERS_SCHEMA: &str = "relmap-exec/2";
 
 /// The variables besides those a `provide env` names that decide what a
 /// tool resolves to.
@@ -472,6 +472,7 @@ impl Answers {
                 .collect::<Option<Vec<_>>>()?,
             drop: texts("drop")?,
             caches: texts("caches")?.into_iter().map(PathBuf::from).collect(),
+            cache_vars: texts("cache_vars")?,
             markers: entry
                 .get("markers")?
                 .as_array()?
@@ -518,6 +519,7 @@ impl Answers {
                     "set": set,
                     "drop": answer.drop,
                     "caches": answer.caches,
+                    "cache_vars": answer.cache_vars,
                     "markers": markers,
                 }),
             );
@@ -556,15 +558,17 @@ struct Answer {
     drop: Vec<String>,
     /// The store caches the variables point at.
     caches: Vec<PathBuf>,
+    /// The variables in `set` that point at a cache: the caller's own
+    /// value of one stands.
+    cache_vars: Vec<String>,
     /// The completion marker of each store entry the answer was
     /// resolved with, and its size.
     markers: Vec<(PathBuf, u64)>,
 }
 
 /// Replaces relmap with `exe`, PATH led by `answer`'s directories
-/// (`None`: the caller's environment). Unless `plain`, the tool's
-/// variables apply and its caches are held while it runs. Returns only
-/// when the program could not start.
+/// (`None`: the caller's). Unless `plain`, the tool's variables apply
+/// and its caches are held while it runs. Returns if it cannot start.
 fn become_tool(
     name: &str,
     exe: &Path,
@@ -582,11 +586,31 @@ fn become_tool(
         };
         command.env("PATH", env.path_var(&inherited.to_string_lossy()));
         if !plain {
-            command.envs(answer.set.iter().map(|(name, value)| (name, value)));
             for name in &answer.drop {
                 command.env_remove(name);
             }
-            for dir in &answer.caches {
+            // The caller's build directory or package cache is where the
+            // caller wants the tool's output: a cache is relmap's choice
+            // only where the caller made none. A dropped variable is not
+            // the caller's to keep.
+            let callers = |name: &String| {
+                answer.cache_vars.contains(name)
+                    && !answer.drop.contains(name)
+                    && std::env::var_os(name).is_some_and(|value| !value.is_empty())
+            };
+            let mut unused: Vec<&str> = Vec::new();
+            for (name, value) in &answer.set {
+                if callers(name) {
+                    unused.push(value);
+                } else {
+                    command.env(name, value);
+                }
+            }
+            for dir in answer
+                .caches
+                .iter()
+                .filter(|dir| !unused.contains(&dir.to_string_lossy().as_ref()))
+            {
                 // The lock goes with the tool: its file stays open in
                 // the program relmap becomes.
                 if let Some(lock) = tool_store::hold_cache(dir)
@@ -769,6 +793,7 @@ fn resolve_and_exec(
         set: env.vars.clone(),
         drop: env.drop.clone(),
         caches: env.caches.clone(),
+        cache_vars: env.cache_vars.clone(),
         markers: entries
             .iter()
             .filter_map(|resolved| Store::entry_marker(resolved))

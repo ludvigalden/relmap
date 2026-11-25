@@ -27,7 +27,9 @@ profile terraform layer=ecosystem {
         version "terraform" "version" match=#"Terraform v(?<version>\d+\.\d+\.\d+\S*)"#
         versions git "https://github.com/hashicorp/terraform" require-asset=#true
         default-version "1.17.2"
-        env-drop TF_CLI_ARGS TF_DATA_DIR TF_WORKSPACE
+        // The caller's arguments, data directory and workspace: a task
+        // never sees them, the caller's own command keeps them.
+        task-env-drop TF_CLI_ARGS TF_DATA_DIR TF_WORKSPACE
         pin line ".terraform-version" #"^\s*v?(?<version>\d+\.\d+\.\d+\S*)\s*$"#
         prune ".terraform"
         cache plugins env=TF_PLUGIN_CACHE_DIR scope=user
@@ -58,7 +60,9 @@ profile terraform layer=ecosystem {
         version "tofu" "version" match=#"OpenTofu v(?<version>\d+\.\d+\.\d+\S*)"#
         versions git "https://github.com/opentofu/opentofu" require-asset=#true
         default-version "1.13.9"
-        env-drop TF_CLI_ARGS TF_DATA_DIR TF_WORKSPACE
+        // The caller's arguments, data directory and workspace: a task
+        // never sees them, the caller's own command keeps them.
+        task-env-drop TF_CLI_ARGS TF_DATA_DIR TF_WORKSPACE
         pin line ".opentofu-version" #"^\s*v?(?<version>\d+\.\d+\.\d+\S*)\s*$"#
         prune ".terraform"
         cache plugins env=TF_PLUGIN_CACHE_DIR scope=user

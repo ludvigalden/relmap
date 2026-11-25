@@ -32179,16 +32179,20 @@ case env-tools-exec-ambiguous
     errors RELMAP-REQ019
 
 # The tool gets the cache a check task of it gets and the tool's
-# declared environment; --plain sets PATH and nothing else.
+# declared environment, and the caller's own value of a cache variable
+# and of a variable no task sees; --plain sets PATH and nothing else.
 case env-tools-exec-cache
     kind program
     fixture run/base
     layer run/exec
     run sh exec-cache.sh
     exit 0
+    stdout task: RT_FLAGS is not set
     stdout exec: the task's cache
     stdout exec: RT_MODE=pinned
     stdout exec: RT_DROPPED is not set
+    stdout exec: RT_FLAGS=1
+    stdout caller's: RT_BUILD=./mine
     stdout plain: RT_BUILD is not set
     stdout plain: RT_MODE is not set
     stdout plain: RT_DROPPED=1

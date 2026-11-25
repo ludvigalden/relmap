@@ -93,7 +93,8 @@ pub struct TaskEnv {
     /// cache's variable pointing at its directory.
     pub vars: Vec<(String, String)>,
     /// Variables of the caller the task does not inherit: what the
-    /// tools and the tools they need drop.
+    /// tools and the tools they need drop (outside a run, their
+    /// `env-drop` alone: a `task-env-drop` is the caller's to keep).
     pub drop: Vec<String>,
     /// The locks that keep the task's caches from being collected while
     /// it runs: held (shared) as long as this lives.
@@ -101,6 +102,8 @@ pub struct TaskEnv {
     /// The store caches the variables point at: those a lock in `held`
     /// guards.
     pub caches: Vec<PathBuf>,
+    /// The variables in `vars` that point at a cache.
+    pub cache_vars: Vec<String>,
 }
 
 impl TaskEnv {
@@ -1500,7 +1503,8 @@ impl Store {
 
     /// [`Self::task_env`] for a tool run outside a run (`relmap tools
     /// exec`): there is no run, so a cache scoped to one is left to the
-    /// tool's own default instead of being refused.
+    /// tool's own default instead of being refused, and a
+    /// `task-env-drop` drops nothing: the command is the caller's own.
     pub fn tool_env(&self, tools: &[&str]) -> Result<TaskEnv, Unresolved> {
         self.env_of(tools, None, None, true)
     }
@@ -1521,7 +1525,7 @@ impl Store {
         tools: &[&str],
         scratch: Option<&Path>,
         key: Option<&str>,
-        skip_run_caches: bool,
+        outside_run: bool,
     ) -> Result<TaskEnv, Unresolved> {
         let mut order: Vec<Arc<Resolved>> = Vec::new();
         for tool in tools {
@@ -1533,14 +1537,20 @@ impl Store {
             let decl = &self.tools[&resolved.tool];
             for (key, value) in &decl.env {
                 vars.insert(key.clone(), value.clone());
+                env.cache_vars.retain(|name| name != key);
             }
-            for name in &decl.env_drop {
+            let task_drop = if outside_run {
+                &[][..]
+            } else {
+                &decl.task_env_drop[..]
+            };
+            for name in decl.env_drop.iter().chain(task_drop) {
                 if !env.drop.contains(name) {
                     env.drop.push(name.clone());
                 }
             }
             for cache in &decl.caches {
-                if skip_run_caches && cache.scope == CacheScope::Run {
+                if outside_run && cache.scope == CacheScope::Run {
                     continue;
                 }
                 let dir = self
@@ -1560,6 +1570,9 @@ impl Store {
                     env.caches.push(dir.clone());
                 }
                 vars.insert(cache.env.clone(), dir.to_string_lossy().into_owned());
+                if !env.cache_vars.contains(&cache.env) {
+                    env.cache_vars.push(cache.env.clone());
+                }
             }
         }
         for resolved in &order {
