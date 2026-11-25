@@ -243,6 +243,40 @@ pub(crate) fn declared_draft(
     Ok(Declarations::read(&map))
 }
 
+/// The source a carried library is read from: `$carried/library.kdl`.
+pub(crate) const CARRIED_SOURCE: &str = "carried";
+
+/// The run declarations of a carried library, `text`, read on its own
+/// under the map schema: a map held in memory imports it from the
+/// source `$carried`, beside the embedded library at `$relmap`, over
+/// `root` (the directory the request was made in; nothing under it is
+/// read). Every finding is written; `Err` when it does not read.
+pub(crate) fn carried_library(root: &Path, text: &str) -> Result<Declarations, Exit> {
+    let set = DocumentSet::draft(
+        root.to_path_buf(),
+        Source::new(
+            "map/carried.kdl",
+            format!("repo carried {{\n    import \"${CARRIED_SOURCE}/library.kdl\"\n}}\n"),
+        ),
+    );
+    let definition = set.report_loaded(map_schema())?;
+    let options = ReadOptions::new()
+        .with_root(root)
+        .with_source(library::SOURCE, library::tree())
+        .with_source(
+            CARRIED_SOURCE,
+            kdlith_engine::SourceTree::embedded([("library.kdl", text)]),
+        );
+    let draft = set.draft.clone().expect("a draft set holds its document");
+    let map = set.report(read_with(
+        &definition,
+        map_kdl::reader,
+        options,
+        Entries::Sources(std::slice::from_ref(&draft)),
+    ))?;
+    Ok(Declarations::read(&map))
+}
+
 /// The changelog as the deciding verbs read it: the index of the
 /// session's families, its release records newest first per line, and
 /// its rewrite index when rewrite records are among the families.
@@ -1131,6 +1165,9 @@ pub(crate) fn tool_lock(path: &Path, text: &str) -> Result<tool_store::LockFile,
                     .iter()
                     .map(|value| (value.name.as_str().to_owned(), value.value.clone()))
                     .collect(),
+                accept: tool.accept.clone(),
+                library: tool.library.clone(),
+                chosen: tool.chosen.clone(),
             });
         }
     }

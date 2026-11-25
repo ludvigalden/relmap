@@ -1,0 +1,373 @@
+//! Serving a tool to the program that asked for it: a request
+//! `NS.TOOL@RANGE` against the tool a carried library declares, resolved
+//! by the first step that yields a version (the version the local lock
+//! records, the newest the store holds, the newest listed), the entry
+//! keyed by what it holds and checked at every serve.
+
+use std::path::PathBuf;
+use std::sync::{Arc, PoisonError};
+use std::time::Instant;
+
+use crate::decl::{Provide, Recipe, ToolDecl};
+use crate::pin::Pin;
+use crate::recipe::{Meta, Verified};
+use crate::store::{Fail, Store, safe};
+use crate::versions::{self, Range};
+use crate::{Failure, LockEntry, Provenance, Resolved, Unresolved};
+
+/// The carried library a request was passed with.
+#[derive(Clone, Debug)]
+pub struct Library {
+    /// Its profile's name.
+    pub name: String,
+    /// `sha256:<hex>` of its bytes.
+    pub digest: String,
+}
+
+/// Which step of the rule served a request.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Chosen {
+    /// The version the local lock records.
+    Locked,
+    /// The newest version the store holds a complete entry of.
+    Installed,
+    /// The newest version the tool lists, installed now.
+    Listed,
+}
+
+impl Chosen {
+    /// The record's spelling.
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Locked => "locked",
+            Self::Installed => "installed",
+            Self::Listed => "listed",
+        }
+    }
+}
+
+/// A request served.
+#[derive(Clone, Debug)]
+pub struct Served {
+    /// The tool as it resolved: version, entry, executables, downloads.
+    pub resolved: Arc<Resolved>,
+    /// The effective range: what the carried library accepts and the
+    /// request asks, as one range.
+    pub range: String,
+    /// The step that chose the version.
+    pub chosen: Chosen,
+    /// What the check at this serve did.
+    pub verified: Option<Verified>,
+    /// The file a consumer holds a shared lock on while it uses a path.
+    pub hold: PathBuf,
+    /// Each executable's SHA-256, by name.
+    pub sha256: Vec<(String, String)>,
+}
+
+impl Store {
+    /// Serves `tool` of a carried library at `range` (absent: every
+    /// version). `record`: inside a root, whose local lock holds the
+    /// choice; outside one nothing is recorded and the lock is not read.
+    pub fn serve(
+        &self,
+        tool: &str,
+        range: Option<&str>,
+        library: &Library,
+        record: bool,
+    ) -> Result<Served, Unresolved> {
+        let started = Instant::now();
+        let fail = |kind: Failure, cause: String| Unresolved {
+            tool: tool.to_owned(),
+            kind,
+            cause,
+            detail: String::new(),
+            installable: false,
+            hints: Vec::new(),
+        };
+        let from = |error: Fail| Unresolved {
+            installable: error.installable,
+            detail: error.detail,
+            ..fail(error.kind, error.cause)
+        };
+        let Some(decl) = self.tools.get(tool) else {
+            return Err(fail(
+                Failure::Declaration,
+                format!("the carried library {} declares no such tool", library.name),
+            ));
+        };
+        let accept = decl.accept.clone().unwrap_or_else(|| "*".to_owned());
+        let request = range.unwrap_or("*");
+        let parse = |text: &str, what: &str| {
+            Range::parse(text).map_err(|why| fail(Failure::Declaration, format!("{what}: {why}")))
+        };
+        let ranges = [parse(&accept, "accept")?, parse(request, "the request")?];
+        // An empty intersection is refused before anything is listed or
+        // fetched.
+        if !Range::overlap(&ranges.iter().collect::<Vec<_>>()) {
+            return Err(fail(
+                Failure::NoVersion,
+                format!(
+                    "no version is in both accept \"{accept}\" (carried library {}) and the request {request}",
+                    library.name
+                ),
+            ));
+        }
+        let effective = versions::conjoin(&[&accept, request]);
+        let allows = |version: &str| {
+            let pre = versions::is_pre(version);
+            ranges.iter().all(|range| range.allows(version, pre))
+        };
+
+        // 1. Locked: the version the local lock records, still in range,
+        // still accepted with the digests it recorded, entry complete.
+        let locked = record.then(|| self.locked(tool)).flatten();
+        let mut chosen: Option<(String, Chosen)> = None;
+        if let Some(entry) = &locked {
+            let why = if !allows(&entry.version) {
+                Some(format!("is not in the effective range {effective}"))
+            } else {
+                match self.served_entry(decl, &entry.version).map_err(from)? {
+                    None => Some(format!(
+                        "has no recipe in the carried library for {}",
+                        self.platform.id()
+                    )),
+                    Some(found) if entry.provenance != format!("store:{}", found.key) => {
+                        Some("is no longer accepted with the digests it recorded".to_owned())
+                    }
+                    Some(found) if !found.complete && !self.opts.frozen => {
+                        Some("is not in the store".to_owned())
+                    }
+                    Some(_) => None,
+                }
+            };
+            match why {
+                None if !self.opts.refresh || self.opts.frozen => {
+                    chosen = Some((entry.version.clone(), Chosen::Locked));
+                }
+                None => {}
+                Some(why) if self.opts.frozen => {
+                    return Err(fail(
+                        Failure::LockMismatch,
+                        format!(
+                            "the frozen lock records {} {}, which {why}; nothing was fetched",
+                            entry.version, entry.provenance
+                        ),
+                    ));
+                }
+                Some(_) => {}
+            }
+        }
+
+        // 2. Installed: the newest version the store holds complete,
+        // confirmed by recomputing its key from this declaration.
+        if chosen.is_none() && !self.opts.refresh {
+            for version in self.served_versions() {
+                if !allows(&version) {
+                    continue;
+                }
+                if let Some(found) = self.served_entry(decl, &version).map_err(from)?
+                    && found.complete
+                {
+                    chosen = Some((version, Chosen::Installed));
+                    break;
+                }
+            }
+        }
+
+        // 3. Listed: the newest version listed in range with a recipe
+        // for this platform.
+        if chosen.is_none() {
+            let listing = self.listing(decl).map_err(from)?;
+            let mut in_range = Vec::new();
+            for listed in &listing.versions {
+                if !allows(&listed.version) {
+                    continue;
+                }
+                in_range.push(listed.version.clone());
+                if self
+                    .served_entry(decl, &listed.version)
+                    .map_err(from)?
+                    .is_some()
+                {
+                    chosen = Some((listed.version.clone(), Chosen::Listed));
+                    break;
+                }
+            }
+            if chosen.is_none() {
+                return Err(if in_range.is_empty() {
+                    fail(
+                        Failure::NoVersion,
+                        format!("no version the tool lists is in the effective range {effective}"),
+                    )
+                } else {
+                    fail(
+                        Failure::Missing,
+                        format!(
+                            "no recipe of the carried library serves {} for {}",
+                            in_range.join(", "),
+                            self.platform.id()
+                        ),
+                    )
+                });
+            }
+        }
+        let Some((version, chosen)) = chosen else {
+            unreachable!("every step that yields nothing returns above");
+        };
+        let Some(recipe) = self.recipe_for(decl, &version) else {
+            return Err(fail(
+                Failure::Missing,
+                format!("no recipe serves {version} for {}", self.platform.id()),
+            ));
+        };
+        let pin = Pin::new(version.clone(), "request");
+        let draft = self.recipe(decl, recipe, Some(&pin)).map_err(from)?;
+        let prefix = draft.prefix.clone().unwrap_or_default();
+        let key = match &draft.provenance {
+            Provenance::Store(key) => key.clone(),
+            other => other.to_string(),
+        };
+        let meta = Meta::read(&prefix.with_extension("ok"));
+        let sha256: Vec<(String, String)> = draft
+            .bins
+            .iter()
+            .filter_map(|(name, path)| {
+                let relative = path
+                    .strip_prefix(&prefix)
+                    .ok()?
+                    .to_string_lossy()
+                    .into_owned();
+                let digest = meta.as_ref()?.sha256_of(&prefix, &relative)?;
+                Some((name.clone(), digest))
+            })
+            .collect();
+        let hold = prefix.with_extension("hold");
+        if let Err(error) = std::fs::OpenOptions::new()
+            .create(true)
+            .truncate(false)
+            .write(true)
+            .open(&hold)
+        {
+            return Err(fail(
+                Failure::InstallFailed,
+                format!("the hold file {}: {error}", hold.display()),
+            ));
+        }
+        let verified = self
+            .verified
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get(&key)
+            .copied();
+        let mut notes = draft.notes.clone();
+        notes.insert(
+            0,
+            format!(
+                "request {request} within accept {accept} served {version} ({})",
+                chosen.name()
+            ),
+        );
+        if record && !self.opts.frozen {
+            let mut state = self.lock.lock().unwrap_or_else(PoisonError::into_inner);
+            let platform = self.platform.id();
+            let recorded = state.file.get(tool, &platform).cloned();
+            // A version the lock already chose keeps the step that first
+            // chose it.
+            let step = match (&recorded, chosen) {
+                (Some(old), Chosen::Locked) => old.chosen.clone(),
+                _ => Some(chosen.name().to_owned()),
+            };
+            let entry = LockEntry {
+                tool: tool.to_owned(),
+                platform,
+                version: version.clone(),
+                pin: Some(request.to_owned()),
+                provenance: draft.provenance.to_string(),
+                recipe: draft.recipe.clone(),
+                fetches: draft.fetches.clone(),
+                listed: None,
+                raw: None,
+                size: draft.size,
+                resolved: draft.resolved.clone(),
+                accept: Some(accept.clone()),
+                library: Some(library.digest.clone()),
+                chosen: step,
+            };
+            if recorded.as_ref() != Some(&entry) {
+                state.dirty.insert(tool.to_owned(), entry);
+            }
+        }
+        let resolved = Resolved {
+            tool: tool.to_owned(),
+            version: Some(version),
+            pin: Some(request.to_owned()),
+            provenance: draft.provenance,
+            bins: draft.bins,
+            facts: draft.facts,
+            prefix: draft.prefix,
+            recipe: draft.recipe,
+            installed: draft.installed,
+            fetches: draft.fetches,
+            notes,
+            size: draft.size,
+            seconds: started.elapsed().as_secs_f64(),
+            inputs: None,
+        };
+        Ok(Served {
+            resolved: Arc::new(resolved),
+            range: effective,
+            chosen,
+            verified,
+            hold,
+            sha256,
+        })
+    }
+
+    /// The recipe of a tool that holds for `version` on this platform.
+    fn recipe_for<'a>(&self, decl: &'a ToolDecl, version: &str) -> Option<&'a Recipe> {
+        decl.provides.iter().find_map(|provide| match provide {
+            Provide::Recipe(recipe)
+                if recipe
+                    .when
+                    .as_deref()
+                    .is_none_or(|when| self.holds(when, Some(version)).unwrap_or(false)) =>
+            {
+                Some(recipe)
+            }
+            _ => None,
+        })
+    }
+
+    /// The versions the store holds served entries of on this platform,
+    /// newest first.
+    fn served_versions(&self) -> Vec<String> {
+        let dir = self.root.join("entries").join("served");
+        let mut found: Vec<String> = std::fs::read_dir(&dir)
+            .into_iter()
+            .flatten()
+            .flatten()
+            .filter(|entry| entry.path().join(self.platform.id()).is_dir())
+            .map(|entry| entry.file_name().to_string_lossy().into_owned())
+            .filter(|version| safe(version) == *version)
+            .collect();
+        found.sort_by(|a, b| versions::compare(b, a));
+        found
+    }
+
+    /// The served entry this declaration would have at `version` on
+    /// this platform: its key, and whether the store holds it complete.
+    /// `None` when no recipe holds there.
+    fn served_entry(&self, decl: &ToolDecl, version: &str) -> Result<Option<ServedEntry>, Fail> {
+        let Some(recipe) = self.recipe_for(decl, version) else {
+            return Ok(None);
+        };
+        let (key, complete) = self.served_key_of(decl, recipe, &Pin::new(version, "request"))?;
+        Ok(Some(ServedEntry { key, complete }))
+    }
+}
+
+/// A served entry as a declaration would have it.
+struct ServedEntry {
+    key: String,
+    complete: bool,
+}

@@ -78,9 +78,9 @@ pub(crate) struct Draft {
 pub(crate) type Facts = BTreeMap<String, String>;
 type Outcome = Result<Arc<Resolved>, Unresolved>;
 
-struct LockState {
-    file: LockFile,
-    dirty: BTreeMap<String, LockEntry>,
+pub(crate) struct LockState {
+    pub(crate) file: LockFile,
+    pub(crate) dirty: BTreeMap<String, LockEntry>,
 }
 
 /// What a task that uses some tools gets in its environment.
@@ -225,7 +225,9 @@ pub struct Store {
     /// The host CPU's feature flags, read once, when a condition asks.
     cpu: OnceLock<BTreeSet<String>>,
     probes: Mutex<HashMap<String, Result<Facts, String>>>,
-    lock: Mutex<LockState>,
+    pub(crate) lock: Mutex<LockState>,
+    /// What the serve-time check of each served entry did, by key.
+    pub(crate) verified: Mutex<HashMap<String, crate::recipe::Verified>>,
 }
 
 impl Store {
@@ -304,6 +306,7 @@ impl Store {
                 file,
                 dirty: BTreeMap::new(),
             }),
+            verified: Mutex::new(HashMap::new()),
         })
     }
 
@@ -998,6 +1001,9 @@ impl Store {
                 .filter(|raw| Some(raw) != pin.as_ref().map(|pin| &pin.value)),
             size: draft.size,
             resolved: draft.resolved.clone(),
+            accept: None,
+            library: None,
+            chosen: None,
         };
         if !options.is_empty() {
             draft

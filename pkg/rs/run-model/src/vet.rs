@@ -476,12 +476,48 @@ impl Vet<'_> {
                 plain: plain(&["repo"]),
                 ..Names::default()
             };
-            self.placeholders(
-                versions.location.as_str(),
-                &format!("the versions of tool {name}"),
-                &names,
-                site,
-            );
+            match (&versions.location, versions.method) {
+                (Some(location), VersionMethod::Git | VersionMethod::Json) => {
+                    self.placeholders(
+                        location.as_str(),
+                        &format!("the versions of tool {name}"),
+                        &names,
+                        site,
+                    );
+                }
+                (None, VersionMethod::Git | VersionMethod::Json) => shape(
+                    self,
+                    format!("gives versions {method} no location to list them from"),
+                ),
+                (Some(_), VersionMethod::Recipes) => shape(
+                    self,
+                    "gives versions recipes a location; its versions are those its recipes name"
+                        .to_owned(),
+                ),
+                (None, VersionMethod::Recipes) => {
+                    if versions.tag.is_some() || versions.require_asset {
+                        shape(
+                            self,
+                            "gives versions recipes tag= or require-asset=, which only git and json read"
+                                .to_owned(),
+                        );
+                    }
+                    let named = tool.providers.iter().any(|provider| {
+                        provider.method == ProvideMethod::Recipe
+                            && provider
+                                .when
+                                .as_ref()
+                                .is_some_and(|when| recipe_version(when.as_str()).is_some())
+                    });
+                    if !named {
+                        shape(
+                            self,
+                            "lists versions recipes and no recipe names a version with when=\"version = V\""
+                                .to_owned(),
+                        );
+                    }
+                }
+            }
             if versions.require_asset
                 && !tool
                     .providers
@@ -504,6 +540,14 @@ impl Vet<'_> {
             shape(
                 self,
                 format!("gives default-version \"{default}\", which is not one version"),
+            );
+        }
+        if let Some(accept) = &tool.accept
+            && !is_range(accept)
+        {
+            shape(
+                self,
+                format!("gives accept \"{accept}\", which is not a range of versions"),
             );
         }
         for pin in &tool.pins {
@@ -3225,4 +3269,40 @@ fn is_env_name(text: &str) -> bool {
         .next()
         .is_some_and(|first| first.is_ascii_alphabetic() || first == '_')
         && chars.all(|ch| ch.is_ascii_alphanumeric() || ch == '_')
+}
+
+/// The version a recipe's condition names with `version = V`, where it
+/// names one.
+pub fn recipe_version(when: &str) -> Option<&str> {
+    when.split(" and ").find_map(|condition| {
+        let rest = condition.trim().strip_prefix("version")?.trim_start();
+        let rest = rest.strip_prefix('=')?.trim();
+        (!rest.is_empty()).then_some(rest)
+    })
+}
+
+/// Whether `text` reads as a range of versions in the syntax pins use:
+/// alternatives joined by `||`, each of comparisons, carets, tildes,
+/// wildcards or versions joined by spaces.
+pub fn is_range(text: &str) -> bool {
+    !text.trim().is_empty()
+        && text.split("||").all(|alternative| {
+            let words: Vec<&str> = alternative.split_whitespace().collect();
+            !words.is_empty()
+                && words.iter().all(|word| {
+                    let rest = word.trim_start_matches(['>', '<', '=', '^', '~']);
+                    let rest = rest.strip_prefix('v').unwrap_or(rest);
+                    rest.is_empty() && word.len() <= 2
+                        || rest == "*"
+                        || rest.starts_with(|c: char| c.is_ascii_digit())
+                            && rest.split(['-', '+']).next().is_some_and(|core| {
+                                core.split('.').all(|part| {
+                                    part == "*"
+                                        || part.eq_ignore_ascii_case("x")
+                                        || !part.is_empty()
+                                            && part.bytes().all(|b| b.is_ascii_digit())
+                                })
+                            })
+                })
+        })
 }

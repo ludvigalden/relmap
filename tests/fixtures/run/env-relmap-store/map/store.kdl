@@ -1,0 +1,16 @@
+// A task handed relmap's executable is handed the run's store with it,
+// so a request it makes is served from the store the run uses; a task
+// that is not handed relmap is handed no store.
+repo demo {
+    action asks-relmap kind=lint tool=demo.stub {
+        on repo
+        env RELMAP_BIN "{relmap}"
+        env OUT "{repo}/../../../../store.log"
+        check "sh" "-c" "echo store=$(printenv RELMAP_STORE || echo unset) > \"$OUT\""
+    }
+    action asks-nothing kind=lint tool=demo.stub {
+        on repo
+        env OUT "{repo}/../../../../plain.log"
+        check "sh" "-c" "echo store=$(printenv RELMAP_STORE || echo unset) > \"$OUT\""
+    }
+}

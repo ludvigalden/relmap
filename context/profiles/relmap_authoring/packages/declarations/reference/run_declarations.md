@@ -112,6 +112,8 @@ tool cargo {
 | `pin "VERSION"`                                                                                                                       | the version itself, `latest`, an alias (`lts`, a dist-tag) or a range (`^1.2`, `~1.2`, `>=20 <22`, `1.x`)                                                                                                                                                                    |
 | `pin toml\|json\|yaml "FILE" "KEY" [match=REGEX] [range=#true]`                                                                       | the version read from a file of the repository: a dotted TOML key, a JSON or YAML pointer; `match` takes its `version` group (else the whole match), `range=#true` reads it as a range (`20` is `20.x`)                                                                      |
 | `versions git\|json "WHERE" [tag=REGEX] [path=] [keys=#true] [alias-path=] [require-asset=#true] { where …; alias NAME { where … } }` | where the tool's versions are listed (below)                                                                                                                                                                                                                                 |
+| `versions recipes`                                                                                                                    | the tool's versions are those its recipes name with `when="version = V"`: a closed set, listed with no network (below)                                                                                                                                                       |
+| `accept "RANGE"`                                                                                                                      | the versions the declaring program accepts, in the range syntax pins use; a request is served only within it (a carried library, below). Not a range: `RELMAP-RUN021`                                                                                                        |
 | `default-version "VERSION"`                                                                                                           | the version used when no pin source yields one, and offline where nothing is recorded; a pin source the map writes falls back to a default version the map writes, never to a library's (below)                                                                              |
 | `licence "NAME" url="URL" accept=required`                                                                                            | installing the tool from a recipe needs the map's `accept-licence NS.T` (`RELMAP-TOOL014`)                                                                                                                                                                                   |
 | `pin line "FILE" REGEX [capture=GROUP]`                                                                                               | the version captured from a line of a file; the group is `version` unless `capture` names another. Pins are tried in order; the first that yields a value stands                                                                                                             |
@@ -217,7 +219,13 @@ and beside the steps:
   executable through a launcher relmap writes into the entry
   (`exec TOOL FILE "$@"`), and the tool is a requirement of the recipe;
 - `size "784MB"` — what the download weighs, shown by `relmap tools
-list`; where it is not written, the lock records the bytes fetched;
+list`; where it is not written, the lock records the bytes fetched. It
+  checks nothing; `bytes`, a child of `fetch`, does;
+- `bytes N` in a `fetch` (or `bytes linux-x64=N linux-arm64=N
+macos-x64=N macos-arm64=N`, one per platform, as `sha256` takes them)
+  — the exact size of the download: one of another size is
+  `RELMAP-TOOL006`, found before the file is hashed. A larger body is
+  a mismatch, never cut off;
 - `arg NAME "VALUE"` — with `from=`, a value of the template's;
 - `inputs "PATTERN"…` — repository files whose content keys the entry,
   for a tool built from the repository; matched against every file of
@@ -454,6 +462,62 @@ allows it, else `RELMAP-TOOL004`. `relmap tools versions NS.T` lists the
 versions, `relmap tools outdated` compares the lock with the newest
 each pin allows. A range pin of a tool without `versions` is
 `RELMAP-RUN021`.
+
+`versions recipes` lists the versions the tool's recipes name with
+`version = V` in their `when`, newest first: what a program that pins
+each build it verified declares, one recipe per version, each with its
+digests. Nothing is fetched to list them, offline included, and a range
+pin resolves among them. It takes no location, `tag` or
+`require-asset`, and needs a recipe that names a version
+(`RELMAP-RUN021`); `versions git` and `versions json` need their
+location.
+
+### Carried libraries
+
+A program that launches a tool it does not build declares that tool in
+a **carried library**: a run library (`profile NAME layer=ecosystem`)
+built into the program's release, which the program passes to relmap
+with each request (`relmap tools path --library`, in the usage
+profile's `tools_and_store.md`). No map imports it; its tools are named
+`NAME.TOOL` after its profile, which should be a name of its own
+(`webprobe-browsers`, not `webprobe`). A served tool is fetched and
+unpacked, nothing else, and every download is checked, so a carried
+library is refused, `RELMAP-RUN046` and exit 2, when it declares:
+
+- a `run` step, `inputs`, `inputs unit=`, `inputs-check` or `requires`
+  in a recipe, or `bin … via=`: what is served is the same bytes for
+  every caller;
+- `provide host`, `provide env` or `provide build`: a served tool comes
+  from the store, checked;
+- a `fetch` with no `sha256`, `sha256-from`, `sha512-from` or
+  `signature`: it would be trusted on first use;
+- an `action`, a `parser`, a `gate`, a `fix-order`, an owned file, a
+  `cache`, a `secret-name` or `login`, or `licence accept=required`.
+
+```kdl
+profile webprobe-browsers layer=ecosystem {
+    tool lightpanda {
+        version "lightpanda" "version" match=#"^(?<version>\d+\.\d+\.\d+)"#
+        accept "^1.0"
+        versions recipes
+        provide recipe when="version = 1.0.4" {
+            fetch "https://github.com/lightpanda-io/browser/releases/download/{version}/lightpanda-{arch}-{os}" \
+                    as="bin/lightpanda" {
+                os linux="linux" macos="macos"
+                arch x64="x86_64" arm64="aarch64"
+                sha256 linux-x64="7d22651129901203abdb95c64f49069c49e88f5211f4d8c4c6828c123c4adab4"
+                bytes linux-x64=77649224
+            }
+            bin lightpanda "bin/lightpanda"
+        }
+    }
+}
+```
+
+A version probe stays, for `tools doctor`; serving never runs it. An
+open range rests on the upstream's published digests instead: `versions
+git|json`, `accept "^1.0"`, and a `fetch` with `sha256-from` (a digest
+list the upstream publishes) or a `signature`.
 
 ### Recipe templates
 

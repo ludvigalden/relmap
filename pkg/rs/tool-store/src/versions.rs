@@ -388,6 +388,153 @@ impl Range {
     }
 }
 
+/// The versions a tool's recipes name with `version = V`, newest
+/// first, each once: `versions recipes`, a closed set listed with no
+/// network.
+pub(crate) fn recipe_listing(decl: &ToolDecl) -> Listing {
+    let mut versions: Vec<String> = decl
+        .provides
+        .iter()
+        .filter_map(|provide| match provide {
+            crate::decl::Provide::Recipe(recipe) => recipe.when.as_deref(),
+            _ => None,
+        })
+        .filter_map(recipe_version)
+        .map(str::to_owned)
+        .collect();
+    versions.sort_by(|a, b| compare(b, a));
+    versions.dedup();
+    Listing {
+        versions: versions
+            .into_iter()
+            .map(|version| Listed {
+                pre: is_pre(&version),
+                raw: version.clone(),
+                version,
+            })
+            .collect(),
+        aliases: BTreeMap::new(),
+    }
+}
+
+/// The version a recipe's condition names with `version = V`.
+pub(crate) fn recipe_version(when: &str) -> Option<&str> {
+    when.split(" and ").find_map(|condition| {
+        let rest = condition.trim().strip_prefix("version")?.trim_start();
+        let rest = rest.strip_prefix('=')?.trim();
+        (!rest.is_empty()).then_some(rest)
+    })
+}
+
+/// One end of an interval of versions: the version, and whether it is
+/// in the interval.
+type End = Option<(String, bool)>;
+
+impl Range {
+    /// The intervals the range's alternatives allow, each from its
+    /// lower end to its upper end (`None`: unbounded).
+    fn intervals(&self) -> Vec<(End, End)> {
+        self.alternatives
+            .iter()
+            .filter_map(|bounds| {
+                let mut low: End = None;
+                let mut high: End = None;
+                for bound in bounds {
+                    let end = Some((bound.version.clone(), bound.inclusive));
+                    match bound.op {
+                        Ordering::Greater => low = tighter(low, end, Ordering::Greater),
+                        Ordering::Less => high = tighter(high, end, Ordering::Less),
+                        Ordering::Equal => {
+                            low = tighter(low, end.clone(), Ordering::Greater);
+                            high = tighter(high, end, Ordering::Less);
+                        }
+                    }
+                }
+                (!empty(&low, &high)).then_some((low, high))
+            })
+            .collect()
+    }
+
+    /// Whether some version is in every one of `ranges`. Versions are
+    /// read as a continuum here: `>1.0.0 <1.0.1` is not empty.
+    pub(crate) fn overlap(ranges: &[&Range]) -> bool {
+        let mut meet: Vec<(End, End)> = vec![(None, None)];
+        for range in ranges {
+            let mut next = Vec::new();
+            for (low, high) in &meet {
+                for (other_low, other_high) in range.intervals() {
+                    let low = tighter(low.clone(), other_low, Ordering::Greater);
+                    let high = tighter(high.clone(), other_high, Ordering::Less);
+                    if !empty(&low, &high) {
+                        next.push((low, high));
+                    }
+                }
+            }
+            meet = next;
+            if meet.is_empty() {
+                return false;
+            }
+        }
+        true
+    }
+}
+
+/// The tighter of two ends: the higher of two lower ends (`Greater`),
+/// the lower of two upper ends (`Less`); at one version, the exclusive.
+fn tighter(a: End, b: End, side: Ordering) -> End {
+    match (a, b) {
+        (None, end) | (end, None) => end,
+        (Some((x, xi)), Some((y, yi))) => match compare(&x, &y) {
+            Ordering::Equal => Some((x, xi && yi)),
+            order if order == side => Some((x, xi)),
+            _ => Some((y, yi)),
+        },
+    }
+}
+
+/// Whether no version lies between two ends.
+fn empty(low: &End, high: &End) -> bool {
+    match (low, high) {
+        (Some((low, low_in)), Some((high, high_in))) => match compare(low, high) {
+            Ordering::Greater => true,
+            Ordering::Equal => !(*low_in && *high_in),
+            Ordering::Less => false,
+        },
+        _ => false,
+    }
+}
+
+/// The conjunction of ranges, as one range in the same syntax: `*` and
+/// repeats left out; alternatives distributed.
+pub(crate) fn conjoin(ranges: &[&str]) -> String {
+    let mut written: Vec<&str> = Vec::new();
+    for range in ranges {
+        let range = range.trim();
+        if range != "*" && !range.is_empty() && !written.contains(&range) {
+            written.push(range);
+        }
+    }
+    let mut out: Vec<String> = vec![String::new()];
+    for range in written {
+        let mut next = Vec::new();
+        for prefix in &out {
+            for alternative in range.split("||") {
+                let alternative = alternative.trim();
+                next.push(if prefix.is_empty() {
+                    alternative.to_owned()
+                } else {
+                    format!("{prefix} {alternative}")
+                });
+            }
+        }
+        out = next;
+    }
+    match out.join(" || ").as_str() {
+        "" => "*".to_owned(),
+        joined => joined.to_owned(),
+    }
+}
+
 /// Whether the record holds every condition.
 pub(crate) fn passes(record: &Value, wheres: &[ValueWhere]) -> bool {
     wheres.iter().all(|filter| {
@@ -433,7 +580,7 @@ impl Store {
         {
             return Ok(known.clone());
         }
-        if self.opts.offline {
+        if self.opts.offline && source.method != VersionMethod::Recipes {
             return Err(Fail::soft(
                 Failure::OfflineRefused,
                 "offline, and the pin needs the tool's versions listed",
@@ -448,6 +595,9 @@ impl Store {
     }
 
     fn list(&self, decl: &ToolDecl, source: &VersionSource) -> Result<Listing, Fail> {
+        if source.method == VersionMethod::Recipes {
+            return Ok(recipe_listing(decl));
+        }
         let unavailable = |cause: String| Fail::hard(Failure::NoVersion, cause);
         let repo = self.repo.to_string_lossy().into_owned();
         let location = Template::parse(&source.location)
@@ -468,6 +618,7 @@ impl Store {
         let mut listing = Listing::default();
         let mut aliases: Vec<(String, String)> = Vec::new();
         match source.method {
+            VersionMethod::Recipes => {}
             VersionMethod::Git => {
                 let Some(git) = sys::which("git", &self.path) else {
                     return Err(unavailable(

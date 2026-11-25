@@ -79,6 +79,8 @@ enum NStep {
         looked_up: bool,
         sums: Option<Sums>,
         signature: Option<Sig>,
+        /// The exact size the declaration writes for this platform.
+        bytes: Option<u64>,
     },
     Unpack {
         kind: UnpackKind,
@@ -129,6 +131,8 @@ struct Plan {
     inputs: Option<crate::InputsKey>,
     /// The dep-info file the steps write, checked against the inputs.
     inputs_check: Option<Template>,
+    /// A served entry: keyed by what it holds (see [`Store::plan`]).
+    served: bool,
 }
 
 /// The completion marker of an entry.
@@ -149,6 +153,24 @@ pub(crate) struct Meta {
     pub(crate) seconds: f64,
     pub(crate) installed_at: u64,
     pub(crate) inputs: bool,
+    /// A served entry: keyed by what it holds, every file marked.
+    pub(crate) served: bool,
+    /// Served: every regular file of the entry, by its path relative to
+    /// the prefix, with its size and SHA-256.
+    pub(crate) tree: Vec<(String, u64, String)>,
+}
+
+/// What a serve-time check of a served entry did.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Verified {
+    /// The paths rehashed in full.
+    pub paths: u64,
+    /// The files compared with the mark.
+    pub files: u64,
+    /// The bytes hashed.
+    pub bytes: u64,
+    /// How long the check took.
+    pub seconds: f64,
 }
 
 impl Meta {
@@ -177,6 +199,10 @@ impl Meta {
             "seconds": self.seconds,
             "installed_at": self.installed_at,
             "inputs": self.inputs,
+            "served": self.served,
+            "tree": self.tree.iter().map(|(path, bytes, sha256)| {
+                json!({"path": path, "bytes": bytes, "sha256": sha256})
+            }).collect::<Vec<_>>(),
         })
     }
 
@@ -225,6 +251,24 @@ impl Meta {
             seconds: value.get("seconds")?.as_f64()?,
             installed_at: value.get("installed_at")?.as_u64()?,
             inputs: value.get("inputs")?.as_bool()?,
+            served: value
+                .get("served")
+                .and_then(Value::as_bool)
+                .unwrap_or(false),
+            tree: match value.get("tree").and_then(Value::as_array) {
+                Some(files) => {
+                    let mut tree = Vec::new();
+                    for file in files {
+                        tree.push((
+                            text(file, "path")?,
+                            file.get("bytes")?.as_u64()?,
+                            text(file, "sha256")?,
+                        ));
+                    }
+                    tree
+                }
+                None => Vec::new(),
+            },
         })
     }
 
@@ -235,13 +279,90 @@ impl Meta {
     }
 
     /// The execution-time integrity check: every declared executable
-    /// still has the content the installer left.
+    /// still has the content the installer left. A served entry is held
+    /// to [`Meta::check`].
     pub(crate) fn intact(&self, prefix: &Path) -> bool {
+        if self.served {
+            return self.check(prefix, false).is_some();
+        }
         self.bins.iter().all(|(_, path, digest)| {
             fs::canonicalize(prefix.join(path))
                 .and_then(|real| hash::blake3_file(&real))
                 .is_ok_and(|found| &found == digest)
         })
+    }
+}
+
+impl Meta {
+    /// The serve-time check of a served entry: each executable rehashed
+    /// in full and compared with the mark by size and SHA-256; every
+    /// other file compared by size (`full`: rehashed too); no file
+    /// missing or added. `None` when anything differs.
+    pub(crate) fn check(&self, prefix: &Path, full: bool) -> Option<Verified> {
+        let started = Instant::now();
+        let mut verified = Verified::default();
+        let mut found = std::collections::BTreeSet::new();
+        walk_files(prefix, prefix, &mut found);
+        // Links relmap put in the entry name a file the tree holds.
+        found.retain(|path| {
+            fs::symlink_metadata(prefix.join(path)).is_ok_and(|meta| meta.file_type().is_file())
+        });
+        let marked: std::collections::BTreeSet<&str> =
+            self.tree.iter().map(|(path, _, _)| path.as_str()).collect();
+        if found.len() != marked.len() || found.iter().any(|path| !marked.contains(path.as_str())) {
+            return None;
+        }
+        let root = fs::canonicalize(prefix).ok()?;
+        let served: std::collections::BTreeSet<String> = self
+            .bins
+            .iter()
+            .filter_map(|(_, path, _)| {
+                let real = fs::canonicalize(prefix.join(path)).ok()?;
+                Some(
+                    real.strip_prefix(&root)
+                        .ok()?
+                        .to_string_lossy()
+                        .replace('\\', "/"),
+                )
+            })
+            .collect();
+        if served.len() != self.bins.len() {
+            return None;
+        }
+        for (path, bytes, sha256) in &self.tree {
+            let file = prefix.join(path);
+            let size = fs::symlink_metadata(&file).ok()?.len();
+            if size != *bytes {
+                return None;
+            }
+            verified.files += 1;
+            if full || served.contains(path) {
+                let (hex, read) = hash::sha256_file(&file).ok()?;
+                if &hex != sha256 || read != *bytes {
+                    return None;
+                }
+                verified.paths += u64::from(served.contains(path));
+                verified.bytes += read;
+            }
+        }
+        verified.seconds = (started.elapsed().as_secs_f64() * 1000.0).round() / 1000.0;
+        Some(verified)
+    }
+
+    /// The SHA-256 the mark records for the file at `path` of the
+    /// entry, relative to the prefix, through links relmap put there.
+    pub(crate) fn sha256_of(&self, prefix: &Path, path: &str) -> Option<String> {
+        let root = fs::canonicalize(prefix).ok()?;
+        let real = fs::canonicalize(prefix.join(path)).ok()?;
+        let relative = real
+            .strip_prefix(&root)
+            .ok()?
+            .to_string_lossy()
+            .replace('\\', "/");
+        self.tree
+            .iter()
+            .find(|(known, _, _)| *known == relative)
+            .map(|(_, _, sha256)| sha256.clone())
     }
 }
 
@@ -550,6 +671,26 @@ impl Store {
         if let Some(refused) = &recipe.refused {
             return Err(declaration(refused.clone()));
         }
+        // A served tool is fetched and unpacked, nothing else: the same
+        // bytes for every caller.
+        if self.opts.served {
+            let refused = if recipe.steps.iter().any(|step| matches!(step, Step::Run(_))) {
+                Some("runs a step")
+            } else if !recipe.requires.is_empty() {
+                Some("requires a tool")
+            } else if !recipe.inputs.is_empty() || recipe.inputs_check.is_some() {
+                Some("is keyed by repository files")
+            } else if recipe.bins.iter().any(|bin| bin.via.is_some()) {
+                Some("runs a bin through another tool")
+            } else {
+                None
+            };
+            if let Some(refused) = refused {
+                return Err(declaration(format!(
+                    "a served tool's recipe {refused}; it may only fetch and unpack"
+                )));
+            }
+        }
         let version = pin.map(|pin| pin.value.clone());
         let raw = pin
             .and_then(|pin| pin.raw.clone())
@@ -777,6 +918,12 @@ impl Store {
                     {
                         return Err(declaration(format!("`{hex}` is not a SHA-256")));
                     }
+                    let bytes = [Some(platform.id()), Some(platform.os_arch()), None]
+                        .iter()
+                        .find_map(|want| {
+                            fetch.bytes.iter().find(|written| &written.platform == want)
+                        })
+                        .map(|written| written.bytes);
                     let source = match (&fetch.sha256_from, &fetch.sha512_from) {
                         (Some(_), Some(_)) => {
                             return Err(declaration(
@@ -829,6 +976,9 @@ impl Store {
                         }),
                         None => None,
                     };
+                    if bytes.is_some() {
+                        canon.push(json!(["bytes", bytes]));
+                    }
                     canon.push(json!([
                         "fetch",
                         url,
@@ -857,6 +1007,7 @@ impl Store {
                         looked_up,
                         sums,
                         signature,
+                        bytes,
                     });
                 }
                 Step::Unpack(unpack) => {
@@ -1038,7 +1189,10 @@ impl Store {
             required_versions,
             inputs.as_ref().map(|key| key.digest.clone()),
         ]);
-        let key = hash::blake3_text(&identity.to_string())[..32].to_owned();
+        let mut key = hash::blake3_text(&identity.to_string())[..32].to_owned();
+        if self.opts.served {
+            key = self.served_key(&decl.name, version.as_deref(), &mut steps)?;
+        }
         Ok(Plan {
             steps,
             bins,
@@ -1055,6 +1209,121 @@ impl Store {
             input_files,
             inputs,
             inputs_check,
+            served: self.opts.served,
+        })
+    }
+
+    /// The key of a served entry: what it will hold, and nothing of who
+    /// declared it. BLAKE3 over the schema, the platform, the version
+    /// and, for each step in order, a fetch's digest or an unpack's kind
+    /// and layout; no tool name, no URL, no `bin`, and no `bytes`, which
+    /// the digest already fixes. Two
+    /// declarations that fetch the same bytes and unpack them alike
+    /// share the entry. A digest the upstream publishes is read here, so
+    /// the key is known before the download; it is held to it as the
+    /// upstream's. A download trusted by its signature alone has no
+    /// digest before it is fetched, and is keyed by the signature's
+    /// address and key instead.
+    fn served_key(
+        &self,
+        tool: &str,
+        version: Option<&str>,
+        steps: &mut [NStep],
+    ) -> Result<String, Fail> {
+        let mut canon = Vec::new();
+        for step in steps.iter_mut() {
+            match step {
+                NStep::Fetch {
+                    url,
+                    pinned,
+                    looked_up,
+                    sums,
+                    signature,
+                    bytes,
+                } => {
+                    if pinned.is_none()
+                        && let Some(published) = sums
+                    {
+                        let hex = self.published_digest(tool, url, published)?;
+                        if published.algorithm == "sha256" {
+                            *pinned = Some(hex.clone());
+                            *looked_up = true;
+                        }
+                        canon.push(json!(["fetch", format!("{}:{hex}", published.algorithm)]));
+                        continue;
+                    }
+                    match (pinned.as_ref(), signature.as_ref()) {
+                        (Some(hex), _) => canon.push(json!(["fetch", format!("sha256:{hex}")])),
+                        (None, Some(sig)) => canon.push(json!([
+                            "fetch-signed",
+                            format!("{:?}", sig.kind),
+                            sig.url,
+                            sig.key,
+                            sig.keyring_text
+                                .as_ref()
+                                .map(|text| hash::blake3_text(text)),
+                            bytes
+                        ])),
+                        (None, None) => {
+                            return Err(Fail::hard(
+                                Failure::DigestUntrusted,
+                                format!(
+                                    "{url} has no digest that is pinned, published by its upstream or signed; a served download is never trusted on first use"
+                                ),
+                            ));
+                        }
+                    }
+                }
+                NStep::Unpack {
+                    kind,
+                    name,
+                    strip,
+                    strip_prefix,
+                } => canon.push(json!(["unpack", kind.name(), name, strip, strip_prefix])),
+                NStep::Run { .. } => {
+                    return Err(Fail::hard(
+                        Failure::Declaration,
+                        "a served tool's recipe runs a step; it may only fetch and unpack",
+                    ));
+                }
+            }
+        }
+        let identity = json!([SCHEMA, "served", self.platform.id(), version, canon]);
+        Ok(hash::blake3_text(&identity.to_string())[..32].to_owned())
+    }
+
+    /// The digest an upstream publishes for `url`, read from its list.
+    /// The list is kept in the download cache by its address, so the key
+    /// of an entry built from it is known again offline.
+    fn published_digest(&self, tool: &str, url: &str, sums: &Sums) -> Result<String, Fail> {
+        let lists = self.root.join("downloads").join("lists");
+        fs::create_dir_all(&lists).map_err(|e| io_failed("download cache", e))?;
+        let kept = lists.join(&hash::blake3_text(&sums.url)[..32]);
+        if !kept.is_file() {
+            if self.opts.offline {
+                return Err(Fail::soft(
+                    Failure::OfflineRefused,
+                    format!(
+                        "offline, and the digest list {} of {url} was never read",
+                        sums.url
+                    ),
+                ));
+            }
+            let staged = lists.join(format!(".{}", crate::store::writer()));
+            self.download(tool, &mirrored(self, &sums.url), &staged)?;
+            fs::rename(&staged, &kept).map_err(|e| io_failed("download cache", e))?;
+        }
+        let text = fs::read_to_string(&kept).unwrap_or_default();
+        digest_in(&text, sums).ok_or_else(|| {
+            Fail::hard(
+                Failure::DigestUntrusted,
+                format!(
+                    "{} gives no {} for {}, so {url} has no trusted digest",
+                    sums.url,
+                    sums.algorithm.to_ascii_uppercase(),
+                    sums.name
+                ),
+            )
         })
     }
 
@@ -1127,12 +1396,29 @@ impl Store {
         }))
     }
 
+    /// The key of the entry a recipe makes for a pin, and whether the
+    /// store holds it complete; nothing is fetched but a digest list.
+    pub(crate) fn served_key_of(
+        &self,
+        decl: &ToolDecl,
+        recipe: &Recipe,
+        pin: &Pin,
+    ) -> Result<(String, bool), Fail> {
+        let plan = self.plan(decl, recipe, Some(pin), &[])?;
+        let (prefix, marker) = self.entry_paths(&decl.name, &plan);
+        let complete = prefix.is_dir() && Meta::read(&marker).is_some();
+        Ok((plan.key, complete))
+    }
+
     /// The entry directory of a plan: `(prefix, marker)`.
     fn entry_paths(&self, tool: &str, plan: &Plan) -> (PathBuf, PathBuf) {
+        // A served entry is shared by every declaration of what it holds,
+        // so it lies under no tool's name.
+        let owner = if plan.served { "served" } else { tool };
         let dir = self
             .root
             .join("entries")
-            .join(safe(tool))
+            .join(safe(owner))
             .join(safe(plan.version.as_deref().unwrap_or("src")))
             .join(self.platform.id());
         (dir.join(&plan.key), dir.join(format!("{}.ok", plan.key)))
@@ -1229,7 +1515,7 @@ impl Store {
         let present = Meta::read(&marker).filter(|_| prefix.is_dir());
         if !force
             && let Some(meta) = &present
-            && meta.intact(&prefix)
+            && self.entry_intact(meta, &prefix, &plan.key)
         {
             return Ok(adopt(meta.clone(), false, notes));
         }
@@ -1246,8 +1532,9 @@ impl Store {
             return Err(fail);
         }
         let locked = self.locked(tool);
-        // An entry an option asked for is no lock's.
-        if self.opts.frozen && self.recipe_options(decl).is_empty() {
+        // An entry an option asked for is no lock's; a served request
+        // held its lock to the request before it got here.
+        if self.opts.frozen && !self.opts.served && self.recipe_options(decl).is_empty() {
             // The lock records the pin as written: a moving pin or a
             // range, not what it resolved to.
             let pin_value = pin.map(|pin| pin.requested.as_deref().unwrap_or(&pin.value));
@@ -1296,7 +1583,7 @@ impl Store {
             let present = Meta::read(&marker).filter(|_| prefix.is_dir());
             if !force
                 && let Some(meta) = &present
-                && meta.intact(&prefix)
+                && self.entry_intact(meta, &prefix, &plan.key)
             {
                 if waited && !rebuilt {
                     notes.push("waited for another installer".to_owned());
@@ -1338,10 +1625,29 @@ impl Store {
             {
                 let _ = file.write_all(b"\0fault");
             }
-            if meta.intact(&prefix) {
+            if self.entry_intact(&meta, &prefix, &plan.key) {
                 return Ok(adopt(meta, true, notes));
             }
             drop(lock);
+        }
+    }
+
+    /// Whether an entry is what was installed. A served entry is held to
+    /// [`Meta::check`], and what the check did is kept by key for the
+    /// served record.
+    fn entry_intact(&self, meta: &Meta, prefix: &Path, key: &str) -> bool {
+        if !meta.served {
+            return meta.intact(prefix);
+        }
+        match meta.check(prefix, self.opts.verify_full) {
+            Some(verified) => {
+                self.verified
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner)
+                    .insert(key.to_owned(), verified);
+                true
+            }
+            None => false,
         }
     }
 
@@ -1425,9 +1731,14 @@ impl Store {
             for required in &plan.requires {
                 extra.extend(required.path_dirs());
             }
-            let facts = self
-                .probe(decl, &placed, &extra, true)
-                .map_err(|e| install_failed(format!("the installed tool does not run: {e}")))?;
+            // What is served is the bytes checked, at the version
+            // resolved: serving never depends on what a probe says.
+            let facts = if plan.served {
+                None
+            } else {
+                self.probe(decl, &placed, &extra, true)
+                    .map_err(|e| install_failed(format!("the installed tool does not run: {e}")))?
+            };
             let resolved = facts
                 .as_ref()
                 .and_then(|facts| facts.get("version").cloned());
@@ -1439,6 +1750,11 @@ impl Store {
                 )));
             }
             let (files, bytes) = sys::tree_size(prefix);
+            let tree = if plan.served {
+                served_tree(prefix)?
+            } else {
+                Vec::new()
+            };
             let meta = Meta {
                 tool: tool.to_owned(),
                 version: plan.version.clone(),
@@ -1454,6 +1770,8 @@ impl Store {
                 seconds: (started.elapsed().as_secs_f64() * 100.0).round() / 100.0,
                 installed_at: sys::now(),
                 inputs: plan.input_keyed,
+                served: plan.served,
+                tree,
             };
             let staged = marker.with_extension(format!("{}.tmp", std::process::id()));
             let write = || -> std::io::Result<()> {
@@ -1697,11 +2015,13 @@ impl Store {
                     looked_up,
                     sums,
                     signature,
+                    bytes,
                 } => {
                     let (record, file) = self.fetch(
                         tool,
                         url,
                         pinned.as_deref().map(|hex| (hex, *looked_up)),
+                        *bytes,
                         sums.as_ref(),
                         // The checker is looked for where the installer
                         // looks: the tools the recipe requires, then PATH.
@@ -1818,6 +2138,7 @@ impl Store {
         tool: &str,
         url: &str,
         pinned: Option<(&str, bool)>,
+        bytes: Option<u64>,
         sums: Option<&Sums>,
         signature: Option<(&Sig, &str)>,
         work: &Path,
@@ -1829,7 +2150,48 @@ impl Store {
         let from = mirrored(self, url);
         let downloads = self.root.join("downloads");
         fs::create_dir_all(&downloads).map_err(|e| io_failed("download cache", e))?;
-        let recorded = known.iter().find(|record| record.url == url);
+        // A digest trusted on first use is none a served entry rests on.
+        let recorded = known
+            .iter()
+            .find(|record| record.url == url)
+            .filter(|record| !(self.opts.served && record.origin == Origin::Tofu));
+        if self.opts.served && pinned.is_none() && sums.is_none() && signature.is_none() {
+            return Err(Fail::hard(
+                Failure::DigestUntrusted,
+                format!(
+                    "{url} has no digest that is pinned, published by its upstream or signed; nothing was fetched"
+                ),
+            ));
+        }
+        // The size written, else the one first seen, is held before the
+        // file is hashed; a larger body is a mismatch, never cut off.
+        let size = bytes.or_else(|| {
+            recorded
+                .map(|record| record.bytes)
+                .filter(|_| bytes.is_none())
+        });
+        let sized = |path: &Path| -> Result<(), Fail> {
+            let Some(want) = size else {
+                return Ok(());
+            };
+            let got = fs::metadata(path)
+                .map_err(|e| io_failed("download", e))?
+                .len();
+            if got == want {
+                return Ok(());
+            }
+            Err(Fail::hard(
+                Failure::ChecksumMismatch,
+                format!(
+                    "{from}: size: got {got} bytes, {} {want}; nothing was installed",
+                    if bytes.is_some() {
+                        "the declaration writes"
+                    } else {
+                        "the first verified fetch saw"
+                    }
+                ),
+            ))
+        };
 
         // The digest to hold the file to, and where it comes from.
         let mut want: Option<(String, Origin)> = None;
@@ -1839,8 +2201,15 @@ impl Store {
                 && record.digest.starts_with("sha256:")
                 && record.digest != digest
             {
+                // Served, two digests for one URL are a conflict of
+                // what is trusted, not of what was resolved.
+                let kind = if self.opts.served {
+                    Failure::ChecksumMismatch
+                } else {
+                    Failure::LockMismatch
+                };
                 return Err(Fail::hard(
-                    Failure::LockMismatch,
+                    kind,
                     format!(
                         "{url}: the declaration pins {digest}, the local lock recorded {}",
                         record.digest
@@ -1901,6 +2270,7 @@ impl Store {
         if let Some((digest, origin)) = &want {
             let cached = cache_path(digest);
             if cached.is_file() {
+                sized(&cached)?;
                 let (found, bytes) = digest_of(&cached, &algorithm(digest))?;
                 if &found == digest {
                     fs::copy(&cached, &dest).map_err(|e| io_failed("download cache", e))?;
@@ -1920,6 +2290,11 @@ impl Store {
             ));
         }
         self.download(tool, &from, &dest)?;
+        if let Err(fail) = sized(&dest) {
+            let _ = fs::remove_file(&dest);
+            self.event("size-mismatch", tool, url);
+            return Err(fail);
+        }
         // A signature is checked when the file is first seen; once its
         // digest is recorded, the digest is what holds it.
         let signed = match (signature, recorded) {
@@ -2366,6 +2741,33 @@ fn links_stay_inside(build: &Path) -> Result<(), Fail> {
         }
     }
     Ok(())
+}
+
+/// The mark of every regular file of a served entry: its path relative
+/// to the prefix, its size and its SHA-256. A special file refuses the
+/// entry, as a link out of it does.
+fn served_tree(prefix: &Path) -> Result<Vec<(String, u64, String)>, Fail> {
+    links_stay_inside(prefix)?;
+    let mut paths = std::collections::BTreeSet::new();
+    walk_files(prefix, prefix, &mut paths);
+    let mut tree = Vec::new();
+    for path in paths {
+        let file = prefix.join(&path);
+        let kind = fs::symlink_metadata(&file)
+            .map_err(|e| io_failed(&path, e))?
+            .file_type();
+        if kind.is_symlink() {
+            continue;
+        }
+        if !kind.is_file() {
+            return Err(install_failed(format!(
+                "the entry holds {path}, which is no regular file, directory or link"
+            )));
+        }
+        let (sha256, bytes) = hash::sha256_file(&file).map_err(|e| io_failed(&path, e))?;
+        tree.push((path, bytes, sha256));
+    }
+    Ok(tree)
 }
 
 /// Every file under `dir`, relative to `base`, `/`-separated.

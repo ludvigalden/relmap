@@ -68,6 +68,7 @@ pub(crate) const NODES: &[NodeShape] = &[
         .ty("Signature"),
     NodeShape::new("os").under(&["fetch"]).ty("OsNames"),
     NodeShape::new("arch").under(&["fetch"]).ty("ArchNames"),
+    NodeShape::new("bytes").under(&["fetch"]).ty("Sizes"),
     NodeShape::new("sha256").under(&["fetch"]).ty("Checksums"),
     NodeShape::new("unpack")
         .under(&["provide", "recipe-template"])

@@ -1,0 +1,19 @@
+// An open set on the digests the upstream publishes: 1.0.5 is in the
+// list, 1.0.6 is not, so 1.0.6 has no trusted digest.
+profile published layer=ecosystem {
+    tool lp {
+        versions recipes
+        provide recipe when="version = 1.0.5" {
+            fetch "file://@TREE@/dist/lp-{version}" as="bin/lp" {
+                sha256-from "file://@TREE@/dist/SHA256SUMS"
+            }
+            bin lp "bin/lp"
+        }
+        provide recipe when="version = 1.0.6" {
+            fetch "file://@TREE@/dist/lp-{version}" as="bin/lp" {
+                sha256-from "file://@TREE@/dist/SHA256SUMS"
+            }
+            bin lp "bin/lp"
+        }
+    }
+}

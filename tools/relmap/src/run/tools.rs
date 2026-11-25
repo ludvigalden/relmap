@@ -10,8 +10,8 @@ use run_model::Declarations;
 use run_model::expand::substitute;
 use tool_store::{
     Bin, CacheDecl, CacheScope, DigestFormat, DigestFrom, Fetch, Hint, Licence, PinSelect,
-    PinSource, PinnedDigest, Provide, Recipe, Require, Resolve, ResolveMethod, Run, Signature,
-    SignatureKind, Step, Store, StoreError, ToolDecl, Unpack, UnpackKind, ValueWhere,
+    PinSource, PinnedBytes, PinnedDigest, Provide, Recipe, Require, Resolve, ResolveMethod, Run,
+    Signature, SignatureKind, Step, Store, StoreError, ToolDecl, Unpack, UnpackKind, ValueWhere,
     VersionMethod, VersionProbe, VersionSource,
 };
 
@@ -164,6 +164,7 @@ pub(crate) fn decls(
                 .collect(),
             versions: tool.versions.as_ref().map(versions),
             default_version: tool.default_version.clone(),
+            accept: tool.accept.clone(),
             pins_required: effective.pins_required(),
             licence: tool.licence.as_ref().map(|licence| Licence {
                 name: licence.name.as_str().to_owned(),
@@ -280,8 +281,13 @@ fn versions(source: &read::VersionSource) -> VersionSource {
         method: match source.method {
             read::VersionMethod::Git => VersionMethod::Git,
             read::VersionMethod::Json => VersionMethod::Json,
+            read::VersionMethod::Recipes => VersionMethod::Recipes,
         },
-        location: source.location.as_str().to_owned(),
+        location: source
+            .location
+            .as_ref()
+            .map(|location| location.as_str().to_owned())
+            .unwrap_or_default(),
         tag: source.tag.as_ref().map(|tag| tag.as_str().to_owned()),
         path: source.path.as_ref().map(|path| path.as_str().to_owned()),
         alias_path: source
@@ -495,6 +501,23 @@ fn recipe(
                         spellings(&[("gnu", &libc.gnu), ("musl", &libc.musl)])
                     }),
                     sha256: digests,
+                    bytes: fetch.bytes.as_ref().map_or_else(Vec::new, |sizes| {
+                        [
+                            (None, sizes.any),
+                            (Some("linux-x64"), sizes.linux_x64),
+                            (Some("linux-arm64"), sizes.linux_arm64),
+                            (Some("macos-x64"), sizes.macos_x64),
+                            (Some("macos-arm64"), sizes.macos_arm64),
+                        ]
+                        .into_iter()
+                        .filter_map(|(platform, bytes)| {
+                            Some(PinnedBytes {
+                                platform: platform.map(str::to_owned),
+                                bytes: u64::try_from(bytes?).ok()?,
+                            })
+                        })
+                        .collect()
+                    }),
                     sha256_from: fetch.sha256_from.as_ref().map(digest_from),
                     sha512_from: fetch.sha512_from.as_ref().map(digest_from),
                     signature,

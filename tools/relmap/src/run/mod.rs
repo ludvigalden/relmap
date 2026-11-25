@@ -14,6 +14,7 @@ mod plan;
 mod prerequisites;
 mod probe;
 mod scan;
+mod serve;
 mod store;
 mod suites;
 mod tools;

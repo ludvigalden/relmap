@@ -11,6 +11,7 @@ mod pin;
 mod platform;
 mod proc;
 mod recipe;
+mod serve;
 mod store;
 mod sys;
 mod template;
@@ -24,15 +25,17 @@ use std::sync::Arc;
 
 pub use decl::{
     Bin, CacheDecl, CacheScope, DigestFormat, DigestFrom, Fetch, Hint, Licence, Mirror, PinSelect,
-    PinSource, PinnedDigest, Provide, Recipe, Require, Resolve, ResolveMethod, Run, Signature,
-    SignatureKind, Step, ToolDecl, Unpack, UnpackKind, ValueWhere, VersionMethod, VersionProbe,
-    VersionSource,
+    PinSource, PinnedBytes, PinnedDigest, Provide, Recipe, Require, Resolve, ResolveMethod, Run,
+    Signature, SignatureKind, Step, ToolDecl, Unpack, UnpackKind, ValueWhere, VersionMethod,
+    VersionProbe, VersionSource,
 };
 pub use hash::unmatched_inputs;
 pub use lock::{FetchRecord, LockEntry, LockFile, Origin};
 pub use maint::{Entry, GcOptions, GcReport, WORK_CHECKOUT_MARKER};
 pub use platform::{Arch, Distro, Libc, Os, Platform};
 pub use proc::prepare_children;
+pub use recipe::Verified;
+pub use serve::{Chosen, Library, Served};
 pub use store::{
     SHIM_MARKER, Store, TaskEnv, checkout_cache, exec_answers, hold_cache, keep_across_exec,
     location, mark_entry_used, record_checkout, which_without_shims, without_shims,
@@ -151,6 +154,13 @@ pub struct Options {
     /// What runs the build of a `provide build`; without it such a
     /// provider cannot be had.
     pub builder: Option<Builder>,
+    /// The tools are served to a program that asked for them: each entry
+    /// is keyed by its downloads' digests, marks every file, is checked
+    /// at every serve, and no download is trusted on first use.
+    pub served: bool,
+    /// Served: rehash every file of an entry at a serve, not only the
+    /// executables served.
+    pub verify_full: bool,
 }
 
 impl Options {
@@ -182,6 +192,8 @@ impl Options {
             accepted_licences: Vec::new(),
             fault: None,
             builder: None,
+            served: false,
+            verify_full: false,
         }
     }
 }
@@ -317,6 +329,9 @@ pub enum Failure {
     /// The build action a `provide build` names did not build the
     /// executable.
     BuildFailed,
+    /// A download to be served has no digest that is pinned, published
+    /// by its upstream or signed: it would be trusted on first use.
+    DigestUntrusted,
 }
 
 impl Failure {
@@ -339,6 +354,7 @@ impl Failure {
             Self::PinUnresolved => "tool-pin-unresolved",
             Self::InputUndeclared => "tool-input-undeclared",
             Self::BuildFailed => "tool-build-failed",
+            Self::DigestUntrusted => "tool-digest-untrusted",
         }
     }
 }
