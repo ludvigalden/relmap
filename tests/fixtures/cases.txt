@@ -9267,7 +9267,8 @@ case run-fetch-changed-after-first-use
     fixture run/base
     layer run/fetch-tofu
     step relmap tools install
-    step relmap store gc --older-than 0
+    step stub rm %case%/home/.cache/relmap/store/v1/entries
+    step stub rm %case%/home/.cache/relmap/store/v1/downloads
     step stub append dist/ft #tampered
     run check
     exit 3
