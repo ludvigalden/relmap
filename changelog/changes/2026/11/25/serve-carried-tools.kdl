@@ -1,0 +1,27 @@
+change serve-carried-tools {
+    summary "Serve a program the checked tools its carried library declares"
+    category added
+    impact public
+    touches "context" "input:library" "pkg/rs/diagnostics" "pkg/rs/map-kdl" \
+            "pkg/rs/run-exec" "pkg/rs/run-model" "pkg/rs/tool-store" "pkg/rs/tools-kdl" \
+            "tools/relmap"
+    commit "7fd33489ac091154cf51586c2b44b04dae009b5c"
+    detail """
+        relmap tools path --library FILE|- NS.TOOL@RANGE serves a tool that a program \
+        declares in a carried library it passes with the request, from any directory \
+        and with no map. A carried library may only fetch and unpack, with a digest on \
+        every download; anything else is RELMAP-RUN046, exit 2. A request is served by \
+        the version the local lock records, else the newest in the store, else the \
+        newest listed, within the tool's accept and the request's range; a range that \
+        cannot meet accept is RELMAP-TOOL017 before anything is fetched. --refresh, \
+        --frozen, --offline and --no-install apply, and inside a root the choice is \
+        locked with accept, library and chosen. A served entry is keyed by its \
+        downloads' digests, so programs that declare the same download share it; its \
+        mark records every file, each served executable is rehashed at every serve, \
+        and a failed check rebuilds the entry once before RELMAP-TOOL007. No download \
+        is trusted on first use (RELMAP-TOOL021). Exit 0 prints every path, 3 prints \
+        none; store gc leaves an entry whose hold file a program holds. A tool \
+        declaration gains accept, versions recipes and a fetch's bytes, and a task \
+        given {relmap} is given the run's RELMAP_STORE.
+        """
+}

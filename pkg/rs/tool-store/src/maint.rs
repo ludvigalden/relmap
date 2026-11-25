@@ -221,15 +221,26 @@ impl Store {
             .collect()
     }
 
-    /// Re-hashes the executables of every entry; answers each entry with
-    /// whether it is intact.
-    pub fn verify(&self) -> Vec<(Entry, bool)> {
+    /// Re-hashes every entry: the whole copy where its mark lists every
+    /// file (an entry keyed by what it holds), else its executables.
+    /// Answers each entry with whether it is intact, and the number of
+    /// files rehashed where the whole copy was.
+    pub fn verify(&self) -> Vec<(Entry, bool, Option<u64>)> {
         self.entries()
             .into_iter()
             .map(|entry| {
                 let marker = entry.prefix.with_extension("ok");
-                let intact = Meta::read(&marker).is_some_and(|meta| meta.intact(&entry.prefix));
-                (entry, intact)
+                let Some(meta) = Meta::read(&marker) else {
+                    return (entry, false, None);
+                };
+                if meta.tree.is_empty() {
+                    let intact = meta.intact(&entry.prefix);
+                    return (entry, intact, None);
+                }
+                let files = meta.tree.len() as u64;
+                let intact = meta.check(&entry.prefix, true).is_some()
+                    && (meta.served || meta.intact(&entry.prefix));
+                (entry, intact, Some(files))
             })
             .collect()
     }
@@ -344,9 +355,27 @@ impl Store {
                 report.busy.push(entry);
                 continue;
             }
+            // A served entry's hold file is held shared by each program
+            // that uses a path of it: such an entry stays.
+            let hold_path = entry.prefix.with_extension("hold");
+            let held = match fs::OpenOptions::new().write(true).open(&hold_path) {
+                Ok(hold) => {
+                    if sys::lock_exclusive(&hold, false).map_err(io)? {
+                        Some(hold)
+                    } else {
+                        kept_digests.extend(entry.fetches.iter().map(|fetch| fetch.digest.clone()));
+                        report.busy.push(entry);
+                        continue;
+                    }
+                }
+                Err(_) => None,
+            };
             if !options.dry_run {
                 fs::remove_file(entry.prefix.with_extension("ok")).map_err(io)?;
                 sys::remove_tree(&entry.prefix).map_err(io)?;
+                if held.is_some() {
+                    let _ = fs::remove_file(&hold_path);
+                }
                 self.event("gc", &entry.tool, &entry.key);
             }
             report.bytes += entry.bytes;

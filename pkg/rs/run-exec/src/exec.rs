@@ -101,6 +101,7 @@ pub fn tool_skip(unresolved: &Unresolved) -> (SkipReason, String) {
         | Failure::InstallFailed
         | Failure::InputUndeclared
         | Failure::BuildFailed
+        | Failure::DigestUntrusted
         | Failure::SignatureInvalid
         | Failure::VerifierMissing
         | Failure::NoVersion => SkipReason::ToolMissing,
@@ -357,6 +358,25 @@ fn launch(
         },
     );
     cx.vault.withheld(withheld);
+    // A task handed relmap's executable (`{relmap}`) asks it with the
+    // run's store, so what it is served is what the run sees, unless the
+    // action or the map sets the store itself.
+    if let Ok(exe) = std::env::current_exe() {
+        let exe = exe.to_string_lossy();
+        let given_relmap = declared
+            .iter()
+            .any(|(_, value)| value.contains(exe.as_ref()))
+            || resolved.iter().any(|arg| arg.contains(exe.as_ref()));
+        if given_relmap
+            && !declared.iter().any(|(name, _)| name == "RELMAP_STORE")
+            && let Some(base) = cx.store.root().parent()
+        {
+            env.insert(
+                "RELMAP_STORE".to_string(),
+                base.to_string_lossy().into_owned(),
+            );
+        }
+    }
     // An interactive task is the caller's session: it keeps the
     // terminal's description and the caller's temporary directory.
     let interactive = cx.options.interactive

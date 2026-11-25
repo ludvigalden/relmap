@@ -1,0 +1,14 @@
+change betterleaks-ignore-partial {
+    summary "Hold betterleaks' ignore file when a few files are checked"
+    category fixed
+    impact public
+    touches "input:library"
+    commit "6d5ad22023f951e82c4cab34469d605534db3b05"
+    detail """
+        security.betterleaks-check scans a copy of the files asked for, and the \
+        repository's .betterleaksignore was in that copy only when it was asked for \
+        too: the pre-commit hook, checking the staged paths alone, reported a value \
+        the file suppresses. The action now takes the ignore file into the copy \
+        whenever the repository has one.
+        """
+}

@@ -108,6 +108,7 @@ enum_type! {
     pub enum VersionMethod {
         "git" => Git,
         "json" => Json,
+        "recipes" => Recipes,
     }
 }
 
@@ -253,6 +254,8 @@ object_type! {
         "providers" => providers: ::std::vec::Vec<Provider>,
         "versions" => versions: ::core::option::Option<VersionSource>,
         "default-version" => default_version: ::core::option::Option<String>,
+        "accept" => accept: ::core::option::Option<String>,
+        "carries-library" => carries_library: ::core::option::Option<CarriesLibrary>,
         "licence" => licence: ::core::option::Option<Licence>,
         "secret-names" => secret_names: ::std::vec::Vec<EnvName>,
         "logins" => logins: ::std::vec::Vec<Login>,
@@ -278,7 +281,7 @@ object_type! {
     exhaustive;
     pub struct VersionSource {
         "method" => method: VersionMethod,
-        "location" => location: Arg,
+        "location" => location: ::core::option::Option<Arg>,
         "tag" => tag: ::core::option::Option<Regex>,
         "path" => path: ::core::option::Option<ValuePath>,
         "alias-path" => alias_path: ::core::option::Option<ValuePath>,
@@ -351,6 +354,14 @@ object_type! {
         "program" => program: Arg,
         "args" => args: ::std::vec::Vec<Arg>,
         "match" => r#match: Regex,
+    }
+}
+
+object_type! {
+    exhaustive;
+    pub struct CarriesLibrary {
+        "args" => args: ::std::vec::Vec<String>,
+        "profile" => profile: Name,
     }
 }
 
@@ -454,6 +465,7 @@ object_type! {
         "sha256-from" => sha256_from: ::core::option::Option<DigestSource>,
         "sha512-from" => sha512_from: ::core::option::Option<DigestSource>,
         "signature" => signature: ::core::option::Option<Signature>,
+        "bytes" => bytes: ::core::option::Option<Sizes>,
     }
 }
 
@@ -512,6 +524,17 @@ object_type! {
     pub struct ArchNames {
         "x64" => x64: ::core::option::Option<String>,
         "arm64" => arm64: ::core::option::Option<String>,
+    }
+}
+
+object_type! {
+    exhaustive;
+    pub struct Sizes {
+        "any" => any: ::core::option::Option<i64>,
+        "linux-x64" => linux_x64: ::core::option::Option<i64>,
+        "linux-arm64" => linux_arm64: ::core::option::Option<i64>,
+        "macos-x64" => macos_x64: ::core::option::Option<i64>,
+        "macos-arm64" => macos_arm64: ::core::option::Option<i64>,
     }
 }
 
@@ -847,6 +870,7 @@ object_type! {
         "cwd" => cwd: ::core::option::Option<WorkDir>,
         "versions" => versions: ::core::option::Option<VersionSource>,
         "default-version" => default_version: ::core::option::Option<String>,
+        "carries-library" => carries_library: ::core::option::Option<CarriesLibrary>,
         "secrets" => secrets: ::core::option::Option<::std::vec::Vec<SecretUse>>,
         "secret-names" => secret_names: ::core::option::Option<::std::vec::Vec<EnvName>>,
         "logins" => logins: ::core::option::Option<::std::vec::Vec<Login>>,
@@ -931,6 +955,7 @@ pub(crate) const TYPES: &[::kdlith_engine::TypeShape] = &[
     <TemplateArg as ::kdlith_engine::Shaped>::SHAPE,
     <TemplateValue as ::kdlith_engine::Shaped>::SHAPE,
     <Probe as ::kdlith_engine::Shaped>::SHAPE,
+    <CarriesLibrary as ::kdlith_engine::Shaped>::SHAPE,
     <Pin as ::kdlith_engine::Shaped>::SHAPE,
     <Requirement as ::kdlith_engine::Shaped>::SHAPE,
     <Cache as ::kdlith_engine::Shaped>::SHAPE,
@@ -946,6 +971,7 @@ pub(crate) const TYPES: &[::kdlith_engine::TypeShape] = &[
     <LibcNames as ::kdlith_engine::Shaped>::SHAPE,
     <OsNames as ::kdlith_engine::Shaped>::SHAPE,
     <ArchNames as ::kdlith_engine::Shaped>::SHAPE,
+    <Sizes as ::kdlith_engine::Shaped>::SHAPE,
     <Checksums as ::kdlith_engine::Shaped>::SHAPE,
     <Unpack as ::kdlith_engine::Shaped>::SHAPE,
     <Command as ::kdlith_engine::Shaped>::SHAPE,

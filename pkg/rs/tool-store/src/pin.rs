@@ -21,6 +21,9 @@ pub(crate) struct Pin {
     pub(crate) requested: Option<String>,
     /// The version as its upstream publishes it.
     pub(crate) raw: Option<String>,
+    /// A range resolved to the newest version the store holds in it,
+    /// not the newest listed.
+    pub(crate) installed: bool,
 }
 
 impl Pin {
@@ -31,6 +34,7 @@ impl Pin {
             range: false,
             requested: None,
             raw: None,
+            installed: false,
         }
     }
 }

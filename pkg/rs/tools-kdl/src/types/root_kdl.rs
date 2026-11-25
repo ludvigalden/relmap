@@ -39,6 +39,9 @@ object_type! {
         "size" => size: ::core::option::Option<i64>,
         "fetches" => fetches: ::std::vec::Vec<LockedFetch>,
         "resolved" => resolved: ::std::vec::Vec<LockedValue>,
+        "accept" => accept: ::core::option::Option<String>,
+        "library" => library: ::core::option::Option<String>,
+        "chosen" => chosen: ::core::option::Option<String>,
     }
 }
 

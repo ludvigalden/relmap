@@ -1,0 +1,19 @@
+change carries-library {
+    summary "Reach a program's carried library from a map with carries-library"
+    category added
+    impact public
+    touches "context" "pkg/rs/map-kdl" "pkg/rs/run-model" "pkg/rs/tool-store" \
+            "tools/relmap"
+    commit "097da5b0197db8c2fd2e74932e595e8862ec3bd1"
+    detail """
+        carries-library "ARG"... profile=NAME on a tool (or a configure of it) makes \
+        tools install, doctor and list run the tool with the arguments and read the \
+        carried library it prints, kept in the store by the executable's digest. Its \
+        tools are the map's for those verbs, installed as a request is served, so \
+        tools install prefetches what a later request is served. A configure of one \
+        may write only pin, which narrows what the library accepts for the map's verbs \
+        and for a tools path --library request inside the root; an empty intersection \
+        is RELMAP-TOOL017 naming the pin. vet map refuses a profile the map's own \
+        namespaces hold and any other field (RELMAP-RUN046, RELMAP-RUN008).
+        """
+}

@@ -727,12 +727,20 @@ fn staged_refs(run: &mut Run) -> Step {
         let behind = ancestors(&read.commits, resolution.head());
         for (at, target) in pairs {
             if !behind.contains(&target) {
-                found.push((at, target, "not an ancestor of HEAD".to_owned()));
+                found.push((at, target, NOT_ANCESTOR.to_owned()));
             }
         }
     }
     found.sort();
     found.dedup();
+    // Mid merge, the commit being made has the merged heads as parents
+    // too: a commit one of them reaches is its ancestor.
+    let merged = merge_heads(&root);
+    if !merged.is_empty() {
+        found.retain(|(_, commit, why)| {
+            why != NOT_ANCESTOR || !merged.iter().any(|head| is_ancestor(&root, commit, head))
+        });
+    }
     let cut_short = found.iter().any(|(_, _, why)| {
         why == crate::git::NOT_IN_SHALLOW || why == crate::git::NO_ANCESTRY_IN_SHALLOW
     });
@@ -752,6 +760,32 @@ fn staged_refs(run: &mut Run) -> Step {
         shallow.say();
     }
     Step::Next
+}
+
+/// The reason a staged ref names a commit HEAD does not reach.
+const NOT_ANCESTOR: &str = "not an ancestor of HEAD";
+
+/// The commits `MERGE_HEAD` names while a merge is in progress, none
+/// otherwise.
+fn merge_heads(root: &Path) -> Vec<String> {
+    let Ok((git_dir, _)) = changelog_model::repository(root) else {
+        return Vec::new();
+    };
+    std::fs::read_to_string(git_dir.join("MERGE_HEAD"))
+        .map(|text| text.split_whitespace().map(str::to_owned).collect())
+        .unwrap_or_default()
+}
+
+/// Whether `head` reaches `commit`.
+fn is_ancestor(root: &Path, commit: &str, head: &str) -> bool {
+    std::process::Command::new("git")
+        .arg("-C")
+        .arg(root)
+        .args(["merge-base", "--is-ancestor", commit, head])
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .status()
+        .is_ok_and(|status| status.success())
 }
 
 /// The slugs of the rewrite records at `staged`.

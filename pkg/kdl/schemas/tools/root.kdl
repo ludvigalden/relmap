@@ -39,6 +39,12 @@ schema tools version="0" {
             field fetches "list<LockedFetch>"
             // Values a recipe looked up for this version.
             field resolved "list<LockedValue>"
+            // A served tool: the range its carried library accepts, the
+            // SHA-256 of that library's bytes, and which step of the rule
+            // chose the version (locked, installed or listed).
+            field accept "optional<String>"
+            field library "optional<String>"
+            field chosen "optional<String>"
         }
         object LockedValue {
             field name Text
@@ -74,6 +80,9 @@ schema tools version="0" {
         field listed property=listed
         field raw property=raw
         field size property=size
+        field accept property=accept
+        field library property=library
+        field chosen property=chosen
         field fetches {
             from {
                 children fetch

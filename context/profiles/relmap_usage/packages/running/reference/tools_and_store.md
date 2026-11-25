@@ -45,10 +45,17 @@ it was looked for and why it yielded nothing, and `tools list` says
 for the repository's pin. A version
 satisfies a pin it equals, or extends by a dot component (`1.94`
 holds `1.94.1`). A pin that is no version (`latest`, `stable`, an
-alias, a range) is resolved once, against the versions the tool lists,
-and the result recorded; a host executable satisfies it only when its
-version is the recorded one. `relmap tools install --refresh`
-resolves such pins again.
+alias, a range) is resolved once and the result recorded; a host
+executable satisfies it only when its version is the recorded one. A
+moving pin resolves against the versions the tool lists. A range the
+lock does not record resolves to the newest version in it the store
+holds a complete entry of, so repositories that allow the same range
+share one copy, and only when the store holds none to the newest
+listed (the note says `resolved to V, the newest the store holds in
+it`); this needs no network. `relmap tools install --refresh` resolves
+such pins again against the listing, and `--frozen` holds what the
+lock records. A pin that is one version resolves to that version, as
+always.
 
 A tool that cannot be had makes every task that needs it a prominent
 skip (`tool-missing`, `tool-unusable` or `tool-pin-mismatch`, with the
@@ -145,7 +152,29 @@ skips of a run carry: `tool-missing`, `tool-pin-mismatch`,
 `tool-checksum-mismatch`, `tool-store-corrupt`, `tool-install-failed`,
 `tool-declaration`, `tool-licence-refused`, `tool-signature-invalid`,
 `tool-verifier-missing`, `tool-no-version`, `tool-pin-unresolved`,
-`tool-input-undeclared` and `tool-build-failed`.
+`tool-input-undeclared`, `tool-build-failed` and, for a served
+request, `tool-digest-untrusted`.
+
+A record of a request a carried library serves (`tools path
+--library`, below) has these fields besides; each is null, or empty, in
+every other record, and a reader that predates them ignores them:
+
+| Field      | Type           | Meaning                                                                                                                               |
+| ---------- | -------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| `request`  | string         | the request as written, `NS.TOOL@RANGE`                                                                                               |
+| `range`    | string or null | the effective range: what the carried library accepts and what the request asks, as one range                                         |
+| `chosen`   | string or null | `locked`, `installed` or `listed`: which step of the rule served it                                                                   |
+| `library`  | object         | `{"name","digest"}`: the carried library's profile name and the SHA-256 of its bytes                                                  |
+| `prefix`   | string or null | the entry's directory                                                                                                                 |
+| `fetches`  | array          | `{"url","sha256","bytes","origin"}` per download the entry was built from; `origin` is `pinned`, `upstream` or `signed`, never `tofu` |
+| `verified` | object or null | `{"paths","files","bytes","seconds"}`: the paths rehashed, the files compared, the bytes hashed and the time the check took           |
+| `hold`     | string or null | the entry's hold file                                                                                                                 |
+
+and each element of `bins` has `"sha256"`, the executable's digest as
+the entry's mark records it. Where another request of the same call
+was not served, a served request's record has `state` `ok`, an empty
+`bins`, a null `prefix` and `hold`, and a note saying its path is
+withheld.
 
 `tools doctor` and `tools install` end the line of a tool so keyed with
 `inputs N digest HEX`, and a `note:` line says the same (`7 input
@@ -205,6 +234,114 @@ A name nothing provides is a usage error (`relmap: no tool or
 executable is named NAME`, exit 2); a tool that cannot be had is said
 as `tools install` says it, and the exit is 3. `--json` writes the
 records above, one per tool.
+
+### `tools path --library FILE|- NS.TOOL[@RANGE][:EXE]...`
+
+A program that needs a tool it does not build (a browser it launches,
+say) declares it in a **carried library** and passes that to relmap
+with each request: relmap holds no copy of the declaration, and no map
+is needed. relmap serves the program a checked path from the store,
+from any directory, inside a relmap run or not.
+
+    relmap tools path --library FILE|- [--library …] NS.TOOL[@RANGE][:EXE]...
+                      [--root DIR | --no-root] [--refresh] [--offline] [--frozen]
+                      [--no-install] [--verify full] [--json]
+
+- `--library FILE` reads a carried library from a file, `-` from
+  standard input (at most once). Repeatable, one per namespace. A
+  carried library is a run library of tools (`run_declarations.md` of
+  the authoring profile, "Carried libraries"): it may only fetch and
+  unpack, with a digest on every download.
+- `NS.TOOL@RANGE` asks for a range in the syntax pins use (`1.0.4`,
+  `^1.0`, `>=1.0.4 <2`, `1.x`, `*`); absent, every version. A moving
+  name (`latest`, `stable`) is no range and is refused. `:EXE` names
+  one executable of the tool; without it every one is printed.
+- **The root**: the nearest directory at or above the current one that
+  holds `map/`, or `--root DIR`. Inside a root the choice is recorded
+  in its local lock; with no root, or `--no-root`, the request is
+  served from the store alone and nothing is recorded. A root whose
+  map does not read refuses the request (exit 3).
+
+Each request is resolved by the first of these that yields a version:
+
+1. **locked**: inside a root, the version the local lock records, when
+   it is in the effective range, the carried library still serves it
+   with the digests recorded, and the store holds it complete;
+2. **installed**: the newest version in range the store holds a
+   complete entry of, the entry confirmed against this declaration;
+3. **listed**: the newest version the tool lists (`versions recipes`:
+   the versions its recipes name) in range with a recipe for this
+   platform, installed now.
+
+The **effective range** is the tool's `accept` and the request's range
+together. When no version can be in both, the request is refused with
+`RELMAP-TOOL017` before anything is listed or fetched. No version in
+range is `RELMAP-TOOL017`; versions in range with no recipe for this
+platform are `RELMAP-TOOL001`. `--refresh` skips the first two steps,
+so the newest version listed is served and, inside a root, recorded.
+`--frozen` refuses a resolution that differs from what the lock records
+(`RELMAP-TOOL005`) before anything is fetched. `--offline` serves what
+the store holds, or builds from the download cache. `--no-install`
+serves only what the store holds.
+
+What is served is checked:
+
+- every download has a digest the carried library writes (`sha256`),
+  one its upstream publishes (`sha256-from`, `sha512-from`, the list's
+  address named by the library and kept in the download cache) or a
+  verified signature. One with none is refused, at the library
+  (`RELMAP-RUN046`) or at the request (`RELMAP-TOOL021`,
+  `tool-digest-untrusted`); none is trusted on first use, and a lock
+  record trusted so is ignored. A download of another size than a
+  written `bytes`, or of another digest, is `RELMAP-TOOL006`; a digest
+  the library writes that differs from the one the lock recorded for
+  the same address is `RELMAP-TOOL006` too, naming both;
+- the entry's mark records every regular file it holds, with its size,
+  SHA-256, inode, and modification and change times. At each serve
+  every executable served is rehashed in full; every other file is
+  compared by size, inode and both times, and rehashed in full when any
+  of them differs, so an edit that puts the size and modification time
+  back is still found by its change time, which no ordinary process can
+  set; no file may be missing or added. `--verify full` rehashes every
+  file, and `relmap store verify` rehashes whole copies on demand. An
+  entry that fails is rebuilt once; failing again is `RELMAP-TOOL007`.
+  The record's `verified.rehashed` counts the files rehashed because
+  their metadata moved.
+
+A served entry is keyed by what it holds: the platform, the version,
+and each step's download digest or unpacking, not the tool's name, its
+address or its executables. Two programs whose libraries declare the
+same download share one entry. It lies under
+`entries/served/VERSION/PLATFORM/KEY` in the store, beside its mark
+(`KEY.ok`) and its hold file (`KEY.hold`). Serving never runs the tool
+to probe its version: the version is the one resolved, the bytes the
+ones checked.
+
+    $ relmap tools path --library - webprobe-browsers.lightpanda < lib.kdl
+    exe lightpanda tool webprobe-browsers.lightpanda version 1.0.4 provenance store:2f9a0c41d3e7b6a8c5f1e09d7b2a4c6e path /home/me/.cache/relmap/store/v1/entries/served/1.0.4/linux-x64-gnu/2f9a0c41d3e7b6a8c5f1e09d7b2a4c6e/bin/lightpanda
+
+Every request is resolved before anything is printed, and **no path is
+printed unless every request was served**:
+
+| Exit | When                                                                                                                                                                                                                                                                                                                     |
+| ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 0    | every request served; one line per executable, or the records under `--json`                                                                                                                                                                                                                                             |
+| 2    | malformed: an unknown flag, a malformed range or a moving name, a `--library` that cannot be read, does not read as a carried library or breaks its restrictions (`RELMAP-RUN046`), two libraries of one namespace, a tool no library passed declares                                                                    |
+| 3    | not served: no version (`RELMAP-TOOL017`), none for this platform (`TOOL001`), offline with nothing to serve (`TOOL004`), the frozen lock differs (`TOOL005`), a digest or size mismatch (`TOOL006`), a check failed twice (`TOOL007`), an untrusted digest (`TOOL021`), the store (`TOOL010`), a map that does not read |
+
+Under exit 3 stdout holds no line; stderr holds the diagnostic of each
+request not served. `--json` writes every record, served or not; a
+served record then withholds its path (above).
+
+A program holds an entry while it uses a path: it takes a shared lock
+(`flock`) on the record's `hold` file until it no longer needs the
+path. `store gc` takes it exclusively without waiting and leaves an
+entry it cannot take (`busy entry …`). Each serve marks the entry
+used, as a run does.
+
+A program that relmap runs as a task asks the same relmap by
+`env RELMAP_BIN "{relmap}"`, and is given the run's store with it
+(`A task's environment`, below).
 
 ### `tools exec [--plain] EXE [--] ARGS...`
 
@@ -308,6 +445,38 @@ recipe with `inputs`, or a `provide build`) is resolved every time: a
 recipe is keyed anew over its inputs, and a build action runs. `store gc` removes the
 answer file of a checkout that is gone.
 
+### A map that reaches a carried library
+
+A tool of the map can say that its program carries a library:
+
+```kdl
+configure webprobe.webprobe {
+    pin "0.3.0"
+    carries-library "relmap-library" profile="webprobe-browsers"
+}
+configure webprobe-browsers.lightpanda {
+    pin "1.0.4"
+}
+```
+
+`relmap tools install`, `tools doctor` and `tools list` then resolve
+the tool, run its executable with the arguments (`webprobe
+relmap-library`) and read the carried library it prints. The library is
+held to the restrictions above (`RELMAP-RUN046`) and must be of the
+profile named; it is kept in the store under `libraries/`, by the
+executable's SHA-256 and the arguments, so it is read once per build of
+the program. Its tools are then the map's for those verbs: in use
+outside the map's runs, installed as a request is served (the rule,
+the checks and the entry above) and recorded in the local lock, so
+`tools install` prefetches what a later request is served. A
+`configure` of one of them may write only `pin`, one version or range,
+which narrows what the library accepts and never widens it: it is
+intersected with `accept` and any request's range, for the map's verbs
+and for a `tools path --library` request made inside the root, and an
+empty intersection is `RELMAP-TOOL017`, naming the pin and where it is
+written. A program that does not run, or prints no library of that
+profile, is `RELMAP-RUN046` and withholds the verb's exit (3).
+
 ## The local lock
 
 `map.local/tools.lock.kdl` records what this host resolved, per tool
@@ -322,7 +491,11 @@ checked against, in order, a digest the declaration writes (`pinned`),
 the one the lock recorded for its URL, the digests the upstream
 publishes (`upstream`), or a verified signature (`signed`); a file
 with none of them is trusted on first use and its digest recorded
-(`tofu`).
+(`tofu`), except for a served tool, which is never trusted so. A
+download whose declaration writes `bytes` is held to that size before
+it is hashed. A served tool's record adds `accept`, the range its
+carried library accepts, `library`, the SHA-256 of that library, and
+`chosen`, the step of the rule that first chose the version.
 
 ## Offline, no-install and frozen
 
@@ -339,10 +512,25 @@ pre-commit hook's checks duty installs nothing.
 
 Installed tools live in one store per user: `RELMAP_STORE`, else
 `$XDG_CACHE_HOME/relmap/store`, else `~/.cache/relmap/store`
-(`relmap store path`). An entry is keyed by a BLAKE3 hash over the
+(`relmap store path`). An entry of a recipe that only fetches and
+unpacks, each download with a digest known before it is fetched (one
+the declaration writes, one its upstream publishes, or a signature), is
+keyed by what it holds: a BLAKE3 hash over the platform, the version,
+each download's digest and each unpacking, the executables and the
+version probe, and not the tool's name or the download's address. Two
+declarations of the same bytes, in one map or in two repositories,
+share that entry, which lies under `entries/shared/VERSION/PLATFORM/`
+and records every file it holds. A published digest is the one the
+local lock recorded, else the list kept in the download cache, which is
+read the first time the entry is installed. Every other entry (a
+recipe that runs a step, requires a tool, is keyed by inputs, or
+trusts a download on first use) is keyed by a BLAKE3 hash over the
 tool, the version, the platform (with the C library on Linux), the
 recipe, the resolved versions of the tools it `requires` and the
-content of its `inputs`. An installer holds the entry's lock while it
+content of its `inputs`. An entry installed under that key by an
+earlier relmap is still used while it is intact, and a local lock that
+records it by that key still holds under `--frozen`; a rebuild
+installs the entry under its content key. An installer holds the entry's lock while it
 runs the steps in a staging directory, verifies the executables,
 probes the version and only then marks the entry complete; an entry
 without that mark does not exist, so an interrupted install is never
@@ -365,12 +553,12 @@ exec` whatever their age, each one a run holds excepted, and says so
 checkout-gone=PATH`, `removed exec co-KEY.json checkout-gone=PATH`;
 `busy work-copy …` for one held).
 
-| Command                                                                       | Does                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
-| ----------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `store path`                                                                  | print the store's directory                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
-| `store ls`                                                                    | every installed entry: tool, version, platform, key, size and the day it was last used                                                                                                                                                                                                                                                                                                                                                                                                                                    |
-| `store gc [--older-than DAYS] [--keep-built N] [--max-size SIZE] [--dry-run]` | remove entries, and downloads no entry is built from, not used for DAYS (30), all but the newest N entries built from a repository's own files (3), then the least recently used until the rest weigh at most SIZE (`500MB`, `2GB`); caches, work copies and `tools exec` answer files of checkouts that are gone, whatever their age; never an entry the local lock of the repository it runs in records, an entry an installer holds, or a cache or work copy a running task holds (`busy cache …`, `busy work-copy …`) |
-| `store verify`                                                                | hash every installed executable again; exit 1 when an entry is no longer what was installed                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| Command                                                                       | Does                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| ----------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `store path`                                                                  | print the store's directory                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| `store ls`                                                                    | every installed entry: tool, version, platform, key, size and the day it was last used                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| `store gc [--older-than DAYS] [--keep-built N] [--max-size SIZE] [--dry-run]` | remove entries, and downloads no entry is built from, not used for DAYS (30), all but the newest N entries built from a repository's own files (3), then the least recently used until the rest weigh at most SIZE (`500MB`, `2GB`); caches, work copies and `tools exec` answer files of checkouts that are gone, whatever their age; never an entry the local lock of the repository it runs in records, an entry an installer holds, a served entry whose hold file a program holds (`busy entry …`), or a cache or work copy a running task holds (`busy cache …`, `busy work-copy …`) |
+| `store verify`                                                                | hash every entry again: the whole copy of an entry whose mark records every file (`checked whole files=N`), the executables of any other (`checked executables`); exit 1 when an entry is no longer what was installed                                                                                                                                                                                                                                                                                                                                                                     |
 
     $ relmap store gc --dry-run
     store: would-remove=0 busy=0 downloads=0 leftovers=0 bytes=0 caches=0 busy-caches=0 work-copies=0 busy-work-copies=0 exec=0
@@ -391,7 +579,10 @@ and the action's `env` are set, the action's winning, then the task's
 own secrets. A task that must call relmap itself is given the running
 executable by a declared variable, `env RELMAP_BIN "{relmap}"`: a
 `RELMAP_*` variable the map or the action declares is set, only the
-caller's are removed. An interactive task keeps the caller's terminal variables
+caller's are removed. A task given relmap's executable (`{relmap}` in
+its arguments or its `env`) is also given `RELMAP_STORE`, the store of
+the run, unless the map or the action sets it: what it asks relmap for
+is served from the store the run uses. An interactive task keeps the caller's terminal variables
 (`reference/run_verdicts.md`).
 
 Credentials are withheld. Under `--env inherit` a task does not see a

@@ -41,4 +41,4 @@ pub mod workcases;
 pub use declared::{
     Declarations, Declared, EffectiveAction, EffectiveTool, Layer, State, local_name, namespace_of,
 };
-pub use vet::vet;
+pub use vet::{is_range, recipe_version, vet};

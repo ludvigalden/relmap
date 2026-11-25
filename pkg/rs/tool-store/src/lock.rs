@@ -80,6 +80,13 @@ pub struct LockEntry {
     pub size: Option<u64>,
     /// Values a recipe looked up for this version.
     pub resolved: Vec<(String, String)>,
+    /// A served tool: the range its carried library accepts.
+    pub accept: Option<String>,
+    /// A served tool: `sha256:<hex>` of its carried library's bytes.
+    pub library: Option<String>,
+    /// A served tool: which step chose the version (`locked`,
+    /// `installed` or `listed`).
+    pub chosen: Option<String>,
 }
 
 /// The lock file's content.
@@ -128,6 +135,15 @@ impl LockFile {
             }
             if let Some(size) = entry.size {
                 let _ = write!(out, " size={size}");
+            }
+            if let Some(accept) = &entry.accept {
+                let _ = write!(out, " accept={}", kdl::quote(accept));
+            }
+            if let Some(library) = &entry.library {
+                let _ = write!(out, " library={}", kdl::quote(library));
+            }
+            if let Some(chosen) = &entry.chosen {
+                let _ = write!(out, " chosen={}", kdl::quote(chosen));
             }
             if entry.fetches.is_empty() && entry.resolved.is_empty() {
                 out.push('\n');

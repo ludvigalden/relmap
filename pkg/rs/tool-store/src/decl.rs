@@ -36,6 +36,9 @@ pub struct ToolDecl {
     pub versions: Option<VersionSource>,
     /// The version used when no pin source yields one.
     pub default_version: Option<String>,
+    /// The versions the declaring program accepts (`accept`), in the
+    /// range syntax pins use: what a request is intersected with.
+    pub accept: Option<String>,
     /// The repository wrote the pin sources and no default version of
     /// its own: where no source yields a value, the pin is unresolved
     /// (`tool-pin-unresolved`) and `default_version` is not used.
@@ -46,6 +49,12 @@ pub struct ToolDecl {
     /// Commands that make the host provide the tool, in the order
     /// written. The store shows them and never runs one.
     pub hints: Vec<Hint>,
+    /// A tool of a carried library that a map reaches through
+    /// `carries-library`: it resolves as a served request does.
+    pub carried: Option<crate::Library>,
+    /// The pin a map writes for a carried tool, and where it is written:
+    /// a range every request for it is narrowed by, never widened.
+    pub narrow: Option<(String, String)>,
 }
 
 /// `hint "COMMAND" [when=COND]`: a command a person or a provisioner
@@ -77,6 +86,9 @@ pub enum VersionMethod {
     Git,
     /// Values of a JSON document.
     Json,
+    /// The versions the tool's recipes name with `version = V`: a closed
+    /// set, listed with no network.
+    Recipes,
 }
 
 /// A condition on a JSON record: the values at `path`, as text.
@@ -98,7 +110,7 @@ pub struct VersionSource {
     /// How.
     pub method: VersionMethod,
     /// Template (`{repo}`): a repository URL (git), or a document URL
-    /// (json).
+    /// (json); empty for `recipes`.
     pub location: String,
     /// Reads a version out of a tag or a value: its `version` group,
     /// else the whole match; its `raw` group, else the whole text, is
@@ -413,6 +425,18 @@ pub struct Fetch {
     pub sha256: Vec<PinnedDigest>,
     /// Where the upstream publishes SHA-256 sums.
     pub sha256_from: Option<DigestFrom>,
+    /// The exact size of the download, for every platform or per
+    /// platform, as `sha256` takes them.
+    pub bytes: Vec<PinnedBytes>,
+}
+
+/// A size in bytes written in the declaration.
+#[derive(Clone, Debug)]
+pub struct PinnedBytes {
+    /// As [`PinnedDigest::platform`].
+    pub platform: Option<String>,
+    /// The size.
+    pub bytes: u64,
 }
 
 /// A SHA-256 written in the declaration.

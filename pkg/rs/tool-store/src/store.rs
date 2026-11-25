@@ -73,14 +73,17 @@ pub(crate) struct Draft {
     pub(crate) size: Option<u64>,
     pub(crate) resolved: Vec<(String, String)>,
     pub(crate) inputs: Option<crate::InputsKey>,
+    /// The key the same entry had before map entries were keyed by what
+    /// they hold: a lock that records it records this entry.
+    pub(crate) legacy: Option<String>,
 }
 
 pub(crate) type Facts = BTreeMap<String, String>;
 type Outcome = Result<Arc<Resolved>, Unresolved>;
 
-struct LockState {
-    file: LockFile,
-    dirty: BTreeMap<String, LockEntry>,
+pub(crate) struct LockState {
+    pub(crate) file: LockFile,
+    pub(crate) dirty: BTreeMap<String, LockEntry>,
 }
 
 /// What a task that uses some tools gets in its environment.
@@ -225,7 +228,9 @@ pub struct Store {
     /// The host CPU's feature flags, read once, when a condition asks.
     cpu: OnceLock<BTreeSet<String>>,
     probes: Mutex<HashMap<String, Result<Facts, String>>>,
-    lock: Mutex<LockState>,
+    pub(crate) lock: Mutex<LockState>,
+    /// What the serve-time check of each served entry did, by key.
+    pub(crate) verified: Mutex<HashMap<String, crate::recipe::Verified>>,
 }
 
 impl Store {
@@ -304,6 +309,7 @@ impl Store {
                 file,
                 dirty: BTreeMap::new(),
             }),
+            verified: Mutex::new(HashMap::new()),
         })
     }
 
@@ -473,6 +479,18 @@ impl Store {
         } else {
             pin.value.clone()
         };
+        // A range the lock does not settle takes the newest version the
+        // store holds in it before the newest listed: one copy serves
+        // every repository that allows it. --refresh lists anew.
+        if kind == PinKind::Range
+            && !self.opts.refresh
+            && let Some((version, raw)) = self.installed_in_range(decl, &text)
+        {
+            return Ok(Pin {
+                installed: true,
+                ..resolved(version, raw)
+            });
+        }
         if self.opts.offline {
             let fallback = decl.default_version.as_ref().filter(|default| {
                 kind == PinKind::Moving
@@ -851,6 +869,13 @@ impl Store {
                 String::new(),
             ));
         };
+        // A tool of a carried library a map reaches is had as a request
+        // for it is served, the map's pin narrowing what it accepts.
+        if let Some(library) = &decl.carried {
+            return self
+                .serve(tool, None, library, true)
+                .map(|served| served.resolved);
+        }
         let pin = match self
             .declared_pin(decl)
             .map_err(|e| fail(e.kind, e.cause, String::new()))?
@@ -968,8 +993,14 @@ impl Store {
         {
             let note = match &pin.requested {
                 Some(requested) => format!(
-                    "pin {requested} from {} resolved to {}",
-                    pin.source, pin.value
+                    "pin {requested} from {} resolved to {}{}",
+                    pin.source,
+                    pin.value,
+                    if pin.installed {
+                        ", the newest the store holds in it"
+                    } else {
+                        ""
+                    }
                 ),
                 None => format!("pin {} from {}", pin.value, pin.source),
             };
@@ -998,6 +1029,9 @@ impl Store {
                 .filter(|raw| Some(raw) != pin.as_ref().map(|pin| &pin.value)),
             size: draft.size,
             resolved: draft.resolved.clone(),
+            accept: None,
+            library: None,
+            chosen: None,
         };
         if !options.is_empty() {
             draft
@@ -1010,7 +1044,25 @@ impl Store {
         if options.is_empty() && !matches!(draft.provenance, Provenance::Build(_)) {
             let mut lock = self.lock.lock().unwrap_or_else(PoisonError::into_inner);
             let recorded = lock.file.get(tool, &entry.platform);
-            if recorded != Some(&entry) {
+            // A lock written before map entries were keyed by what they
+            // hold records the entry by its old key: the same entry.
+            let same = recorded.is_some_and(|old| {
+                draft
+                    .legacy
+                    .as_ref()
+                    .is_some_and(|legacy| old.provenance == format!("store:{legacy}"))
+                    && *old
+                        == LockEntry {
+                            provenance: old.provenance.clone(),
+                            ..entry.clone()
+                        }
+            });
+            if same && self.opts.frozen {
+                draft.notes.push(format!(
+                    "the frozen lock records this entry by its key before entries were keyed by their downloads' digests ({})",
+                    recorded.map_or("", |old| old.provenance.as_str())
+                ));
+            } else if recorded != Some(&entry) {
                 // Frozen, the lock is neither rewritten nor overruled: a
                 // tool it records must resolve as recorded; a tool it
                 // does not record (a fresh checkout has no lock) resolves
@@ -1102,6 +1154,7 @@ impl Store {
             size: None,
             resolved: Vec::new(),
             inputs: None,
+            legacy: None,
         })
     }
 
@@ -1167,6 +1220,7 @@ impl Store {
             size: None,
             resolved: Vec::new(),
             inputs: None,
+            legacy: None,
         })
     }
 
@@ -1204,6 +1258,7 @@ impl Store {
             size: None,
             resolved: Vec::new(),
             inputs: None,
+            legacy: None,
         })
     }
 

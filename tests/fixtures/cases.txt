@@ -18471,6 +18471,20 @@ case libs-security-betterleaks-tree
     stdout "path":"secrets/app.env","line":2
     file-holds %case%/log betterleaks fs --no-banner --redact --output - --config %tree%/.betterleaks.toml .\n
 
+# security.betterleaks-check scans a copy of the files asked for, and
+# takes the repository's .betterleaksignore into that copy, so the value
+# fingerprints it holds suppress their findings when a few files are
+# checked (the pre-commit hook's staged paths) as when all are.
+case libs-security-betterleaks-ignore-file
+    kind relmap
+    fixture run/libs/security
+    layer run/libs/security-ignore
+    env FAKE_REC %tree%/rec
+    step cp fake/betterleaks %case%/bin/betterleaks
+    run check --only security.betterleaks-check secrets/app.env
+    exit 0
+    stderr security.betterleaks-check@.
+
 # security.betterleaks-check: a report of no finding.
 case libs-security-betterleaks-clean
     kind relmap
@@ -23036,6 +23050,680 @@ case run-env-relmap-plan
     stdout "RELMAP_BIN",
     stdout-lacks {relmap}
     stdout /relmap","--version"]
+
+# A task handed {relmap} is handed the run's store as RELMAP_STORE, so
+# a request it makes of relmap is served from the store the run uses;
+# a task not handed relmap gets none, as relmap's variables never reach
+# a task.
+case run-env-relmap-store
+    kind relmap
+    fixture run/base
+    layer run/env-relmap-store
+    env RELMAP_STORE %case%/moved
+    run check
+    exit 0
+    file-holds %case%/store.log store=%case%/moved
+    file-holds %case%/plain.log store=unset
+
+# ==== serving: tools path --library ====
+
+# A carried library passed as a file serves its tool from any directory:
+# outside every root the request is served from the store alone and
+# nothing is recorded. The served entry lies under served/, keyed by what
+# it holds.
+case serve-outside-root
+    kind relmap
+    fixture run/serve
+    step sh fixtures/place.sh %tree%
+    run tools path --library libraries/browsers.kdl browsers.lp@1.0.4
+    exit 0
+    errors
+    stdout exe lp tool browsers.lp version 1.0.4 provenance store:
+    stdout path %case%/home/.cache/relmap/store/v1/entries/served/1.0.4/
+    stderr request 1.0.4 within accept ^1.0 served 1.0.4 (listed)
+    no-file map.local/tools.lock.kdl
+
+# On standard input, as a program passes it, with the record: the
+# effective range, the step that chose, the library and its digest, the
+# entry, each executable's SHA-256, each download and its origin, what
+# the check did and the hold file.
+case serve-stdin-json
+    kind program
+    fixture run/serve
+    step sh fixtures/place.sh %tree%
+    run sh fixtures/stdin.sh libraries/browsers.kdl --json browsers.lp@1.0.4
+    exit 0
+    stdout "request":"browsers.lp@1.0.4","range":"^1.0 1.0.4","chosen":"listed","library":{"name":"browsers","digest":"sha256:
+    stdout "sha256":"5ae2d03c77bb9f0042ec34c4d6d694ee5e5d97e7a897754c2ac426b759c1818c"}]
+    stdout "fetches":[{"url":"file://%tree%/dist/lp-1.0.4","sha256":"5ae2d03c77bb9f0042ec34c4d6d694ee5e5d97e7a897754c2ac426b759c1818c","bytes":26,"origin":"pinned"}]
+    stdout "verified":{"paths":1,"files":1,"bytes":26,
+    stdout "hold":"%case%/home/.cache/relmap/store/v1/entries/served/1.0.4/linux-x64-gnu/
+    stdout .hold","installed":true
+
+# The newest version listed, when the store holds none in range.
+case serve-newest-listed
+    kind relmap
+    fixture run/serve
+    step sh fixtures/place.sh %tree%
+    run tools path --library libraries/browsers.kdl browsers.lp
+    exit 0
+    stdout version 1.0.5
+    stderr request * within accept ^1.0 served 1.0.5 (listed)
+
+# The newest version the store holds is preferred to a newer one
+# listed; --refresh lists anew and serves the newest.
+case serve-newest-installed
+    kind relmap
+    fixture run/serve
+    step sh fixtures/place.sh %tree%
+    step relmap tools path --library libraries/browsers.kdl browsers.lp@1.0.4
+    run tools path --library libraries/browsers.kdl browsers.lp@^1.0
+    exit 0
+    stdout version 1.0.4
+    stderr served 1.0.4 (installed)
+
+case serve-refresh-newest
+    kind relmap
+    fixture run/serve
+    step sh fixtures/place.sh %tree%
+    step relmap tools path --library libraries/browsers.kdl browsers.lp@1.0.4
+    run tools path --refresh --library libraries/browsers.kdl browsers.lp@^1.0
+    exit 0
+    stdout version 1.0.5
+    stderr served 1.0.5 (listed)
+
+# A request whose range does not meet what the carried library accepts
+# is refused before anything is listed or fetched, and prints no path.
+case serve-range-no-overlap
+    kind relmap
+    fixture run/serve
+    step sh fixtures/place.sh %tree%
+    run tools path --library libraries/browsers.kdl browsers.lp@0.3
+    exit 3
+    errors RELMAP-TOOL017
+    stderr browsers.lp: no version is in both accept "^1.0" (carried library browsers) and the request 0.3
+    stdout-lacks exe
+    no-file %case%/home/.cache/relmap/store/v1/downloads
+    no-file %case%/home/.cache/relmap/store/v1/entries
+
+# Inside a root the choice is recorded in the local lock, with what the
+# carried library accepts, its digest and the step that chose. The
+# locked version is kept while a newer one in range is installed.
+case serve-locked-inside-root
+    kind relmap
+    fixture run/serve
+    layer run/base
+    step sh fixtures/place.sh %tree%
+    step relmap tools path --no-root --library libraries/browsers.kdl browsers.lp@1.0.5
+    step relmap tools path --library libraries/browsers.kdl browsers.lp@1.0.4
+    run tools path --library libraries/browsers.kdl browsers.lp@1.0.4
+    exit 0
+    stdout version 1.0.4
+    stderr served 1.0.4 (locked)
+    file-holds map.local/tools.lock.kdl tool "browsers.lp" platform="linux-x64-gnu" version="1.0.4" pin="1.0.4" provenance="store:
+    file-holds map.local/tools.lock.kdl accept="^1.0" library="sha256:
+    file-holds map.local/tools.lock.kdl chosen="listed"
+
+# --no-root inside a root records nothing.
+case serve-no-root-records-nothing
+    kind relmap
+    fixture run/serve
+    layer run/base
+    step sh fixtures/place.sh %tree%
+    run tools path --no-root --library libraries/browsers.kdl browsers.lp@1.0.4
+    exit 0
+    no-file map.local/tools.lock.kdl
+
+# --frozen: a lock that records another version than the request allows
+# is a mismatch, refused before anything is fetched.
+case serve-frozen-mismatch
+    kind relmap
+    fixture run/serve
+    layer run/base
+    step sh fixtures/place.sh %tree%
+    step relmap tools path --library libraries/browsers.kdl browsers.lp@1.0.4
+    run tools path --frozen --library libraries/browsers.kdl browsers.lp@1.0.5
+    exit 3
+    errors RELMAP-TOOL005
+    stderr the frozen lock records 1.0.4 store:
+    stderr which is not in the effective range ^1.0 1.0.5; nothing was fetched
+    stdout-lacks exe
+    no-file %case%/home/.cache/relmap/store/v1/entries/served/1.0.5
+
+# --frozen with a lock that matches serves what it records.
+case serve-frozen-match
+    kind relmap
+    fixture run/serve
+    layer run/base
+    step sh fixtures/place.sh %tree%
+    step relmap tools path --library libraries/browsers.kdl browsers.lp@1.0.4
+    run tools path --frozen --library libraries/browsers.kdl browsers.lp@^1.0
+    exit 0
+    stdout version 1.0.4
+    stderr served 1.0.4 (locked)
+
+# Two programs declaring the same download under other names share one
+# entry: the second request finds the first's in the store.
+case serve-shared-digest
+    kind relmap
+    fixture run/serve
+    step sh fixtures/place.sh %tree%
+    step relmap tools path --library libraries/browsers.kdl browsers.lp@1.0.4
+    run tools path --library libraries/agent.kdl agent.lightpanda
+    exit 0
+    stdout exe lp tool agent.lightpanda version 1.0.4
+    stderr request * within accept * served 1.0.4 (installed)
+    stderr-lacks installed now
+
+# A served file changed in the store is found at the next serve: the
+# entry is rebuilt once and served.
+case serve-tampered-rebuilt
+    kind relmap
+    fixture run/serve
+    step sh fixtures/place.sh %tree%
+    step relmap tools path --library libraries/browsers.kdl browsers.lp@1.0.4
+    step sh fixtures/tamper.sh %case%/home/.cache/relmap/store/v1
+    run tools path --library libraries/browsers.kdl browsers.lp@1.0.4
+    exit 0
+    stdout version 1.0.4
+    stderr rebuilt: the entry failed its integrity check
+
+# An entry that fails its check again after one rebuild is refused, and
+# no path is printed.
+case serve-tampered-refused
+    kind relmap
+    fixture run/serve
+    step sh fixtures/place.sh %tree%
+    env RELMAP_STORE_FAULT corrupt-after-install:browsers.lp
+    run tools path --library libraries/browsers.kdl browsers.lp@1.0.4
+    exit 3
+    errors RELMAP-TOOL007
+    stderr the entry failed its integrity check again after one rebuild
+    stdout-lacks exe
+
+# A carried library may only fetch and unpack: a run step, a host
+# provider and a download with no digest are each refused, exit 2.
+case serve-carried-run-refused
+    kind relmap
+    fixture run/serve
+    step sh fixtures/place.sh %tree%
+    run tools path --library libraries/runs.kdl runs.lp
+    exit 2
+    errors RELMAP-RUN046
+    stderr carried library runs: tool runs.lp has a recipe with a run step
+    stdout-lacks exe
+
+case serve-carried-host-refused
+    kind relmap
+    fixture run/serve
+    step sh fixtures/place.sh %tree%
+    run tools path --library libraries/host.kdl hosted.lp
+    exit 2
+    errors RELMAP-RUN046
+    stderr carried library hosted: tool hosted.lp has provide host
+
+case serve-missing-digest-refused
+    kind relmap
+    fixture run/serve
+    step sh fixtures/place.sh %tree%
+    run tools path --library libraries/no-digest.kdl nodigest.lp
+    exit 2
+    errors RELMAP-RUN046
+    stderr tool nodigest.lp fetches file://%tree%/dist/lp-1.0.4 with no digest
+    no-file %case%/home/.cache/relmap/store/v1/downloads
+
+# A download of another size than the library writes is refused before
+# it is hashed; one of another digest is refused too. No path either way.
+case serve-wrong-bytes
+    kind relmap
+    fixture run/serve
+    step sh fixtures/place.sh %tree%
+    run tools path --library libraries/wrong-bytes.kdl sized.lp
+    exit 3
+    errors RELMAP-TOOL006
+    stderr size: got 26 bytes, the declaration writes 7
+    stdout-lacks exe
+
+case serve-wrong-digest
+    kind relmap
+    fixture run/serve
+    step sh fixtures/place.sh %tree%
+    run tools path --library libraries/wrong-digest.kdl wrong.lp
+    exit 3
+    errors RELMAP-TOOL006
+    stdout-lacks exe
+
+# The upstream's published digests: a version its list names is served
+# with origin upstream; one it does not name has no trusted digest.
+case serve-published-digest
+    kind relmap
+    fixture run/serve
+    step sh fixtures/place.sh %tree%
+    run tools path --json --library libraries/published.kdl published.lp@1.0.5
+    exit 0
+    stdout "sha256":"cbb50d654e5ead3494af90ffa51c18e82b9fe6200e7c6ed304c83a7c1f833c02","bytes":26,"origin":"upstream"
+
+case serve-published-digest-missing
+    kind relmap
+    fixture run/serve
+    step sh fixtures/place.sh %tree%
+    run tools path --library libraries/published.kdl published.lp@1.0.6
+    exit 3
+    errors RELMAP-TOOL021
+    stderr gives no SHA256 for lp-1.0.6, so file://%tree%/dist/lp-1.0.6 has no trusted digest
+
+# Every request is served or no path is printed at all: one served and
+# one refused print nothing on stdout, and the record of the served one
+# withholds its path.
+case serve-all-or-nothing
+    kind relmap
+    fixture run/serve
+    step sh fixtures/place.sh %tree%
+    run tools path --library libraries/browsers.kdl --library libraries/wrong-digest.kdl browsers.lp@1.0.4 wrong.lp
+    exit 3
+    errors RELMAP-TOOL006
+    stdout-lacks exe
+
+case serve-all-or-nothing-json
+    kind relmap
+    fixture run/serve
+    step sh fixtures/place.sh %tree%
+    run tools path --json --library libraries/browsers.kdl --library libraries/wrong-digest.kdl browsers.lp@1.0.4 wrong.lp
+    exit 3
+    stdout "state":"ok"
+    stdout "prefix":null,"bins":[]
+    stdout withheld: another request was not served, so no path is given
+    stdout "state":"tool-checksum-mismatch"
+    stdout-lacks /bin/lp"
+
+# A malformed request is exit 2: a moving name as a range, a tool the
+# library does not declare, a library that is not passed.
+case serve-moving-name-refused
+    kind relmap
+    fixture run/serve
+    step sh fixtures/place.sh %tree%
+    run tools path --library libraries/browsers.kdl browsers.lp@latest
+    exit 2
+    stderr latest is a moving name, not a range of versions
+
+case serve-unknown-tool-refused
+    kind relmap
+    fixture run/serve
+    step sh fixtures/place.sh %tree%
+    run tools path --library libraries/browsers.kdl browsers.chrome
+    exit 2
+    stderr the carried library browsers declares no tool browsers.chrome
+
+# Offline: an entry the store holds is served; nothing in the store and
+# nothing cached is refused.
+case serve-offline-from-store
+    kind relmap
+    fixture run/serve
+    step sh fixtures/place.sh %tree%
+    step relmap tools path --library libraries/browsers.kdl browsers.lp@1.0.4
+    run tools path --offline --library libraries/browsers.kdl browsers.lp
+    exit 0
+    stderr served 1.0.4 (installed)
+
+case serve-offline-cold
+    kind relmap
+    fixture run/serve
+    step sh fixtures/place.sh %tree%
+    run tools path --offline --library libraries/browsers.kdl browsers.lp@1.0.4
+    exit 3
+    errors RELMAP-TOOL004
+
+# store gc leaves an entry whose hold file a program holds shared, and
+# collects it once nothing holds it.
+case serve-held-survives-gc
+    kind program
+    fixture run/serve
+    step sh fixtures/place.sh %tree%
+    step relmap tools path --library libraries/browsers.kdl browsers.lp@1.0.4
+    run sh fixtures/hold-gc.sh %case%/home/.cache/relmap/store/v1
+    exit 0
+    stdout busy entry browsers.lp version 1.0.4
+    stdout removed=0 busy=1
+
+case serve-unheld-collected
+    kind relmap
+    fixture run/serve
+    step sh fixtures/place.sh %tree%
+    step relmap tools path --library libraries/browsers.kdl browsers.lp@1.0.4
+    run store gc --older-than 0
+    exit 0
+    stdout removed=1 busy=0
+    no-files-below %case%/home/.cache/relmap/store/v1/entries/served
+
+# A map's download-only recipe whose downloads have digests known
+# before they are fetched is keyed by what it holds: another repository
+# that declares the same bytes under its own name and address uses the
+# entry the first installed, and no entry lies under a tool's name.
+case shared-two-maps-one-entry
+    kind relmap
+    fixture run/base
+    layer registry/shared
+    step relmap tools install demo.fs
+    step relmap tools install --root %tree%/other other.fs
+    run tools path --root %tree%/other other.fs
+    exit 0
+    errors
+    stdout exe fs tool other.fs version 1.2.7 provenance store:
+    stdout path %case%/home/.cache/relmap/store/v1/entries/shared/1.2.7/
+    file-holds other/map.local/tools.lock.kdl tool "other.fs"
+    no-file %case%/home/.cache/relmap/store/v1/entries/demo.fs
+    no-file %case%/home/.cache/relmap/store/v1/entries/other.fs
+
+# A recipe whose download is trusted on first use has no digest before
+# it is fetched, so its entry is keyed by its declaration, as before.
+case shared-first-use-keyed-as-declared
+    kind relmap
+    fixture run/base
+    layer registry/shared
+    step git init -q upstream
+    step git -C upstream commit -q --allow-empty -m one
+    step git -C upstream tag 1.2.7
+    step relmap tools install demo.fr
+    run tools path demo.fr
+    exit 0
+    stdout path %case%/home/.cache/relmap/store/v1/entries/demo.fr/1.2.7/
+    no-file %case%/home/.cache/relmap/store/v1/entries/shared
+
+# An entry an earlier relmap installed, keyed by the tool's name, and a
+# lock that records it by that key keep working: the entry is used as
+# it is, nothing is installed, and the lock is left as it was.
+case shared-earlier-entry-used
+    kind program
+    fixture run/base
+    layer registry/shared
+    step env RELMAP_STORE_FAULT=declared-keys relmap tools install demo.fs
+    step stub cp map.local/tools.lock.kdl lock.before
+    run sh same-lock.sh tools install demo.fs
+    exit 0
+    errors
+    stdout tool demo.fs ok version 1.2.7
+    stdout-lacks installed
+    stderr the entry installed before entries were keyed by their downloads' digests
+    no-file %case%/home/.cache/relmap/store/v1/entries/shared
+
+# Frozen, a lock that records an earlier relmap's key for an entry that
+# is gone holds: the entry is installed again under its content key, and
+# the lock is not rewritten.
+case shared-earlier-lock-frozen
+    kind program
+    fixture run/base
+    layer registry/shared
+    step env RELMAP_STORE_FAULT=declared-keys relmap tools install demo.fs
+    step stub cp map.local/tools.lock.kdl lock.before
+    step stub rm %case%/home/.cache/relmap/store/v1/entries
+    run sh same-lock.sh tools install --frozen demo.fs
+    exit 0
+    errors
+    stdout tool demo.fs ok version 1.2.7
+    stdout installed
+    stderr the frozen lock records this entry by its key before entries were keyed by their downloads' digests
+    no-file %case%/home/.cache/relmap/store/v1/entries/demo.fs
+
+# Unfrozen, the lock is moved to the content key once the entry is
+# installed under it.
+case shared-earlier-lock-moved
+    kind relmap
+    fixture run/base
+    layer registry/shared
+    step env RELMAP_STORE_FAULT=declared-keys relmap tools install demo.fs
+    step stub rm %case%/home/.cache/relmap/store/v1/entries
+    step relmap tools install demo.fs
+    run tools install --frozen demo.fs
+    exit 0
+    errors
+    stdout tool demo.fs ok version 1.2.7
+    stdout-lacks installed
+    stderr-lacks the frozen lock records this entry by its key before
+
+# A map's range the lock does not settle takes the newest version the
+# store holds in it before a newer one listed, as another repository
+# allowing the range would; --refresh lists anew.
+case shared-range-prefers-installed
+    kind relmap
+    fixture run/base
+    layer registry/shared
+    step git init -q upstream
+    step git -C upstream commit -q --allow-empty -m one
+    step git -C upstream tag 1.2.0
+    step git -C upstream tag 1.2.7
+    step relmap tools install demo.fr
+    step stub rm map.local/tools.lock.kdl
+    step git -C upstream tag 1.3.0
+    run tools install demo.fr
+    exit 0
+    stdout tool demo.fr ok version 1.2.7
+    stdout-lacks installed
+    stderr pin ^1.2 from declared resolved to 1.2.7, the newest the store holds in it
+
+case shared-range-refresh-newest
+    kind relmap
+    fixture run/base
+    layer registry/shared
+    step git init -q upstream
+    step git -C upstream commit -q --allow-empty -m one
+    step git -C upstream tag 1.2.0
+    step git -C upstream tag 1.2.7
+    step relmap tools install demo.fr
+    step stub rm map.local/tools.lock.kdl
+    step git -C upstream tag 1.3.0
+    run tools install --refresh demo.fr
+    exit 0
+    stdout tool demo.fr ok version 1.3.0
+    stderr-lacks the newest the store holds
+
+# The lock's version comes first: a newer version in range installed
+# for another repository does not move a repository that recorded one.
+case shared-range-lock-first
+    kind relmap
+    fixture run/base
+    layer registry/shared
+    step git init -q upstream
+    step git -C upstream commit -q --allow-empty -m one
+    step git -C upstream tag 1.2.0
+    step relmap tools install demo.fr
+    step stub cp map.local/tools.lock.kdl lock.kept
+    step git -C upstream tag 1.2.7
+    step stub rm map.local/tools.lock.kdl
+    step relmap tools install demo.fr
+    step stub cp lock.kept map.local/tools.lock.kdl
+    run tools install --frozen demo.fr
+    exit 0
+    errors
+    stdout tool demo.fr ok version 1.2.0
+
+# A file of a served entry that is not handed out, its bytes changed
+# and its size and modification time put back: its change time moved,
+# so it is rehashed, found changed, and the entry rebuilt once.
+case serve-metadata-kept-caught
+    kind relmap
+    fixture run/serve
+    step sh fixtures/place.sh %tree%
+    step relmap tools path --library libraries/data.kdl data.lp
+    step sh fixtures/plant.sh %case%/home/.cache/relmap/store/v1
+    run tools path --library libraries/data.kdl data.lp
+    exit 0
+    stdout exe lp tool data.lp version 1.0.4
+    stderr rebuilt: the entry failed its integrity check
+
+# Its metadata moved and its bytes not: rehashed, found as installed,
+# and served without a rebuild.
+case serve-metadata-moved-rehashed
+    kind program
+    fixture run/serve
+    step sh fixtures/place.sh %tree%
+    step relmap tools path --library libraries/data.kdl data.lp
+    step sh fixtures/touch.sh %case%/home/.cache/relmap/store/v1
+    run sh fixtures/stdin.sh libraries/data.kdl --json data.lp
+    exit 0
+    stdout "verified":{"paths":1,"files":2,"bytes":52,"rehashed":1,
+    stdout-lacks rebuilt
+
+# Unmoved, only the path handed out is rehashed.
+case serve-metadata-unmoved
+    kind program
+    fixture run/serve
+    step sh fixtures/place.sh %tree%
+    step relmap tools path --library libraries/data.kdl data.lp
+    run sh fixtures/stdin.sh libraries/data.kdl --json data.lp
+    exit 0
+    stdout "verified":{"paths":1,"files":2,"bytes":26,"rehashed":0,
+
+# store verify rehashes the whole copy of an entry keyed by what it
+# holds, the files no serve hands out among them.
+case serve-store-verify-whole
+    kind relmap
+    fixture run/serve
+    step sh fixtures/place.sh %tree%
+    step relmap tools path --library libraries/data.kdl data.lp
+    run store verify
+    exit 0
+    stdout intact checked whole files=2
+    stdout store: entries=1 damaged=0
+
+case serve-store-verify-whole-damaged
+    kind relmap
+    fixture run/serve
+    step sh fixtures/place.sh %tree%
+    step relmap tools path --library libraries/data.kdl data.lp
+    step sh fixtures/plant.sh %case%/home/.cache/relmap/store/v1
+    run store verify
+    exit 1
+    errors RELMAP-TOOL007
+    stdout damaged checked whole files=2
+    stdout store: entries=1 damaged=1
+
+# A map's entry keyed by what it holds is verified whole too.
+case shared-store-verify-whole
+    kind relmap
+    fixture run/base
+    layer registry/shared
+    step relmap tools install demo.fs
+    run store verify
+    exit 0
+    stdout entry demo.fs version 1.2.7
+    stdout intact checked whole files=1
+
+# A map reaches a program's carried library through carries-library:
+# its tools are the map's for tools install, served as a request is,
+# and the map's pin narrows what the library accepts (1.0.5 is the
+# newest it lists). The library is kept in the store, read once per
+# build of the program.
+case serve-carried-map-install
+    kind relmap
+    fixture run/serve
+    layer run/base
+    layer run/serve-map
+    step sh fixtures/place.sh %tree%
+    step sh fixtures/carrier.sh %tree%
+    run tools install browsers.lp
+    exit 0
+    errors
+    stdout tool browsers.lp ok version 1.0.4
+    stderr request * within accept ^1.0 and the pin "1.0.4" (configure browsers.lp in map/carry.kdl:14) served 1.0.4 (listed)
+    file-holds map.local/tools.lock.kdl tool "browsers.lp" platform="linux-x64-gnu" version="1.0.4" pin="1.0.4"
+    file-holds map.local/tools.lock.kdl accept="^1.0" library="sha256:
+
+# With no tool named, tools install takes the carried tools with the
+# tools in use, outside the map's runs.
+case serve-carried-map-in-use
+    kind relmap
+    fixture run/serve
+    layer run/base
+    layer run/serve-map
+    step sh fixtures/place.sh %tree%
+    step sh fixtures/carrier.sh %tree%
+    run tools install
+    exit 0
+    stdout tool browsers.lp ok version 1.0.4
+
+case serve-carried-map-list
+    kind relmap
+    fixture run/serve
+    layer run/base
+    layer run/serve-map
+    step sh fixtures/place.sh %tree%
+    step sh fixtures/carrier.sh %tree%
+    run tools list
+    exit 0
+    stdout tool browsers.lp pin
+    stdout outside-runs yes
+
+# A request inside the root is narrowed by the map's pin too, and is
+# served the entry the map's install put in the store.
+case serve-carried-map-narrows-request
+    kind relmap
+    fixture run/serve
+    layer run/base
+    layer run/serve-map
+    step sh fixtures/place.sh %tree%
+    step sh fixtures/carrier.sh %tree%
+    run tools path --library libraries/browsers.kdl browsers.lp
+    exit 0
+    stdout version 1.0.4
+    stderr request * within accept ^1.0 and the pin "1.0.4" (configure browsers.lp in map/carry.kdl:14) served 1.0.4 (listed)
+
+case serve-carried-map-prefetched
+    kind relmap
+    fixture run/serve
+    layer run/base
+    layer run/serve-map
+    step sh fixtures/place.sh %tree%
+    step sh fixtures/carrier.sh %tree%
+    step relmap tools install browsers.lp
+    run tools path --no-root --library libraries/browsers.kdl browsers.lp@1.0.4
+    exit 0
+    stdout version 1.0.4
+    stderr served 1.0.4 (installed)
+    stderr-lacks installed now
+
+# The library is kept by the program's digest: once read, it is read
+# from the store, not from the program again.
+case serve-carried-map-kept
+    kind relmap
+    fixture run/serve
+    layer run/base
+    layer run/serve-map
+    step sh fixtures/place.sh %tree%
+    step sh fixtures/carrier.sh %tree%
+    step relmap tools install browsers.lp
+    step stub rm libraries/browsers.kdl
+    run tools install browsers.lp
+    exit 0
+    errors
+    stdout tool browsers.lp ok version 1.0.4
+
+# A pin outside what the library accepts narrows it to nothing: refused
+# before anything is fetched, naming each range and where it is written.
+case serve-carried-map-outside-accept
+    kind relmap
+    fixture run/serve
+    layer run/base
+    layer run/serve-map-outside
+    step sh fixtures/place.sh %tree%
+    step sh fixtures/carrier.sh %tree%
+    run tools install browsers.lp
+    exit 3
+    errors RELMAP-TOOL017
+    stderr no version is in accept "^1.0" (carried library browsers), the request * and the pin "0.3" (configure browsers.lp in map/carry.kdl:14)
+    no-file %case%/home/.cache/relmap/store/v1/entries/served
+
+# A carried tool takes only a pin from the map, and a carried profile is
+# named apart from the map's own namespaces.
+case serve-carried-map-vet
+    kind relmap
+    fixture run/serve
+    layer run/base
+    layer run/serve-map-vet
+    run vet map
+    exit 1
+    errors RELMAP-RUN046 RELMAP-RUN008
+    stderr configure browsers.lp writes env, which a tool of a carried library does not take
+    stderr tool demo.other carries-library names the profile demo, a namespace the map's own tools hold
 
 # `and` joins conditions and `not` negates one; vet reads each part as
 # a condition of its own.
@@ -34389,6 +35077,32 @@ case changelog-misfiled-staged
     exit 1
     errors RELMAP-PATH005
     stderr error[RELMAP-PATH005]: change record changelog/changes/2026/10/01/tern-gen-theme-tokens.kdl belongs in changelog/changes/2026/10/21
+    stdout hook pre-commit: refused
+
+# Mid merge, a staged change record may name a commit the merged side
+# brings: the commit being made has it as an ancestor, though HEAD
+# alone does not.
+case changelog-staged-ref-merge-head
+    kind relmap
+    fixture tern
+    in-history c0ffee0000000000000000000000000000000026
+    step git update-ref MERGE_HEAD c0ffee0000000000000000000000000000000027
+    step git add changelog/changes/2026/10/20/syncd-batch-size.kdl
+    run hook run pre-commit --no-checks
+    exit 0
+    errors
+    stdout hook pre-commit: ok
+
+# Outside a merge the same record is refused: HEAD is all there is.
+case changelog-staged-ref-not-ancestor
+    kind relmap
+    fixture tern
+    in-history c0ffee0000000000000000000000000000000026
+    step git add changelog/changes/2026/10/20/syncd-batch-size.kdl
+    run hook run pre-commit --no-checks
+    exit 1
+    errors RELMAP-HOOK001
+    stderr names commit c0ffee0000000000000000000000000000000027, which does not resolve to an ancestor of HEAD
     stdout hook pre-commit: refused
 
 # `coverage --base REF`: only the commits of REF..HEAD. Branch `work`

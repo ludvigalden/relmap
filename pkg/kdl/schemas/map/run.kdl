@@ -82,6 +82,8 @@ schema map version="0" {
         enum VersionMethod {
             member git description="The tags of a git repository, by git ls-remote"
             member json description="Values of a JSON document"
+            member recipes \
+                    description="The versions the tool's recipes name with version = V"
         }
         // How a published checksum file is laid out.
         enum DigestFormat {
@@ -248,6 +250,14 @@ schema map version="0" {
             field versions "optional<VersionSource>"
             // The version used when no pin source yields one.
             field default-version "optional<String>"
+            // The versions the declaring program accepts, in the range
+            // syntax pins use; a pin or a request is intersected with it
+            // and never allowed past it. Absent, every version listed.
+            field accept "optional<String>"
+            // The program carries a library of the tools it needs served:
+            // the arguments that make it print the library, and the
+            // profile the library is.
+            field carries-library "optional<CarriesLibrary>"
             field licence "optional<Licence>"
             // Credentials: the variables the tool reads them from, which
             // a task of an action that does not declare them never sees,
@@ -283,7 +293,9 @@ schema map version="0" {
         // whose values are the versions they name.
         object VersionSource {
             field method VersionMethod
-            field location Arg
+            // git and json: where the versions are listed; recipes reads
+            // none.
+            field location "optional<Arg>"
             field tag "optional<Regex>"
             field path "optional<ValuePath>"
             field alias-path "optional<ValuePath>"
@@ -335,6 +347,13 @@ schema map version="0" {
             field program Arg
             field args "list<Arg>"
             field match Regex
+        }
+        // `carries-library "ARG"... profile=NAME`: the tool's executable,
+        // run with the arguments, prints a carried library of the
+        // profile NAME; its tools are the map's, served as a request is.
+        object CarriesLibrary {
+            field args "list<String>"
+            field profile Name
         }
         // One value is the version itself; a method (toml, json, yaml,
         // line), a file and a key read it from the repository.
@@ -443,6 +462,10 @@ schema map version="0" {
             field sha256-from "optional<DigestSource>"
             field sha512-from "optional<DigestSource>"
             field signature "optional<Signature>"
+            // The exact size of the download, in bytes, for every
+            // platform or one per platform: another size is a mismatch,
+            // found before the file is hashed.
+            field bytes "optional<Sizes>"
         }
         // Where upstream publishes a digest of the fetched file.
         object DigestSource {
@@ -495,6 +518,21 @@ schema map version="0" {
         }
         // The digest of the fetched file: one for every platform, or one
         // per platform.
+        // A size in bytes for every platform, or one per platform.
+        object Sizes {
+            field any "optional<Integer>"
+            field linux-x64 "optional<Integer>"
+            field linux-arm64 "optional<Integer>"
+            field macos-x64 "optional<Integer>"
+            field macos-arm64 "optional<Integer>"
+            constraints {
+                bound any min=0
+                bound linux-x64 min=0
+                bound linux-arm64 min=0
+                bound macos-x64 min=0
+                bound macos-arm64 min=0
+            }
+        }
         object Checksums {
             field any "optional<Sha256>"
             field linux-x64 "optional<Sha256>"
@@ -841,6 +879,7 @@ schema map version="0" {
             field cwd "optional<WorkDir>"
             field versions "optional<VersionSource>"
             field default-version "optional<String>"
+            field carries-library "optional<CarriesLibrary>"
             // Added to the action's, a secret of the same name replaced.
             field secrets "optional<list<SecretUse>>"
             // Added to the tool's.
@@ -944,6 +983,14 @@ schema map version="0" {
                 children provide
             }
         }
+        field accept {
+            from {
+                child accept {
+                    argument 0
+                }
+            }
+        }
+        field carries-library child=carries-library
         field licence child=licence
         field secret-names {
             from {
@@ -977,8 +1024,20 @@ schema map version="0" {
         children version max-occurs=1
         children versions max-occurs=1
         children default-version max-occurs=1
+        children accept max-occurs=1
+        children carries-library max-occurs=1
         children licence max-occurs=1
         children outside-runs max-occurs=1
+    }
+
+    node carries-library type=CarriesLibrary {
+        parents tool configure
+        field args {
+            from {
+                args
+            }
+        }
+        field profile property=profile
     }
 
     node version type=Probe {
@@ -1247,6 +1306,7 @@ schema map version="0" {
         field sha256-from child=sha256-from
         field sha512-from child=sha512-from
         field signature child=signature
+        field bytes child=bytes
         children os max-occurs=1
         children arch max-occurs=1
         children triple max-occurs=1
@@ -1255,6 +1315,7 @@ schema map version="0" {
         children sha256-from max-occurs=1
         children sha512-from max-occurs=1
         children signature max-occurs=1
+        children bytes max-occurs=1
     }
 
     node triple type=TripleNames parent=fetch {
@@ -1295,6 +1356,14 @@ schema map version="0" {
     node arch type=ArchNames parent=fetch {
         field x64 property=x64
         field arm64 property=arm64
+    }
+
+    node bytes type=Sizes parent=fetch {
+        field any arg=0
+        field linux-x64 property=linux-x64
+        field linux-arm64 property=linux-arm64
+        field macos-x64 property=macos-x64
+        field macos-arm64 property=macos-arm64
     }
 
     node sha256 type=Checksums parent=fetch {
@@ -2101,6 +2170,7 @@ schema map version="0" {
             }
         }
         field version child=version
+        field carries-library child=carries-library
         field env-drop {
             from {
                 children env-drop {
@@ -2240,6 +2310,7 @@ schema map version="0" {
         children drift max-occurs=1
         children destroy max-occurs=1
         children version max-occurs=1
+        children carries-library max-occurs=1
         children work max-occurs=1
     }
 

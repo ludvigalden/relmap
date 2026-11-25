@@ -1,0 +1,12 @@
+// A digest the download does not have: refused, nothing served.
+profile wrong layer=ecosystem {
+    tool lp {
+        versions recipes
+        provide recipe when="version = 1.0.4" {
+            fetch "file://@TREE@/dist/lp-1.0.4" as="bin/lp" {
+                sha256 "cbb50d654e5ead3494af90ffa51c18e82b9fe6200e7c6ed304c83a7c1f833c02"
+            }
+            bin lp "bin/lp"
+        }
+    }
+}

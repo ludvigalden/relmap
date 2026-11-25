@@ -23,21 +23,47 @@ pub(crate) struct ToolsPathArgs {
     /// The repository root holding map/ (default: the nearest directory
     /// at or above the current one that holds map/)
     #[arg(long, value_name = "DIR")]
-    root: Option<PathBuf>,
+    pub(super) root: Option<PathBuf>,
     /// Install nothing: a tool only a recipe provides resolves only when
     /// the store holds it already
     #[arg(long)]
-    no_install: bool,
+    pub(super) no_install: bool,
     /// Write the header and one tool record per tool (relmap-tools/1)
     /// instead of one line per executable
     #[arg(long)]
-    json: bool,
+    pub(super) json: bool,
+    /// Serve the requests from a carried library: a run library of tools
+    /// the program asking for them passes, read from FILE, or from
+    /// standard input for `-`; repeatable, one per namespace. No map is
+    /// needed, and the requests are NS.TOOL[@RANGE][:EXE]
+    #[arg(long, value_name = "FILE|-")]
+    pub(super) library: Vec<String>,
+    /// With --library: serve from the store alone and record nothing,
+    /// even inside a root
+    #[arg(long)]
+    pub(super) no_root: bool,
+    /// With --library: list the tool anew and serve the newest version
+    /// in range, past what the lock and the store hold
+    #[arg(long)]
+    pub(super) refresh: bool,
+    /// With --library: fetch nothing; serve what the store holds, or
+    /// build from the download cache
+    #[arg(long)]
+    pub(super) offline: bool,
+    /// With --library: refuse a resolution that differs from what the
+    /// local lock records, before anything is fetched
+    #[arg(long)]
+    pub(super) frozen: bool,
+    /// With --library: `full` rehashes every file of the entry at the
+    /// serve, not only the executables served
+    #[arg(long, value_name = "full")]
+    pub(super) verify: Option<String>,
     /// The tools, each by its NS.NAME or by the name of an executable it
     /// provides (default: every tool in use: what a check, fix, test or
     /// install of the whole repository would use, and what the map
-    /// needs outside its runs)
+    /// needs outside its runs); with --library, NS.TOOL[@RANGE][:EXE]
     #[arg(value_name = "NS.TOOL|EXE")]
-    names: Vec<String>,
+    pub(super) names: Vec<String>,
 }
 
 #[derive(Debug, clap::Args)]
@@ -178,6 +204,15 @@ fn located(store: &Store, resolved: &Resolved, exe: Option<&str>) -> Result<Path
 /// P path PATH` line per executable of the named tools, or of every
 /// tool in use.
 pub(super) fn path(args: ToolsPathArgs) -> Exit {
+    if !args.library.is_empty() {
+        return super::serve::path(args);
+    }
+    if args.no_root || args.refresh || args.offline || args.frozen || args.verify.is_some() {
+        eprintln!(
+            "relmap: --no-root, --refresh, --offline, --frozen and --verify serve a request; give --library"
+        );
+        return Exit::Usage;
+    }
     let options = Options {
         no_install: args.no_install,
         json: args.json,

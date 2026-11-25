@@ -79,6 +79,8 @@ enum NStep {
         looked_up: bool,
         sums: Option<Sums>,
         signature: Option<Sig>,
+        /// The exact size the declaration writes for this platform.
+        bytes: Option<u64>,
     },
     Unpack {
         kind: UnpackKind,
@@ -129,6 +131,43 @@ struct Plan {
     inputs: Option<crate::InputsKey>,
     /// The dep-info file the steps write, checked against the inputs.
     inputs_check: Option<Template>,
+    /// A served entry: keyed by what it holds (see [`Store::plan`]).
+    served: bool,
+    /// A map's entry keyed by what it holds: its downloads' digests, its
+    /// unpacking, its bins and its probe; no tool name and no address.
+    content: bool,
+    /// The key the entry had before map entries were keyed by what they
+    /// hold: read too, so an entry installed then is still used.
+    legacy: Option<String>,
+    /// The content key needs a digest list that is neither kept nor
+    /// recorded by the lock: read only when the entry is installed.
+    pending: bool,
+    /// The version as its upstream spells it, where that differs.
+    raw: Option<String>,
+    /// The bins and the probe, as the content key covers them.
+    layout: Value,
+}
+
+/// What a map's recipe is keyed by besides its steps.
+struct ContentShape<'a> {
+    tool: &'a str,
+    version: Option<&'a str>,
+    /// The bins and the probe: what installing writes into the entry
+    /// and records in its mark beyond the downloads.
+    layout: &'a Value,
+    /// Whose lock record may give a published digest.
+    recipe_hash: &'a str,
+}
+
+/// What keying a map's recipe by what it holds came to.
+enum ContentKey {
+    Keyed(String),
+    /// A digest list must be read first.
+    Pending,
+    /// Not determined by digests known before the download (a file
+    /// trusted on first use, a list that does not name it): keyed by
+    /// the declaration, as before.
+    Declared,
 }
 
 /// The completion marker of an entry.
@@ -149,6 +188,43 @@ pub(crate) struct Meta {
     pub(crate) seconds: f64,
     pub(crate) installed_at: u64,
     pub(crate) inputs: bool,
+    /// A served entry: keyed by what it holds, every file marked.
+    pub(crate) served: bool,
+    /// A map's entry keyed by what it holds (its downloads' digests),
+    /// every file marked; it is checked at a run as any map entry is.
+    pub(crate) content: bool,
+    /// The version as its upstream spells it, where that differs.
+    pub(crate) raw: Option<String>,
+    /// Keyed by what it holds: every regular file of the entry.
+    pub(crate) tree: Vec<TreeFile>,
+}
+
+/// A regular file of an entry keyed by what it holds, as installed.
+#[derive(Clone, Debug)]
+pub(crate) struct TreeFile {
+    /// Relative to the prefix, `/`-separated.
+    pub(crate) path: String,
+    pub(crate) bytes: u64,
+    pub(crate) sha256: String,
+    /// The inode and times it was installed with; absent in a mark
+    /// written before they were recorded, which is then rehashed.
+    pub(crate) stat: Option<sys::Stat>,
+}
+
+/// What a serve-time check of a served entry did.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Verified {
+    /// The paths rehashed in full.
+    pub paths: u64,
+    /// The files compared with the mark.
+    pub files: u64,
+    /// The bytes hashed.
+    pub bytes: u64,
+    /// The files not served whose size, inode, modification or change
+    /// time moved, and that were rehashed for it.
+    pub rehashed: u64,
+    /// How long the check took.
+    pub seconds: f64,
 }
 
 impl Meta {
@@ -177,6 +253,18 @@ impl Meta {
             "seconds": self.seconds,
             "installed_at": self.installed_at,
             "inputs": self.inputs,
+            "served": self.served,
+            "content": self.content,
+            "raw": self.raw,
+            "tree": self.tree.iter().map(|file| {
+                let mut value = json!({"path": file.path, "bytes": file.bytes, "sha256": file.sha256});
+                if let Some(stat) = file.stat {
+                    value["inode"] = json!(stat.inode);
+                    value["mtime_ns"] = json!(stat.mtime_ns);
+                    value["ctime_ns"] = json!(stat.ctime_ns);
+                }
+                value
+            }).collect::<Vec<_>>(),
         })
     }
 
@@ -225,6 +313,37 @@ impl Meta {
             seconds: value.get("seconds")?.as_f64()?,
             installed_at: value.get("installed_at")?.as_u64()?,
             inputs: value.get("inputs")?.as_bool()?,
+            served: value
+                .get("served")
+                .and_then(Value::as_bool)
+                .unwrap_or(false),
+            content: value
+                .get("content")
+                .and_then(Value::as_bool)
+                .unwrap_or(false),
+            raw: optional("raw"),
+            tree: match value.get("tree").and_then(Value::as_array) {
+                Some(files) => {
+                    let mut tree = Vec::new();
+                    for file in files {
+                        let stat = (|| {
+                            Some(sys::Stat {
+                                inode: file.get("inode")?.as_u64()?,
+                                mtime_ns: file.get("mtime_ns")?.as_i64()?,
+                                ctime_ns: file.get("ctime_ns")?.as_i64()?,
+                            })
+                        })();
+                        tree.push(TreeFile {
+                            path: text(file, "path")?,
+                            bytes: file.get("bytes")?.as_u64()?,
+                            sha256: text(file, "sha256")?,
+                            stat,
+                        });
+                    }
+                    tree
+                }
+                None => Vec::new(),
+            },
         })
     }
 
@@ -235,13 +354,96 @@ impl Meta {
     }
 
     /// The execution-time integrity check: every declared executable
-    /// still has the content the installer left.
+    /// still has the content the installer left. A served entry is held
+    /// to [`Meta::check`].
     pub(crate) fn intact(&self, prefix: &Path) -> bool {
+        if self.served {
+            return self.check(prefix, false).is_some();
+        }
         self.bins.iter().all(|(_, path, digest)| {
             fs::canonicalize(prefix.join(path))
                 .and_then(|real| hash::blake3_file(&real))
                 .is_ok_and(|found| &found == digest)
         })
+    }
+}
+
+impl Meta {
+    /// The serve-time check of a served entry: each executable rehashed
+    /// in full and compared with the mark by size and SHA-256; every
+    /// other file compared by size, inode, modification and change time,
+    /// and rehashed in full when any of them moved (`full`: every file
+    /// rehashed); no file missing or added. `None` when anything differs.
+    pub(crate) fn check(&self, prefix: &Path, full: bool) -> Option<Verified> {
+        let started = Instant::now();
+        let mut verified = Verified::default();
+        let mut found = std::collections::BTreeSet::new();
+        walk_files(prefix, prefix, &mut found);
+        // Links relmap put in the entry name a file the tree holds.
+        found.retain(|path| {
+            fs::symlink_metadata(prefix.join(path)).is_ok_and(|meta| meta.file_type().is_file())
+        });
+        let marked: std::collections::BTreeSet<&str> =
+            self.tree.iter().map(|file| file.path.as_str()).collect();
+        if found.len() != marked.len() || found.iter().any(|path| !marked.contains(path.as_str())) {
+            return None;
+        }
+        let root = fs::canonicalize(prefix).ok()?;
+        let served: std::collections::BTreeSet<String> = self
+            .bins
+            .iter()
+            .filter_map(|(_, path, _)| {
+                let real = fs::canonicalize(prefix.join(path)).ok()?;
+                Some(
+                    real.strip_prefix(&root)
+                        .ok()?
+                        .to_string_lossy()
+                        .replace('\\', "/"),
+                )
+            })
+            .collect();
+        if served.len() != self.bins.len() {
+            return None;
+        }
+        for file in &self.tree {
+            let path = prefix.join(&file.path);
+            let meta = fs::symlink_metadata(&path).ok()?;
+            if meta.len() != file.bytes {
+                return None;
+            }
+            verified.files += 1;
+            let handed_out = served.contains(&file.path);
+            // A mark without the times is rehashed, as is a file whose
+            // metadata moved: the bytes decide, never the times alone.
+            let moved = file.stat.is_none() || sys::stat(&meta) != file.stat;
+            if full || handed_out || moved {
+                let (hex, read) = hash::sha256_file(&path).ok()?;
+                if hex != file.sha256 || read != file.bytes {
+                    return None;
+                }
+                verified.paths += u64::from(handed_out);
+                verified.rehashed += u64::from(moved && !handed_out);
+                verified.bytes += read;
+            }
+        }
+        verified.seconds = (started.elapsed().as_secs_f64() * 1000.0).round() / 1000.0;
+        Some(verified)
+    }
+
+    /// The SHA-256 the mark records for the file at `path` of the
+    /// entry, relative to the prefix, through links relmap put there.
+    pub(crate) fn sha256_of(&self, prefix: &Path, path: &str) -> Option<String> {
+        let root = fs::canonicalize(prefix).ok()?;
+        let real = fs::canonicalize(prefix.join(path)).ok()?;
+        let relative = real
+            .strip_prefix(&root)
+            .ok()?
+            .to_string_lossy()
+            .replace('\\', "/");
+        self.tree
+            .iter()
+            .find(|file| file.path == relative)
+            .map(|file| file.sha256.clone())
     }
 }
 
@@ -550,6 +752,27 @@ impl Store {
         if let Some(refused) = &recipe.refused {
             return Err(declaration(refused.clone()));
         }
+        // A served tool is fetched and unpacked, nothing else: the same
+        // bytes for every caller.
+        let served = self.served(decl);
+        if served {
+            let refused = if recipe.steps.iter().any(|step| matches!(step, Step::Run(_))) {
+                Some("runs a step")
+            } else if !recipe.requires.is_empty() {
+                Some("requires a tool")
+            } else if !recipe.inputs.is_empty() || recipe.inputs_check.is_some() {
+                Some("is keyed by repository files")
+            } else if recipe.bins.iter().any(|bin| bin.via.is_some()) {
+                Some("runs a bin through another tool")
+            } else {
+                None
+            };
+            if let Some(refused) = refused {
+                return Err(declaration(format!(
+                    "a served tool's recipe {refused}; it may only fetch and unpack"
+                )));
+            }
+        }
         let version = pin.map(|pin| pin.value.clone());
         let raw = pin
             .and_then(|pin| pin.raw.clone())
@@ -777,6 +1000,12 @@ impl Store {
                     {
                         return Err(declaration(format!("`{hex}` is not a SHA-256")));
                     }
+                    let bytes = [Some(platform.id()), Some(platform.os_arch()), None]
+                        .iter()
+                        .find_map(|want| {
+                            fetch.bytes.iter().find(|written| &written.platform == want)
+                        })
+                        .map(|written| written.bytes);
                     let source = match (&fetch.sha256_from, &fetch.sha512_from) {
                         (Some(_), Some(_)) => {
                             return Err(declaration(
@@ -829,6 +1058,9 @@ impl Store {
                         }),
                         None => None,
                     };
+                    if bytes.is_some() {
+                        canon.push(json!(["bytes", bytes]));
+                    }
                     canon.push(json!([
                         "fetch",
                         url,
@@ -857,6 +1089,7 @@ impl Store {
                         looked_up,
                         sums,
                         signature,
+                        bytes,
                     });
                 }
                 Step::Unpack(unpack) => {
@@ -1038,7 +1271,51 @@ impl Store {
             required_versions,
             inputs.as_ref().map(|key| key.digest.clone()),
         ]);
-        let key = hash::blake3_text(&identity.to_string())[..32].to_owned();
+        let mut key = hash::blake3_text(&identity.to_string())[..32].to_owned();
+        let (mut content, mut legacy, mut pending) = (false, None, false);
+        let layout = json!([
+            canon_bins,
+            decl.version
+                .as_ref()
+                .map(|probe| json!([probe.argv, probe.pattern])),
+            decl.env,
+            decl.needs,
+        ]);
+        // A recipe that only fetches and unpacks holds what its downloads
+        // hold: keyed by their digests, it is one entry for every
+        // declaration of the same bytes laid out alike.
+        let download_only = !steps.iter().any(|step| matches!(step, NStep::Run { .. }))
+            && requires.is_empty()
+            && inputs.is_none()
+            && inputs_check.is_none()
+            && bins.iter().all(|bin| bin.via.is_none());
+        if served {
+            key = self.served_key(&decl.name, version.as_deref(), &mut steps)?;
+        } else if download_only
+            && version.is_some()
+            && !pin.is_some_and(Pin::moving)
+            // What an earlier relmap installed, for a case to start from.
+            && self.opts.fault.as_deref() != Some("declared-keys")
+        {
+            let shape = ContentShape {
+                tool: &decl.name,
+                version: version.as_deref(),
+                layout: &layout,
+                recipe_hash: &recipe_hash,
+            };
+            match self.content_key(&shape, &mut steps, false) {
+                ContentKey::Keyed(found) => {
+                    legacy = Some(std::mem::replace(&mut key, found));
+                    content = true;
+                }
+                ContentKey::Pending => {
+                    legacy = Some(key.clone());
+                    pending = true;
+                }
+                ContentKey::Declared => {}
+            }
+        }
+        let raw = raw.filter(|raw| Some(raw) != version.as_ref());
         Ok(Plan {
             steps,
             bins,
@@ -1055,6 +1332,297 @@ impl Store {
             input_files,
             inputs,
             inputs_check,
+            served,
+            content,
+            legacy,
+            pending,
+            raw,
+            layout,
+        })
+    }
+
+    /// The content key of a map's download-only recipe: platform,
+    /// version, each download's digest and unpacking, the bins and probe.
+    /// A published digest is the lock's, else the kept list's, else
+    /// (`network`) the list, read now and kept.
+    fn content_key(
+        &self,
+        shape: &ContentShape<'_>,
+        steps: &mut [NStep],
+        network: bool,
+    ) -> ContentKey {
+        let recorded: Vec<FetchRecord> = self
+            .locked(shape.tool)
+            .filter(|entry| entry.recipe.as_deref() == Some(shape.recipe_hash))
+            .map(|entry| entry.fetches)
+            .unwrap_or_default();
+        let mut canon = Vec::new();
+        for step in steps.iter_mut() {
+            match step {
+                NStep::Fetch {
+                    url,
+                    pinned,
+                    looked_up,
+                    sums,
+                    signature,
+                    bytes,
+                } => match (pinned.as_ref(), sums.as_ref(), signature.as_ref()) {
+                    (Some(hex), _, _) => canon.push(json!(["fetch", format!("sha256:{hex}")])),
+                    (None, Some(published), _) => {
+                        let algorithm = published.algorithm;
+                        if let Some(record) = recorded.iter().find(|record| {
+                            record.url == *url
+                                && record.origin != Origin::Tofu
+                                && record.digest.starts_with(&format!("{algorithm}:"))
+                        }) {
+                            canon.push(json!(["fetch", record.digest]));
+                            continue;
+                        }
+                        let kept = self.kept_list(&published.url);
+                        if !kept.is_file() && !network {
+                            return ContentKey::Pending;
+                        }
+                        let Ok(hex) = self.published_digest(shape.tool, url, published) else {
+                            return ContentKey::Declared;
+                        };
+                        if algorithm == "sha256" {
+                            *pinned = Some(hex.clone());
+                            *looked_up = true;
+                        }
+                        canon.push(json!(["fetch", format!("{algorithm}:{hex}")]));
+                    }
+                    (None, None, Some(sig)) => canon.push(json!([
+                        "fetch-signed",
+                        format!("{:?}", sig.kind),
+                        sig.url,
+                        sig.key,
+                        sig.keyring_text
+                            .as_ref()
+                            .map(|text| hash::blake3_text(text)),
+                        bytes
+                    ])),
+                    (None, None, None) => return ContentKey::Declared,
+                },
+                NStep::Unpack {
+                    kind,
+                    name,
+                    strip,
+                    strip_prefix,
+                } => canon.push(json!(["unpack", kind.name(), name, strip, strip_prefix])),
+                NStep::Run { .. } => return ContentKey::Declared,
+            }
+        }
+        let identity = json!([
+            SCHEMA,
+            "content",
+            self.platform.id(),
+            shape.version,
+            canon,
+            shape.layout
+        ]);
+        ContentKey::Keyed(hash::blake3_text(&identity.to_string())[..32].to_owned())
+    }
+
+    /// The newest version in `range` of which the store holds a complete
+    /// entry this declaration would make, keyed as it is now or as it
+    /// was before map entries were keyed by what they hold; with the
+    /// upstream's spelling of it where the mark records one. Nothing is
+    /// fetched: a recipe that looks values up, or whose key needs a
+    /// digest list not at hand, is passed over.
+    pub(crate) fn installed_in_range(
+        &self,
+        decl: &ToolDecl,
+        range: &str,
+    ) -> Option<(String, Option<String>)> {
+        let range = versions::Range::parse(range).ok()?;
+        let platform = self.platform.id();
+        let owners = [safe(&decl.name), "shared".to_owned()];
+        let mut found: Vec<String> = Vec::new();
+        for owner in &owners {
+            let dir = self.root.join("entries").join(owner);
+            for entry in fs::read_dir(&dir).into_iter().flatten().flatten() {
+                let version = entry.file_name().to_string_lossy().into_owned();
+                if safe(&version) == version
+                    && !found.contains(&version)
+                    && entry.path().join(&platform).is_dir()
+                    && range.allows(&version, versions::is_pre(&version))
+                {
+                    found.push(version);
+                }
+            }
+        }
+        found.sort_by(|a, b| versions::compare(b, a));
+        for version in found {
+            let Some(recipe) = self.recipe_for(decl, &version) else {
+                continue;
+            };
+            if recipe
+                .steps
+                .iter()
+                .any(|step| matches!(step, Step::Resolve(_)))
+            {
+                continue;
+            }
+            // The spellings the marks of this version record, then none.
+            let mut raws: Vec<Option<String>> = owners
+                .iter()
+                .flat_map(|owner| {
+                    let dir = self
+                        .root
+                        .join("entries")
+                        .join(owner)
+                        .join(&version)
+                        .join(&platform);
+                    fs::read_dir(dir).into_iter().flatten().flatten()
+                })
+                .filter(|entry| entry.file_name().to_string_lossy().ends_with(".ok"))
+                .filter_map(|entry| Meta::read(&entry.path()))
+                .filter_map(|meta| meta.raw)
+                .map(Some)
+                .collect();
+            raws.dedup();
+            raws.push(None);
+            for raw in raws {
+                let pin = Pin {
+                    raw: raw.clone(),
+                    ..Pin::new(version.clone(), "installed")
+                };
+                let Ok(mut plan) = self.plan(decl, recipe, Some(&pin), &[]) else {
+                    continue;
+                };
+                let mut keys = vec![(plan.key.clone(), plan.content && !plan.pending)];
+                keys.extend(plan.legacy.clone().map(|legacy| (legacy, false)));
+                for (key, content) in keys {
+                    plan.key = key;
+                    plan.content = content;
+                    let (prefix, marker) = self.entry_paths(&decl.name, &plan);
+                    if prefix.is_dir() && Meta::read(&marker).is_some() {
+                        return Some((version, raw));
+                    }
+                }
+            }
+        }
+        None
+    }
+
+    /// Where the digest list at `url` is kept in the download cache.
+    fn kept_list(&self, url: &str) -> PathBuf {
+        self.root
+            .join("downloads")
+            .join("lists")
+            .join(&hash::blake3_text(url)[..32])
+    }
+
+    /// Whether a tool is served: every tool of a request, and a tool of a
+    /// carried library a map reaches.
+    pub(crate) fn served(&self, decl: &ToolDecl) -> bool {
+        self.opts.served || decl.carried.is_some()
+    }
+
+    /// The key of a served entry: platform, version, and each step's
+    /// download digest or unpacking; no tool name, URL, `bin` or `bytes`.
+    /// A published digest is read here; a signed-only download keys by
+    /// its signature.
+    fn served_key(
+        &self,
+        tool: &str,
+        version: Option<&str>,
+        steps: &mut [NStep],
+    ) -> Result<String, Fail> {
+        let mut canon = Vec::new();
+        for step in steps.iter_mut() {
+            match step {
+                NStep::Fetch {
+                    url,
+                    pinned,
+                    looked_up,
+                    sums,
+                    signature,
+                    bytes,
+                } => {
+                    if pinned.is_none()
+                        && let Some(published) = sums
+                    {
+                        let hex = self.published_digest(tool, url, published)?;
+                        if published.algorithm == "sha256" {
+                            *pinned = Some(hex.clone());
+                            *looked_up = true;
+                        }
+                        canon.push(json!(["fetch", format!("{}:{hex}", published.algorithm)]));
+                        continue;
+                    }
+                    match (pinned.as_ref(), signature.as_ref()) {
+                        (Some(hex), _) => canon.push(json!(["fetch", format!("sha256:{hex}")])),
+                        (None, Some(sig)) => canon.push(json!([
+                            "fetch-signed",
+                            format!("{:?}", sig.kind),
+                            sig.url,
+                            sig.key,
+                            sig.keyring_text
+                                .as_ref()
+                                .map(|text| hash::blake3_text(text)),
+                            bytes
+                        ])),
+                        (None, None) => {
+                            return Err(Fail::hard(
+                                Failure::DigestUntrusted,
+                                format!(
+                                    "{url} has no digest that is pinned, published by its upstream or signed; a served download is never trusted on first use"
+                                ),
+                            ));
+                        }
+                    }
+                }
+                NStep::Unpack {
+                    kind,
+                    name,
+                    strip,
+                    strip_prefix,
+                } => canon.push(json!(["unpack", kind.name(), name, strip, strip_prefix])),
+                NStep::Run { .. } => {
+                    return Err(Fail::hard(
+                        Failure::Declaration,
+                        "a served tool's recipe runs a step; it may only fetch and unpack",
+                    ));
+                }
+            }
+        }
+        let identity = json!([SCHEMA, "served", self.platform.id(), version, canon]);
+        Ok(hash::blake3_text(&identity.to_string())[..32].to_owned())
+    }
+
+    /// The digest an upstream publishes for `url`, read from its list.
+    /// The list is kept in the download cache by its address, so the key
+    /// of an entry built from it is known again offline.
+    fn published_digest(&self, tool: &str, url: &str, sums: &Sums) -> Result<String, Fail> {
+        let kept = self.kept_list(&sums.url);
+        let lists = kept.parent().unwrap_or(&self.root).to_path_buf();
+        fs::create_dir_all(&lists).map_err(|e| io_failed("download cache", e))?;
+        if !kept.is_file() {
+            if self.opts.offline {
+                return Err(Fail::soft(
+                    Failure::OfflineRefused,
+                    format!(
+                        "offline, and the digest list {} of {url} was never read",
+                        sums.url
+                    ),
+                ));
+            }
+            let staged = lists.join(format!(".{}", crate::store::writer()));
+            self.download(tool, &mirrored(self, &sums.url), &staged)?;
+            fs::rename(&staged, &kept).map_err(|e| io_failed("download cache", e))?;
+        }
+        let text = fs::read_to_string(&kept).unwrap_or_default();
+        digest_in(&text, sums).ok_or_else(|| {
+            Fail::hard(
+                Failure::DigestUntrusted,
+                format!(
+                    "{} gives no {} for {}, so {url} has no trusted digest",
+                    sums.url,
+                    sums.algorithm.to_ascii_uppercase(),
+                    sums.name
+                ),
+            )
         })
     }
 
@@ -1127,12 +1695,35 @@ impl Store {
         }))
     }
 
+    /// The key of the entry a recipe makes for a pin, and whether the
+    /// store holds it complete; nothing is fetched but a digest list.
+    pub(crate) fn served_key_of(
+        &self,
+        decl: &ToolDecl,
+        recipe: &Recipe,
+        pin: &Pin,
+    ) -> Result<(String, bool), Fail> {
+        let plan = self.plan(decl, recipe, Some(pin), &[])?;
+        let (prefix, marker) = self.entry_paths(&decl.name, &plan);
+        let complete = prefix.is_dir() && Meta::read(&marker).is_some();
+        Ok((plan.key, complete))
+    }
+
     /// The entry directory of a plan: `(prefix, marker)`.
     fn entry_paths(&self, tool: &str, plan: &Plan) -> (PathBuf, PathBuf) {
+        // An entry keyed by what it holds is shared by every declaration
+        // of it, so it lies under no tool's name.
+        let owner = if plan.served {
+            "served"
+        } else if plan.content {
+            "shared"
+        } else {
+            tool
+        };
         let dir = self
             .root
             .join("entries")
-            .join(safe(tool))
+            .join(safe(owner))
             .join(safe(plan.version.as_deref().unwrap_or("src")))
             .join(self.platform.id());
         (dir.join(&plan.key), dir.join(format!("{}.ok", plan.key)))
@@ -1175,9 +1766,49 @@ impl Store {
             })
             .map(|entry| entry.resolved)
             .unwrap_or_default();
-        let plan = self.plan(decl, recipe, pin, &known)?;
-        let (prefix, marker) = self.entry_paths(tool, &plan);
+        let mut plan = self.plan(decl, recipe, pin, &known)?;
+        let (mut prefix, mut marker) = self.entry_paths(tool, &plan);
         let mut notes = plan.notes.clone();
+        // An entry installed before map entries were keyed by what they
+        // hold is read too, and used while it is intact; else the entry
+        // is installed under its content key.
+        if let Some(legacy) = plan.legacy.clone()
+            && !(plan.content && prefix.is_dir() && Meta::read(&marker).is_some())
+        {
+            let content = (plan.key.clone(), plan.content);
+            plan.key = legacy;
+            plan.content = false;
+            let (old_prefix, old_marker) = self.entry_paths(tool, &plan);
+            let intact = Meta::read(&old_marker)
+                .filter(|_| old_prefix.is_dir())
+                .is_some_and(|meta| meta.intact(&old_prefix));
+            if intact {
+                notes.push(
+                    "the entry installed before entries were keyed by their downloads' digests"
+                        .to_owned(),
+                );
+                plan.pending = false;
+            } else {
+                (plan.key, plan.content) = content;
+                if plan.pending && !self.opts.offline && !self.opts.no_install {
+                    let layout = plan.layout.clone();
+                    let shape = ContentShape {
+                        tool,
+                        version: plan.version.as_deref(),
+                        layout: &layout,
+                        recipe_hash: &plan.recipe_hash,
+                    };
+                    if let ContentKey::Keyed(found) =
+                        self.content_key(&shape, &mut plan.steps, true)
+                    {
+                        plan.key = found;
+                        plan.content = true;
+                    }
+                    plan.pending = false;
+                }
+            }
+            (prefix, marker) = self.entry_paths(tool, &plan);
+        }
         let mut force = self.opts.refresh && plan.moving;
 
         let adopt = |meta: Meta, installed: bool, mut notes: Vec<String>| -> Draft {
@@ -1223,13 +1854,14 @@ impl Store {
                 size: plan.size.or((downloaded > 0).then_some(downloaded)),
                 resolved: plan.resolved.clone(),
                 inputs: plan.inputs.clone(),
+                legacy: plan.legacy.clone().filter(|_| plan.content),
             }
         };
 
         let present = Meta::read(&marker).filter(|_| prefix.is_dir());
         if !force
             && let Some(meta) = &present
-            && meta.intact(&prefix)
+            && self.entry_intact(meta, &prefix, &plan.key)
         {
             return Ok(adopt(meta.clone(), false, notes));
         }
@@ -1246,8 +1878,9 @@ impl Store {
             return Err(fail);
         }
         let locked = self.locked(tool);
-        // An entry an option asked for is no lock's.
-        if self.opts.frozen && self.recipe_options(decl).is_empty() {
+        // An entry an option asked for is no lock's; a served request
+        // held its lock to the request before it got here.
+        if self.opts.frozen && !plan.served && self.recipe_options(decl).is_empty() {
             // The lock records the pin as written: a moving pin or a
             // range, not what it resolved to.
             let pin_value = pin.map(|pin| pin.requested.as_deref().unwrap_or(&pin.value));
@@ -1296,7 +1929,7 @@ impl Store {
             let present = Meta::read(&marker).filter(|_| prefix.is_dir());
             if !force
                 && let Some(meta) = &present
-                && meta.intact(&prefix)
+                && self.entry_intact(meta, &prefix, &plan.key)
             {
                 if waited && !rebuilt {
                     notes.push("waited for another installer".to_owned());
@@ -1338,10 +1971,29 @@ impl Store {
             {
                 let _ = file.write_all(b"\0fault");
             }
-            if meta.intact(&prefix) {
+            if self.entry_intact(&meta, &prefix, &plan.key) {
                 return Ok(adopt(meta, true, notes));
             }
             drop(lock);
+        }
+    }
+
+    /// Whether an entry is what was installed. A served entry is held to
+    /// [`Meta::check`], and what the check did is kept by key for the
+    /// served record.
+    fn entry_intact(&self, meta: &Meta, prefix: &Path, key: &str) -> bool {
+        if !meta.served {
+            return meta.intact(prefix);
+        }
+        match meta.check(prefix, self.opts.verify_full) {
+            Some(verified) => {
+                self.verified
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner)
+                    .insert(key.to_owned(), verified);
+                true
+            }
+            None => false,
         }
     }
 
@@ -1425,9 +2077,14 @@ impl Store {
             for required in &plan.requires {
                 extra.extend(required.path_dirs());
             }
-            let facts = self
-                .probe(decl, &placed, &extra, true)
-                .map_err(|e| install_failed(format!("the installed tool does not run: {e}")))?;
+            // What is served is the bytes checked, at the version
+            // resolved: serving never depends on what a probe says.
+            let facts = if plan.served {
+                None
+            } else {
+                self.probe(decl, &placed, &extra, true)
+                    .map_err(|e| install_failed(format!("the installed tool does not run: {e}")))?
+            };
             let resolved = facts
                 .as_ref()
                 .and_then(|facts| facts.get("version").cloned());
@@ -1439,6 +2096,15 @@ impl Store {
                 )));
             }
             let (files, bytes) = sys::tree_size(prefix);
+            let tree = if plan.served {
+                served_tree(prefix)?
+            } else if plan.content {
+                // A map's entry was never held to the served tree's
+                // limits: what it cannot mark it leaves out.
+                served_tree(prefix).unwrap_or_default()
+            } else {
+                Vec::new()
+            };
             let meta = Meta {
                 tool: tool.to_owned(),
                 version: plan.version.clone(),
@@ -1454,6 +2120,10 @@ impl Store {
                 seconds: (started.elapsed().as_secs_f64() * 100.0).round() / 100.0,
                 installed_at: sys::now(),
                 inputs: plan.input_keyed,
+                served: plan.served,
+                content: plan.content,
+                raw: plan.raw.clone(),
+                tree,
             };
             let staged = marker.with_extension(format!("{}.tmp", std::process::id()));
             let write = || -> std::io::Result<()> {
@@ -1697,11 +2367,13 @@ impl Store {
                     looked_up,
                     sums,
                     signature,
+                    bytes,
                 } => {
                     let (record, file) = self.fetch(
                         tool,
                         url,
                         pinned.as_deref().map(|hex| (hex, *looked_up)),
+                        *bytes,
                         sums.as_ref(),
                         // The checker is looked for where the installer
                         // looks: the tools the recipe requires, then PATH.
@@ -1818,6 +2490,7 @@ impl Store {
         tool: &str,
         url: &str,
         pinned: Option<(&str, bool)>,
+        bytes: Option<u64>,
         sums: Option<&Sums>,
         signature: Option<(&Sig, &str)>,
         work: &Path,
@@ -1829,7 +2502,49 @@ impl Store {
         let from = mirrored(self, url);
         let downloads = self.root.join("downloads");
         fs::create_dir_all(&downloads).map_err(|e| io_failed("download cache", e))?;
-        let recorded = known.iter().find(|record| record.url == url);
+        let served = self.tools.get(tool).is_some_and(|decl| self.served(decl));
+        // A digest trusted on first use is none a served entry rests on.
+        let recorded = known
+            .iter()
+            .find(|record| record.url == url)
+            .filter(|record| !(served && record.origin == Origin::Tofu));
+        if served && pinned.is_none() && sums.is_none() && signature.is_none() {
+            return Err(Fail::hard(
+                Failure::DigestUntrusted,
+                format!(
+                    "{url} has no digest that is pinned, published by its upstream or signed; nothing was fetched"
+                ),
+            ));
+        }
+        // The size written, else the one first seen, is held before the
+        // file is hashed; a larger body is a mismatch, never cut off.
+        let size = bytes.or_else(|| {
+            recorded
+                .map(|record| record.bytes)
+                .filter(|_| bytes.is_none())
+        });
+        let sized = |path: &Path| -> Result<(), Fail> {
+            let Some(want) = size else {
+                return Ok(());
+            };
+            let got = fs::metadata(path)
+                .map_err(|e| io_failed("download", e))?
+                .len();
+            if got == want {
+                return Ok(());
+            }
+            Err(Fail::hard(
+                Failure::ChecksumMismatch,
+                format!(
+                    "{from}: size: got {got} bytes, {} {want}; nothing was installed",
+                    if bytes.is_some() {
+                        "the declaration writes"
+                    } else {
+                        "the first verified fetch saw"
+                    }
+                ),
+            ))
+        };
 
         // The digest to hold the file to, and where it comes from.
         let mut want: Option<(String, Origin)> = None;
@@ -1839,8 +2554,15 @@ impl Store {
                 && record.digest.starts_with("sha256:")
                 && record.digest != digest
             {
+                // Served, two digests for one URL are a conflict of
+                // what is trusted, not of what was resolved.
+                let kind = if served {
+                    Failure::ChecksumMismatch
+                } else {
+                    Failure::LockMismatch
+                };
                 return Err(Fail::hard(
-                    Failure::LockMismatch,
+                    kind,
                     format!(
                         "{url}: the declaration pins {digest}, the local lock recorded {}",
                         record.digest
@@ -1901,6 +2623,7 @@ impl Store {
         if let Some((digest, origin)) = &want {
             let cached = cache_path(digest);
             if cached.is_file() {
+                sized(&cached)?;
                 let (found, bytes) = digest_of(&cached, &algorithm(digest))?;
                 if &found == digest {
                     fs::copy(&cached, &dest).map_err(|e| io_failed("download cache", e))?;
@@ -1920,6 +2643,11 @@ impl Store {
             ));
         }
         self.download(tool, &from, &dest)?;
+        if let Err(fail) = sized(&dest) {
+            let _ = fs::remove_file(&dest);
+            self.event("size-mismatch", tool, url);
+            return Err(fail);
+        }
         // A signature is checked when the file is first seen; once its
         // digest is recorded, the digest is what holds it.
         let signed = match (signature, recorded) {
@@ -2366,6 +3094,37 @@ fn links_stay_inside(build: &Path) -> Result<(), Fail> {
         }
     }
     Ok(())
+}
+
+/// The mark of every regular file of a served entry: its path relative
+/// to the prefix, its size and its SHA-256. A special file refuses the
+/// entry, as a link out of it does.
+fn served_tree(prefix: &Path) -> Result<Vec<TreeFile>, Fail> {
+    links_stay_inside(prefix)?;
+    let mut paths = std::collections::BTreeSet::new();
+    walk_files(prefix, prefix, &mut paths);
+    let mut tree = Vec::new();
+    for path in paths {
+        let file = prefix.join(&path);
+        let meta = fs::symlink_metadata(&file).map_err(|e| io_failed(&path, e))?;
+        let kind = meta.file_type();
+        if kind.is_symlink() {
+            continue;
+        }
+        if !kind.is_file() {
+            return Err(install_failed(format!(
+                "the entry holds {path}, which is no regular file, directory or link"
+            )));
+        }
+        let (sha256, bytes) = hash::sha256_file(&file).map_err(|e| io_failed(&path, e))?;
+        tree.push(TreeFile {
+            path,
+            bytes,
+            sha256,
+            stat: sys::stat(&meta),
+        });
+    }
+    Ok(tree)
 }
 
 /// Every file under `dir`, relative to `base`, `/`-separated.

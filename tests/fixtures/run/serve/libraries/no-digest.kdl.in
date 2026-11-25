@@ -1,0 +1,10 @@
+// A carried library with a download it gives no digest of: refused.
+profile nodigest layer=ecosystem {
+    tool lp {
+        versions recipes
+        provide recipe when="version = 1.0.4" {
+            fetch "file://@TREE@/dist/lp-1.0.4" as="bin/lp"
+            bin lp "bin/lp"
+        }
+    }
+}

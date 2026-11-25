@@ -616,6 +616,12 @@ codes! {
     /// An action declares a concern it can never serve a file for.
     CONCERN_SHAPE = "RELMAP-RUN045", "concern-shape", Error,
         "concern <concern> of <action> <reason>";
+    /// A carried library, passed to `tools path --library`, declares
+    /// what a served tool may not have: a step that runs, a provider
+    /// other than a recipe, a download with no trusted digest, or
+    /// anything that does work in a run.
+    CARRIED_LIBRARY = "RELMAP-RUN046", "carried-library", Error,
+        "carried library <library>: <what> <reason>";
     /// `needs` and gates order the tasks of a plan in a circle.
     TASK_CYCLE = "RELMAP-RUN019", "task-cycle", Error,
         "the order of tasks is circular at <task>";
@@ -910,6 +916,11 @@ codes! {
     /// its executable; no earlier build stands in.
     TOOL_BUILD_FAILED = "RELMAP-TOOL020", "tool-build-failed", Error,
         "<task>: <detail>";
+    /// A download to be served has no digest that is pinned, published
+    /// by its upstream or signed: it would be trusted on first use, and
+    /// nothing is fetched.
+    TOOL_DIGEST_UNTRUSTED = "RELMAP-TOOL021", "tool-digest-untrusted", Error,
+        "<tool>: <detail>";
     /// A recipe's `inputs unit=` names no unit of the map.
     RECIPE_INPUT_UNIT = "RELMAP-RUN028", "recipe-input-unit", Error,
         "provide recipe of <tool> takes the inputs of unit <unit>, which <reason>";

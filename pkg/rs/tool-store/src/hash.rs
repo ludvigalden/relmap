@@ -85,6 +85,23 @@ pub(crate) fn digest_file(path: &Path) -> io::Result<FileDigests> {
     })
 }
 
+/// SHA-256 of a file, and its size.
+pub(crate) fn sha256_file(path: &Path) -> io::Result<(String, u64)> {
+    let mut file = File::open(path)?;
+    let mut sha = Sha256::new();
+    let mut buffer = vec![0u8; 1 << 16];
+    let mut bytes = 0u64;
+    loop {
+        let n = file.read(&mut buffer)?;
+        if n == 0 {
+            break;
+        }
+        sha.update(&buffer[..n]);
+        bytes += n as u64;
+    }
+    Ok((hex(&sha.finalize()), bytes))
+}
+
 /// BLAKE3 of a file.
 pub(crate) fn blake3_file(path: &Path) -> io::Result<String> {
     let mut file = File::open(path)?;

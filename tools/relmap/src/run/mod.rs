@@ -14,6 +14,7 @@ mod plan;
 mod prerequisites;
 mod probe;
 mod scan;
+mod serve;
 mod store;
 mod suites;
 mod tools;
@@ -453,6 +454,22 @@ impl World {
             .env
             .retain(|name, _| allowed.contains(name) || !withholding.withholds(name));
         tools::open(&self.mapped, &options, &self.root, false)
+            .map_err(|error| store_refusal(options.json, &error))
+    }
+
+    /// The store, as [`World::store`] opens it, over the tools of the
+    /// carried libraries the map's tools carry too.
+    pub(crate) fn store_carrying(
+        &self,
+        options: &Options,
+    ) -> Result<(Store, tools::Carrying), Exit> {
+        let withholding = run_model::secret::Withholding::of(&self.decls);
+        let mut options = options.clone();
+        let allowed = options.env_allow.clone();
+        options
+            .env
+            .retain(|name, _| allowed.contains(name) || !withholding.withholds(name));
+        tools::open_carrying(&self.mapped, &options, &self.root, false)
             .map_err(|error| store_refusal(options.json, &error))
     }
 

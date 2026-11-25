@@ -130,8 +130,9 @@ pub(crate) enum StoreCommand {
     /// entries built from a repository's own files; entries an
     /// installer holds are left alone
     Gc(StoreGcArgs),
-    /// Hash every installed executable again and fail when an entry is
-    /// no longer what was installed
+    /// Hash every entry again, the whole copy where its mark lists every
+    /// file and its executables otherwise, and fail when an entry is no
+    /// longer what was installed
     Verify(StoreArgs),
 }
 
@@ -165,11 +166,15 @@ pub(crate) struct StoreGcArgs {
     json: bool,
 }
 
-/// The repository and its store, opened under `options`.
-fn opened(root: Option<PathBuf>, options: &Options) -> Result<(World, Store), Exit> {
+/// The repository and its store, opened under `options` over the map's
+/// tools and those of the carried libraries they carry.
+fn opened(
+    root: Option<PathBuf>,
+    options: &Options,
+) -> Result<(World, Store, super::tools::Carrying), Exit> {
     let world = World::open(root, false)?;
-    let store = world.store(options)?;
-    Ok((world, store))
+    let (store, carrying) = world.store_carrying(options)?;
+    Ok((world, store, carrying))
 }
 
 /// `--max-size`: a size such as 500MB or 2GB.
@@ -266,6 +271,16 @@ pub(super) struct InUse {
 }
 
 impl InUse {
+    /// The tools in use, with the tools of the carried libraries the
+    /// map reaches: the program that carries them uses them, outside the
+    /// map's runs.
+    fn carrying(mut self, carrying: &super::tools::Carrying) -> Self {
+        self.outside.extend(carrying.names.iter().cloned());
+        self.outside.sort();
+        self.outside.dedup();
+        self
+    }
+
     pub(super) fn of(world: &World) -> Self {
         let decls = &world.decls;
         let outside: Vec<&String> = decls
@@ -375,11 +390,11 @@ fn list(args: ToolsArgs) -> Exit {
         frozen: true,
         ..Options::default()
     };
-    let (world, store) = match opened(args.root, &options) {
+    let (world, store, carrying) = match opened(args.root, &options) {
         Ok(found) => found,
         Err(exit) => return exit,
     };
-    let in_use = InUse::of(&world);
+    let in_use = InUse::of(&world).carrying(&carrying);
     let names: Vec<String> = store.tool_names().map(str::to_owned).collect();
     if args.json {
         println!("{}", header("tools list", &world, &store));
@@ -650,11 +665,12 @@ fn install(args: ToolsInstallArgs) -> Exit {
         Ok(world) => world,
         Err(exit) => return exit,
     };
-    let store = match super::tools::open(&world.mapped, &options, &world.root, args.refresh) {
-        Ok(store) => store,
-        Err(error) => return super::store_refusal(args.json, &error),
-    };
-    let in_use = InUse::of(&world);
+    let (store, carrying) =
+        match super::tools::open_carrying(&world.mapped, &options, &world.root, args.refresh) {
+            Ok(found) => found,
+            Err(error) => return super::store_refusal(args.json, &error),
+        };
+    let in_use = InUse::of(&world).carrying(&carrying);
     let names = match named(&store, &args.tools) {
         Ok(names) if names.is_empty() => in_use.all(),
         Ok(names) => names,
@@ -665,6 +681,9 @@ fn install(args: ToolsInstallArgs) -> Exit {
     }
     let exit = resolve_each(&store, &names, &in_use, args.json);
     write_lock(&store);
+    if carrying.failed && exit == Exit::Clean {
+        return Exit::Withheld;
+    }
     exit
 }
 
@@ -707,11 +726,11 @@ fn doctor(args: ToolsDoctorArgs) -> Exit {
         json: args.json,
         ..Options::default()
     };
-    let (world, store) = match opened(args.root, &options) {
+    let (world, store, carrying) = match opened(args.root, &options) {
         Ok(found) => found,
         Err(exit) => return exit,
     };
-    let in_use = InUse::of(&world);
+    let in_use = InUse::of(&world).carrying(&carrying);
     let names = match named(&store, &args.tools) {
         Ok(names) if names.is_empty() => in_use.all(),
         Ok(names) => names,
@@ -723,7 +742,11 @@ fn doctor(args: ToolsDoctorArgs) -> Exit {
         println!("store {}", store.root().display());
         println!("platform {}", store.platform().id());
     }
-    resolve_each(&store, &names, &in_use, args.json)
+    let exit = resolve_each(&store, &names, &in_use, args.json);
+    if carrying.failed && exit == Exit::Clean {
+        return Exit::Withheld;
+    }
+    exit
 }
 
 /// `relmap tools versions NAME`: what the tool lists, newest first.
@@ -733,7 +756,7 @@ fn versions(args: ToolsVersionsArgs) -> Exit {
         json: args.json,
         ..Options::default()
     };
-    let (_, store) = match opened(args.root, &options) {
+    let (_, store, _) = match opened(args.root, &options) {
         Ok(found) => found,
         Err(exit) => return exit,
     };
@@ -808,7 +831,7 @@ fn outdated(args: ToolsArgs) -> Exit {
         json: args.json,
         ..Options::default()
     };
-    let (_, store) = match opened(args.root, &options) {
+    let (_, store, _) = match opened(args.root, &options) {
         Ok(found) => found,
         Err(exit) => return exit,
     };
@@ -961,7 +984,7 @@ pub(crate) fn store(command: StoreCommand) -> Exit {
             };
             let checked = store.verify();
             let mut damaged = 0usize;
-            for (entry, intact) in &checked {
+            for (entry, intact, whole) in &checked {
                 if !intact {
                     damaged += 1;
                     eprintln!(
@@ -978,15 +1001,26 @@ pub(crate) fn store(command: StoreCommand) -> Exit {
                         )
                     );
                 }
+                let checked = if whole.is_some() {
+                    "whole"
+                } else {
+                    "executables"
+                };
                 if args.json {
                     let mut record = entry_json(entry);
                     record["intact"] = json!(intact);
+                    record["checked"] = json!(checked);
+                    record["files"] = json!(whole);
                     println!("{record}");
                 } else {
                     println!(
-                        "{} {}",
+                        "{} {} checked {}",
                         entry_line(entry),
-                        if *intact { "intact" } else { "damaged" }
+                        if *intact { "intact" } else { "damaged" },
+                        match whole {
+                            Some(files) => format!("whole files={files}"),
+                            None => checked.to_owned(),
+                        }
                     );
                 }
             }

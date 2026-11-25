@@ -1,0 +1,7 @@
+// A carried library that takes its tool from the host: refused.
+profile hosted layer=ecosystem {
+    tool lp {
+        version "lp" "--version" match=#"^lp (?<version>\S+)"#
+        provide host
+    }
+}

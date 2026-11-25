@@ -1,0 +1,14 @@
+#!/bin/sh
+# A betterleaks that reports the recorded finding unless the directory
+# it scans holds the repository's .betterleaksignore, as the real one
+# then suppresses it.
+if [ "$1" = --version ]; then
+    echo 2.0.0-rc.14
+    exit 0
+fi
+if [ -f .betterleaksignore ]; then
+    cat "$FAKE_REC/betterleaks-clean/betterleaks/fs/stdout"
+    exit 0
+fi
+cat "$FAKE_REC/betterleaks-findings/betterleaks/fs/stdout"
+exit 1

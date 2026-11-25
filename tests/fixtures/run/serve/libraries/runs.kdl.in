@@ -1,0 +1,13 @@
+// A carried library whose recipe runs a step: refused.
+profile runs layer=ecosystem {
+    tool lp {
+        versions recipes
+        provide recipe when="version = 1.0.4" {
+            fetch "file://@TREE@/dist/lp-1.0.4" {
+                sha256 "5ae2d03c77bb9f0042ec34c4d6d694ee5e5d97e7a897754c2ac426b759c1818c"
+            }
+            run "sh" "-c" "cp lp-1.0.4 {prefix}/lp"
+            bin lp "lp"
+        }
+    }
+}

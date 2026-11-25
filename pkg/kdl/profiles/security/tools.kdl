@@ -522,6 +522,9 @@ profile security layer=ecosystem {
         on files {
             glob "*"
         }
+        // The repository's .betterleaksignore is taken into the copy the
+        // scan reads, so its value fingerprints hold when a few files are
+        // checked as when all are.
         // The command line stays well within an argument list's limit.
         batch 4096
         config ".betterleaks.toml"
@@ -529,7 +532,8 @@ profile security layer=ecosystem {
         check "sh" "-c" """
             d=$1; shift; c=; if [ "${{1-}}" = --config ]; then c=$2; shift 2; fi; case $c \
             in ""|/*) ;; *) c=$PWD/$c ;; esac; rm -rf "$d" && mkdir -p "$d" && tar -cf - \
-            "$@" | (cd "$d" && tar -xf -) && cd "$d" && exec betterleaks fs --no-banner \
+            "$@" | (cd "$d" && tar -xf -) && if [ -f .betterleaksignore ]; then cp \
+            .betterleaksignore "$d"/; fi && cd "$d" && exec betterleaks fs --no-banner \
             --redact --output - ${{c:+--config "$c"}} .
             """ "sh" "{scratch}/tree" "{conf}" "{files}" {
             ok 0

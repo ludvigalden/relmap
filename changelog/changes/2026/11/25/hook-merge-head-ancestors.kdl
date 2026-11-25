@@ -1,0 +1,13 @@
+change hook-merge-head-ancestors {
+    summary "Take a merged head's commits as ancestors in the pre-commit hook"
+    category fixed
+    impact public
+    touches "context" "tools/relmap"
+    commit "3e210e159de8fbcb0fe53b24c67ddc3c35cf74ca"
+    detail """
+        Mid merge, the pre-commit hook judged a staged change record against HEAD \
+        alone, so merging a branch that brought change records of its own was refused \
+        with RELMAP-HOOK001 although the commit being made has the merged head as a \
+        parent. A commit a head MERGE_HEAD names reaches now counts as an ancestor.
+        """
+}
