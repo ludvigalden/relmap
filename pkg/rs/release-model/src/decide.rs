@@ -282,10 +282,9 @@ pub trait History {
     /// Whether `commit`, a commit HEAD reaches, is `at` or one of its
     /// ancestors.
     fn reaches(&self, at: &str, commit: &str) -> bool;
-    /// Whether the record at `release` is the same at `tagged` as at
-    /// `at`, `tagged` being one of its ancestors: a later commit of the
-    /// first-parent history that brought in the record unchanged (a
-    /// merge whose other parent held it) has not moved the release.
+    /// Whether `release`'s record is the same at `tagged`, one of `at`'s
+    /// ancestors, as at `at`: a merge that brought the record in
+    /// unchanged has not moved the release.
     fn unchanged_between(&self, _release: &str, _tagged: &str, _at: &str) -> bool {
         false
     }
