@@ -1297,10 +1297,14 @@ fn install(cx: &Cx<'_>, task: &Task, dirs: &TaskDirs, cancel: &Cancel) -> Ran {
             ran.result.status = TaskStatus::Changed;
             ran.result.detail = Some("installed; the probe confirms".to_string());
         }
-        Some(_) => {
+        Some(again) => {
+            // The install's output is the excerpt; why the probe still
+            // fails is the probe's own last word.
+            let why = probe_reason(&again.result.excerpt)
+                .map_or_else(String::new, |why| format!(": {why}"));
             ran.result = TaskResult::new(std::mem::take(&mut ran.result.excerpt)).fail(
                 Cause::WriterFailed,
-                "installed, but the probe still fails".to_string(),
+                format!("installed, but the probe still fails{why}"),
             );
         }
         None => {
@@ -1309,6 +1313,24 @@ fn install(cx: &Cx<'_>, task: &Task, dirs: &TaskDirs, cancel: &Cancel) -> Ran {
         }
     }
     ran
+}
+
+/// The last line a failed probe printed: what it says is wrong. Past 190
+/// characters, which a diagnostic's line holds beside the rest, its
+/// middle is left out, as its end names what differs.
+fn probe_reason(excerpt: &str) -> Option<String> {
+    let line = excerpt
+        .lines()
+        .map(str::trim)
+        .rfind(|line| !line.is_empty())?;
+    let chars: Vec<char> = line.chars().collect();
+    Some(if chars.len() > 190 {
+        let head: String = chars[..90].iter().collect();
+        let tail: String = chars[chars.len() - 100..].iter().collect();
+        format!("{head}…{tail}")
+    } else {
+        line.to_owned()
+    })
 }
 
 /// Runs one task to its record. `guards` are the gating tasks a fixer's
