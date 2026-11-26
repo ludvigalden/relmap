@@ -376,7 +376,12 @@ fn run_case(
             };
             let home = case_dir.join("home");
             let tmp = case_dir.join("tmp");
-            let mut path: Option<OsString> = None;
+            // A directory of relmap shims on the harness's PATH would make
+            // a case's tool its shim, running the machine's relmap against
+            // the case's map: no case sees one, as relmap's store never does.
+            let mut path: Option<OsString> = Some(path_without_shims(
+                std::env::var_os("PATH").unwrap_or_default(),
+            ));
             if !case.path_without.is_empty() {
                 path = Some(path_without(&case.path_without).map_err(|message| vec![message])?);
             }
@@ -596,11 +601,20 @@ fn signalled(command: &mut Command, signal: &str, file: &Path) -> std::io::Resul
     output
 }
 
+/// `path` without the directories `relmap tools shims` writes, each
+/// marked by its `.relmap-shims` file.
+fn path_without_shims(path: OsString) -> OsString {
+    let kept: Vec<PathBuf> = std::env::split_paths(&path)
+        .filter(|dir| !dir.join(".relmap-shims").exists())
+        .collect();
+    std::env::join_paths(kept).unwrap_or(path)
+}
+
 /// The harness's own PATH minus every entry holding one of `programs`,
 /// so a case runs where none of them resolve. A directory aliasing a
 /// dropped one holds the program too, so the same test drops it.
 fn path_without(programs: &[String]) -> Result<OsString, String> {
-    let path = std::env::var_os("PATH").unwrap_or_default();
+    let path = path_without_shims(std::env::var_os("PATH").unwrap_or_default());
     let kept: Vec<PathBuf> = std::env::split_paths(&path)
         .filter(|dir| !programs.iter().any(|program| dir.join(program).exists()))
         .collect();
