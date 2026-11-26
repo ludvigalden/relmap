@@ -66,12 +66,19 @@ ref_failed() {
 # sha256sum lines of every file, and, after another blank line, one
 # `oci sha256:HEX  FILE` line per OCI image layout archive.
 tag_read() {
-  local repo="$1" ref type object peeled first
+  local repo="$1" wait="${2:-}" ref type object peeled first tries=0
   tag_state=absent
-  if ! ref="$(api "repos/$repo/git/ref/tags/$tag")"; then
-    not_found && return 0
-    api_failed "could not look up the tag $tag in $repo"
-  fi
+  # A step that follows the one that minted the tag passes `wait`:
+  # GitHub may answer 404 for a ref created moments ago, so a missing
+  # tag is looked up again, for up to RELMAP_TAG_WAIT seconds (30).
+  until ref="$(api "repos/$repo/git/ref/tags/$tag")"; do
+    not_found || api_failed "could not look up the tag $tag in $repo"
+    if [ -z "$wait" ] || [ "$tries" -ge "${RELMAP_TAG_WAIT:-30}" ]; then
+      return 0
+    fi
+    tries=$((tries + 1))
+    sleep 1
+  done
   type="$(jq -r .object.type <<<"$ref")"
   [ "$type" = tag ] ||
     fail "the tag $tag exists in $repo as a lightweight tag (at $(jq -r .object.sha <<<"$ref")), not the annotated tag of $what: nothing was changed"
@@ -110,7 +117,7 @@ tag_oci_of() {
 # write.
 tag_require() {
   local repo="$1" dir="$2" names="$3" name got want
-  tag_read "$repo"
+  tag_read "$repo" wait
   [ "$tag_state" = minted ] ||
     fail "the tag $tag of $what is not minted in $repo: run release-mint before publishing to any target"
   [ -n "$dir" ] || return 0
