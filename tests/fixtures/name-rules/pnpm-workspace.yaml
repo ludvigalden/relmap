@@ -1,0 +1,4 @@
+packages:
+  - "services/*"
+  - "pkg/es/*"
+  - "pkg/es/contracts/*/*"

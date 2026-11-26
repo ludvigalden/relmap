@@ -1,0 +1,17 @@
+// names is a term of the allow itself, never of an alternative in it.
+repo name-rules {
+    rule meetings-notify-events {
+        reason "a service takes another service's -common only for its event types"
+        from {
+            under "services/meetings"
+        }
+        forbid {
+            under "pkg/es/contracts/notify/common"
+        }
+        allow {
+            any {
+                names "MessageDelivered"
+            }
+        }
+    }
+}

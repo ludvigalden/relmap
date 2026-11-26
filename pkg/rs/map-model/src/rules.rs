@@ -1,18 +1,36 @@
 //! Dependency rules and the built-in checks over the graph. A rule is
 //! broken by any path from a `from` unit to a forbidden one, over its
-//! edge kinds, that avoids every `via` unit.
+//! edge kinds, that avoids every `via` unit, or by an import taking a
+//! name its `names` does not list.
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
-use map_kdl::types::{CheckName, EdgeKind, Rule, Selector};
+use map_kdl::types::{CheckName, EdgeKind, Names, Rule, Selector};
 
 use crate::graph::INPUT_PREFIX;
+use crate::imports::{Take, Taken};
 use crate::{Finding, Graph, Model, Site, glob};
 
 /// Every finding of the map's rules and checks, ordered by site.
 pub fn rules(model: &Model, graph: &Graph) -> Vec<Finding> {
     let mut findings = Vec::new();
     for declared in &model.rules {
+        if declared
+            .value
+            .allow
+            .as_ref()
+            .and_then(|allow| allow.names.as_ref())
+            .is_some_and(|names| names.patterns.is_empty())
+        {
+            findings.push(Finding::new(
+                &diagnostics::NAMES_EMPTY,
+                format!(
+                    "rule {}: its allow lists names with no pattern, so it allows no import; list the names an import may take",
+                    declared.value.name.as_str()
+                ),
+                declared.site.clone(),
+            ));
+        }
         violations(&declared.value, graph, &mut |message| {
             findings.push(Finding::new(
                 &diagnostics::RULE_VIOLATION,
@@ -125,11 +143,13 @@ fn violations(rule: &Rule, graph: &Graph, report: &mut dyn FnMut(String)) {
                 .forbid
                 .as_ref()
                 .is_none_or(|forbid| selects(forbid, unit))
-            && !rule
-                .allow
-                .as_ref()
-                .is_some_and(|allow| selects(allow, unit))
     };
+    let allowed = |unit: &str| {
+        rule.allow
+            .as_ref()
+            .is_some_and(|allow| selects(allow, unit))
+    };
+    let names = rule.allow.as_ref().and_then(|allow| allow.names.as_ref());
     for from in graph
         .units()
         .filter(|unit| selectable(unit) && selects(&rule.from, unit))
@@ -148,12 +168,16 @@ fn violations(rule: &Rule, graph: &Graph, report: &mut dyn FnMut(String)) {
             }
         }
         for (&to, _) in came.iter().filter(|(to, _)| forbidden(to)) {
-            report(format!(
-                "rule {}: {from} reaches {to} along {}, which the rule forbids ({})",
-                rule.name.as_str(),
-                path(&came, from, to),
-                rule.reason.as_str()
-            ));
+            if !allowed(to) {
+                report(format!(
+                    "rule {}: {from} reaches {to} along {}, which the rule forbids ({})",
+                    rule.name.as_str(),
+                    path(&came, from, to),
+                    rule.reason.as_str()
+                ));
+            } else if let Some(names) = names {
+                taken(rule, names, graph, &next, from, &came, to, report);
+            }
         }
         if judges_outside {
             unmapped(rule, graph, &kinds, from, &came, report);
@@ -217,6 +241,107 @@ fn unmapped(
             rule.reason.as_str()
         ));
     }
+}
+
+/// Report each name an import of `to` takes that `names` does not
+/// list, by `from` or a unit it reaches with an edge into `to`. A unit
+/// with no file whose imports are read cannot be judged.
+#[allow(clippy::too_many_arguments)]
+fn taken(
+    rule: &Rule,
+    names: &Names,
+    graph: &Graph,
+    next: &BTreeMap<&str, Vec<(&str, &'static str)>>,
+    from: &str,
+    came: &BTreeMap<&str, (&str, &str)>,
+    to: &str,
+    report: &mut dyn FnMut(String),
+) {
+    let type_only = names.type_only == Some(true);
+    let listed = format!(
+        "{}{}",
+        names.patterns.join(" "),
+        if type_only { ", as types" } else { "" }
+    );
+    let imports = graph.imports.as_ref();
+    let importers = std::iter::once(from).chain(came.keys().copied());
+    for importer in importers.filter(|importer| *importer != to) {
+        let Some(&(_, kind)) = next
+            .get(importer)
+            .and_then(|out| out.iter().find(|(dependency, _)| *dependency == to))
+        else {
+            continue;
+        };
+        let along = if importer == from {
+            format!("{from} -{kind}-> {to}")
+        } else {
+            format!("{} -{kind}-> {to}", path(came, from, importer))
+        };
+        let prefix = format!(
+            "rule {}: {from} reaches {to} along {along}",
+            rule.name.as_str()
+        );
+        let suffix = format!(
+            "which the rule allows only for the names {listed} ({})",
+            rule.reason.as_str()
+        );
+        if !imports.is_some_and(|imports| imports.read.contains(importer)) {
+            report(format!(
+                "{prefix}, and no file of {importer} has its imports read, so the names it takes from it cannot be judged; the rule allows it only for the names {listed} ({})",
+                rule.reason.as_str()
+            ));
+            continue;
+        }
+        for take in imports.into_iter().flat_map(|imports| &imports.takes) {
+            if !owned_by(take, importer) || !imports_unit(take, to) {
+                continue;
+            }
+            let site = match take.at {
+                Some((line, column)) => format!("{}:{line}:{column}", take.file),
+                None => take.file.clone(),
+            };
+            match &take.taken {
+                Taken::Every {
+                    form,
+                    type_only: typed,
+                } => {
+                    let every = names.patterns.iter().any(|p| p.bytes().all(|b| b == b'*'));
+                    if !every || (type_only && !typed) {
+                        report(format!(
+                            "{prefix}, and {site} takes every name from it by {form}, {suffix}"
+                        ));
+                    }
+                }
+                Taken::Names(list) => {
+                    for (name, typed) in list {
+                        let matched = names.patterns.iter().any(|p| glob::matches(p, name));
+                        if !matched {
+                            report(format!(
+                                "{prefix}, and {site} takes {name} from it, {suffix}"
+                            ));
+                        } else if type_only && !typed {
+                            report(format!(
+                                "{prefix}, and {site} takes {name} from it as a value, {suffix}"
+                            ));
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// Whether the import is a file's of `unit`, a component or a part.
+fn owned_by(take: &Take, unit: &str) -> bool {
+    take.components.contains(unit) || take.part.as_deref() == Some(unit)
+}
+
+/// Whether the import names `unit`, or the component holding it; a
+/// file that cannot be read names every unit.
+fn imports_unit(take: &Take, unit: &str) -> bool {
+    take.unit
+        .as_deref()
+        .is_none_or(|named| named == unit || (named != "." && glob::at_or_below(unit, named)))
 }
 
 /// The path a breadth-first walk from `from` kept to `to`, each edge

@@ -47,6 +47,49 @@ rulings beside their designs.
   explicit owner decision to drop it.
 - Tests run deliberately: no hook runs them unless the map says so.
 
+## Rules over the names an import takes
+
+Settled for `names` in a rule's `allow` (`context/`'s
+`rules_checks.md` states the built form). Each question took the
+strictest answer that fits the rule model, so no import can widen a
+rule without its map saying so.
+
+- **Rules carry it, not `check undeclared-import`.** The ask is an
+  exception to a rule's `forbid`, which an `allow` already expresses.
+  Names narrow an allow, so a violation is the rule's own
+  `RELMAP-RULE001`; the check keeps its one question, whether a
+  manifest backs an import. Imports still add no edge: the rule reads
+  them beside the graph, as the check does.
+- **One `names` term, on the `allow` only.** In `forbid` it would
+  invert into "forbid everything but", which `allow` already says; in
+  `any` its alternatives would read as "this unit or these names". The
+  schema refuses both. A rule needing two name lists is two rules.
+- **The names are a literal list of patterns, never read from files.**
+  A list derived from other files (a contract's event schemas, say)
+  would let an edit outside the map widen the rule unseen, and would
+  be a second language in a declaration. A consumer that generates the
+  list checks it against its sources itself. An empty list is an error
+  (`RELMAP-MAP024`), not "every name", unlike `outside`, so a slip
+  cannot open the allow.
+- **What a form takes.** A named import or re-export takes the exported
+  name, not its local one; a default import takes `default`. Every
+  form not read as a list of names takes every name: a namespace
+  import, `export *`, a bare import (it runs the module), `import(…)`,
+  `require(…)`, an unknown form, an unreadable file. Only a pattern of
+  `*` alone allows those, so a namespace import cannot bypass a list.
+  `type-only=#true` holds the names to type imports; a type-only
+  namespace import still takes every name.
+- **Paths, not direct imports only.** The rule judges the imports of
+  every unit with an edge into the allowed unit along the paths it
+  judges, as `outside` judges the nearest manifest. A unit re-exporting
+  an operation type to the `from` unit therefore breaks it. A unit on
+  such a path whose imports relmap does not read cannot be judged, and
+  the allow does not hold for it.
+- **Languages.** TypeScript and JavaScript have their names read. Rust
+  `use` and Go imports are read for their specifier only and take
+  every name; reading their names (a `use` tree, a Go selector) is
+  later work.
+
 ## Committed content
 
 - `context/` is public and user-facing; `context.internal/` (this

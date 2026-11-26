@@ -53,6 +53,8 @@ repo demo {
   selects no such dependency. Only a rule whose `forbid` holds an
   `outside` term judges them, so every other rule, an `allow`-only one
   included, judges units alone;
+- `names PATTERN...` in an `allow` limits it to the names an import
+  takes (below);
 - inputs are passed through on a path and never selected;
 - a violation is an error, `RELMAP-RULE001`, reported once per pair of
   units with the shortest such path, each edge written with its kind:
@@ -86,6 +88,68 @@ repo demo {
 
 ```text
 error[RELMAP-RULE001]: rule containers-in-repository: containers/render reaches github.com/acme/queue, which is outside the map, along containers/render -build-> github.com/acme/queue, which the rule forbids (a container depends only on pkg/go and the standard library)
+```
+
+## Rules over the names an import takes
+
+`names PATTERN...` in a rule's `allow` makes the allow hold for a unit
+only while every import of that unit takes names a pattern matches,
+`*` standing for any run of characters. With `type-only=#true`, each
+name must also be imported as a type. It is a term of the `allow`
+itself, never of a `forbid`, a `from` or an `any`, and at most one;
+with no `under` term the allow selects every unit `forbid` selects:
+
+```kdl
+repo demo {
+    rule meetings-notify-events {
+        reason "a service takes another service's -common only for its event types"
+        from {
+            under "services/meetings"
+        }
+        forbid {
+            under "pkg/es/contracts/notify/common"
+        }
+        allow {
+            names "MessageDelivered" "MessageBounced" type-only=#true
+        }
+    }
+}
+```
+
+- The imports judged are those of every unit with an edge, over the
+  rule's edge kinds, into the allowed unit: the `from` unit, and each
+  unit it reaches along a path the rule allows. So a unit that
+  re-exports the allowed unit's names passes them on only within the
+  list. A path to the allowed unit with no import behind its last edge
+  takes no name.
+- The imports are read as `check undeclared-import` reads them, from
+  the files of each kind that declares `infer imports lang=...`,
+  whether or not the map enables that check. An import names the unit
+  of its specifier.
+- TypeScript and JavaScript: a named import or re-export takes each
+  name as the package exports it (`{ a as b }` takes `a`, and a name
+  may be a string); a default import takes `default`. `import type`,
+  `export type` and `{ type a }` import as a type. A namespace import
+  (`* as ns`), `export *` and `export * as ns`, a bare `import "…"`,
+  `import(…)`, `require(…)` and any form not read as a list of names
+  take every name.
+- Rust `use` and Go imports have no names read: each takes every name.
+- Only a pattern of `*` alone matches every name, so it is the only one
+  a namespace import passes.
+- A unit with an edge into the allowed unit and no file whose imports
+  are read cannot show the names it takes, and the allow does not
+  hold for it. A file that cannot be read takes every name.
+- `names` with no pattern is an error, `RELMAP-MAP024`, and allows no
+  import.
+- Names are read for units only: beside an `outside` term, which
+  selects no unit, `names` limits nothing.
+
+Each name an import takes that the list does not allow is a
+violation, `RELMAP-RULE001`, at the rule, naming the file and the
+position of the specifier:
+
+```text
+error[RELMAP-RULE001]: rule meetings-notify-events: services/meetings reaches pkg/es/contracts/notify/common along services/meetings -build-> pkg/es/contracts/notify/common, and services/meetings/src/send.ts:2:42 takes SendMessage from it, which the rule allows only for the names MessageDelivered MessageBounced, as types (a service takes another service's -common only for its event types)
 ```
 
 ## Built-in checks
@@ -133,4 +197,5 @@ When no file of the map belongs to such a kind, the check has nothing
 to read and `vet map` warns that it is not evaluated
 (`RELMAP-RULE003`) instead of passing it; a file it cannot read is
 the same warning, sited at that file. Imports are read only for this
-check: they add no edge to the graph.
+check and for a rule whose `allow` lists `names`: they add no edge to
+the graph.

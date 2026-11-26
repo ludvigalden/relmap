@@ -138,8 +138,9 @@ pub struct Graph {
     lines: BTreeMap<String, String>,
     units: BTreeSet<String>,
     findings: Vec<Finding>,
-    /// What `check undeclared-import` found, read only when the map
-    /// declares the check.
+    /// The imports `check undeclared-import` and the rules that limit
+    /// the names an import takes read, read only when the map declares
+    /// either.
     pub(crate) imports: Option<Imports>,
     /// The dependencies manifests name that no unit of the map is known
     /// by, ordered by unit, name and kind: what a rule's `outside` term
@@ -450,11 +451,18 @@ pub fn connect(
         }
     }
     // A suppressed manifest edge still backs an import: the manifest
-    // lists the dependency.
+    // lists the dependency. Imports are read for the check and for the
+    // rules whose allow lists the names an import may take.
     if model
         .checks
         .iter()
         .any(|check| check.value.name == CheckName::UndeclaredImport)
+        || model.rules.iter().any(|rule| {
+            rule.value
+                .allow
+                .as_ref()
+                .is_some_and(|allow| allow.names.is_some())
+        })
     {
         let manifests: BTreeSet<(String, String)> = inferred
             .iter()

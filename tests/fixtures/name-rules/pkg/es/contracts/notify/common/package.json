@@ -1,0 +1,5 @@
+{
+  "name": "@demo/notify-common",
+  "private": true,
+  "exports": "./src/index.ts"
+}

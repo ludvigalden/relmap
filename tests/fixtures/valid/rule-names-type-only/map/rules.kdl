@@ -1,0 +1,15 @@
+// The allow holds only for type imports of the listed names.
+repo name-rules {
+    rule meetings-notify-events {
+        reason "a service takes another service's -common only for its event types"
+        from {
+            under "services/meetings"
+        }
+        forbid {
+            under "pkg/es/contracts/notify/common"
+        }
+        allow {
+            names "MessageDelivered" "Message*ed" type-only=#true
+        }
+    }
+}
