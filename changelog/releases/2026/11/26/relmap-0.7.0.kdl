@@ -1,0 +1,158 @@
+release relmap version="0.7.0" channel=stable {
+    summary "Served and built tools, accepts, newest pins"
+    paragraph """
+        A program is served the checked tools its library carries, a tool can be built \
+        fresh in the checkout, findings are accepted in a file bound to its digest, \
+        every library pin moves to its newest release, and 46 fixes land.
+        """
+    includes absolute-request-path accept-site action-finding-accept \
+            archive-link-escape betterleaks-ignore-partial carries-library \
+            cfg-gated-use-and-negated-compound cloud-run-secret-argv \
+            committed-tests-dir-and-name-classes coverage-non-utf8 \
+            deploy-credentials-by-name deploy-interrupt dirs-batches exit-findings-per-task \
+            format-verdicts-opt-in gcloud-run-key-file generator-variable-outputs \
+            git-patterns guard-below-top hook-first-commit hook-merge-head-ancestors \
+            install-probe-reason json-test-output jsonc-manifests kubeconfig-cluster-clients \
+            kubeconfig-run-actions library-pins-newest lines-test-sections \
+            lock-aligned-bytes node-install-probe-pnpm12-forms owned-file-values \
+            owned-file-writes pin-sources-fail-closed plan-run-arguments prerelease-versions \
+            provide-build range-pins-prefer-installed recipe-unit-inputs \
+            refs-uncommitted-records release-record-merged-in release-two-routes \
+            rule-outside run-secret-exposure rust-test-child-stderr \
+            rust-test-failure-located scan-history-config secret-source-per-name \
+            serve-carried-tools serve-check-metadata shim-tool-own-executables spill-bounded \
+            store-gc-keeps-locked store-shared-entries test-changed-paths tool-range-pins \
+            tool-staging-per-writer tool-via-cycle-and-lock tools-exec-caller-variables \
+            tools-probe-names undated-release-record unit-aliases webprobe-browser-library \
+            widened-test-filter work-project-own-cache
+    section added {
+        item "Accept an action's findings in a file bound to its SHA-256" \
+                covers=action-finding-accept
+        item "benches/, __tests__/ and Deno's test.ts are committed test code" \
+                covers=committed-tests-dir-and-name-classes
+        item "Key a recipe by a unit's closure and check what its build read" \
+                covers=recipe-unit-inputs
+        item "Let a rule forbid the dependencies outside the map" covers=rule-outside
+        item "Provide a tool built fresh in the checkout by a build action" \
+                covers=provide-build
+        item "Reach a program's carried library from a map with carries-library" \
+                covers=carries-library
+        item "Read a lines test's output section, and stop a lines parser at a line" \
+                covers=lines-test-sections
+        item "Resolve a stack's bindings by the aliases a unit declares" \
+                covers=unit-aliases
+        item "Serve a program the checked tools its carried library declares" \
+                covers=serve-carried-tools
+        item "Take webprobe's browsers from the store with the webprobe library" \
+                covers=webprobe-browser-library
+    }
+    section changed {
+        item "A shim keeps the caller's cache variables, build flags and module paths" \
+                covers=tools-exec-caller-variables
+        item "Check served files by their inode and times, and verify whole copies" \
+                covers=serve-check-metadata
+        item "Fail a tool whose map-written pin sources yield no version" \
+                covers=pin-sources-fail-closed
+        item "Move every library tool's default and pin to its newest release" \
+                covers=library-pins-newest
+        item "Resolve a map's range pin to the newest version the store holds" \
+                covers=range-pins-prefer-installed
+        item "Run every format check fresh unless --remember-format asks" \
+                covers=format-verdicts-opt-in
+        item "Share a map's download-only tool entries by their downloads' digests" \
+                covers=store-shared-entries
+    }
+    section fixed {
+        item "A fn after a gated use or under not(all(test, ...)) is no test code" \
+                covers=cfg-gated-use-and-negated-compound
+        item "Build each work project in a cache directory of its own" \
+                covers=work-project-own-cache
+        item "Cloud Run deploy no longer refuses its own arguments" \
+                covers=cloud-run-secret-argv
+        item "Count each task's exit failure as a finding of its own" \
+                covers=exit-findings-per-task
+        item "Deploy actions declare their logins' credentials by name" \
+                covers=deploy-credentials-by-name
+        item "End a deploy form's processes and release its secrets on an interrupt" \
+                covers=deploy-interrupt
+        item "Every kubernetes cluster client receives an exported KUBECONFIG" \
+                covers=kubeconfig-cluster-clients
+        item "Fail a broken ref in a record no commit has added yet" \
+                covers=refs-uncommitted-records
+        item "Filter a widened test task's findings other than failed tests" \
+                covers=widened-test-filter
+        item "gcloud runs receive a key-file login" covers=gcloud-run-key-file
+        item "Guard the tree of a map below the top of its git work tree" \
+                covers=guard-below-top
+        item "Hold betterleaks' ignore file when a few files are checked" \
+                covers=betterleaks-ignore-partial
+        item "Keep a release published when a merge brings its record in unchanged" \
+                covers=release-record-merged-in
+        item "Keep a tool's own executables to its root when shims run them" \
+                covers=shim-tool-own-executables
+        item "Keep action secrets from output adapters, and mask what redaction missed" \
+                covers=run-secret-exposure
+        item "Keep an owned file's permissions when relmap writes it again" \
+                covers=owned-file-writes
+        item "Keep large whole floats floats, and pair only real surrogates" \
+                covers=owned-file-values
+        item "Keep the entries the local lock records when store gc collects by age" \
+                covers=store-gc-keeps-locked
+        item "kubectl and helm runs receive an exported KUBECONFIG" \
+                covers=kubeconfig-run-actions
+        item "Leave a probe's program to the tool a probing tool needs" \
+                covers=tools-probe-names
+        item "Let a repository's first commit through pre-commit" \
+                covers=hook-first-commit
+        item "Own the outputs a generator's variable names, however they are spelled" \
+                covers=generator-variable-outputs
+        item "Place a failed libtest test where it panicked, with its output" \
+                covers=rust-test-failure-located
+        item "plan run takes the action's arguments after --, as run does" \
+                covers=plan-run-arguments
+        item "Point an acceptance's diagnostics at the line that writes it" \
+                covers=accept-site
+        item "Read a path or subject that is not UTF-8 in coverage" \
+                covers=coverage-non-utf8
+        item "Read a release reached through both base and promotes as no cycle" \
+                covers=release-two-routes
+        item "Read every value of a JSON stream, and a failed test build as no tests" \
+                covers=json-test-output
+        item "Read JSONC manifests with block comments and trailing commas" \
+                covers=jsonc-manifests
+        item "Read no cargo error from what a test binary or its children write" \
+                covers=rust-test-child-stderr
+        item "Read test --changed paths whole and unmerged paths as changed" \
+                covers=test-changed-paths
+        item "Read the history scan's diffs the same under any git configuration" \
+                covers=scan-history-config
+        item "Read the lockfile forms pnpm 12 writes in node.install's probe" \
+                covers=node-install-probe-pnpm12-forms
+        item "Refuse a bin run through its own tool, and a lock that does not read" \
+                covers=tool-via-cycle-and-lock
+        item "Refuse an archive link that leaves its store entry through another link" \
+                covers=archive-link-escape
+        item "Report a release record filed above any day directory" \
+                covers=undated-release-record
+        item "Resolve whole-version range pins, and keep pre-releases out of wildcards" \
+                covers=tool-range-pins
+        item "Run a secret source once for each secret it is asked for by name" \
+                covers=secret-source-per-name
+        item "Say why an install's probe still fails after the install" \
+                covers=install-probe-reason
+        item "Scope a nested .gitattributes to its directory, read braces as git does" \
+                covers=git-patterns
+        item "Spell and continue pre-release versions part by part" \
+                covers=prerelease-versions
+        item "Split an action's {dirs} into batches as its {files} are" \
+                covers=dirs-batches
+        item "Stage tool downloads and version listings under a name of each writer" \
+                covers=tool-staging-per-writer
+        item "Store no more of a spilled stream than is read back" covers=spill-bounded
+        item "Take a merged head's commits as ancestors in the pre-commit hook" \
+                covers=hook-merge-head-ancestors
+        item "Take an absolute request path that lies inside the repository" \
+                covers=absolute-request-path
+    }
+    sealed at="25ac31e48480d7a4dfbd695b327f654fc689ce97"
+}
