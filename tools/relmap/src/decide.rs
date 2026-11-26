@@ -429,6 +429,8 @@ pub(crate) fn evaluate<'s>(session: &'s Session<'_>, args: &Args) -> Result<Eval
 /// The branch's history as decide asks it: each cited release
 /// record's release commit, and what landed after each.
 struct Released {
+    /// The repository root, for what is asked of a commit later.
+    root: std::path::PathBuf,
     /// The release commit of each record, by its path from the root.
     commits: BTreeMap<String, String>,
     /// The commits HEAD reaches that each release commit does not.
@@ -464,7 +466,14 @@ impl Released {
             probes.push(probe);
             after.insert(commit.clone(), found);
         }
-        Ok((Self { commits, after }, probes))
+        Ok((
+            Self {
+                root: root.to_path_buf(),
+                commits,
+                after,
+            },
+            probes,
+        ))
     }
 }
 
@@ -487,6 +496,38 @@ impl release_model::decide::History for Released {
             .get(at)
             .is_none_or(|after| !after.contains(commit))
     }
+
+    fn unchanged_between(&self, release: &str, tagged: &str, at: &str) -> bool {
+        unchanged_between(&self.root, release, tagged, at)
+    }
+}
+
+/// Whether a release record (its path from the root) is the same at
+/// `tagged` as at `at`, `tagged` being one of its ancestors: the git
+/// object of its file, or of its directory in the directory form.
+pub(crate) fn unchanged_between(root: &Path, release: &str, tagged: &str, at: &str) -> bool {
+    let quiet = |args: &[&str]| {
+        crate::git::command(root)
+            .args(args)
+            .stdin(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .output()
+            .ok()
+            .filter(|done| done.status.success())
+    };
+    let path = written(release);
+    let object = |commit: &str| {
+        quiet(&[
+            "rev-parse",
+            "--verify",
+            "--quiet",
+            &format!("{commit}:{path}"),
+        ])
+        .map(|done| String::from_utf8_lossy(&done.stdout).trim().to_owned())
+        .filter(|object| !object.is_empty())
+    };
+    quiet(&["merge-base", "--is-ancestor", tagged, at]).is_some()
+        && object(tagged).is_some_and(|object_at_tag| object(at) == Some(object_at_tag))
 }
 
 /// Why the remote's tags could not be read; it always names the

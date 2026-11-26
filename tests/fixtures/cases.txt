@@ -3762,6 +3762,23 @@ case decide-tag-moved
     exit 1
     stdout decision tern stable error tag-moved version 0.3.0 tag tern-v0.3.0 expected c0ffee0000000000000000000000000000000006 found c0ffee0000000000000000000000000000000003
 
+# A merge pushed as main whose first parent is a side branch, and its
+# second main, brings tern 0.3.0's record in as it stood: the newest
+# first-parent commit that touched the record is the merge, yet the
+# record is the one the tag's commit (the seal in 0006) holds. The
+# release did not move: it stays published at its tag.
+case decide-tag-record-merged-in
+    kind relmap
+    fixture tern
+    layer valid/decide-tag-merged
+    in-history
+    remote-tags fixtures/tags.txt
+    run decide --branch main
+    exit 1
+    stdout decision tern stable published 0.3.0 tag tern-v0.3.0
+    stdout build-commit c0ffee0000000000000000000000000000000006
+    stdout-lacks tag-moved
+
 # A published tag whose annotation is not the version's identity: the
 # released contents were edited afterwards.
 case decide-published-version-changed
