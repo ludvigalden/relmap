@@ -216,9 +216,10 @@ NAME.TOOL` are a carried tool's. `vet map` refuses (`RELMAP-RUN046`)
 ## Verified
 
 - The fixture cases `serve-*`, `run-env-relmap-store` and
-  `changelog-staged-ref-*` in `tests/fixtures/cases.txt`, over
-  `tests/fixtures/run/serve/`: each rule of A1 to A7, failing on the
-  relmap before the change and passing after.
+  `changelog-staged-ref-*` in the case files `run-serve.kdl`,
+  `run-misc-2.kdl` and `tern-list.kdl` under `tests/fixtures/cases/`,
+  over `tests/fixtures/run/serve/`: each rule of A1 to A7, failing on
+  the relmap before the change and passing after.
 - A real run on this host, in a scratch store: a carried library built
   from webprobe 0.2.0's `browsers.manifest.json` served lightpanda 1.0.4
   and Chrome for Testing 156.0.8078.73 for linux-x64, and a wrong
