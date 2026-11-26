@@ -737,7 +737,15 @@ fn tags(
                 continue;
             }
             match touched.get(&crate::decide::written(&candidate.release)) {
-                Some(expected) if expected != peeled => {
+                Some(expected)
+                    if expected != peeled
+                        && !crate::decide::unchanged_between(
+                            root,
+                            &candidate.release,
+                            peeled,
+                            expected,
+                        ) =>
+                {
                     candidate.tagged = Tagged::Failed(judge::TAG_MOVED);
                 }
                 // Where the release was made cannot be read: the tag

@@ -1,5 +1,85 @@
 # Changelog
 
+## 0.7.0 (2026-11-26)
+
+Served and built tools, accepts, newest pins
+
+A program is served the checked tools its library carries, a tool can be built
+fresh in the checkout, findings are accepted in a file bound to its digest,
+every library pin moves to its newest release, and 46 fixes land.
+
+### Added
+
+- Accept an action's findings in a file bound to its SHA-256
+- benches/, __tests__/ and Deno's test.ts are committed test code
+- Key a recipe by a unit's closure and check what its build read
+- Let a rule forbid the dependencies outside the map
+- Provide a tool built fresh in the checkout by a build action
+- Reach a program's carried library from a map with carries-library
+- Read a lines test's output section, and stop a lines parser at a line
+- Resolve a stack's bindings by the aliases a unit declares
+- Serve a program the checked tools its carried library declares
+- Take webprobe's browsers from the store with the webprobe library
+
+### Changed
+
+- A shim keeps the caller's cache variables, build flags and module paths
+- Check served files by their inode and times, and verify whole copies
+- Fail a tool whose map-written pin sources yield no version
+- Move every library tool's default and pin to its newest release
+- Resolve a map's range pin to the newest version the store holds
+- Run every format check fresh unless --remember-format asks
+- Share a map's download-only tool entries by their downloads' digests
+
+### Fixed
+
+- A fn after a gated use or under not(all(test, ...)) is no test code
+- Build each work project in a cache directory of its own
+- Cloud Run deploy no longer refuses its own arguments
+- Count each task's exit failure as a finding of its own
+- Deploy actions declare their logins' credentials by name
+- End a deploy form's processes and release its secrets on an interrupt
+- Every kubernetes cluster client receives an exported KUBECONFIG
+- Fail a broken ref in a record no commit has added yet
+- Filter a widened test task's findings other than failed tests
+- gcloud runs receive a key-file login
+- Guard the tree of a map below the top of its git work tree
+- Hold betterleaks' ignore file when a few files are checked
+- Keep a release published when a merge brings its record in unchanged
+- Keep a tool's own executables to its root when shims run them
+- Keep action secrets from output adapters, and mask what redaction missed
+- Keep an owned file's permissions when relmap writes it again
+- Keep large whole floats floats, and pair only real surrogates
+- Keep the entries the local lock records when store gc collects by age
+- kubectl and helm runs receive an exported KUBECONFIG
+- Leave a probe's program to the tool a probing tool needs
+- Let a repository's first commit through pre-commit
+- Own the outputs a generator's variable names, however they are spelled
+- Place a failed libtest test where it panicked, with its output
+- plan run takes the action's arguments after --, as run does
+- Point an acceptance's diagnostics at the line that writes it
+- Read a path or subject that is not UTF-8 in coverage
+- Read a release reached through both base and promotes as no cycle
+- Read every value of a JSON stream, and a failed test build as no tests
+- Read JSONC manifests with block comments and trailing commas
+- Read no cargo error from what a test binary or its children write
+- Read test --changed paths whole and unmerged paths as changed
+- Read the history scan's diffs the same under any git configuration
+- Read the lockfile forms pnpm 12 writes in node.install's probe
+- Refuse a bin run through its own tool, and a lock that does not read
+- Refuse an archive link that leaves its store entry through another link
+- Report a release record filed above any day directory
+- Resolve whole-version range pins, and keep pre-releases out of wildcards
+- Run a secret source once for each secret it is asked for by name
+- Say why an install's probe still fails after the install
+- Scope a nested .gitattributes to its directory, read braces as git does
+- Spell and continue pre-release versions part by part
+- Split an action's {dirs} into batches as its {files} are
+- Stage tool downloads and version listings under a name of each writer
+- Store no more of a spilled stream than is read back
+- Take a merged head's commits as ancestors in the pre-commit hook
+- Take an absolute request path that lies inside the repository
+
 ## 0.6.0 (2026-11-24)
 
 Identities bounded by history, KDL formatting
@@ -71,19 +151,9 @@ as crates, and rust.check type-checks for another target triple.
 
 Deployments, commit policy, tools outside runs
 
-relmap deploy rolls published releases out to environments, decide publishes
-each sealed release at its release commit, a commit policy judges messages and
-identities before and after committing, and the tools a map needs install
-outside its runs.
-
-### Breaking
-
 - Deploy published releases to environments with relmap deploy
 - Publish each sealed release at its release commit
 - Name each target's settings and object keys; answer published releases
-
-### Added
-
 - Check a message and identities before committing, and state the policy
 - Subject forms, trailer rules and identity lists in the commit policy
 - A commit policy's floor, open types, and lowercase and period rules
@@ -98,15 +168,9 @@ outside its runs.
 - Give a secret source its main argument right after its name
 - Let tools doctor take tool names, as tools install does
 - Install and report the tools a map needs outside its runs
-
-### Changed
-
 - Judge a tool's findings exit by the findings relmap read
 - Install the hooks beside a shared core.hooksPath
 - Scan merge resolutions, and skip text files over 500 KiB
-
-### Fixed
-
 - Read zone-less and unstamped answers in the cloud deploy probes
 - Read the worker probe's messages in full; create namespaces in helm deploys
 - Keep the built-in library when sources.kdl names no relmap source

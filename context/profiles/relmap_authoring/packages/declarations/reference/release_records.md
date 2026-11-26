@@ -104,7 +104,12 @@ first-parent history that touched its record (in the directory form,
 anything under its directory): usually the commit that sealed it, a
 later fix of the record before publication, or the merge that brought
 it in. `relmap decide` builds the release at that commit, and its tag
-must name it.
+must name it, or an ancestor of it whose record is the same file (in
+the directory form, the same directory): a later commit of the
+first-parent history that only brought the record in as it stood, such
+as a merge pushed as the branch whose other parent held it, does not
+move a published release. Any other tag is `tag-moved`
+(`RELMAP-DEP017`), for `decide` and for a deployment alike.
 
 ## Notes files
 
