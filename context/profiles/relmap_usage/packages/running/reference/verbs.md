@@ -504,8 +504,10 @@ A release is built at its release commit: the newest commit of the
 branch's first-parent history (HEAD's) that touched the release record
 (its directory, in the directory form). It is the commit that sealed
 the record, or a later fix of it; on a merge, the merge commit, so
-release commits, and the tags that must name them, are read on the
-history of the branch that publishes. `decide` judges a release at its
+release commits are read on the history of the branch that publishes.
+A published release's tag names that commit or an ancestor of it whose
+record is the same file (or directory): a merge that brought the record
+in as it stood does not move the release. `decide` judges a release at its
 release commit, and work that landed after it never blocks it. It is
 `error` instead of `release` when that commit holds uncovered commits
 that reach the line (`uncovered-commits`, with `version`, `tag` and
