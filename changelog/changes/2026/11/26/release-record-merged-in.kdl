@@ -1,0 +1,17 @@
+change release-record-merged-in {
+    summary "Keep a release published when a merge brings its record in unchanged"
+    category fixed
+    impact public
+    touches "context" "pkg/rs/release-model" "tools/relmap"
+    commit "1e2b5a71961c40691e4bd2cd816131ccf1f3615b"
+    detail """
+        decide and a deployment took a release's commit to be the newest commit of the \
+        first-parent history that touched its record, and called its tag moved \
+        (tag-moved, RELMAP-DEP017) whenever the tag named another. A merge pushed as \
+        the branch whose first parent is a side branch and whose second held the \
+        release touches the record without changing it, so a published release read as \
+        moved and every later release run failed in its plan. A tag that names an \
+        ancestor holding the record as it stands, the same file or directory, now \
+        counts as the release's.
+        """
+}
