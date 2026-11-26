@@ -1,8 +1,17 @@
 change fixture-cut-mutation-cases {
-    summary "Restore the fixture cases a mutation spot-check of the cut suite missed"
+    summary """
+        Restore the fixture cases a mutation spot-check of the cut suite missed
+        """
     category internal
     impact internal
     touches "@repo"
     commit "5bcea6ab32a3ccf244296573b974a2dee227bd0b"
-    detail "Eight source mutations that the pre-cut fixture suite killed passed the cut one: a SARIF note's severity, a decision's pending count and its at-head flag, a build action's fix form, a roots pattern with two stars, a commit subject's trailing space, a script's interpreter line and a signal's exit. The cases that caught them are back, seven cases and one parser row, so the suite runs 819 units."
+    detail """
+        Eight source mutations that the pre-cut fixture suite killed passed the cut \
+        one: a SARIF note's severity, a decision's pending count and its at-head flag, \
+        a build action's fix form, a roots pattern with two stars, a commit subject's \
+        trailing space, a script's interpreter line and a signal's exit. The cases \
+        that caught them are back, seven cases and one parser row, so the suite runs \
+        819 units.
+        """
 }

@@ -4,5 +4,14 @@ change fixture-suite-cut {
     impact internal
     touches "@repo"
     commit "7bebcac5e4ad1d7503b6af457df1981b284e5ffa"
-    detail "The fixture cases went from 2,591 to 811 units in 96 group files, and every diagnostic code, verb, output view, exit and expectation kind keeps a witness. Read-only cases of one setup in the decision fixture fold into scenario cases that report each check; a table holds the parser samples that share a setup, one row per parser; one scenario imports every library and checks that the map vets, lists and plans without a fault. The scan's disables name only the case file that still plants the shapes it refuses, and accept the commit that introduced the other."
+    detail """
+        The fixture cases went from 2,591 to 811 units in 96 group files, and every \
+        diagnostic code, verb, output view, exit and expectation kind keeps a witness. \
+        Read-only cases of one setup in the decision fixture fold into scenario cases \
+        that report each check; a table holds the parser samples that share a setup, \
+        one row per parser; one scenario imports every library and checks that the map \
+        vets, lists and plans without a fault. The scan's disables name only the case \
+        file that still plants the shapes it refuses, and accept the commit that \
+        introduced the other.
+        """
 }

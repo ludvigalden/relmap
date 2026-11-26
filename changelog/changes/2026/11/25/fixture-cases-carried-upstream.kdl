@@ -4,5 +4,12 @@ change fixture-cases-carried-upstream {
     impact internal
     touches "@repo"
     commit "1c341c24c6785650150617ca1dab0b54ca04cbc2"
-    detail "The cases main added to the old case manifest while the conversion was under way are case files now: 205 new cases, 24 cases whose fields changed and one removed. The new cases keep their names and lie beside their neighbours, or in a group file of their own where their fixture had none, and the cases the cut had dropped but main had changed are back in their changed form, so the suite runs 1075 named cases in 104 groups."
+    detail """
+        The cases main added to the old case manifest while the conversion was under \
+        way are case files now: 205 new cases, 24 cases whose fields changed and one \
+        removed. The new cases keep their names and lie beside their neighbours, or in \
+        a group file of their own where their fixture had none, and the cases the cut \
+        had dropped but main had changed are back in their changed form, so the suite \
+        runs 1075 named cases in 104 groups.
+        """
 }

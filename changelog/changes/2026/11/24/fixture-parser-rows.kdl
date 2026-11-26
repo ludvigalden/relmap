@@ -4,5 +4,12 @@ change fixture-parser-rows {
     impact internal
     touches "@repo"
     commit "c7c1ab0c38eaa28a4ab3b6eb80ef050f91526163"
-    detail "A fixture table row can now give the options before the action, the arguments after it, the programs the stub links and the recordings it replays, and a command word that is a placeholder by itself spells as several words or none. Each library's parser samples that share a setup are rows of one table, 79 rows in 21 tables, so a parser's witness is one line; the suite still runs 811 units and asserts the same diagnostic codes."
+    detail """
+        A fixture table row can now give the options before the action, the arguments \
+        after it, the programs the stub links and the recordings it replays, and a \
+        command word that is a placeholder by itself spells as several words or none. \
+        Each library's parser samples that share a setup are rows of one table, 79 \
+        rows in 21 tables, so a parser's witness is one line; the suite still runs 811 \
+        units and asserts the same diagnostic codes.
+        """
 }

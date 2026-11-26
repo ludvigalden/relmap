@@ -250,14 +250,16 @@ repo relmap {
         on repo
         inputs "pkg/kdl/schemas/cases/**"
         outputs "pkg/rs/cases-kdl/**"
-        check "kdlith" "gen" "schema" "--check" "--out" "pkg/rs/cases-kdl" "--crate" "cases-kdl" "--kdlith-workspace" "pkg/kdl/schemas/cases/root.kdl" {
+        check "kdlith" "gen" "schema" "--check" "--out" "pkg/rs/cases-kdl" "--crate" \
+                "cases-kdl" "--kdlith-workspace" "pkg/kdl/schemas/cases/root.kdl" {
             ok 0
             findings 1
             stream stderr
-            parse relmap.drift path="pkg/rs/cases-kdl/{path}" severity=error fixable=#true
+            parse relmap.drift severity=error fixable=#true path="pkg/rs/cases-kdl/{path}"
             parse relmap.diagnostics
         }
-        run "kdlith" "gen" "schema" "--out" "pkg/rs/cases-kdl" "--crate" "cases-kdl" "--kdlith-workspace" "pkg/kdl/schemas/cases/root.kdl"
+        run "kdlith" "gen" "schema" "--out" "pkg/rs/cases-kdl" "--crate" "cases-kdl" \
+                "--kdlith-workspace" "pkg/kdl/schemas/cases/root.kdl"
     }
 
     // ---- relmap on itself -----------------------------------------------------

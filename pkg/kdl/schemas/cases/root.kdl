@@ -14,7 +14,7 @@ schema cases version="0" {
     types {
         // A case, check, table or row name.
         string Name {
-            pattern #"[a-z0-9]+(?:[.-][a-z0-9]+)*"#
+            pattern "[a-z0-9]+(?:[.-][a-z0-9]+)*"
         }
         string Text {
             min-length 1
@@ -25,13 +25,13 @@ schema cases version="0" {
             min-length 1
         }
         string Code {
-            pattern #"[A-Z]+-[A-Z]+[0-9]+"#
+            pattern "[A-Z]+-[A-Z]+[0-9]+"
         }
         string EnvName {
-            pattern #"[A-Za-z_][A-Za-z0-9_]*"#
+            pattern "[A-Za-z_][A-Za-z0-9_]*"
         }
         string Hash {
-            pattern #"[0-9a-f]{40}"#
+            pattern "[0-9a-f]{40}"
         }
         enum Kind {
             member relmap description="The relmap binary"
@@ -631,7 +631,9 @@ schema cases version="0" {
 
     // ---- expectations ---------------------------------------------------
 
-    group expectations exit stdout stderr stdout-lacks stderr-lacks errors absent json json-fixture stdout-bytes json-at written records file-holds file-lacks no-file no-files-below overlap
+    group expectations exit stdout stderr stdout-lacks stderr-lacks errors absent \
+            json json-fixture stdout-bytes json-at written records file-holds file-lacks \
+            no-file no-files-below overlap
 
     node exit type=ExitCode {
         parents group=expecting
