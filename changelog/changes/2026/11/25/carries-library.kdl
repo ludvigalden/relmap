@@ -2,8 +2,8 @@ change carries-library {
     summary "Reach a program's carried library from a map with carries-library"
     category added
     impact public
-    touches "context" "pkg/rs/map-kdl" "pkg/rs/run-model" "pkg/rs/tool-store" \
-            "tools/relmap"
+    touches "context" "input:library" "pkg/rs/map-kdl" "pkg/rs/run-model" \
+            "pkg/rs/tool-store" "tools/relmap"
     commit "097da5b0197db8c2fd2e74932e595e8862ec3bd1"
     detail """
         carries-library "ARG"... profile=NAME on a tool (or a configure of it) makes \

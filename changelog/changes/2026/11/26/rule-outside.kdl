@@ -2,7 +2,8 @@ change rule-outside {
     summary "Let a rule forbid the dependencies outside the map"
     category added
     impact public
-    touches "context" "pkg/rs/map-kdl" "pkg/rs/map-model" "tools/relmap"
+    touches "context" "input:library" "pkg/rs/map-kdl" "pkg/rs/map-model" \
+            "tools/relmap"
     commit "dad36fcc22691aa483868c6d00b89b8721664aa6"
     detail """
         A rule's forbid, allow and any take outside PATTERN..., which selects the \
