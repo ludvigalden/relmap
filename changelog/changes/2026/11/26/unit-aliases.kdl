@@ -2,8 +2,8 @@ change unit-aliases {
     summary "Resolve a stack's bindings by the aliases a unit declares"
     category added
     impact public
-    touches "context" "pkg/rs/diagnostics" "pkg/rs/map-kdl" "pkg/rs/map-model" \
-            "tools/relmap"
+    touches "context" "input:library" "pkg/rs/diagnostics" "pkg/rs/map-kdl" \
+            "pkg/rs/map-model" "tools/relmap"
     commit "a6f1eb79f9496346b0c63e294a56f2ff33e0b879"
     detail """
         A unit override may declare alias NAME..., the further names the unit is \
