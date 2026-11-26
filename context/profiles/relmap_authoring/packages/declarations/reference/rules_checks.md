@@ -53,8 +53,8 @@ repo demo {
   selects no such dependency. Only a rule whose `forbid` holds an
   `outside` term judges them, so every other rule, an `allow`-only one
   included, judges units alone;
-- `names PATTERN...` in an `allow` limits it to the names an import
-  takes (below);
+- `subpath PATTERN...` in an `allow` limits it to the entry points an
+  import names, and `names PATTERN...` to the names it takes (below);
 - inputs are passed through on a path and never selected;
 - a violation is an error, `RELMAP-RULE001`, reported once per pair of
   units with the shortest such path, each edge written with its kind:
@@ -90,6 +90,60 @@ repo demo {
 error[RELMAP-RULE001]: rule containers-in-repository: containers/render reaches github.com/acme/queue, which is outside the map, along containers/render -build-> github.com/acme/queue, which the rule forbids (a container depends only on pkg/go and the standard library)
 ```
 
+## Rules over the entry points an import names
+
+`subpath PATTERN...` in a rule's `allow` makes the allow hold for a
+unit only while every import of that unit names one of its entry
+points a pattern matches, `*` standing for any run of characters. It
+limits an allow by where the allowed names live rather than by what
+they are called: a package that keeps its event types at their own
+entry point is allowed for them alone, and an event type added there
+needs no edit of the map. It is a term of the `allow` itself, never of
+a `forbid`, a `from` or an `any`, and at most one:
+
+```kdl
+repo demo {
+    rule meetings-notify-events {
+        reason "a service takes another service's -common only for its events"
+        from {
+            under "services/meetings"
+        }
+        forbid {
+            under "pkg/es/contracts/notify/common"
+        }
+        allow {
+            subpath "events" "events/*"
+        }
+    }
+}
+```
+
+- An import's subpath is its specifier past the package name in
+  TypeScript and JavaScript (`@demo/notify-common/events` is at
+  `events`), and its import path past the module's in Go
+  (`github.com/demo/billing/events` in the module
+  `github.com/demo/billing` is at `events`). An import of the package
+  or module itself is at `.`. Patterns are written without a leading
+  `./`.
+- A relative import into the package's files, a Rust `use` (only its
+  crate is read) and a file that cannot be read name no subpath, and
+  the allow does not hold for them.
+- Whatever names an import takes, its subpath alone decides: a
+  namespace import of an allowed entry point passes. relmap does not
+  read which files an entry point exports, so the subpath is only as
+  strict as the package's own `exports` or package layout.
+- The imports judged, and the units that cannot be judged, are as for
+  `names` below. With `names` beside it, every import must pass both.
+- `subpath` with no pattern is an error, `RELMAP-MAP025`, and allows no
+  import.
+
+Each import at a subpath the list does not allow is a violation,
+`RELMAP-RULE001`, at the rule:
+
+```text
+error[RELMAP-RULE001]: rule meetings-notify-events: services/meetings reaches pkg/es/contracts/notify/common along services/meetings -build-> pkg/es/contracts/notify/common, and services/meetings/src/send.ts:2:34 imports it at subpath operations, which the rule allows only for the subpaths events events/* (a service takes another service's -common only for its events)
+```
+
 ## Rules over the names an import takes
 
 `names PATTERN...` in a rule's `allow` makes the allow hold for a unit
@@ -97,7 +151,10 @@ only while every import of that unit takes names a pattern matches,
 `*` standing for any run of characters. With `type-only=#true`, each
 name must also be imported as a type. It is a term of the `allow`
 itself, never of a `forbid`, a `from` or an `any`, and at most one;
-with no `under` term the allow selects every unit `forbid` selects:
+with no `under` term the allow selects every unit `forbid` selects.
+Where the package can keep the allowed names at an entry point of
+their own, `subpath` says the same without a list to keep in step with
+the package; `names` is for a package that cannot be split:
 
 ```kdl
 repo demo {

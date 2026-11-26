@@ -169,6 +169,9 @@ codes! {
     /// A rule's allow lists `names` with no pattern.
     NAMES_EMPTY = "RELMAP-MAP024", "names-empty", Error,
         "rule <name>: its allow lists names with no pattern, so it allows no import; list the names an import may take";
+    /// A rule's allow lists `subpath` with no pattern.
+    SUBPATH_EMPTY = "RELMAP-MAP025", "subpath-empty", Error,
+        "rule <name>: its allow lists subpath with no pattern, so it allows no import; list the subpaths an import may name";
     /// A unit reference names no component, or a part path no file.
     UNKNOWN_UNIT = "RELMAP-LINK001", "unknown-unit", Error,
         "<what> names unit \"<path>\", which the map does not hold";

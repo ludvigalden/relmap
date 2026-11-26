@@ -84,7 +84,7 @@ case invalid-rule-names-unread {
     run "vet" "map"
     exit 1
     errors "RELMAP-RULE001"
-    stderr "along services/meetings -build-> pkg/es/types -build-> pkg/es/contracts/notify/common, and no file of pkg/es/types has its imports read, so the names it takes from it cannot be judged; the rule allows it only for the names MessageDelivered Message*ed"
+    stderr "along services/meetings -build-> pkg/es/types -build-> pkg/es/contracts/notify/common, and no file of pkg/es/types has its imports read, so what it imports from it cannot be judged; the rule allows it only for the names MessageDelivered Message*ed"
 }
 
 // Every form that takes only listed names holds: type and value

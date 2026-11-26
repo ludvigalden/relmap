@@ -1,0 +1,10 @@
+{
+  "name": "@demo/notify-common",
+  "private": true,
+  "exports": {
+    ".": "./src/index.ts",
+    "./events": "./src/events/index.ts",
+    "./events/*": "./src/events/*.ts",
+    "./operations": "./src/operations/index.ts"
+  }
+}

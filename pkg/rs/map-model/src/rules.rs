@@ -1,11 +1,11 @@
-//! Dependency rules and the built-in checks over the graph. A rule is
-//! broken by any path from a `from` unit to a forbidden one, over its
-//! edge kinds, that avoids every `via` unit, or by an import taking a
-//! name its `names` does not list.
+//! Dependency rules and the built-in checks. A rule is broken by a
+//! path from a `from` unit to a forbidden one, over its edge kinds,
+//! avoiding every `via` unit, or by an import of an allowed unit past
+//! its `subpath` or `names`.
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
-use map_kdl::types::{CheckName, EdgeKind, Names, Rule, Selector};
+use map_kdl::types::{CheckName, EdgeKind, Names, Rule, Selector, Subpath};
 
 use crate::graph::INPUT_PREFIX;
 use crate::imports::{Take, Taken};
@@ -15,18 +15,28 @@ use crate::{Finding, Graph, Model, Site, glob};
 pub fn rules(model: &Model, graph: &Graph) -> Vec<Finding> {
     let mut findings = Vec::new();
     for declared in &model.rules {
-        if declared
-            .value
-            .allow
-            .as_ref()
+        let allow = declared.value.allow.as_ref();
+        let name = declared.value.name.as_str();
+        if allow
             .and_then(|allow| allow.names.as_ref())
             .is_some_and(|names| names.patterns.is_empty())
         {
             findings.push(Finding::new(
                 &diagnostics::NAMES_EMPTY,
                 format!(
-                    "rule {}: its allow lists names with no pattern, so it allows no import; list the names an import may take",
-                    declared.value.name.as_str()
+                    "rule {name}: its allow lists names with no pattern, so it allows no import; list the names an import may take"
+                ),
+                declared.site.clone(),
+            ));
+        }
+        if allow
+            .and_then(|allow| allow.subpath.as_ref())
+            .is_some_and(|subpath| subpath.patterns.is_empty())
+        {
+            findings.push(Finding::new(
+                &diagnostics::SUBPATH_EMPTY,
+                format!(
+                    "rule {name}: its allow lists subpath with no pattern, so it allows no import; list the subpaths an import may name"
                 ),
                 declared.site.clone(),
             ));
@@ -149,7 +159,7 @@ fn violations(rule: &Rule, graph: &Graph, report: &mut dyn FnMut(String)) {
             .as_ref()
             .is_some_and(|allow| selects(allow, unit))
     };
-    let names = rule.allow.as_ref().and_then(|allow| allow.names.as_ref());
+    let limits = rule.allow.as_ref().and_then(Limits::of);
     for from in graph
         .units()
         .filter(|unit| selectable(unit) && selects(&rule.from, unit))
@@ -175,8 +185,8 @@ fn violations(rule: &Rule, graph: &Graph, report: &mut dyn FnMut(String)) {
                     path(&came, from, to),
                     rule.reason.as_str()
                 ));
-            } else if let Some(names) = names {
-                taken(rule, names, graph, &next, from, &came, to, report);
+            } else if let Some(limits) = &limits {
+                taken(rule, limits, graph, &next, from, &came, to, report);
             }
         }
         if judges_outside {
@@ -243,13 +253,57 @@ fn unmapped(
     }
 }
 
-/// Report each name an import of `to` takes that `names` does not
-/// list, by `from` or a unit it reaches with an edge into `to`. A unit
-/// with no file whose imports are read cannot be judged.
+/// What an allow limits the imports of a unit it selects to: the
+/// subpaths they name, the names they take, or both.
+struct Limits<'a> {
+    subpath: Option<&'a Subpath>,
+    names: Option<&'a Names>,
+    /// The limits as a reader is told them: `the subpaths events and
+    /// the names Group*`.
+    listed: String,
+}
+
+impl<'a> Limits<'a> {
+    fn of(allow: &'a Selector) -> Option<Self> {
+        let subpath = allow.subpath.as_ref();
+        let names = allow.names.as_ref();
+        let listed = [
+            subpath.map(|subpath| match subpath.patterns.as_slice() {
+                [] => "no subpath".to_owned(),
+                patterns => format!("the subpaths {}", patterns.join(" ")),
+            }),
+            names.map(|names| {
+                format!(
+                    "the names {}{}",
+                    names.patterns.join(" "),
+                    if names.type_only == Some(true) {
+                        ", as types"
+                    } else {
+                        ""
+                    }
+                )
+            }),
+        ]
+        .into_iter()
+        .flatten()
+        .collect::<Vec<_>>()
+        .join(" and ");
+        (subpath.is_some() || names.is_some()).then_some(Self {
+            subpath,
+            names,
+            listed,
+        })
+    }
+}
+
+/// Report each import of `to`, by `from` or a unit it reaches with an
+/// edge into `to`, at a subpath or taking a name the allow's limits do
+/// not list. A unit with no file whose imports are read cannot be
+/// judged.
 #[allow(clippy::too_many_arguments)]
 fn taken(
     rule: &Rule,
-    names: &Names,
+    limits: &Limits,
     graph: &Graph,
     next: &BTreeMap<&str, Vec<(&str, &'static str)>>,
     from: &str,
@@ -257,12 +311,7 @@ fn taken(
     to: &str,
     report: &mut dyn FnMut(String),
 ) {
-    let type_only = names.type_only == Some(true);
-    let listed = format!(
-        "{}{}",
-        names.patterns.join(" "),
-        if type_only { ", as types" } else { "" }
-    );
+    let listed = &limits.listed;
     let imports = graph.imports.as_ref();
     let importers = std::iter::once(from).chain(came.keys().copied());
     for importer in importers.filter(|importer| *importer != to) {
@@ -282,12 +331,12 @@ fn taken(
             rule.name.as_str()
         );
         let suffix = format!(
-            "which the rule allows only for the names {listed} ({})",
+            "which the rule allows only for {listed} ({})",
             rule.reason.as_str()
         );
         if !imports.is_some_and(|imports| imports.read.contains(importer)) {
             report(format!(
-                "{prefix}, and no file of {importer} has its imports read, so the names it takes from it cannot be judged; the rule allows it only for the names {listed} ({})",
+                "{prefix}, and no file of {importer} has its imports read, so what it imports from it cannot be judged; the rule allows it only for {listed} ({})",
                 rule.reason.as_str()
             ));
             continue;
@@ -300,6 +349,23 @@ fn taken(
                 Some((line, column)) => format!("{}:{line}:{column}", take.file),
                 None => take.file.clone(),
             };
+            if let Some(subpath) = limits.subpath {
+                match &take.subpath {
+                    None => report(format!(
+                        "{prefix}, and {site} imports it without naming a subpath of it (a relative import, a Rust use and a file that cannot be read name none), {suffix}"
+                    )),
+                    Some(at) if !subpath.patterns.iter().any(|p| glob::matches(p, at)) => {
+                        report(format!(
+                            "{prefix}, and {site} imports it at subpath {at}, {suffix}"
+                        ));
+                    }
+                    Some(_) => {}
+                }
+            }
+            let Some(names) = limits.names else {
+                continue;
+            };
+            let type_only = names.type_only == Some(true);
             match &take.taken {
                 Taken::Every {
                     form,

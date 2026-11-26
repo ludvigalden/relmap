@@ -40,6 +40,11 @@ pub(crate) struct Take {
     pub(crate) part: Option<String>,
     pub(crate) components: BTreeSet<String>,
     pub(crate) taken: Taken,
+    /// The entry point of the unit the import names: the specifier past
+    /// the package name, or the import path past the module's, `.` for
+    /// the root. None for an import that names none: a relative import,
+    /// a Rust `use`, a file that cannot be read.
+    pub(crate) subpath: Option<String>,
 }
 
 /// What one import takes from the unit it names.
@@ -101,13 +106,14 @@ pub(crate) fn read(
         imports
             .read
             .extend(placed.components.iter().chain(&placed.part).cloned());
-        let take = |at, unit, taken| Take {
+        let take = |at, unit, taken, subpath| Take {
             file: path.to_owned(),
             at,
             unit,
             part: placed.part.clone(),
             components: placed.components.clone(),
             taken,
+            subpath,
         };
         let text = match tree.text(path) {
             Ok(text) => text,
@@ -120,6 +126,7 @@ pub(crate) fn read(
                         form: "a file that cannot be read",
                         type_only: false,
                     },
+                    None,
                 ));
                 continue;
             }
@@ -131,7 +138,7 @@ pub(crate) fn read(
             taken,
         } in names(lang, &text)
         {
-            for unit in known.resolve(lang, &dimension, path, &name) {
+            for (unit, subpath) in known.resolve(lang, &dimension, path, &name) {
                 if placed.components.contains(&unit) {
                     continue;
                 }
@@ -139,6 +146,7 @@ pub(crate) fn read(
                     Some(position(&text, offset)),
                     Some(unit.clone()),
                     taken.clone(),
+                    subpath,
                 ));
                 if placed
                     .components
@@ -194,6 +202,15 @@ fn language(
                 .find(|lang| written_in(*lang, path))
                 .map(|lang| (lang, catalog.dimension(kind)))
         })
+}
+
+/// The entry point a specifier's remainder past its package names:
+/// `/events` is `events`, and nothing (or a lone `/`) the root, `.`.
+fn entry_point(rest: &str) -> String {
+    match rest.trim_matches('/') {
+        "" => ".".to_owned(),
+        inner => inner.to_owned(),
+    }
 }
 
 /// Whether the file at `path` is a source of `lang`, by its extension.
@@ -259,21 +276,31 @@ impl Known {
         self.ids.get(dimension).into_iter().flatten()
     }
 
-    /// The units an import of `name` in the file at `path` names.
-    fn resolve(&self, lang: Language, dimension: &str, path: &str, name: &str) -> Vec<String> {
+    /// The units an import of `name` in the file at `path` names, each
+    /// with the subpath it names of it, if any.
+    fn resolve(
+        &self,
+        lang: Language,
+        dimension: &str,
+        path: &str,
+        name: &str,
+    ) -> Vec<(String, Option<String>)> {
+        let at = |subpath: Option<String>| move |unit: &String| (unit.clone(), subpath.clone());
         match lang {
             // A crate is spelled in code with its package name's hyphens
-            // as underscores.
+            // as underscores. Only the crate of a `use` is read, so it
+            // names no subpath.
             Language::Rust => self
                 .named(dimension)
                 .filter(|(id, _)| id.replace('-', "_") == name)
-                .flat_map(|(_, units)| units.iter().cloned())
+                .flat_map(|(_, units)| units.iter().map(at(None)))
                 .collect(),
             Language::Ts => {
                 if name.starts_with("./") || name.starts_with("../") || name == "." || name == ".."
                 {
                     return relative(glob::parent(path), name)
                         .and_then(|target| self.holder(&target, dimension))
+                        .map(|unit| (unit, None))
                         .into_iter()
                         .collect();
                 }
@@ -289,9 +316,10 @@ impl Known {
                     Some(bare) => bare.to_owned(),
                     None => return Vec::new(),
                 };
+                let rest = &name[package.len()..];
                 self.named(dimension)
                     .filter(|(id, _)| **id == package)
-                    .flat_map(|(_, units)| units.iter().cloned())
+                    .flat_map(|(_, units)| units.iter().map(at(Some(entry_point(rest)))))
                     .collect()
             }
             // A package belongs to the module with the longest path that
@@ -310,7 +338,9 @@ impl Known {
                     .max();
                 self.named(dimension)
                     .filter(|(id, _)| within(id) && Some(id.len()) == longest)
-                    .flat_map(|(_, units)| units.iter().cloned())
+                    .flat_map(|(id, units)| {
+                        units.iter().map(at(Some(entry_point(&name[id.len()..]))))
+                    })
                     .collect()
             }
         }
