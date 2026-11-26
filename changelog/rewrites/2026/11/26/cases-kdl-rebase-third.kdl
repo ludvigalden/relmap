@@ -1,0 +1,22 @@
+rewrite cases-kdl-rebase-third mode=manual {
+    reason """
+        the fixture case conversion was rebased onto main a third time, which \
+        recreated its commits; pairs matched by subject and order
+        """
+    replace from="3ab99283ee8772cb914bee289d6210cd946e8185" \
+            to="93c8f517f2f3c1fb5fc010b516961ef742fc5c23" committed="2026-11-25T23:34:56Z"
+    replace from="6b43320d973f2677748000ac79bce8425bc5fe21" \
+            to="90b7070ae838e6d283762b594fdd40021ec9c138" committed="2026-11-25T23:34:56Z"
+    replace from="d39d7f33e384b90feb762fc4b5ca3e239d76c612" \
+            to="17bc34fd826cc40a261d181421f0be87a0305fdc" committed="2026-11-25T23:35:00Z"
+    replace from="b6944b65da62a5555a3160df5f001776a53d3d35" \
+            to="6ef17866c347bd30e0065527d874d7f6ccea8c12" committed="2026-11-25T23:35:05Z"
+    replace from="1838fa60acc0815823fe9f14d25ffc1f69c87886" \
+            to="6aba06b08ac5f20a4388268a31aebaa0eb3a315c" committed="2026-11-25T23:35:05Z"
+    replace from="4308587b51c41fdb9830b1493effb9dfa6e67414" \
+            to="71143ca7cb0d9952a44812e45b3b1ca1b825d03a" committed="2026-11-25T23:35:06Z"
+    replace from="b236686570c2b4ae9900da09aaae4c182e4838e5" \
+            to="816c49fb0e2470d22d211ecb3c23e422a246d5a0" committed="2026-11-25T23:35:06Z"
+    replace from="4b5889e8a0267d38b83920b15aa6f449e1a331ae" \
+            to="ba8dc6ddb663526417cc5c69f90adf72862d61f4" committed="2026-11-26T00:00:40Z"
+}
