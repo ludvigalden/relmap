@@ -109,7 +109,8 @@ fn within(root: &std::path::Path, absolute: &str) -> Option<String> {
 
 /// Resolves request paths, given relative to `cwd` (itself
 /// repository-relative), into a scope; one written absolute is read
-/// from `root` (see [`within`]).
+/// from `root`, as written or as its nearest existing ancestor
+/// resolves.
 ///
 /// `staged` is the hook's mode: a path that no longer exists (a staged
 /// deletion) or lies outside every area is kept: it still selects its
