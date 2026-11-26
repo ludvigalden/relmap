@@ -45,12 +45,47 @@ repo demo {
   and no `forbid` forbids every unit `allow` does not select;
 - `edges KIND...` scopes a rule to the paths over those edge kinds;
   without it every kind counts;
+- `outside PATTERN...` in a `forbid`, an `allow` or an `any` selects
+  the dependencies a manifest names that no unit of the map is known
+  by: a registry package, a module, a crate. With no pattern it
+  selects every one; with patterns, each name one matches, `*` standing
+  for any run of characters. It selects no unit, and an `under` term
+  selects no such dependency. Only a rule whose `forbid` holds an
+  `outside` term judges them, so every other rule, an `allow`-only one
+  included, judges units alone;
 - inputs are passed through on a path and never selected;
 - a violation is an error, `RELMAP-RULE001`, reported once per pair of
   units with the shortest such path, each edge written with its kind:
 
 ```text
 error[RELMAP-RULE001]: rule apps-via-client: apps/console reaches services/notify along apps/console -runtime-> services/notify, which the rule forbids (apps reach services only through the generated client)
+```
+
+A dependency outside the map is judged as a unit is: the rule is
+broken when the `from` unit, or a unit it reaches along a path the rule
+allows, names one its `forbid` selects and its `allow` does not, over
+the edge kind the manifest's inference gives it. It is reported once
+per pair, at the unit nearest the `from` unit whose manifest names it:
+
+```kdl
+repo demo {
+    rule containers-in-repository {
+        reason "a container depends only on pkg/go and the standard library"
+        from {
+            under "containers"
+        }
+        forbid {
+            outside
+        }
+        allow {
+            outside "golang.org/x/*"
+        }
+    }
+}
+```
+
+```text
+error[RELMAP-RULE001]: rule containers-in-repository: containers/render reaches github.com/acme/queue, which is outside the map, along containers/render -build-> github.com/acme/queue, which the rule forbids (a container depends only on pkg/go and the standard library)
 ```
 
 ## Built-in checks

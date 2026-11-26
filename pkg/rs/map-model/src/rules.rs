@@ -115,6 +115,9 @@ fn violations(rule: &Rule, graph: &Graph, report: &mut dyn FnMut(String)) {
     };
     let next = adjacency(graph, &kinds);
     let via: BTreeSet<&str> = rule.via.iter().map(String::as_str).collect();
+    // Only a rule whose `forbid` names `outside` judges the dependencies
+    // outside the map; every other rule judges units alone, as before.
+    let judges_outside = rule.forbid.as_ref().is_some_and(names_outside);
     let forbidden = |unit: &str| {
         selectable(unit)
             && !via.contains(unit)
@@ -152,6 +155,67 @@ fn violations(rule: &Rule, graph: &Graph, report: &mut dyn FnMut(String)) {
                 rule.reason.as_str()
             ));
         }
+        if judges_outside {
+            unmapped(rule, graph, &kinds, from, &came, report);
+        }
+    }
+}
+
+/// Report each dependency outside the map the rule forbids that a
+/// manifest of `from`, or of a unit it reaches, names over the rule's
+/// edge kinds: once per name, at the nearest such unit.
+fn unmapped(
+    rule: &Rule,
+    graph: &Graph,
+    kinds: &BTreeSet<String>,
+    from: &str,
+    came: &BTreeMap<&str, (&str, &str)>,
+    report: &mut dyn FnMut(String),
+) {
+    let steps = |unit: &str| {
+        let mut count = 0;
+        let mut at = unit;
+        while at != from {
+            at = came[at].0;
+            count += 1;
+        }
+        count
+    };
+    let mut nearest: BTreeMap<&str, (usize, &str, &str)> = BTreeMap::new();
+    for dependency in &graph.unmapped {
+        let unit = dependency.unit.as_str();
+        if !(unit == from || came.contains_key(unit)) || !kinds.contains(dependency.kind) {
+            continue;
+        }
+        let name = dependency.name.as_str();
+        let forbidden = rule
+            .forbid
+            .as_ref()
+            .is_some_and(|forbid| selects_outside(forbid, name))
+            && !rule
+                .allow
+                .as_ref()
+                .is_some_and(|allow| selects_outside(allow, name));
+        if !forbidden {
+            continue;
+        }
+        let candidate = (steps(unit), unit, dependency.kind);
+        nearest
+            .entry(name)
+            .and_modify(|kept| *kept = (*kept).min(candidate))
+            .or_insert(candidate);
+    }
+    for (name, (_, unit, kind)) in nearest {
+        let along = if unit == from {
+            from.to_owned()
+        } else {
+            path(came, from, unit)
+        };
+        report(format!(
+            "rule {}: {from} reaches {name}, which is outside the map, along {along} -{kind}-> {name}, which the rule forbids ({})",
+            rule.name.as_str(),
+            rule.reason.as_str()
+        ));
     }
 }
 
@@ -179,13 +243,58 @@ fn selectable(unit: &str) -> bool {
 }
 
 /// Whether a selector selects `unit`: every `under` term holds, and
-/// each `any` child holds one of its alternatives.
+/// each `any` child holds one of its alternatives. An `outside` term
+/// holds for no unit.
 fn selects(selector: &Selector, unit: &str) -> bool {
-    selector
-        .under
-        .iter()
-        .all(|root| glob::at_or_below(unit, root))
+    selector.outside.is_none()
+        && selector
+            .under
+            .iter()
+            .all(|root| glob::at_or_below(unit, root))
         && selector.any.iter().all(|branch| alternative(branch, unit))
+}
+
+/// Whether a selector, or any selector nested in it, has an `outside`
+/// term.
+fn names_outside(selector: &Selector) -> bool {
+    selector.outside.is_some() || selector.any.iter().any(names_outside)
+}
+
+/// Whether a selector selects the dependency outside the map named
+/// `name`: it names `outside` somewhere, every term holds (an `under`
+/// term holds for no such dependency), and each `any` child holds one
+/// of its alternatives.
+fn selects_outside(selector: &Selector, name: &str) -> bool {
+    names_outside(selector)
+        && selector.under.is_empty()
+        && selector
+            .outside
+            .as_ref()
+            .is_none_or(|term| outside_matches(&term.patterns, name))
+        && selector
+            .any
+            .iter()
+            .all(|branch| outside_alternative(branch, name))
+}
+
+/// Whether one of an `any` node's terms selects the dependency outside
+/// the map named `name`.
+fn outside_alternative(branch: &Selector, name: &str) -> bool {
+    branch
+        .outside
+        .as_ref()
+        .is_some_and(|term| outside_matches(&term.patterns, name))
+        || branch
+            .any
+            .iter()
+            .any(|nested| outside_alternative(nested, name))
+}
+
+/// Whether an `outside` term's patterns select `name`: every name when
+/// it lists none, else a name one pattern matches, `*` matching any run
+/// of characters.
+fn outside_matches(patterns: &[String], name: &str) -> bool {
+    patterns.is_empty() || patterns.iter().any(|pattern| glob::matches(pattern, name))
 }
 
 /// Whether one of an `any` node's terms selects `unit`.

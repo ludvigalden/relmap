@@ -141,6 +141,10 @@ pub struct Graph {
     /// What `check undeclared-import` found, read only when the map
     /// declares the check.
     pub(crate) imports: Option<Imports>,
+    /// The dependencies manifests name that no unit of the map is known
+    /// by, ordered by unit, name and kind: what a rule's `outside` term
+    /// selects. They are never edges.
+    pub(crate) unmapped: Vec<infer::Unmapped>,
 }
 
 /// A unit a walk reached: its effective impact and the path that first
@@ -415,7 +419,16 @@ pub fn connect(
             .inputs()
             .map(|input| format!("{INPUT_PREFIX}{}", input.name.as_str())),
     );
-    let inferred = infer::manifests(catalog, tree, classified, identities, &mut graph.findings);
+    let inferred = infer::manifests(
+        catalog,
+        tree,
+        classified,
+        identities,
+        &mut graph.unmapped,
+        &mut graph.findings,
+    );
+    graph.unmapped.sort();
+    graph.unmapped.dedup();
     // A dependency taken from outside the repository is a need the map
     // declares, whatever the machine holds there.
     for outside in infer::outside(catalog, tree, classified) {

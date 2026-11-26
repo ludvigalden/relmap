@@ -15,6 +15,9 @@ pub(crate) const NODES: &[NodeShape] = &[
     NodeShape::new("any")
         .under(&["from", "forbid", "allow", "any"])
         .ty("Selector"),
+    NodeShape::new("outside")
+        .under(&["forbid", "allow", "any"])
+        .ty("Outside"),
     NodeShape::new("check")
         .under(&["repo"])
         .record()

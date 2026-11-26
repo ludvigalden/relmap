@@ -1,0 +1,13 @@
+// A rule whose forbid names outside judges the dependencies a manifest
+// names that no unit of the map is known by, along any path.
+repo module-rules {
+    rule containers-in-repository {
+        reason "a container depends only on pkg/go and the standard library"
+        from {
+            under "containers"
+        }
+        forbid {
+            outside
+        }
+    }
+}
