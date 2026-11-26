@@ -808,6 +808,17 @@ fn resolve_and_exec(
 ) -> Exit {
     let name = args.exe.as_str();
     let Ok(world) = World::open(Some(root.to_path_buf()), false) else {
+        // A shim stands for every name the roots it was written for
+        // provide, so with the map unread it cannot tell whether this
+        // root pins the name: it runs the next one on PATH, saying so,
+        // so that the tools that would fix the map still run.
+        if args.shim {
+            eprintln!(
+                "relmap: {name}: the map at {} does not read, so the {name} it pins is unknown; running the next {name} on PATH",
+                root.display()
+            );
+            return fall_through(name, &args.args, here);
+        }
         eprintln!(
             "relmap: {name}: the map at {} does not read",
             root.display()

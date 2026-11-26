@@ -406,12 +406,20 @@ again after a root is added or a map gains a tool. Put `DIR` first on
 `PATH`.
 
 `tools exec --shim NAME`, what a shim runs, differs from `tools exec
-NAME` in one case: where the current directory is in no root, or the
-root's map provides no executable of that name, it runs the next
-`NAME` on `PATH`, directories of shims left out, in the caller's own
-environment, and fails only when there is none:
+NAME` in one case: where the current directory is in no root, the
+root's map provides no executable of that name, or the map does not
+read, it runs the next `NAME` on `PATH`, directories of shims left
+out, in the caller's own environment, and fails only when there is
+none:
 
     relmap: cargo: no map at or above /home/me/notes provides it, and no other cargo is on PATH
+
+A map that does not read cannot say what it pins, so the shim prints
+its diagnostics and a line saying it runs the next one: the tools that
+would fix the map (`git`, an editor's formatter, `cargo` itself) still
+run. `tools exec NAME` without `--shim` refuses, exit 3.
+
+    relmap: cargo: the map at /home/me/app does not read, so the cargo it pins is unknown; running the next cargo on PATH
 
 Inside a root whose map provides the name, a tool that cannot be had
 is an error, never a fall-through to another version. The shim of a
