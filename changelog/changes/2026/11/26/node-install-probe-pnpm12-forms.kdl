@@ -1,0 +1,17 @@
+change node-install-probe-pnpm12-forms {
+    summary "Read the lockfile forms pnpm 12 writes in node.install's probe"
+    category fixed
+    impact public
+    touches "context" "input:library"
+    commit "d3b8c4c0b113fd840ba25e396d82e946e1c577d3"
+    detail """
+        After a successful pnpm 12 install, the probe still failed on three things \
+        pnpm writes or keeps, so every task needing node.install was withheld however \
+        often the workspace was installed. A patch recorded as pnpm 10 wrote it, \
+        {hash, path}, which pnpm 12 installs from and keeps, now counts as its hash, \
+        as pnpm 12's copy records it; a different hash is still a mismatch. Block \
+        scalars (a multi-line deprecated message) are read by their lines, and \
+        explicit keys (? KEY then : VALUE, a snapshot key past 1024 characters) as \
+        keys. Anchors, aliases and tags still fail the probe closed.
+        """
+}
