@@ -1,0 +1,56 @@
+defaults kind=relmap fixture="module-rules"
+
+// Rules over the dependencies outside the map. A container and the
+// shared Go module it requires; the container's rule forbids outside,
+// so every module a manifest on a path from the container requires that
+// no unit of the map is known by breaks it. The shared module is a unit
+// and the standard library is never required, so the tree holds.
+case module-rules-hold {
+    run "vet" "map"
+    exit 0
+    stdout "ok: vet map documents=2 files=7 components=2 parts=2 edges=1"
+    errors
+}
+
+// The container requires two modules outside the map, one of them
+// indirectly: each is a violation, once, at the container.
+case invalid-rule-outside-require {
+    layer "invalid/rule-outside-require"
+    run "vet" "map"
+    exit 1
+    errors "RELMAP-RULE001" "RELMAP-RULE001"
+    stderr "rule containers-in-repository: containers/render reaches github.com/acme/queue, which is outside the map, along containers/render -build-> github.com/acme/queue, which the rule forbids (a container depends only on pkg/go and the standard library)"
+    stderr "rule containers-in-repository: containers/render reaches golang.org/x/text, which is outside the map, along containers/render -build-> golang.org/x/text, which the rule forbids (a container depends only on pkg/go and the standard library)"
+    stderr "--> map/rules.kdl:4:5"
+}
+
+// A rule holds for paths: the shared module the container builds on
+// requires a module outside the map, and the container reaches it.
+case invalid-rule-outside-transitive {
+    layer "invalid/rule-outside-transitive"
+    run "vet" "map"
+    exit 1
+    errors "RELMAP-RULE001"
+    stderr "containers/render reaches github.com/acme/queue, which is outside the map, along containers/render -build-> pkg/go/jobs -build-> github.com/acme/queue, which the rule forbids"
+}
+
+// An allow takes names out of what forbid's outside selects: a pattern,
+// and a name as written.
+case valid-rule-outside-allowed {
+    layer "valid/rule-outside-allowed"
+    run "vet" "map"
+    exit 0
+    stderr-lacks "RELMAP-RULE001"
+    errors
+}
+
+// The rule's edge kinds hold outside the map too: a required module is a
+// build edge, and a rule over runtime edges does not judge it.
+case valid-rule-outside-edge-kinds {
+    layer "invalid/rule-outside-require"
+    layer "valid/rule-outside-edge-kinds"
+    run "vet" "map"
+    exit 0
+    stderr-lacks "RELMAP-RULE001"
+    errors
+}

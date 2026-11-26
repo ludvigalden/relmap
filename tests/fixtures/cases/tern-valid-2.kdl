@@ -75,6 +75,22 @@ case decide-unreleased-code-json kind=relmap {
     json "expected/decide-unreleased-code.json"
 }
 
+// A merge pushed as main whose first parent is a side branch, and its
+// second main, brings tern 0.3.0's record in as it stood: the newest
+// first-parent commit that touched the record is the merge, yet the
+// record is the one the tag's commit (the seal in 0006) holds. The
+// release did not move: it stays published at its tag.
+case decide-tag-record-merged-in kind=relmap {
+    layer "valid/decide-tag-merged"
+    in-history
+    remote-tags "fixtures/tags.txt"
+    run "decide" "--branch" "main"
+    exit 1
+    stdout "decision tern stable published 0.3.0 tag tern-v0.3.0"
+    stdout "build-commit c0ffee0000000000000000000000000000000006"
+    stdout-lacks "tag-moved"
+}
+
 // Nothing is delivered, so nothing is published; decide says a release
 // record is wanted on every channel of the line.
 case release-undelivered-decide kind=relmap {

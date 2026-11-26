@@ -75,11 +75,11 @@ case decide-assume-covered-before-the-bump {
     }
     check tern-decide-beta {
         // beta's channel judged from main's history: main reaches beta.1's record
-        // through the merge (0014), so that merge is its release commit there,
-        // not beta's seal (0013) the tag names. Release commits are read on the
-        // history decided, so decide runs on the branch that publishes.
+        // through the merge (0014), which is its release commit there. The tag
+        // names beta's seal (0013), an ancestor whose record is the one the
+        // merge brought in: beta.1 is published, at the commit its tag names.
         run "decide" "--branch" "beta" "--json"
-        exit 1
+        exit 0
         errors
         json "expected/decide-beta.json"
     }
