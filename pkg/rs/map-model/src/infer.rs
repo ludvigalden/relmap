@@ -40,15 +40,29 @@ impl Names {
     }
 }
 
+/// A dependency a component's manifest names that no unit of the map
+/// is known by: a registry package, a module, a crate.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) struct Unmapped {
+    /// The component whose manifest names it.
+    pub(crate) unit: String,
+    /// The name as the manifest writes it.
+    pub(crate) name: String,
+    /// The kind of edge the inference would have made, as spelled.
+    pub(crate) kind: &'static str,
+}
+
 /// The edges each component's kinds infer from its manifests. A name a
 /// manifest lists is a unit known by that name in the kind's dimension;
 /// a path it lists is the component holding the path. A name no unit
-/// is known by is outside the map and makes no edge.
+/// is known by is outside the map and makes no edge; it is kept in
+/// `unmapped`, for the rules that judge such dependencies.
 pub(crate) fn manifests(
     catalog: &Catalog,
     tree: &Tree,
     classified: &Classification,
     identities: &Identities,
+    unmapped: &mut Vec<Unmapped>,
     findings: &mut Vec<Finding>,
 ) -> Vec<Edge> {
     let names = Names::new(identities);
@@ -66,7 +80,18 @@ pub(crate) fn manifests(
                 let origin = Origin::Manifest(kind.to_owned());
                 for target in read(&inference.operands, path, tree, findings) {
                     let dependencies: Vec<String> = match target {
-                        Target::Name(name) => names.find(&dimension, &name).cloned().collect(),
+                        Target::Name(name) => {
+                            let found: Vec<String> =
+                                names.find(&dimension, &name).cloned().collect();
+                            if found.is_empty() {
+                                unmapped.push(Unmapped {
+                                    unit: path.to_owned(),
+                                    name,
+                                    kind: edge_kind.member(),
+                                });
+                            }
+                            found
+                        }
                         Target::Path(at) => holder(classified, &at).into_iter().collect(),
                     };
                     for dependency in dependencies {
@@ -347,7 +372,8 @@ fn holder(classified: &Classification, path: &str) -> Option<String> {
 /// The edges a topology input's stack files declare through the named
 /// inference: a binding naming a worker in its kind's `target`
 /// (`service` by default) is an edge of that kind. A worker is known by
-/// any id of its unit, the declared one included.
+/// any id of its unit, the declared one included, and by each alias the
+/// map declares for it.
 pub(crate) fn bindings(
     input: &Input,
     definition: &InferenceDef,
@@ -357,9 +383,8 @@ pub(crate) fn bindings(
 ) -> Vec<Edge> {
     let mut by_id: BTreeMap<&str, BTreeSet<&str>> = BTreeMap::new();
     for (path, unit) in identities.units() {
-        let read = unit.claims.iter().filter_map(|claim| claim.id.as_ref());
-        for id in unit.declared.iter().chain(read) {
-            by_id.entry(id).or_default().insert(path);
+        for name in unit.names() {
+            by_id.entry(name).or_default().insert(path);
         }
     }
     let files: Vec<&str> = tree

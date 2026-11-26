@@ -1425,6 +1425,116 @@ case invalid-worker-stack-cycle
     stderr dependency cycle over runtime: services/auth -runtime-> services/mailer -runtime-> services/auth
     stderr --> map/repo.kdl:39:5
 
+# The same stack with no unit declaring an id: each unit keeps the
+# public id its package manifest gives it, and an alias names the worker
+# each is deployed as. The bindings resolve their calling and bound
+# workers by the aliases, so the four runtime edges are the same.
+case worker-stack-alias-list-edges
+    kind relmap
+    fixture worker-stack
+    layer valid/worker-stack-alias
+    run list edges
+    exit 0
+    stdout edge apps/portal services/auth kind runtime from [binding:service input:stack] ordering callee-first
+    stdout edge apps/portal services/mailer kind runtime from [binding:service input:stack] ordering callee-first
+    stdout edge services/auth services/mailer kind runtime from [binding:service input:stack] ordering callee-first
+    stdout edge workers/sync services/auth kind runtime from [binding:service input:provider] ordering callee-first
+    errors
+
+case worker-stack-alias-units
+    kind relmap
+    fixture worker-stack
+    layer valid/worker-stack-alias
+    run list units
+    exit 0
+    stdout unit services/auth kinds [node-package] id @demo/services-auth workspaces [node-workspace:.] tags [node]
+    stdout unit workers/sync kinds [node-package] id @demo/workers-sync workspaces [node-workspace:.] tags [node]
+    errors
+
+# The mailer's back-binding names auth by its alias: the runtime cycle
+# check sees the circle.
+case invalid-worker-stack-alias-cycle
+    kind relmap
+    fixture worker-stack
+    layer valid/worker-stack-alias
+    layer invalid/worker-stack-cycle
+    run vet map
+    exit 1
+    errors RELMAP-RULE002
+    stderr dependency cycle over runtime: services/auth -runtime-> services/mailer -runtime-> services/auth
+    stderr --> map/repo.kdl:39:5
+
+# An alias another unit is known by, here the auth service's package
+# name: a binding naming it would bind both.
+case invalid-worker-stack-alias-taken
+    kind relmap
+    fixture worker-stack
+    layer invalid/worker-stack-alias-taken
+    run vet map
+    exit 1
+    errors RELMAP-MAP023
+    stderr workers/sync declares alias @demo/services-auth, which services/auth is also known by; a binding naming it would bind both
+
+# Rules over the dependencies outside the map. A container and the
+# shared Go module it requires; the container's rule forbids outside,
+# so every module a manifest on a path from the container requires that
+# no unit of the map is known by breaks it. The shared module is a unit
+# and the standard library is never required, so the tree holds.
+case module-rules-hold
+    kind relmap
+    fixture module-rules
+    run vet map
+    exit 0
+    stdout ok: vet map documents=2 files=7 components=2 parts=2 edges=1
+    errors
+
+# The container requires two modules outside the map, one of them
+# indirectly: each is a violation, once, at the container.
+case invalid-rule-outside-require
+    kind relmap
+    fixture module-rules
+    layer invalid/rule-outside-require
+    run vet map
+    exit 1
+    errors RELMAP-RULE001 RELMAP-RULE001
+    stderr rule containers-in-repository: containers/render reaches github.com/acme/queue, which is outside the map, along containers/render -build-> github.com/acme/queue, which the rule forbids (a container depends only on pkg/go and the standard library)
+    stderr rule containers-in-repository: containers/render reaches golang.org/x/text, which is outside the map, along containers/render -build-> golang.org/x/text, which the rule forbids (a container depends only on pkg/go and the standard library)
+    stderr --> map/rules.kdl:4:5
+
+# A rule holds for paths: the shared module the container builds on
+# requires a module outside the map, and the container reaches it.
+case invalid-rule-outside-transitive
+    kind relmap
+    fixture module-rules
+    layer invalid/rule-outside-transitive
+    run vet map
+    exit 1
+    errors RELMAP-RULE001
+    stderr containers/render reaches github.com/acme/queue, which is outside the map, along containers/render -build-> pkg/go/jobs -build-> github.com/acme/queue, which the rule forbids
+
+# An allow takes names out of what forbid's outside selects: a pattern,
+# and a name as written.
+case valid-rule-outside-allowed
+    kind relmap
+    fixture module-rules
+    layer valid/rule-outside-allowed
+    run vet map
+    exit 0
+    stderr-lacks RELMAP-RULE001
+    errors
+
+# The rule's edge kinds hold outside the map too: a required module is a
+# build edge, and a rule over runtime edges does not judge it.
+case valid-rule-outside-edge-kinds
+    kind relmap
+    fixture module-rules
+    layer invalid/rule-outside-require
+    layer valid/rule-outside-edge-kinds
+    run vet map
+    exit 0
+    stderr-lacks RELMAP-RULE001
+    errors
+
 # relmap's own rule, over five crates whose manifests depend on one
 # another as relmap's do: the deciding crates hold, and a deciding crate
 # that builds on run-exec breaks it twice, once for run-exec and once

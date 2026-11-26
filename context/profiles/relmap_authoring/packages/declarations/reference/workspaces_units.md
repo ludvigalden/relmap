@@ -48,6 +48,9 @@ repo demo {
         key site-docs
         id "docs.demo.dev"
     }
+    unit "services/notify" {
+        alias "demo-notify"
+    }
     unit "tools/syncd" {
         tags internal-tool
         component kind=go-binary
@@ -62,6 +65,12 @@ repo demo {
 - `id` — the public identifier. Inference reads the platform host from
   the site manifest; a custom domain overrides it;
 - `name` — the display name;
+- `alias NAME...` — further names the unit is deployed under, which a
+  stack's bindings may name it by (`reference/profile_documents.md`),
+  repeatable. An alias is not an identifier: the unit keeps its `id`,
+  and a manifest naming the alias names no unit. An alias another unit
+  is also known by, through an identifier or an alias, fails
+  `relmap vet map` with `RELMAP-MAP023`;
 - `binary NAME...` — the binary names a unit builds. Inference derives
   them from manifests; a unit that ships under another name overrides;
 - `tags TAG...` — tags carried by every file of the unit;

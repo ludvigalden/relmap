@@ -1,0 +1,15 @@
+change rule-outside {
+    summary "Let a rule forbid the dependencies outside the map"
+    category added
+    impact public
+    touches "context" "pkg/rs/map-kdl" "pkg/rs/map-model" "tools/relmap"
+    commit "dad36fcc22691aa483868c6d00b89b8721664aa6"
+    detail """
+        A rule's forbid, allow and any take outside PATTERN..., which selects the \
+        dependencies a manifest names that no unit of the map is known by: every one, \
+        or those a pattern matches. A rule whose forbid holds the term is broken when \
+        its from unit, or a unit it reaches, names such a dependency over the rule's \
+        edge kinds that the allow does not select, reported as RELMAP-RULE001 at the \
+        nearest unit naming it. Every other rule judges units alone, as before.
+        """
+}

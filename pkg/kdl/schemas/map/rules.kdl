@@ -19,10 +19,18 @@ schema map version="0" {
             field edges "list<EdgeKind>"
         }
         // Selects units. Terms in one selector all apply; `any` holds
-        // alternatives.
+        // alternatives. `outside` selects the dependencies a manifest
+        // names that no unit of the map is known by: every one, or
+        // those whose name matches a pattern it lists.
         object Selector {
             field under "list<String>"
+            field outside "optional<Outside>"
             field any "list<Selector>"
+        }
+        // The names an `outside` term selects: every name when it lists
+        // none, else each name a pattern matches.
+        object Outside {
+            field patterns "list<String>"
         }
         // Edge kinds as one space-separated property value.
         string EdgeKindList {
@@ -97,11 +105,13 @@ schema map version="0" {
                 }
             }
         }
+        field outside child=outside
         field any {
             from {
                 children any
             }
         }
+        children outside max-occurs=1
     }
 
     node allow type=Selector parent=rule {
@@ -112,11 +122,13 @@ schema map version="0" {
                 }
             }
         }
+        field outside child=outside
         field any {
             from {
                 children any
             }
         }
+        children outside max-occurs=1
     }
 
     node any type=Selector {
@@ -128,9 +140,20 @@ schema map version="0" {
                 }
             }
         }
+        field outside child=outside
         field any {
             from {
                 children any
+            }
+        }
+        children outside max-occurs=1
+    }
+
+    node outside type=Outside {
+        parents forbid allow any
+        field patterns {
+            from {
+                args
             }
         }
     }

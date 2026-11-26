@@ -1,0 +1,39 @@
+// The aliased worker stack, with the sync worker declaring the auth
+// service's package name as its alias: a binding naming it could not
+// tell the two apart.
+repo worker-stack {
+    import "$relmap/profiles/core/profile.kdl"
+    import "$relmap/profiles/node/profile.kdl"
+    import "$relmap/profiles/terraform/profile.kdl"
+
+    area "apps" "services" "workers" "infra" "map" "*.json" "*.yaml" "*.kdl"
+
+    unit "apps/portal" {
+        alias "apps-portal"
+    }
+    unit "services/auth" {
+        alias "services-auth"
+    }
+    unit "services/mailer" {
+        alias "services-mailer"
+    }
+    unit "workers/sync" {
+        alias "workers-sync" "@demo/services-auth"
+    }
+
+    input stack kind=topology {
+        glob "*.tf" {
+            in-dir "infra/stack"
+        }
+        infer worker-bindings
+    }
+    input provider kind=topology {
+        glob "*.tf" {
+            in-dir "infra/provider"
+        }
+        infer terraform-bindings
+    }
+
+    // No worker calls back into one that calls it.
+    check cycles edges="runtime"
+}

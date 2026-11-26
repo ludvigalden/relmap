@@ -1,0 +1,14 @@
+// The container's rule over runtime edges alone: a module go.mod
+// requires is a build edge, which the rule does not judge.
+repo module-rules {
+    rule containers-in-repository {
+        reason "a container calls nothing outside the map at runtime"
+        from {
+            under "containers"
+        }
+        forbid {
+            outside
+        }
+        edges runtime
+    }
+}

@@ -140,9 +140,12 @@ profile stack layer=structure {
 }
 ```
 
-The bound worker is the unit known by that name: by an identifier a
-kind reads (a wrangler config's `name`), or by the `id` the map
-declares for the unit. A binding that names no unit makes no edge.
+The calling and the bound worker are each the unit known by that
+name: by an identifier a kind reads (a wrangler config's `name`), by
+the `id` the map declares for the unit, or by an `alias` the map
+declares for it (`reference/workspaces_units.md`), which names the
+worker a unit is deployed as without changing its public `id`. A
+binding that names no unit makes no edge.
 
 ## License texts
 

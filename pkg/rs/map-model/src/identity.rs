@@ -28,6 +28,9 @@ pub struct UnitIdentity {
     pub name: Option<String>,
     /// The binary names the map declares, over every name a kind reads.
     pub declared_binaries: Option<Vec<String>>,
+    /// The further names the map declares the unit is deployed under,
+    /// which a stack's bindings may name it by; none is an identifier.
+    pub aliases: Vec<String>,
     pub claims: Vec<Claim>,
 }
 
@@ -67,6 +70,16 @@ impl Source {
 }
 
 impl UnitIdentity {
+    /// Every name a stack's bindings may name the unit by: the declared
+    /// identifier, each one a kind reads, and each alias.
+    pub fn names(&self) -> impl Iterator<Item = &str> {
+        self.declared
+            .iter()
+            .chain(self.claims.iter().filter_map(|claim| claim.id.as_ref()))
+            .chain(&self.aliases)
+            .map(String::as_str)
+    }
+
     /// The unit's one identifier and where it comes from: the declared
     /// one, else the value every claim agrees on; none when claims in
     /// different dimensions differ, since each is right in its own.
@@ -160,6 +173,7 @@ pub fn identify(
     for (path, unit) in &units {
         conflicts(path, unit, &mut findings);
     }
+    taken_aliases(&units, &mut findings);
     findings.sort();
     findings.dedup();
     Identities {
@@ -201,6 +215,40 @@ fn conflicts(path: &str, unit: &UnitIdentity, findings: &mut Vec<Finding>) {
     }
 }
 
+/// Report each alias another unit is also known by, through an
+/// identifier or an alias of its own: a binding naming it could not
+/// tell the two apart.
+fn taken_aliases(units: &BTreeMap<String, UnitIdentity>, findings: &mut Vec<Finding>) {
+    let mut known: BTreeMap<&str, BTreeSet<&str>> = BTreeMap::new();
+    for (path, unit) in units {
+        for name in unit.names() {
+            known.entry(name).or_default().insert(path);
+        }
+    }
+    for (path, unit) in units {
+        for alias in &unit.aliases {
+            let others: Vec<&str> = known
+                .get(alias.as_str())
+                .into_iter()
+                .flatten()
+                .copied()
+                .filter(|other| *other != path)
+                .collect();
+            if others.is_empty() {
+                continue;
+            }
+            findings.push(Finding::new(
+                &diagnostics::ALIAS_TAKEN,
+                format!(
+                    "{path} declares alias {alias}, which {} is also known by; a binding naming it would bind both",
+                    others.join(" and ")
+                ),
+                Site::new(path.clone(), None),
+            ));
+        }
+    }
+}
+
 struct Reader<'a> {
     model: &'a Model,
     catalog: &'a Catalog,
@@ -230,6 +278,14 @@ impl Reader<'_> {
                     .as_ref()
                     .map(|names| names.iter().map(|name| name.as_str().to_owned()).collect())
             }),
+            aliases: declared
+                .map(|u| {
+                    u.aliases
+                        .iter()
+                        .map(|name| name.as_str().to_owned())
+                        .collect()
+                })
+                .unwrap_or_default(),
             claims: Vec::new(),
         };
         let kinds: Vec<String> = self

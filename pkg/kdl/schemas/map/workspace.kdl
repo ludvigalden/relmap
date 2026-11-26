@@ -34,6 +34,9 @@ schema map version="0" {
             field id "optional<Text>"
             field name "optional<Text>"
             field binaries "optional<list<Text>>"
+            // Further names the unit is deployed under, which a stack's
+            // bindings may name it by; none is an identifier.
+            field aliases "list<Text>"
             field tags "list<TagRef>"
             field component "optional<ComponentOverride>"
             field includes "list<RepoPath>"
@@ -108,6 +111,13 @@ schema map version="0" {
         field binaries {
             from {
                 child binary {
+                    args
+                }
+            }
+        }
+        field aliases {
+            from {
+                children alias {
                     args
                 }
             }

@@ -1,0 +1,9 @@
+// A container and the shared Go module it builds on. The container's
+// rule holds it to the modules of this repository and the standard
+// library: no dependency its manifests name may be outside the map.
+repo module-rules {
+    import "$relmap/profiles/core/profile.kdl"
+    import "$relmap/profiles/go/profile.kdl"
+
+    area "containers" "pkg" "map" "*.kdl"
+}

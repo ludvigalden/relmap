@@ -163,6 +163,9 @@ codes! {
     /// release cannot write it into the tap.
     HOMEBREW_FORMULA_MISSING = "RELMAP-MAP022", "homebrew-formula-missing", Error,
         "artifact <name> is delivered to homebrew-tap target <target> with no formula; write to <target> formula=\"NAME\"";
+    /// A unit's alias is a name another unit is also known by.
+    ALIAS_TAKEN = "RELMAP-MAP023", "alias-taken", Error,
+        "<path> declares alias <alias>, which <path> is also known by; a binding naming it would bind both";
     /// A unit reference names no component, or a part path no file.
     UNKNOWN_UNIT = "RELMAP-LINK001", "unknown-unit", Error,
         "<what> names unit \"<path>\", which the map does not hold";

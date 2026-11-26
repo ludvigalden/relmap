@@ -1,0 +1,16 @@
+// The container's rule with the modules it may take from outside the
+// map: the ones an allow selects by name.
+repo module-rules {
+    rule containers-in-repository {
+        reason "a container depends only on pkg/go, the standard library and its allowed modules"
+        from {
+            under "containers"
+        }
+        forbid {
+            outside
+        }
+        allow {
+            outside "golang.org/x/*" "github.com/acme/queue"
+        }
+    }
+}
