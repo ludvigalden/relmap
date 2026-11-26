@@ -1,0 +1,13 @@
+change install-probe-reason {
+    summary "Say why an install's probe still fails after the install"
+    category fixed
+    impact public
+    touches "pkg/rs/run-exec"
+    commit "7b90e4b9ba5beff847625940c591420b9d6317cc"
+    detail """
+        RELMAP-EXE013 said only that the probe still failed after an install, with the \
+        install's output, so finding the cause meant running the probe by hand. It now \
+        ends in the probe's own last line, its middle left out past 190 characters so \
+        that the end, which names what differs, stays in the diagnostic.
+        """
+}

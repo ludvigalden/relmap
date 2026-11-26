@@ -12952,6 +12952,106 @@ case libs-node-install-noop-older-copy
     stderr node.install@.  run   clean
     stderr already satisfied
 
+# node.install: a patch recorded as pnpm 10 wrote it, {hash, path}, in
+# the lockfile pnpm 12 installs from and keeps, and as its hash in
+# pnpm 12's copy, is the same patch: the probe holds.
+case libs-node-install-patch-older-shape
+    kind relmap
+    fixture run/libs/node
+    env STUB_TOOLS %tree%/rec/install-styled:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin node pnpm biome
+    step stub cp rec/install-forms/patch-lock.yaml pnpm-lock.yaml
+    step stub cp rec/install-forms/patch-copy.yaml node_modules/.pnpm/lock.yaml
+    step mkdir -p node_modules/is-number packages/good/node_modules/is-odd
+    run install --only node.install
+    exit 0
+    errors
+    stderr already satisfied
+
+# A patch whose hash differs between the two is no match, in either
+# shape. pnpm's install finds nothing to do and the probe still fails:
+# the error says what the probe found.
+case libs-node-install-patch-hash-differs
+    kind relmap
+    fixture run/libs/node
+    env STUB_TOOLS %tree%/rec/install-forms:%tree%/rec/install-styled:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin node pnpm biome
+    step stub cp rec/install-forms/patch-lock.yaml pnpm-lock.yaml
+    step stub cp rec/install-forms/patch-copy.yaml node_modules/.pnpm/lock.yaml
+    step mkdir -p node_modules/is-number packages/good/node_modules/is-odd
+    step stub subst pnpm-lock.yaml df54abcd1635f 0000abcd1635f
+    run install --only node.install
+    exit 3
+    errors RELMAP-EXE013
+    stderr installed, but the probe still fails: pnpm-lock.yaml is not what node_modules/.pnpm/lock.yaml says pnpm installed: patchedDependencies is-number@7.0.0 differs
+
+# node.install: a deprecation message pnpm writes as a block scalar, in
+# both files and indented alike or not, is read as one value: the probe
+# holds.
+case libs-node-install-block-scalar
+    kind relmap
+    fixture run/libs/node
+    env STUB_TOOLS %tree%/rec/install-styled:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin node pnpm biome
+    step stub cp rec/install-forms/block-lock.yaml pnpm-lock.yaml
+    step stub cp rec/install-forms/block-copy.yaml node_modules/.pnpm/lock.yaml
+    step mkdir -p node_modules/is-number packages/good/node_modules/is-odd
+    run install --only node.install
+    exit 0
+    errors
+    stderr already satisfied
+
+# A block scalar that says another thing is no match.
+case libs-node-install-block-scalar-differs
+    kind relmap
+    fixture run/libs/node
+    env STUB_TOOLS %tree%/rec/install-forms:%tree%/rec/install-styled:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin node pnpm biome
+    step stub cp rec/install-forms/block-lock.yaml pnpm-lock.yaml
+    step stub cp rec/install-forms/block-other.yaml node_modules/.pnpm/lock.yaml
+    step mkdir -p node_modules/is-number packages/good/node_modules/is-odd
+    run install --only node.install
+    exit 3
+    errors RELMAP-EXE013
+    stderr installed, but the probe still fails: pnpm-lock.yaml is not what node_modules/.pnpm/lock.yaml says pnpm installed: packages is-number@6.0.0 deprecated differs
+
+# node.install: a snapshot key past 1024 characters, which pnpm writes
+# as an explicit key (? KEY, then : VALUE), is read as a key: the probe
+# holds.
+case libs-node-install-explicit-key
+    kind relmap
+    fixture run/libs/node
+    env STUB_TOOLS %tree%/rec/install-styled:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin node pnpm biome
+    step stub cp rec/install-forms/key-lock.yaml pnpm-lock.yaml
+    step stub cp rec/install-forms/key-copy.yaml node_modules/.pnpm/lock.yaml
+    step mkdir -p node_modules/is-number packages/good/node_modules/is-odd
+    run install --only node.install
+    exit 0
+    errors
+    stderr already satisfied
+
+# An explicit key's value that says another thing is no match.
+case libs-node-install-explicit-key-differs
+    kind relmap
+    fixture run/libs/node
+    env STUB_TOOLS %tree%/rec/install-forms:%tree%/rec/install-styled:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin node pnpm biome
+    step stub cp rec/install-forms/key-lock.yaml pnpm-lock.yaml
+    step stub cp rec/install-forms/key-other.yaml node_modules/.pnpm/lock.yaml
+    step mkdir -p node_modules/is-number packages/good/node_modules/is-odd
+    run install --only node.install
+    exit 3
+    errors RELMAP-EXE013
+    stderr installed, but the probe still fails: pnpm-lock.yaml is not what node_modules/.pnpm/lock.yaml says pnpm installed: snapshots p@f…
+    stderr (@types/t44@1.0.0) dependencies is-number differs
+
 # node.install: a lockfile that says another thing than pnpm's copy, a
 # pull that changed it without an install, needs an install however old
 # the lockfile is.
