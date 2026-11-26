@@ -1,6 +1,29 @@
 defaults kind=relmap fixture="run/libs/web"
 
 // ---- the files of a web repository, and the node library's workspace tools ----
+
+// A .nvmrc naming a major version is a range: offline, the default
+// version stands for it only where it lies in that range.
+case libs-web-node-major-pin {
+    step "stub" "subst" ".nvmrc" "26" "21"
+    env "STUB_TOOLS" "%tree%/rec/versions"
+    env "STUB_ROOT" "%tree%"
+    step "stub" "link" "%case%/bin" "node"
+    run "tools" "install" "node.node" "--offline"
+    exit 3
+    errors "RELMAP-TOOL004"
+    stderr "offline, and the lock records no version for the pin 21"
+}
+
+case libs-web-node-major-pin-default {
+    env "STUB_TOOLS" "%tree%/rec/versions"
+    env "STUB_ROOT" "%tree%"
+    step "stub" "link" "%case%/bin" "node"
+    run "tools" "install" "node.node" "--offline"
+    exit 0
+    stdout "tool node.node ok version 26.13.1"
+}
+
 case libs-web-install-locked {
     env "STUB_TOOLS" "%tree%/rec/versions"
     env "STUB_ROOT" "%tree%"

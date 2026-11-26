@@ -15,6 +15,100 @@ table parsers {
     row validate-findings only=cloud.packer-validate target="images/broken" rec=validate-findings verb=check
 }
 
+// ---- cloud logins' settings beside the deploy libraries ----
+
+// The cloud library's lambda, ECS and Container Apps deploys declare their logins' credentials by name: the
+// region, project, profile and ids a login exports beside them are
+// settings, and reach a task that declares no secret as they are; a
+// credential is withheld from it still, and the note names it.
+case libs-cloud-login-settings-pass {
+    layer "run/libs/settings-env"
+    env "AWS_REGION" "eu-north-1"
+    env "AWS_DEFAULT_REGION" "eu-north-1"
+    env "AWS_PROFILE" "ci-deploy"
+    env "GOOGLE_CLOUD_PROJECT" "tern-project"
+    env "CLOUDSDK_CORE_PROJECT" "tern-project"
+    env "CLOUDSDK_COMPUTE_REGION" "europe-north1"
+    env "ARM_SUBSCRIPTION_ID" "0451-subscription"
+    env "ARM_TENANT_ID" "0451-tenant"
+    env "ARM_CLIENT_ID" "0451-client"
+    env "AZURE_CLIENT_ID" "0451-client"
+    env "AZURE_TENANT_ID" "0451-tenant"
+    env "AZURE_SUBSCRIPTION_ID" "0451-subscription"
+    env "AWS_SECRET_ACCESS_KEY" "fixture-aws-secret-value-0451"
+    run "run" "sample.settings"
+    exit 0
+    stdout "AWS_REGION=eu-north-1"
+    stdout "AWS_DEFAULT_REGION=eu-north-1"
+    stdout "AWS_PROFILE=ci-deploy"
+    stdout "GOOGLE_CLOUD_PROJECT=tern-project"
+    stdout "CLOUDSDK_CORE_PROJECT=tern-project"
+    stdout "CLOUDSDK_COMPUTE_REGION=europe-north1"
+    stdout "ARM_SUBSCRIPTION_ID=0451-subscription"
+    stdout "ARM_TENANT_ID=0451-tenant"
+    stdout "ARM_CLIENT_ID=0451-client"
+    stdout "AZURE_CLIENT_ID=0451-client"
+    stdout "AZURE_TENANT_ID=0451-tenant"
+    stdout "AZURE_SUBSCRIPTION_ID=0451-subscription"
+    stdout "AWS_SECRET_ACCESS_KEY is not set"
+    stdout-lacks "fixture-aws-secret"
+    stderr "from the tasks that do not declare them:"
+    stderr "AWS_SECRET_ACCESS_KEY"
+    stderr-lacks "AWS_REGION"
+    stderr-lacks "ARM_SUBSCRIPTION_ID"
+}
+
+// A setting's value in an argument is not a secret's: the task runs.
+case libs-cloud-login-settings-in-argv {
+    layer "run/libs/settings-env"
+    env "AWS_REGION" "eu-north-1"
+    env "AWS_DEFAULT_REGION" "eu-north-1"
+    env "AWS_PROFILE" "ci-deploy"
+    env "GOOGLE_CLOUD_PROJECT" "tern-project"
+    env "CLOUDSDK_CORE_PROJECT" "tern-project"
+    env "CLOUDSDK_COMPUTE_REGION" "europe-north1"
+    env "ARM_SUBSCRIPTION_ID" "0451-subscription"
+    env "ARM_TENANT_ID" "0451-tenant"
+    env "ARM_CLIENT_ID" "0451-client"
+    env "AZURE_CLIENT_ID" "0451-client"
+    env "AZURE_TENANT_ID" "0451-tenant"
+    env "AZURE_SUBSCRIPTION_ID" "0451-subscription"
+    run "run" "sample.settings-echo" "--" "--region" "eu-north-1" "--project" "tern-project" "--subscription" "0451-subscription"
+    exit 0
+    stdout "eu-north-1"
+    stdout "tern-project"
+    stdout "0451-subscription"
+    stdout-lacks "***"
+    stderr-lacks "secret-in-argv"
+}
+
+case libs-cloud-login-credential-in-argv {
+    layer "run/libs/settings-env"
+    env "AWS_REGION" "eu-north-1"
+    env "AWS_SECRET_ACCESS_KEY" "fixture-aws-secret-value-0451"
+    run "run" "sample.settings-echo" "--json" "--" "--region" "eu-north-1" "fixture-aws-secret-value-0451"
+    exit 3
+    errors "RELMAP-RUN030"
+    stdout "\"cause\":\"secret-in-argv\""
+    stdout-lacks "fixture-aws-secret"
+    stderr-lacks "fixture-aws-secret"
+}
+
+// cloud.gcloud-run declares the key file of a key-file login beside the
+// token: exported by the caller, it reaches gcloud, masked where relmap
+// shows the value, and nothing is noted as withheld.
+case libs-cloud-gcloud-run-key-file {
+    layer "run/libs/cloud-env"
+    env "GOOGLE_APPLICATION_CREDENTIALS" "%case%/login-key.json"
+    step "sh" "rec/env/install" "%case%/bin"
+    run "run" "cloud.gcloud-run" "--" "config" "list"
+    exit 0
+    stdout "GOOGLE_APPLICATION_CREDENTIALS=***"
+    stdout-lacks "login-key"
+    stderr-lacks "login-key"
+    stderr-lacks "GOOGLE_APPLICATION_CREDENTIALS"
+}
+
 // cloud.packer-fmt fix: the template rewritten, then checked clean.
 case libs-cloud-packerfmt-fix {
     env "STUB_TOOLS" "%tree%/rec/packerfmt-fix:%tree%/rec/versions"

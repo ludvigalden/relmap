@@ -237,5 +237,5 @@ case libs-node-pin-nvmrc-major {
     step "stub" "link" "%case%/bin" "node"
     run "run" "--offline" "node.node-run" "--" "--version"
     exit 0
-    stdout "v22.23.4"
+    stdout "v26.13.1"
 }

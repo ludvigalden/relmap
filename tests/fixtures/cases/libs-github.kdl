@@ -11,6 +11,16 @@ case libs-github-act-findings {
     records "expect/act-findings.jsonl"
 }
 
+// github.gh-run: gh with the arguments given, its output shown.
+case libs-github-gh-run {
+    env "STUB_TOOLS" "%tree%/rec/gh-run"
+    env "STUB_ROOT" "%tree%"
+    step "stub" "link" "%case%/bin" "gh"
+    run "run" "github.gh-run" "--" "--version"
+    exit 0
+    stdout "gh version 2.105.0"
+}
+
 // A repository's configure adds to gh's environment: every task of the
 // tool sees it.
 case libs-github-configure {

@@ -193,3 +193,18 @@ case env-tools-shims-refuses-unmarked kind=relmap {
     stderr "is not empty and holds no .relmap-shims marker"
     no-file "src/rt"
 }
+
+// A tool relmap became keeps its own executables, run through a shim
+// from another root's directory, to the root it was resolved for and to
+// the environment it hands them: c's hrt runs hrt-extra and hrt in d at
+// c's version, as cargo runs rustc from a dependency's checkout under
+// the toolchain rustup chose. Another tool's name resolves where it is
+// run.
+case env-tools-shims-nested kind=program {
+    run "sh" "shim-nested.sh"
+    exit 0
+    stdout "d alone: hrt 2.0.0"
+    stdout "c's hrt, in d: hrt 1.0.0"
+    stdout "c's hrt, hrt in d: hrt 1.0.0"
+    stdout "c's hrt, another tool at the top: stub 1.2.3"
+}

@@ -108,3 +108,192 @@ case libs-kubernetes-run-declared-kubeconfig {
     stdout-lacks "exported-kubeconfig"
     stderr-lacks "KUBECONFIG"
 }
+
+// Every other cluster client of the library declares KUBECONFIG too,
+// optional: an exported one reaches the cluster it names, masked where
+// relmap shows the value, and nothing is noted as withheld.
+case libs-kubernetes-helmfile-run-kubeconfig {
+    layer "run/libs/kubernetes-env"
+    env "KUBECONFIG" "%case%/exported-kubeconfig"
+    step "sh" "rec/env/install" "%case%/bin"
+    run "run" "kubernetes.helmfile-run" "--" "list"
+    exit 0
+    stdout "KUBECONFIG=***"
+    stdout "HOME=%case%/home"
+    stdout-lacks "exported-kubeconfig"
+    stderr-lacks "KUBECONFIG"
+}
+
+case libs-kubernetes-argo-run-kubeconfig {
+    layer "run/libs/kubernetes-env"
+    env "KUBECONFIG" "%case%/exported-kubeconfig"
+    step "sh" "rec/env/install" "%case%/bin"
+    run "run" "kubernetes.argo-run" "--" "list"
+    exit 0
+    stdout "KUBECONFIG=***"
+    stdout "HOME=%case%/home"
+    stdout-lacks "exported-kubeconfig"
+    stderr-lacks "KUBECONFIG"
+}
+
+case libs-kubernetes-argocd-run-kubeconfig {
+    layer "run/libs/kubernetes-env"
+    env "KUBECONFIG" "%case%/exported-kubeconfig"
+    step "sh" "rec/env/install" "%case%/bin"
+    run "run" "kubernetes.argocd-run" "--" "app" "list"
+    exit 0
+    stdout "KUBECONFIG=***"
+    stdout "HOME=%case%/home"
+    stdout-lacks "exported-kubeconfig"
+    stderr-lacks "KUBECONFIG"
+}
+
+case libs-kubernetes-flux-run-kubeconfig {
+    layer "run/libs/kubernetes-env"
+    env "KUBECONFIG" "%case%/exported-kubeconfig"
+    step "sh" "rec/env/install" "%case%/bin"
+    run "run" "kubernetes.flux-run" "--" "get" "all"
+    exit 0
+    stdout "KUBECONFIG=***"
+    stdout "HOME=%case%/home"
+    stdout-lacks "exported-kubeconfig"
+    stderr-lacks "KUBECONFIG"
+}
+
+case libs-kubernetes-k3d-run-kubeconfig {
+    layer "run/libs/kubernetes-env"
+    env "KUBECONFIG" "%case%/exported-kubeconfig"
+    step "sh" "rec/env/install" "%case%/bin"
+    run "run" "kubernetes.k3d-run" "--" "kubeconfig" "get"
+    exit 0
+    stdout "KUBECONFIG=***"
+    stdout "HOME=%case%/home"
+    stdout-lacks "exported-kubeconfig"
+    stderr-lacks "KUBECONFIG"
+}
+
+case libs-kubernetes-kubeseal-run-kubeconfig {
+    layer "run/libs/kubernetes-env"
+    env "KUBECONFIG" "%case%/exported-kubeconfig"
+    step "sh" "rec/env/install" "%case%/bin"
+    run "run" "kubernetes.kubeseal-run" "--" "--fetch-cert"
+    exit 0
+    stdout "KUBECONFIG=***"
+    stdout "HOME=%case%/home"
+    stdout-lacks "exported-kubeconfig"
+    stderr-lacks "KUBECONFIG"
+}
+
+case libs-kubernetes-stern-run-kubeconfig {
+    layer "run/libs/kubernetes-env"
+    env "KUBECONFIG" "%case%/exported-kubeconfig"
+    step "sh" "rec/env/install" "%case%/bin"
+    run "run" "kubernetes.stern-run" "--" "api"
+    exit 0
+    stdout "KUBECONFIG=***"
+    stdout "HOME=%case%/home"
+    stdout-lacks "exported-kubeconfig"
+    stderr-lacks "KUBECONFIG"
+}
+
+case libs-kubernetes-tilt-run-kubeconfig {
+    layer "run/libs/kubernetes-env"
+    env "KUBECONFIG" "%case%/exported-kubeconfig"
+    step "sh" "rec/env/install" "%case%/bin"
+    run "run" "kubernetes.tilt-run" "--" "get"
+    exit 0
+    stdout "KUBECONFIG=***"
+    stdout "HOME=%case%/home"
+    stdout-lacks "exported-kubeconfig"
+    stderr-lacks "KUBECONFIG"
+}
+
+case libs-kubernetes-timoni-run-kubeconfig {
+    layer "run/libs/kubernetes-env"
+    env "KUBECONFIG" "%case%/exported-kubeconfig"
+    step "sh" "rec/env/install" "%case%/bin"
+    run "run" "kubernetes.timoni-run" "--" "list"
+    exit 0
+    stdout "KUBECONFIG=***"
+    stdout "HOME=%case%/home"
+    stdout-lacks "exported-kubeconfig"
+    stderr-lacks "KUBECONFIG"
+}
+
+// k9s draws on a terminal, which the harness has not: its plan shows the
+// KUBECONFIG its task receives.
+case libs-kubernetes-k9s-run-kubeconfig {
+    layer "run/libs/kubernetes-env"
+    env "KUBECONFIG" "%case%/exported-kubeconfig"
+    step "sh" "rec/env/install" "%case%/bin"
+    run "plan" "run" "kubernetes.k9s-run"
+    exit 0
+    stdout "kubernetes.k9s-run@."
+    stdout "secret KUBECONFIG (optional) from env"
+    stdout-lacks "exported-kubeconfig"
+}
+
+// Kubernetes.helm-deploy declare their logins' credentials by name: the
+// region, project, profile and ids a login exports beside them are
+// settings, and reach a task that declares no secret as they are; a
+// credential is withheld from it still, and the note names it.
+case libs-kubernetes-login-settings-pass {
+    layer "run/libs/settings-env"
+    env "AWS_REGION" "eu-north-1"
+    env "AWS_DEFAULT_REGION" "eu-north-1"
+    env "AWS_PROFILE" "ci-deploy"
+    env "GOOGLE_CLOUD_PROJECT" "tern-project"
+    env "CLOUDSDK_CORE_PROJECT" "tern-project"
+    env "CLOUDSDK_COMPUTE_REGION" "europe-north1"
+    env "ARM_SUBSCRIPTION_ID" "0451-subscription"
+    env "ARM_TENANT_ID" "0451-tenant"
+    env "ARM_CLIENT_ID" "0451-client"
+    env "AZURE_CLIENT_ID" "0451-client"
+    env "AZURE_TENANT_ID" "0451-tenant"
+    env "AZURE_SUBSCRIPTION_ID" "0451-subscription"
+    env "AWS_SECRET_ACCESS_KEY" "fixture-aws-secret-value-0451"
+    run "run" "sample.settings"
+    exit 0
+    stdout "AWS_REGION=eu-north-1"
+    stdout "AWS_DEFAULT_REGION=eu-north-1"
+    stdout "AWS_PROFILE=ci-deploy"
+    stdout "GOOGLE_CLOUD_PROJECT=tern-project"
+    stdout "CLOUDSDK_CORE_PROJECT=tern-project"
+    stdout "CLOUDSDK_COMPUTE_REGION=europe-north1"
+    stdout "ARM_SUBSCRIPTION_ID=0451-subscription"
+    stdout "ARM_TENANT_ID=0451-tenant"
+    stdout "ARM_CLIENT_ID=0451-client"
+    stdout "AZURE_CLIENT_ID=0451-client"
+    stdout "AZURE_TENANT_ID=0451-tenant"
+    stdout "AZURE_SUBSCRIPTION_ID=0451-subscription"
+    stdout "AWS_SECRET_ACCESS_KEY is not set"
+    stdout-lacks "fixture-aws-secret"
+    stderr "from the tasks that do not declare them:"
+    stderr "AWS_SECRET_ACCESS_KEY"
+    stderr-lacks "AWS_REGION"
+    stderr-lacks "ARM_SUBSCRIPTION_ID"
+}
+
+// A setting's value in an argument is not a secret's: the task runs.
+case libs-kubernetes-login-settings-in-argv {
+    layer "run/libs/settings-env"
+    env "AWS_REGION" "eu-north-1"
+    env "AWS_DEFAULT_REGION" "eu-north-1"
+    env "AWS_PROFILE" "ci-deploy"
+    env "GOOGLE_CLOUD_PROJECT" "tern-project"
+    env "CLOUDSDK_CORE_PROJECT" "tern-project"
+    env "CLOUDSDK_COMPUTE_REGION" "europe-north1"
+    env "ARM_SUBSCRIPTION_ID" "0451-subscription"
+    env "ARM_TENANT_ID" "0451-tenant"
+    env "ARM_CLIENT_ID" "0451-client"
+    env "AZURE_CLIENT_ID" "0451-client"
+    env "AZURE_TENANT_ID" "0451-tenant"
+    env "AZURE_SUBSCRIPTION_ID" "0451-subscription"
+    run "run" "sample.settings-echo" "--" "--region" "eu-north-1" "--project" "tern-project" "--subscription" "0451-subscription"
+    exit 0
+    stdout "eu-north-1"
+    stdout "tern-project"
+    stdout "0451-subscription"
+    stdout-lacks "***"
+    stderr-lacks "secret-in-argv"
+}

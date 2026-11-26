@@ -195,6 +195,162 @@ case secrets-pattern-withheld-elsewhere kind=relmap {
     stderr "DEMO_REG_ALPHA_TOKEN"
 }
 
+// A task handed {relmap} is handed the run's store as RELMAP_STORE, so
+// a request it makes of relmap is served from the store the run uses;
+// a task not handed relmap gets none, as relmap's variables never reach
+// a task.
+case run-env-relmap-store kind=relmap {
+    layer "run/env-relmap-store"
+    env "RELMAP_STORE" "%case%/moved"
+    run "check"
+    exit 0
+    file-holds "%case%/store.log" "store=%case%/moved"
+    file-holds "%case%/plain.log" "store=unset"
+}
+
+// A map's download-only recipe whose downloads have digests known
+// before they are fetched is keyed by what it holds: another repository
+// that declares the same bytes under its own name and address uses the
+// entry the first installed, and no entry lies under a tool's name.
+case shared-two-maps-one-entry kind=relmap {
+    layer "registry/shared"
+    step "relmap" "tools" "install" "demo.fs"
+    step "relmap" "tools" "install" "--root" "%tree%/other" "other.fs"
+    run "tools" "path" "--root" "%tree%/other" "other.fs"
+    exit 0
+    errors
+    stdout "exe fs tool other.fs version 1.2.7 provenance store:"
+    stdout "path %case%/home/.cache/relmap/store/v1/entries/shared/1.2.7/"
+    file-holds "other/map.local/tools.lock.kdl" #"tool "other.fs""#
+    no-file "%case%/home/.cache/relmap/store/v1/entries/demo.fs"
+    no-file "%case%/home/.cache/relmap/store/v1/entries/other.fs"
+}
+
+// A recipe whose download is trusted on first use has no digest before
+// it is fetched, so its entry is keyed by its declaration, as before.
+case shared-first-use-keyed-as-declared kind=relmap {
+    layer "registry/shared"
+    step "git" "init" "-q" "upstream"
+    step "git" "-C" "upstream" "commit" "-q" "--allow-empty" "-m" "one"
+    step "git" "-C" "upstream" "tag" "1.2.7"
+    step "relmap" "tools" "install" "demo.fr"
+    run "tools" "path" "demo.fr"
+    exit 0
+    stdout "path %case%/home/.cache/relmap/store/v1/entries/demo.fr/1.2.7/"
+    no-file "%case%/home/.cache/relmap/store/v1/entries/shared"
+}
+
+// An entry an earlier relmap installed, keyed by the tool's name, and a
+// lock that records it by that key keep working: the entry is used as
+// it is, nothing is installed, and the lock is left as it was.
+case shared-earlier-entry-used kind=program {
+    layer "registry/shared"
+    step "env" "RELMAP_STORE_FAULT=declared-keys" "relmap" "tools" "install" "demo.fs"
+    step "stub" "cp" "map.local/tools.lock.kdl" "lock.before"
+    run "sh" "same-lock.sh" "tools" "install" "demo.fs"
+    exit 0
+    errors
+    stdout "tool demo.fs ok version 1.2.7"
+    stdout-lacks "installed"
+    stderr "the entry installed before entries were keyed by their downloads' digests"
+    no-file "%case%/home/.cache/relmap/store/v1/entries/shared"
+}
+
+// Frozen, a lock that records an earlier relmap's key for an entry that
+// is gone holds: the entry is installed again under its content key, and
+// the lock is not rewritten.
+case shared-earlier-lock-frozen kind=program {
+    layer "registry/shared"
+    step "env" "RELMAP_STORE_FAULT=declared-keys" "relmap" "tools" "install" "demo.fs"
+    step "stub" "cp" "map.local/tools.lock.kdl" "lock.before"
+    step "stub" "rm" "%case%/home/.cache/relmap/store/v1/entries"
+    run "sh" "same-lock.sh" "tools" "install" "--frozen" "demo.fs"
+    exit 0
+    errors
+    stdout "tool demo.fs ok version 1.2.7"
+    stdout "installed"
+    stderr "the frozen lock records this entry by its key before entries were keyed by their downloads' digests"
+    no-file "%case%/home/.cache/relmap/store/v1/entries/demo.fs"
+}
+
+// Unfrozen, the lock is moved to the content key once the entry is
+// installed under it.
+case shared-earlier-lock-moved kind=relmap {
+    layer "registry/shared"
+    step "env" "RELMAP_STORE_FAULT=declared-keys" "relmap" "tools" "install" "demo.fs"
+    step "stub" "rm" "%case%/home/.cache/relmap/store/v1/entries"
+    step "relmap" "tools" "install" "demo.fs"
+    run "tools" "install" "--frozen" "demo.fs"
+    exit 0
+    errors
+    stdout "tool demo.fs ok version 1.2.7"
+    stdout-lacks "installed"
+    stderr-lacks "the frozen lock records this entry by its key before"
+}
+
+// A map's range the lock does not settle takes the newest version the
+// store holds in it before a newer one listed, as another repository
+// allowing the range would; --refresh lists anew.
+case shared-range-prefers-installed kind=relmap {
+    layer "registry/shared"
+    step "git" "init" "-q" "upstream"
+    step "git" "-C" "upstream" "commit" "-q" "--allow-empty" "-m" "one"
+    step "git" "-C" "upstream" "tag" "1.2.0"
+    step "git" "-C" "upstream" "tag" "1.2.7"
+    step "relmap" "tools" "install" "demo.fr"
+    step "stub" "rm" "map.local/tools.lock.kdl"
+    step "git" "-C" "upstream" "tag" "1.3.0"
+    run "tools" "install" "demo.fr"
+    exit 0
+    stdout "tool demo.fr ok version 1.2.7"
+    stdout-lacks "installed"
+    stderr "pin ^1.2 from declared resolved to 1.2.7, the newest the store holds in it"
+}
+
+case shared-range-refresh-newest kind=relmap {
+    layer "registry/shared"
+    step "git" "init" "-q" "upstream"
+    step "git" "-C" "upstream" "commit" "-q" "--allow-empty" "-m" "one"
+    step "git" "-C" "upstream" "tag" "1.2.0"
+    step "git" "-C" "upstream" "tag" "1.2.7"
+    step "relmap" "tools" "install" "demo.fr"
+    step "stub" "rm" "map.local/tools.lock.kdl"
+    step "git" "-C" "upstream" "tag" "1.3.0"
+    run "tools" "install" "--refresh" "demo.fr"
+    exit 0
+    stdout "tool demo.fr ok version 1.3.0"
+    stderr-lacks "the newest the store holds"
+}
+
+// The lock's version comes first: a newer version in range installed
+// for another repository does not move a repository that recorded one.
+case shared-range-lock-first kind=relmap {
+    layer "registry/shared"
+    step "git" "init" "-q" "upstream"
+    step "git" "-C" "upstream" "commit" "-q" "--allow-empty" "-m" "one"
+    step "git" "-C" "upstream" "tag" "1.2.0"
+    step "relmap" "tools" "install" "demo.fr"
+    step "stub" "cp" "map.local/tools.lock.kdl" "lock.kept"
+    step "git" "-C" "upstream" "tag" "1.2.7"
+    step "stub" "rm" "map.local/tools.lock.kdl"
+    step "relmap" "tools" "install" "demo.fr"
+    step "stub" "cp" "lock.kept" "map.local/tools.lock.kdl"
+    run "tools" "install" "--frozen" "demo.fr"
+    exit 0
+    errors
+    stdout "tool demo.fr ok version 1.2.0"
+}
+
+// A map's entry keyed by what it holds is verified whole too.
+case shared-store-verify-whole kind=relmap {
+    layer "registry/shared"
+    step "relmap" "tools" "install" "demo.fs"
+    run "store" "verify"
+    exit 0
+    stdout "entry demo.fs version 1.2.7"
+    stdout "intact checked whole files=1"
+}
+
 // ==== the running relmap, syncpack's empty runs, the allowlist head, per-unit files, plan --work ====
 // ---- verdict stream: an action that hands its tool no member ----
 // An action on files whose check names no {files} runs over its whole

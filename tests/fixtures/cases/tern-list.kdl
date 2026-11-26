@@ -54,6 +54,30 @@ case changelog-rewrite-stored-date-commit-gone-refs {
     stdout "replaced c0ffee0000000000000000000000000000000017 stored 2026-10-13T22:40:00Z repository - absent"
 }
 
+// Mid merge, a staged change record may name a commit the merged side
+// brings: the commit being made has it as an ancestor, though HEAD
+// alone does not.
+case changelog-staged-ref-merge-head {
+    in-history "c0ffee0000000000000000000000000000000026"
+    step "git" "update-ref" "MERGE_HEAD" "c0ffee0000000000000000000000000000000027"
+    step "git" "add" "changelog/changes/2026/10/20/syncd-batch-size.kdl"
+    run "hook" "run" "pre-commit" "--no-checks"
+    exit 0
+    errors
+    stdout "hook pre-commit: ok"
+}
+
+// Outside a merge the same record is refused: HEAD is all there is.
+case changelog-staged-ref-not-ancestor {
+    in-history "c0ffee0000000000000000000000000000000026"
+    step "git" "add" "changelog/changes/2026/10/20/syncd-batch-size.kdl"
+    run "hook" "run" "pre-commit" "--no-checks"
+    exit 1
+    errors "RELMAP-HOOK001"
+    stderr "names commit c0ffee0000000000000000000000000000000027, which does not resolve to an ancestor of HEAD"
+    stdout "hook pre-commit: refused"
+}
+
 case shallow-list-refs {
     in-history
     shallow 2

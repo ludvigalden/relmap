@@ -18,3 +18,16 @@ table parsers {
     // redacted finding with its position.
     row betterleaks-findings only=security.betterleaks-check rec=betterleaks-findings tools=betterleaks
 }
+
+// security.betterleaks-check scans a copy of the files asked for, and
+// takes the repository's .betterleaksignore into that copy, so the value
+// fingerprints it holds suppress their findings when a few files are
+// checked (the pre-commit hook's staged paths) as when all are.
+case libs-security-betterleaks-ignore-file {
+    layer "run/libs/security-ignore"
+    env "FAKE_REC" "%tree%/rec"
+    step "cp" "fake/betterleaks" "%case%/bin/betterleaks"
+    run "check" "--only" "security.betterleaks-check" "secrets/app.env"
+    exit 0
+    stderr "security.betterleaks-check@."
+}

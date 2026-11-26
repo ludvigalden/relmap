@@ -423,6 +423,20 @@ case invalid-run-parser-shape {
     stderr "parser tern.json-total-empty writes a total that reads no count"
 }
 
+// A test's section belongs to format=lines, where it opens on the line
+// that names its test; there a locate reads the section and nothing else.
+// A stop line is a regular expression as every rule is.
+case invalid-run-test-section {
+    layer "invalid/run-vet-section"
+    run "vet" "map"
+    exit 1
+    errors "RELMAP-RUN001" "RELMAP-RUN002" "RELMAP-RUN012" "RELMAP-RUN012"
+    stderr #"parser tern.json-section writes a test with a section; in format=json a test's output is output "PATH""#
+    stderr "parser tern.lines-locate-unsectioned writes a test that locates failures in no section"
+    stderr "the section of a test in parser tern.lines-section-unnamed: the expression captures no group named name"
+    stderr "a stop of parser tern.lines-stop-broken is no regular expression"
+}
+
 case invalid-run-group {
     layer "invalid/run-vet-group"
     run "vet" "map"
