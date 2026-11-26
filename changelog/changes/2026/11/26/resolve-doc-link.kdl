@@ -1,0 +1,12 @@
+change resolve-doc-link {
+    summary "Describe absolute request paths without a private doc link"
+    category internal
+    impact internal
+    touches "pkg/rs/run-model"
+    commit "df203ec2ff2c4bc895a971a1acb5e348d68e0a6f"
+    detail """
+        The doc comment of the run model's request-path resolution linked to a private \
+        function, which the documentation build warns on, so relmap check exited 1 on \
+        this repository. The comment now says in prose how an absolute path is read.
+        """
+}
