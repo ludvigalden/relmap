@@ -1,0 +1,14 @@
+change fixture-cases-carried-third {
+    summary "Carry the fixture cases main gained since the second rebase"
+    category internal
+    impact internal
+    touches "@repo"
+    commit "8ac64d7d1c8c843d69cba6de626b3bb4759f9710"
+    detail """
+        Main added 16 cases to the old case manifest and changed one more while the \
+        conversion was rebased again; they are case files now. The module rule cases \
+        form a group file of their own, the others lie beside their neighbours, and \
+        the changed decide check keeps its place in the scenario the cut folded it \
+        into, so the suite runs 1184 named cases in 107 groups.
+        """
+}
