@@ -25,12 +25,23 @@ schema map version="0" {
         object Selector {
             field under "list<String>"
             field outside "optional<Outside>"
+            field names "optional<Names>"
             field any "list<Selector>"
         }
         // The names an `outside` term selects: every name when it lists
         // none, else each name a pattern matches.
         object Outside {
             field patterns "list<String>"
+        }
+        // `names PATTERN... type-only=#true`, in an `allow` only: the
+        // allow holds for a unit only while every import of it, by each
+        // unit with an edge into it on the path, takes names a pattern
+        // matches (`*` matches any run), as type-only imports when
+        // `type-only` is set. A namespace, a bare or dynamic import, a
+        // `require` and an `export *` take every name.
+        object Names {
+            field patterns "list<String>"
+            field type-only "optional<Bool>"
         }
         // Edge kinds as one space-separated property value.
         string EdgeKindList {
@@ -123,12 +134,14 @@ schema map version="0" {
             }
         }
         field outside child=outside
+        field names child=names
         field any {
             from {
                 children any
             }
         }
         children outside max-occurs=1
+        children names max-occurs=1
     }
 
     node any type=Selector {
@@ -156,6 +169,15 @@ schema map version="0" {
                 args
             }
         }
+    }
+
+    node names type=Names parent=allow {
+        field patterns {
+            from {
+                args
+            }
+        }
+        field type-only property=type-only
     }
 
     node check role=record type=Check {

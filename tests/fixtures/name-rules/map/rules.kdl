@@ -1,0 +1,16 @@
+// An allow that lists names holds for the unit only while each import
+// of it on the path takes names the list matches.
+repo name-rules {
+    rule meetings-notify-events {
+        reason "a service takes another service's -common only for its event types"
+        from {
+            under "services/meetings"
+        }
+        forbid {
+            under "pkg/es/contracts/notify/common"
+        }
+        allow {
+            names "MessageDelivered" "Message*ed"
+        }
+    }
+}

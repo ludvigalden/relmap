@@ -1,0 +1,7 @@
+{
+  "name": "@demo/services-notify",
+  "private": true,
+  "dependencies": {
+    "@demo/notify-common": "workspace:*"
+  }
+}

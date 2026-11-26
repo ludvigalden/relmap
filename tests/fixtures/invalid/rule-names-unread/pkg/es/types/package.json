@@ -1,0 +1,7 @@
+{
+  "name": "@demo/types",
+  "private": true,
+  "dependencies": {
+    "@demo/notify-common": "workspace:*"
+  }
+}

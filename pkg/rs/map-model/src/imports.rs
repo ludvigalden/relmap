@@ -1,4 +1,5 @@
-//! The imports of source files, read for `check undeclared-import`.
+//! The imports of source files, read for `check undeclared-import` and
+//! for the rules whose allow lists the names an import may take.
 //! Comments and string contents are blanked first; nothing is run.
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -19,7 +20,50 @@ pub(crate) struct Imports {
     pub(crate) undeclared: Vec<Undeclared>,
     /// Each file that could not be read, with why.
     pub(crate) unread: Vec<(String, String)>,
+    /// Each import of a unit of another component, with the names it
+    /// takes; a file that cannot be read takes every name of every
+    /// unit.
+    pub(crate) takes: Vec<Take>,
+    /// The components and parts with a file whose imports are read.
+    pub(crate) read: BTreeSet<String>,
 }
+
+/// One import of a unit by a file of another component.
+#[derive(Clone, Debug)]
+pub(crate) struct Take {
+    pub(crate) file: String,
+    /// The 1-based line and column of the specifier; none for a file
+    /// that cannot be read.
+    pub(crate) at: Option<(u32, u32)>,
+    /// The unit imported; none when the file cannot be read.
+    pub(crate) unit: Option<String>,
+    pub(crate) part: Option<String>,
+    pub(crate) components: BTreeSet<String>,
+    pub(crate) taken: Taken,
+}
+
+/// What one import takes from the unit it names.
+#[derive(Clone, Debug)]
+pub(crate) enum Taken {
+    /// Every name, by the form named: a namespace import, `export *`,
+    /// a bare, dynamic or `require` import, or one whose names are not
+    /// read. `type_only` when the import is written `type`.
+    Every { form: &'static str, type_only: bool },
+    /// The names as the unit exports them, each with whether it is
+    /// imported as a type only.
+    Names(Vec<(String, bool)>),
+}
+
+/// One import as written: the specifier, its byte offset, and what it
+/// takes.
+struct Import {
+    name: String,
+    offset: usize,
+    taken: Taken,
+}
+
+/// The form of an import whose names are not read.
+const UNREAD_NAMES: &str = "an import whose names relmap does not read";
 
 /// One import of a unit of another component that no manifest of the
 /// importing file's components depends on.
@@ -54,21 +98,52 @@ pub(crate) fn read(
             continue;
         };
         imports.files += 1;
+        imports
+            .read
+            .extend(placed.components.iter().chain(&placed.part).cloned());
+        let take = |at, unit, taken| Take {
+            file: path.to_owned(),
+            at,
+            unit,
+            part: placed.part.clone(),
+            components: placed.components.clone(),
+            taken,
+        };
         let text = match tree.text(path) {
             Ok(text) => text,
             Err(error) => {
                 imports.unread.push((path.to_owned(), error.to_string()));
+                imports.takes.push(take(
+                    None,
+                    None,
+                    Taken::Every {
+                        form: "a file that cannot be read",
+                        type_only: false,
+                    },
+                ));
                 continue;
             }
         };
         let mut reported: BTreeSet<String> = BTreeSet::new();
-        for (name, offset) in names(lang, &text) {
+        for Import {
+            name,
+            offset,
+            taken,
+        } in names(lang, &text)
+        {
             for unit in known.resolve(lang, &dimension, path, &name) {
-                if placed.components.contains(&unit)
-                    || placed
-                        .components
-                        .iter()
-                        .any(|own| manifests.contains(&(own.clone(), unit.clone())))
+                if placed.components.contains(&unit) {
+                    continue;
+                }
+                imports.takes.push(take(
+                    Some(position(&text, offset)),
+                    Some(unit.clone()),
+                    taken.clone(),
+                ));
+                if placed
+                    .components
+                    .iter()
+                    .any(|own| manifests.contains(&(own.clone(), unit.clone())))
                     || !reported.insert(unit.clone())
                 {
                     continue;
@@ -293,12 +368,22 @@ struct Blanked {
     literals: Vec<Literal>,
 }
 
-/// Each name `text` imports, with the byte offset it is written at.
-fn names(lang: Language, text: &str) -> Vec<(String, usize)> {
+/// Each name `text` imports, with the byte offset it is written at and
+/// what it takes. Only TypeScript and JavaScript imports have their
+/// names read; a Rust `use` or a Go import takes every name.
+fn names(lang: Language, text: &str) -> Vec<Import> {
+    let every = |(name, offset)| Import {
+        name,
+        offset,
+        taken: Taken::Every {
+            form: UNREAD_NAMES,
+            type_only: false,
+        },
+    };
     match lang {
-        Language::Rust => rust(text),
+        Language::Rust => rust(text).into_iter().map(every).collect(),
         Language::Ts => es(text),
-        Language::Go => go(text),
+        Language::Go => go(text).into_iter().map(every).collect(),
     }
 }
 
@@ -331,8 +416,8 @@ fn rust(text: &str) -> Vec<(String, usize)> {
 }
 
 /// Each specifier an `import`, an `export … from`, a `require(…)` or an
-/// `import(…)` names with a string literal.
-fn es(text: &str) -> Vec<(String, usize)> {
+/// `import(…)` names with a string literal, with the names it takes.
+fn es(text: &str) -> Vec<Import> {
     let blanked = blank(text, Language::Ts);
     let code = blanked.code.as_bytes();
     let ident = |byte: u8| byte.is_ascii_alphanumeric() || byte == b'_' || byte == b'$';
@@ -350,18 +435,170 @@ fn es(text: &str) -> Vec<(String, usize)> {
     for literal in &blanked.literals {
         let quote = literal.start - 1;
         let before = blanked.code[..quote].trim_end();
-        let statement = keyword(quote, "from") || keyword(quote, "import");
+        let from = keyword(quote, "from");
+        let bare = keyword(quote, "import");
+        let require = keyword(before.len().saturating_sub(1), "require");
         let call = before.ends_with('(')
-            && (keyword(before.len() - 1, "require") || keyword(before.len() - 1, "import"))
+            && (require || keyword(before.len() - 1, "import"))
             && code
                 .get(literal.start + literal.text.len() + 1..)
                 .and_then(|rest| rest.iter().find(|byte| !byte.is_ascii_whitespace()))
                 == Some(&b')');
-        if statement || call {
-            found.push((literal.text.clone(), quote));
-        }
+        let every = |form| Taken::Every {
+            form,
+            type_only: false,
+        };
+        let taken = if from {
+            let end = before.len() - "from".len();
+            clause(&blanked, end)
+        } else if bare {
+            every("a bare import")
+        } else if call && require {
+            every("a require")
+        } else if call {
+            every("a dynamic import")
+        } else {
+            continue;
+        };
+        found.push(Import {
+            name: literal.text.clone(),
+            offset: quote,
+            taken,
+        });
     }
     found
+}
+
+/// What the `import` or `export` statement whose `from` starts at `end`
+/// takes. A form not read as a list of names takes every name.
+fn clause(blanked: &Blanked, end: usize) -> Taken {
+    let code = &blanked.code;
+    let ident = |byte: u8| byte.is_ascii_alphanumeric() || byte == b'_' || byte == b'$';
+    // The statement's keyword: the last `import` or `export` before
+    // `from` that is a whole word and no member access.
+    let start = ["import", "export"]
+        .iter()
+        .filter_map(|word| {
+            code[..end].rmatch_indices(word).find(|(at, _)| {
+                let after = at + word.len();
+                code.as_bytes().get(after).is_none_or(|&byte| !ident(byte))
+                    && code[..*at]
+                        .trim_end()
+                        .as_bytes()
+                        .last()
+                        .is_none_or(|&byte| !ident(byte) && byte != b'.')
+            })
+        })
+        .max();
+    let unread = Taken::Every {
+        form: UNREAD_NAMES,
+        type_only: false,
+    };
+    let Some((at, word)) = start else {
+        return unread;
+    };
+    let body_at = at + word.len();
+    let mut body = code[body_at..end].trim();
+    let mut offset = body_at + (code[body_at..end].len() - code[body_at..end].trim_start().len());
+    // `import type …` and `export type …`; `import type from` imports
+    // a default named `type`.
+    let mut type_only = false;
+    if let Some(rest) = body.strip_prefix("type")
+        && rest.starts_with(|c: char| c.is_whitespace() || c == '{' || c == '*')
+        && !rest.trim_start().is_empty()
+        && !rest.trim_start().starts_with(',')
+    {
+        type_only = true;
+        offset += body.len() - rest.trim_start().len();
+        body = rest.trim_start();
+    }
+    let every = |form| Taken::Every { form, type_only };
+    let mut names = Vec::new();
+    for (part, part_at) in split_top(body, offset) {
+        if part.starts_with('*') {
+            return every(if word == "export" {
+                "an export *"
+            } else {
+                "a namespace import"
+            });
+        }
+        if let Some(inner) = part
+            .strip_prefix('{')
+            .and_then(|rest| rest.strip_suffix('}'))
+        {
+            for (entry, entry_at) in split_top(inner, part_at + 1) {
+                match specifier(blanked, entry, entry_at) {
+                    Some((name, typed)) => names.push((name, type_only || typed)),
+                    None => return unread,
+                }
+            }
+        } else if word == "import" && !part.is_empty() && part.bytes().all(ident) {
+            names.push(("default".to_owned(), type_only));
+        } else {
+            return unread;
+        }
+    }
+    Taken::Names(names)
+}
+
+/// The comma-separated items of `text`, outside braces, each trimmed,
+/// with its offset in the code; empty items are left out.
+fn split_top(text: &str, offset: usize) -> Vec<(&str, usize)> {
+    let mut items = Vec::new();
+    let mut depth = 0usize;
+    let mut from = 0;
+    for (at, byte) in text.bytes().enumerate().chain([(text.len(), b',')]) {
+        match byte {
+            b'{' => depth += 1,
+            b'}' => depth = depth.saturating_sub(1),
+            b',' if depth == 0 => {
+                let raw = &text[from..at];
+                let item = raw.trim();
+                if !item.is_empty() {
+                    let lead = raw.len() - raw.trim_start().len();
+                    items.push((item, offset + from + lead));
+                }
+                from = at + 1;
+            }
+            _ => {}
+        }
+    }
+    items
+}
+
+/// The exported name one `{ … }` entry takes, with whether it is written
+/// `type`: `a`, `a as b`, `type a`, `"a-b" as c`, `default as d`. None
+/// for an entry not of these forms.
+fn specifier(blanked: &Blanked, entry: &str, at: usize) -> Option<(String, bool)> {
+    let (typed, entry, at) = match entry.strip_prefix("type") {
+        Some(rest)
+            if rest.starts_with(char::is_whitespace)
+                && !rest.trim_start().starts_with("as")
+                && !rest.trim_start().is_empty() =>
+        {
+            let name = rest.trim_start();
+            (true, name, at + entry.len() - name.len())
+        }
+        _ => (false, entry, at),
+    };
+    let (name, rest) = if entry.starts_with(['"', '\'']) {
+        let literal = blanked.literals.iter().find(|lit| lit.start == at + 1)?;
+        let rest = entry.get(literal.text.len() + 2..)?;
+        (literal.text.clone(), rest)
+    } else {
+        let end = entry
+            .find(|c: char| !(c.is_ascii_alphanumeric() || c == '_' || c == '$'))
+            .unwrap_or(entry.len());
+        if end == 0 {
+            return None;
+        }
+        (entry[..end].to_owned(), &entry[end..])
+    };
+    let rest: Vec<&str> = rest.split_whitespace().collect();
+    match rest.as_slice() {
+        [] | ["as", _] => Some((name, typed)),
+        _ => None,
+    }
 }
 
 /// Each path an `import` declaration names, alone or in a block.
