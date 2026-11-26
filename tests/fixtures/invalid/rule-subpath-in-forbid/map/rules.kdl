@@ -1,0 +1,29 @@
+// An allow that lists subpaths holds for the unit only while each
+// import of it on the path names an entry point the list matches.
+repo subpath-rules {
+    rule meetings-notify-events {
+        reason "a service takes another service's -common only for its events"
+        from {
+            under "services/meetings"
+        }
+        forbid {
+            under "pkg/es/contracts/notify/common"
+            subpath "operations"
+        }
+        allow {
+            subpath "events" "events/*"
+        }
+    }
+    rule render-billing-events {
+        reason "a container takes the billing module only for its events"
+        from {
+            under "containers/render"
+        }
+        forbid {
+            under "pkg/go/billing"
+        }
+        allow {
+            subpath "events"
+        }
+    }
+}

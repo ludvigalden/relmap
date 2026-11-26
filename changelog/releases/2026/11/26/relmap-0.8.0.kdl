@@ -1,0 +1,23 @@
+release relmap version="0.8.0" channel=stable {
+    summary "Rules by entry point and name, case ids by stem"
+    paragraph """
+        A rule's allow can be limited to the entry points an import names or to the \
+        names it takes, a files suite names its cases by their file stems, and a shim \
+        in a root whose map does not read runs the next tool on PATH.
+        """
+    includes files-stem-ids fixture-case-files fixture-case-schema \
+            fixture-cases-carried-again fixture-cases-carried-third \
+            fixture-cases-carried-upstream fixture-cut-mutation-cases fixture-parser-rows \
+            fixture-suite-cut rule-names rule-subpath shim-unread-map
+    section added {
+        item "Let a rule's allow limit the entry points an import names" \
+                covers=rule-subpath
+        item "Let a rule's allow limit the names an import takes" covers=rule-names
+        item "Name a files suite's cases by their file stems" covers=files-stem-ids
+    }
+    section fixed {
+        item "Run the next tool on PATH from a shim when the map does not read" \
+                covers=shim-unread-map
+    }
+    sealed at="591f74ca5b94206763948639559dd46bdafc08b0"
+}

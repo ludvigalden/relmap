@@ -1,0 +1,71 @@
+defaults kind=relmap fixture="subpath-rules"
+
+// An allow that lists subpaths holds for a unit only while each import
+// of it names an entry point the list matches. The meetings service
+// takes the notify service's events from the events entry point of its
+// common package, by a namespace import and from a file below it; the
+// render container takes the billing module's events package: the
+// tree holds.
+case subpath-rules-hold {
+    run "vet" "map"
+    exit 0
+    stdout "ok: vet map documents=2 files=16 components=4 parts=3 edges=2"
+    errors
+}
+
+// An import of another entry point, or of the package's root, breaks
+// the rule, in TypeScript and in Go alike, whatever names it takes.
+case invalid-rule-subpath-elsewhere {
+    layer "invalid/rule-subpath-elsewhere"
+    run "vet" "map"
+    exit 1
+    errors "RELMAP-RULE001" "RELMAP-RULE001" "RELMAP-RULE001" "RELMAP-RULE001"
+    stderr "error[RELMAP-RULE001]: rule meetings-notify-events: services/meetings reaches pkg/es/contracts/notify/common along services/meetings -build-> pkg/es/contracts/notify/common, and services/meetings/src/send.ts:2:34 imports it at subpath operations, which the rule allows only for the subpaths events events/* (a service takes another service's -common only for its events)"
+    stderr "services/meetings/src/send.ts:3:39 imports it at subpath ., which the rule allows only for the subpaths events events/*"
+    stderr "rule render-billing-events: containers/render reaches pkg/go/billing along containers/render -build-> pkg/go/billing, and containers/render/charge.go:4:10 imports it at subpath ., which the rule allows only for the subpaths events (a container takes the billing module only for its events)"
+    stderr "containers/render/charge.go:5:2 imports it at subpath ops, which the rule allows only for the subpaths events"
+    stderr "--> map/rules.kdl:16:5"
+}
+
+// A relative import into the package's files names no entry point of
+// it, so it cannot pass an allow that lists subpaths.
+case invalid-rule-subpath-relative {
+    layer "invalid/rule-subpath-relative"
+    run "vet" "map"
+    exit 1
+    errors "RELMAP-RULE001"
+    stderr "services/meetings/src/reach.ts:2:39 imports it without naming a subpath of it (a relative import, a Rust use and a file that cannot be read name none), which the rule allows only for the subpaths events events/*"
+}
+
+// subpath and names in one allow both hold for every import: a
+// namespace import of the allowed entry point takes every name, and an
+// import of an entry point below it is at neither the subpath nor one
+// of the names.
+case invalid-rule-subpath-names {
+    layer "invalid/rule-subpath-names"
+    run "vet" "map"
+    exit 1
+    errors "RELMAP-RULE001" "RELMAP-RULE001" "RELMAP-RULE001"
+    stderr "services/meetings/src/index.ts:3:30 takes every name from it by a namespace import, which the rule allows only for the subpaths events and the names Message*, as types"
+    stderr "services/meetings/src/index.ts:4:38 imports it at subpath events/delivery, which the rule allows only for the subpaths events and the names Message*, as types"
+    stderr "services/meetings/src/index.ts:4:38 takes DeliveryDelayed from it, which the rule allows only for the subpaths events and the names Message*, as types"
+}
+
+// subpath with no pattern allows no import.
+case invalid-rule-subpath-empty {
+    layer "invalid/rule-subpath-empty"
+    run "vet" "map"
+    exit 1
+    errors "RELMAP-MAP025" "RELMAP-RULE001" "RELMAP-RULE001"
+    stderr "error[RELMAP-MAP025]: rule meetings-notify-events: its allow lists subpath with no pattern, so it allows no import; list the subpaths an import may name"
+    stderr "services/meetings/src/index.ts:3:30 imports it at subpath events, which the rule allows only for no subpath"
+}
+
+// subpath limits an allow; a forbid has nothing to limit.
+case invalid-rule-subpath-in-forbid {
+    layer "invalid/rule-subpath-in-forbid"
+    run "vet" "map"
+    exit 1
+    errors "KDLITH-BND001"
+    stderr "unknown node subpath under forbid"
+}

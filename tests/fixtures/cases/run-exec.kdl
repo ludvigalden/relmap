@@ -174,6 +174,81 @@ case env-tools-exec-answers-gc kind=relmap {
 }
 
 // ==== tools shims ====
+// The answer file: an untouched checkout resolves nothing the second
+// time, and an edited pin file voids what was kept.
+case env-tools-exec-answers kind=program {
+    run "sh" "exec-answers.sh"
+    exit 0
+    stdout "hosty ran: third"
+    stdout "probes after the first call: 0"
+    stderr "relmap: hosty: demo.hosty cannot be had (tool-pin-mismatch)"
+    stdout "pin edited: exit 3"
+    stdout "hosty ran: fifth"
+    stdout "resolved again after the edits"
+    stdout "rt 3.1.4"
+    stdout "rt 3.2.0"
+}
+
+// Two roots that pin different versions of one tool: with the shim
+// directory first on PATH, the bare name runs the right one in each.
+case env-tools-shims-two-roots kind=program {
+    run "sh" "shim-roots.sh"
+    exit 0
+    stdout "a: rt 3.1.4"
+    stdout "a/src: rt 3.1.4"
+    stdout "b: rt 4.0.0"
+    stdout "b extra: rt 4.0.0"
+    stdout "top: rt 3.1.4"
+}
+
+// Outside any root, and in a root whose map does not provide the name,
+// a shim runs the next executable of that name on PATH; with none it
+// says so and exits 3. In a root that provides the name, a tool that
+// cannot be had is an error though another one is on PATH. In a root
+// whose map does not read, a shim runs the next one, saying so.
+case env-tools-shims-fall-through kind=program {
+    run "sh" "shim-fall-through.sh"
+    exit 0
+    stdout "outside: stub 1.2.3"
+    stdout "outside: the other hosty"
+    stdout "root without it: stub 1.2.3"
+    stdout "root without it, again: stub 1.2.3"
+    stderr "relmap: rt: no map at or above %case%/home provides it, and no other rt is on PATH"
+    stdout "outside, no other: exit 3"
+    stderr "relmap: hosty: demo.hosty cannot be had (tool-missing)"
+    stdout "root that provides it: exit 3"
+    stdout-lacks "root that provides it: the other hosty"
+    stderr "relmap: hosty: the map at %tree%/broken does not read, so the hosty it pins is unknown; running the next hosty on PATH"
+    stdout "unread map: the other hosty"
+    stdout "unread map, exec: exit 3"
+}
+
+// A shim directory first on PATH is never where the store finds a
+// tool: the doctor and the lock name the host's own executable, and a
+// task's program is the tool, not its shim.
+case env-tools-shims-host-probe kind=program {
+    run "sh" "shim-host.sh"
+    exit 0
+    stdout "first on PATH: %tree%/shims/stub"
+    stdout "tool demo.stub ok version 1.2.3 provenance host:"
+    stdout "tool demo.stub pin - from - version 1.2.3 provenance host:"
+    stdout-lacks "host:%tree%/shims"
+    file-lacks "map.local/tools.lock.kdl" "shims"
+    stdout "check passed"
+}
+
+// `tools shims` takes roots by pattern as the verbs over several roots
+// do, and reads them itself: one shim directory serves them all.
+case env-tools-shims-pattern kind=program {
+    run "sh" "shim-pattern.sh"
+    exit 0
+    stdout "a: rt 3.1.4"
+    stdout "b: rt 4.0.0"
+    stdout "top: rt 3.1.4"
+    stdout "relative pattern: exit 2"
+    stdout "nothing written"
+}
+
 // A file of its own under a name a shim is needed for is left alone
 // too, and the verb says no shim stands for the name.
 case env-tools-shims-foreign-name kind=relmap {

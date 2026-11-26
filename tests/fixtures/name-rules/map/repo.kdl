@@ -1,0 +1,9 @@
+// Two services and the common package of one of them, which holds both
+// its event types and its operation types. The meetings service may
+// take the notify service's event types from it, and nothing else.
+repo name-rules {
+    import "$relmap/profiles/core/profile.kdl"
+    import "$relmap/profiles/node/profile.kdl"
+
+    area "services" "pkg" "map" "*.kdl" "*.yaml"
+}

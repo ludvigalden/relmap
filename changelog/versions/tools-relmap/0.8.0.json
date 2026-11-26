@@ -1,0 +1,72 @@
+{
+  "artifacts": [
+    "relmap-archive"
+  ],
+  "bump": "minor",
+  "changes": [
+    {
+      "commits": [
+        "93c8f517f2f3c1fb5fc010b516961ef742fc5c23"
+      ],
+      "id": "files-stem-ids",
+      "via": [
+        "tools/relmap"
+      ]
+    },
+    {
+      "commits": [
+        "90b7070ae838e6d283762b594fdd40021ec9c138"
+      ],
+      "id": "fixture-case-schema",
+      "via": [
+        "tools/relmap"
+      ]
+    },
+    {
+      "commits": [
+        "fc5f2eb93bed862810e54ccc8d7b2f727c29a2ea"
+      ],
+      "id": "rule-names",
+      "via": [
+        "input:library",
+        "data",
+        "tools/relmap"
+      ]
+    },
+    {
+      "commits": [
+        "16664180745cdf23988aba76cf902225f0389250"
+      ],
+      "id": "rule-subpath",
+      "via": [
+        "input:library",
+        "data",
+        "tools/relmap"
+      ]
+    },
+    {
+      "commits": [
+        "18bc4c8685a7c1473af40fc6dcc7d366defb3ca8"
+      ],
+      "id": "shim-unread-map",
+      "via": [
+        "tools/relmap"
+      ]
+    }
+  ],
+  "channel": "stable",
+  "component": "tools-relmap",
+  "heads": [
+    "18bc4c8685a7c1473af40fc6dcc7d366defb3ca8"
+  ],
+  "id": "relmap",
+  "identity": "blake3:7eef694d8aadd9ccfbe3d0f10a9887d4032902a46d8372366e6f181ddfd05235",
+  "line": "relmap",
+  "path": "tools/relmap",
+  "promotes": null,
+  "reason": "affected",
+  "rebuilt_at": "18bc4c8685a7c1473af40fc6dcc7d366defb3ca8",
+  "release": "changelog/releases/2026/11/26/relmap-0.8.0.kdl",
+  "schema": 1,
+  "version": "0.8.0"
+}

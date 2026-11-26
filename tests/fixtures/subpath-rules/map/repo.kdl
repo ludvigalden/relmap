@@ -1,0 +1,12 @@
+// A service, the common package of another service, and a container
+// with the shared Go module it builds on. The common package and the
+// module each keep their event types at their own entry point, apart
+// from their operation types: the service and the container may take
+// the events, and nothing else.
+repo subpath-rules {
+    import "$relmap/profiles/core/profile.kdl"
+    import "$relmap/profiles/node/profile.kdl"
+    import "$relmap/profiles/go/profile.kdl"
+
+    area "services" "containers" "pkg" "map" "*.kdl" "*.yaml"
+}

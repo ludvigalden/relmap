@@ -1,0 +1,15 @@
+change shim-unread-map {
+    summary "Run the next tool on PATH from a shim when the map does not read"
+    category fixed
+    impact public
+    touches "context" "tools/relmap"
+    commit "18bc4c8685a7c1473af40fc6dcc7d366defb3ca8"
+    detail """
+        A shim in a root whose map does not read refused to run, exit 3, so a map \
+        broken by an edit, or one newer than the installed relmap, locked out every \
+        tool the shims stand for, the ones that would fix it included. It now prints \
+        the map's diagnostics and a line saying the pinned version is unknown, and \
+        runs the next executable of that name on PATH. relmap tools exec without \
+        --shim still refuses.
+        """
+}

@@ -1,0 +1,165 @@
+defaults kind=relmap fixture="name-rules"
+
+// An allow that lists names holds for a unit only while each import of
+// it takes names the list matches. The meetings service takes the
+// notify service's event types from its common package, as a type
+// import and a renamed value import: the tree holds.
+case name-rules-hold {
+    run "vet" "map"
+    exit 0
+    stdout "ok: vet map documents=2 files=12 components=4 parts=0 edges=3"
+    errors
+}
+
+// A named import of an operation type: the name taken is the one the
+// package exports, whatever the import renames it to.
+case invalid-rule-names-named {
+    layer "invalid/rule-names-named"
+    run "vet" "map"
+    exit 1
+    errors "RELMAP-RULE001"
+    stderr "error[RELMAP-RULE001]: rule meetings-notify-events: services/meetings reaches pkg/es/contracts/notify/common along services/meetings -build-> pkg/es/contracts/notify/common, and services/meetings/src/send.ts:2:42 takes SendMessage from it, which the rule allows only for the names MessageDelivered Message*ed (a service takes another service's -common only for its event types)"
+    stderr "--> map/rules.kdl:4:5"
+}
+
+// A default import takes the name default.
+case invalid-rule-names-default {
+    layer "invalid/rule-names-default"
+    run "vet" "map"
+    exit 1
+    errors "RELMAP-RULE001"
+    stderr "services/meetings/src/contract.ts:2:22 takes default from it"
+}
+
+// A namespace import takes every name, so it cannot pass an allow that
+// lists names: written as a type import, or beside a default import.
+case invalid-rule-names-namespace {
+    layer "invalid/rule-names-namespace"
+    run "vet" "map"
+    exit 1
+    errors "RELMAP-RULE001" "RELMAP-RULE001" "RELMAP-RULE001"
+    stderr "services/meetings/src/all.ts:3:25 takes every name from it by a namespace import"
+    stderr "services/meetings/src/all.ts:4:29 takes every name from it by a namespace import"
+    stderr "services/meetings/src/all.ts:5:33 takes every name from it by a namespace import"
+}
+
+// A bare import, a dynamic import and a require each take every name.
+case invalid-rule-names-forms {
+    layer "invalid/rule-names-forms"
+    run "vet" "map"
+    exit 1
+    errors "RELMAP-RULE001" "RELMAP-RULE001" "RELMAP-RULE001"
+    stderr "services/meetings/src/forms.ts:2:8 takes every name from it by a bare import"
+    stderr "services/meetings/src/forms.ts:4:34 takes every name from it by a dynamic import"
+    stderr "services/meetings/src/forms.ts:5:30 takes every name from it by a require"
+}
+
+// A re-export takes the names it lists; export * and export * as take
+// every name. A listed name beside an unlisted one passes alone.
+case invalid-rule-names-reexport {
+    layer "invalid/rule-names-reexport"
+    run "vet" "map"
+    exit 1
+    errors "RELMAP-RULE001" "RELMAP-RULE001" "RELMAP-RULE001"
+    stderr "services/meetings/src/reexport.ts:2:47 takes SendMessage from it"
+    stderr "services/meetings/src/reexport.ts:3:15 takes every name from it by an export *"
+    stderr "services/meetings/src/reexport.ts:4:25 takes every name from it by an export *"
+    stderr-lacks "takes MessageDelivered"
+}
+
+// The rule holds for paths: the runtime the service builds on re-exports
+// an operation type, and the runtime's import is judged.
+case invalid-rule-names-through {
+    layer "invalid/rule-names-through"
+    run "vet" "map"
+    exit 1
+    errors "RELMAP-RULE001"
+    stderr "rule meetings-notify-events: services/meetings reaches pkg/es/contracts/notify/common along services/meetings -build-> pkg/es/runtime -build-> pkg/es/contracts/notify/common, and pkg/es/runtime/src/index.ts:3:34 takes SendMessage from it"
+}
+
+// A unit on the path with no file whose imports are read cannot show
+// the names it takes, so the allow does not hold for it.
+case invalid-rule-names-unread {
+    layer "invalid/rule-names-unread"
+    run "vet" "map"
+    exit 1
+    errors "RELMAP-RULE001"
+    stderr "along services/meetings -build-> pkg/es/types -build-> pkg/es/contracts/notify/common, and no file of pkg/es/types has its imports read, so what it imports from it cannot be judged; the rule allows it only for the names MessageDelivered Message*ed"
+}
+
+// Every form that takes only listed names holds: type and value
+// imports, a name written as a string, re-exports; an import written in
+// a comment or a string is none.
+case valid-rule-names-allowed {
+    layer "valid/rule-names-allowed"
+    run "vet" "map"
+    exit 0
+    stderr-lacks "RELMAP-RULE001"
+    errors
+}
+
+// type-only=#true: the listed names pass as type imports, whole or per
+// name.
+case valid-rule-names-type-only {
+    layer "valid/rule-names-type-only"
+    run "vet" "map"
+    exit 0
+    stderr-lacks "RELMAP-RULE001"
+    errors
+}
+
+// Under type-only, a listed name taken as a value breaks the rule.
+case invalid-rule-names-type-only-value {
+    layer "valid/rule-names-type-only"
+    layer "invalid/rule-names-type-only-value"
+    run "vet" "map"
+    exit 1
+    errors "RELMAP-RULE001"
+    stderr "services/meetings/src/value.ts:2:34 takes MessageDelivered from it as a value, which the rule allows only for the names MessageDelivered Message*ed, as types"
+}
+
+// A pattern matching every name is the one that lets a namespace pass.
+case valid-rule-names-every {
+    layer "invalid/rule-names-namespace"
+    layer "valid/rule-names-every"
+    run "vet" "map"
+    exit 0
+    stderr-lacks "RELMAP-RULE001"
+    errors
+}
+
+// names with no pattern is refused, and allows no import.
+case invalid-rule-names-empty {
+    layer "invalid/rule-names-empty"
+    run "vet" "map"
+    exit 1
+    errors "RELMAP-MAP024" "RELMAP-RULE001" "RELMAP-RULE001"
+    stderr "error[RELMAP-MAP024]: rule meetings-notify-events: its allow lists names with no pattern, so it allows no import; list the names an import may take"
+    stderr "--> map/rules.kdl:3:5"
+}
+
+// names is a term of an allow: a forbid, or an alternative inside the
+// allow, takes none; and type-only is a boolean.
+case invalid-rule-names-in-forbid {
+    layer "invalid/rule-names-in-forbid"
+    run "vet" "map"
+    exit 1
+    errors "KDLITH-BND001"
+    stderr "unknown node names under forbid"
+}
+
+case invalid-rule-names-in-any {
+    layer "invalid/rule-names-in-any"
+    run "vet" "map"
+    exit 1
+    errors "KDLITH-BND001"
+    stderr "unknown node names under any"
+}
+
+case invalid-rule-names-type-only-text {
+    layer "invalid/rule-names-type-only-text"
+    run "vet" "map"
+    exit 1
+    errors "KDLITH-BND003"
+    stderr "names.type-only expects Bool"
+}

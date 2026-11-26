@@ -1,0 +1,15 @@
+// names with no pattern is refused, and allows no import.
+repo name-rules {
+    rule meetings-notify-events {
+        reason "a service takes another service's -common only for its event types"
+        from {
+            under "services/meetings"
+        }
+        forbid {
+            under "pkg/es/contracts/notify/common"
+        }
+        allow {
+            names
+        }
+    }
+}

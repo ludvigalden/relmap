@@ -549,3 +549,50 @@ case work-root-node-retired kind=relmap {
     stderr "relmap test --work /ABS/DIR"
     stderr #"work { resolve tool=NS.TOOL { run … "{ref}" } }"#
 }
+
+// A work run writes nothing into the store it resolved from or into the
+// work-test directories: both are byte for byte what they were, and the
+// resolver was one process for both references.
+case work-resolver-store-untouched kind=program {
+    layer "run/work"
+    rename "gitignore" ".gitignore"
+    env "RUNNER" "%tree%/runner.sh"
+    env "SEEN" "%tree%/seen"
+    env "STUB_WORK_STORE" "%case%/store"
+    env "STUB_WORK_LOG" "%case%/resolve.log"
+    env "DIRS" "%case%/dirs"
+    env "SNAP" "%case%/snap"
+    step "stub" "write" "seen/keep"
+    step "stub" "cp" ".work-tests/one/pkg/a/x.t" "%case%/dirs/first/pkg/a/x.t"
+    step "stub" "cp" ".work-tests/one/pkg/a/data.dat" "%case%/dirs/first/pkg/a/data.dat"
+    step "stub" "cp" ".work-tests/two/pkg/b/y.t" "%case%/dirs/second/pkg/b/y.t"
+    step "stub" "write" "%case%/store/items/a" "dir=../dirs/first"
+    step "stub" "write" "%case%/store/items/a-child" "parent=a" "dir=../dirs/second"
+    step "mkdir" "%case%/snap"
+    run "sh" "resolve-untouched.sh"
+    exit 0
+    stderr "  work %case%/dirs/first/pkg/a/x.t passed 2/2"
+    stderr "  work %case%/dirs/second/pkg/b/y.t passed 1/1"
+    file-holds "%case%/snap/store.after" "f ./items/a "
+    file-holds "%case%/resolve.log" #"refs=a,a-child\n"#
+}
+
+// A run killed with SIGKILL while its tool runs in the work copy leaves
+// the repository untouched; the next use of the copy removes what the
+// killed run placed and puts back what it edited.
+case work-copy-killed kind=relmap {
+    layer "run/work"
+    rename "gitignore" ".gitignore"
+    env "RUNNER" "%tree%/runner.sh"
+    env "SEEN" "%tree%/seen"
+    env "MARK" "%tree%/killed.mark"
+    step "stub" "write" "seen/keep"
+    step "sh" "kill.sh" "demo.cp-slow"
+    run "test" "--work" "%tree%/.work-tests/one" "--only" "demo.cp"
+    exit 0
+    file-holds "seen/copy-a.txt" #"./conf.json\n./conf.toml\n./data.dat\n./lib.src\n./real.t\n./zz_x.t\n== lib.src\nlib a\nmod x // a\n=="#
+    file-lacks "seen/copy-a.txt" "slow"
+    file-lacks "pkg/a/lib.src" "mod"
+    no-file "pkg/a/slow_x.t"
+    no-file "pkg/a/zz_x.t"
+}

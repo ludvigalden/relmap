@@ -1,0 +1,19 @@
+change rule-subpath {
+    summary "Let a rule's allow limit the entry points an import names"
+    category added
+    impact public
+    touches "context" "context.internal" "input:library" "pkg/rs/diagnostics" \
+            "pkg/rs/map-kdl" "pkg/rs/map-model"
+    commit "16664180745cdf23988aba76cf902225f0389250"
+    detail """
+        A rule's allow takes subpath PATTERN..., which makes it hold for a unit only \
+        while every import of it, by each unit with an edge into it along the rule's \
+        paths, names an entry point a pattern matches: the specifier past the package \
+        name in TypeScript and JavaScript, the import path past the module's in Go, . \
+        for the root. A package that keeps its event types at their own entry point is \
+        then allowed for them alone, with no list of names to keep in step. A relative \
+        import, a Rust use and an unreadable file name no subpath and do not pass. \
+        Beside names, an import must pass both. Each import the list does not allow is \
+        RELMAP-RULE001; subpath with no pattern is RELMAP-MAP025.
+        """
+}

@@ -19,3 +19,11 @@ echo "root without it, again: $(cd a && stub --version)"
 echo "outside, no other: exit $?"
 hosty
 echo "root that provides it: exit $?"
+# A root whose map does not read: the shim cannot tell what it pins, so
+# it says so and runs the next executable of that name on PATH; `tools
+# exec` itself still refuses.
+cp -r a broken
+printf 'repo broken {\n    no-such-node\n}\n' > broken/map/root.kdl
+echo "unread map: $(cd broken && hosty)"
+(cd broken && relmap tools exec hosty)
+echo "unread map, exec: exit $?"

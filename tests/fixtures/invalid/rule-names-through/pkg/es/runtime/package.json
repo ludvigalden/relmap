@@ -1,0 +1,8 @@
+{
+  "name": "@demo/runtime",
+  "private": true,
+  "exports": "./src/index.ts",
+  "dependencies": {
+    "@demo/notify-common": "workspace:*"
+  }
+}

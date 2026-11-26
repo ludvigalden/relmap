@@ -1,0 +1,18 @@
+change rule-names {
+    summary "Let a rule's allow limit the names an import takes"
+    category added
+    impact public
+    touches "context" "context.internal" "input:library" "pkg/rs/diagnostics" \
+            "pkg/rs/map-kdl" "pkg/rs/map-model"
+    commit "fc5f2eb93bed862810e54ccc8d7b2f727c29a2ea"
+    detail """
+        A rule's allow takes names PATTERN... type-only=#true, which makes it hold for \
+        a unit only while every import of it, by each unit with an edge into it along \
+        the rule's paths, takes names a pattern matches, as type imports when \
+        type-only is set. TypeScript and JavaScript imports have their names read: a \
+        named import or re-export takes the exported names, a default import default, \
+        and a namespace import, export *, a bare, dynamic or require import every \
+        name; a Rust use or a Go import takes every name. Each name the list does not \
+        allow is RELMAP-RULE001; names with no pattern is RELMAP-MAP024.
+        """
+}

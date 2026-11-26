@@ -1,0 +1,7 @@
+{
+  "name": "@demo/services-meetings",
+  "private": true,
+  "dependencies": {
+    "@demo/notify-common": "workspace:*"
+  }
+}

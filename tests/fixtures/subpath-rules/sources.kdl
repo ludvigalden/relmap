@@ -1,0 +1,4 @@
+// $relmap is the built-in profile library, read from the checkout.
+sources {
+    source relmap dir="../../../pkg/kdl"
+}

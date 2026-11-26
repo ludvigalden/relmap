@@ -37,6 +37,8 @@ object_type! {
     pub struct Selector {
         "under" => under: ::std::vec::Vec<String>,
         "outside" => outside: ::core::option::Option<Outside>,
+        "names" => names: ::core::option::Option<Names>,
+        "subpath" => subpath: ::core::option::Option<Subpath>,
         "any" => any: ::std::vec::Vec<Selector>,
     }
 }
@@ -44,6 +46,21 @@ object_type! {
 object_type! {
     exhaustive;
     pub struct Outside {
+        "patterns" => patterns: ::std::vec::Vec<String>,
+    }
+}
+
+object_type! {
+    exhaustive;
+    pub struct Names {
+        "patterns" => patterns: ::std::vec::Vec<String>,
+        "type-only" => type_only: ::core::option::Option<bool>,
+    }
+}
+
+object_type! {
+    exhaustive;
+    pub struct Subpath {
         "patterns" => patterns: ::std::vec::Vec<String>,
     }
 }
@@ -66,6 +83,8 @@ pub(crate) const TYPES: &[::kdlith_engine::TypeShape] = &[
     <Rule as ::kdlith_engine::Shaped>::SHAPE,
     <Selector as ::kdlith_engine::Shaped>::SHAPE,
     <Outside as ::kdlith_engine::Shaped>::SHAPE,
+    <Names as ::kdlith_engine::Shaped>::SHAPE,
+    <Subpath as ::kdlith_engine::Shaped>::SHAPE,
     <EdgeKindList as ::kdlith_engine::Shaped>::SHAPE,
     <Check as ::kdlith_engine::Shaped>::SHAPE,
 ];
