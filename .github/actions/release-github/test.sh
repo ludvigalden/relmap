@@ -346,6 +346,19 @@ for mode in digest download; do
   STEPS=stage run "stage from an empty download directory" 1 "$work/files holds no files, and should hold"
   check "calls nothing" no_calls
 
+  # The publish step just after the mint: GitHub answered 404 for the
+  # minted ref once (relmap 0.7.0's first run). The step looks again.
+  fresh
+  build 0.3.0
+  STEPS="stage mint" run "stage and mint" 0
+  FAKE_GH_LAG='GET .*/git/ref/tags/' FAKE_GH_LAG_COUNT=2 STEPS=publish \
+    run "publish while the minted ref is not yet served" 0 "published relmap 0.3.0"
+  check "publishes" published_ok 0.3.0
+  rm -f "$work/state/lagged"
+  RELMAP_TAG_WAIT=1 FAKE_GH_LAG='GET .*/git/ref/tags/' FAKE_GH_LAG_COUNT=5 STEPS=publish \
+    run "publish when the ref stays unserved" 1 "is not in o/r: run release-mint"
+  rm -f "$work/state/lagged"
+
   # Two releases in a row, as the publish job runs them.
   fresh
   build 0.3.0

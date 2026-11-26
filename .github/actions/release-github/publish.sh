@@ -73,7 +73,7 @@ if [ "$step" = stage ]; then
   fi
   cp "$work/SHA256SUMS" "$files/SHA256SUMS"
 else
-  tag_read "$repo"
+  tag_read "$repo" wait
   [ "$tag_state" = minted ] ||
     fail "the tag $tag of $what is not in $repo: run release-mint between the stage and publish steps"
   sums_for "$work/tag.sums" "$work/expected" >"$work/SHA256SUMS"
