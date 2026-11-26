@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.8.0 (2026-11-26)
+
+Rules by entry point and name, case ids by stem
+
+A rule's allow can be limited to the entry points an import names or to the
+names it takes, a files suite names its cases by their file stems, and a shim in
+a root whose map does not read runs the next tool on PATH.
+
+### Added
+
+- Let a rule's allow limit the entry points an import names
+- Let a rule's allow limit the names an import takes
+- Name a files suite's cases by their file stems
+
+### Fixed
+
+- Run the next tool on PATH from a shim when the map does not read
+
 ## 0.7.0 (2026-11-26)
 
 Served and built tools, accepts, newest pins
@@ -103,12 +121,6 @@ and the pnpm install probe reads what the lockfiles say.
 
 Identities over history, test binds, work crates
 
-check judges commit identities over merges, pushes and the whole history, a test
-case binds the unit its definition names, a work-test directory's own crates run
-as crates, and rust.check type-checks for another target triple.
-
-### Added
-
 - Judge commit identities in merges, pushes and the whole history
 - Bind a test case to a unit, held against what its engine derives
 - Run a work-test directory's standalone crates as crates
@@ -119,15 +131,9 @@ as crates, and rust.check type-checks for another target triple.
 - Let a class inherit the classes it is read as
 - Refuse a homebrew-tap delivery with no formula in vet map
 - Create the GitHub App from a headless host
-
-### Changed
-
 - Describe selecting work tests by owner through the work resolver
 - Refuse a token the local setup-relmap action cannot use
 - Document the immutable OIDC subject form for deploy identities
-
-### Fixed
-
 - Count a file its kind's judge cannot place as unchecked
 - Take no cfg(not(test)) item for committed test code
 - Lint an OpenAPI document when a file it references is asked for
@@ -138,14 +144,6 @@ as crates, and rust.check type-checks for another target triple.
 - Name the refused release call; document private Homebrew assets
 - Trust the checkout in a container job
 - Say saved plans only when the deploy probe saved one
-
-### Migration
-
-- relmap hook install now writes a pre-push hook as well, which does nothing
-  where the committed map declares no author or committer list; a shared
-  core.hooksPath without a pre-push hook draws RELMAP-HOOK008 for it. A history
-  with merges made by an identity the lists do not name now fails the commits
-  task.
 
 ## 0.4.0 (2026-11-23)
 
