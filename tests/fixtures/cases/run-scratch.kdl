@@ -1,0 +1,26 @@
+defaults fixture="run/base"
+
+// Scratch. What a run that died left behind is swept when the next run
+// starts; a root marked to be kept stays.
+case run-scratch-dead-runs-swept kind=relmap {
+    layer "run/scratch"
+    step "relmap" "check"
+    step "sh" "dead-runs.sh" "%case%"
+    run "check"
+    exit 0
+    stderr "note: scratch: removed 1 root(s) of dead runs"
+    no-file "%case%/roots/run-1-1"
+    file-holds "%case%/roots/run-2-2/owner" "pid 1"
+}
+
+// Scratch. A link where the shared parent of the roots belongs is never
+// followed: nothing is swept or made through it, and the next location is
+// used.
+case run-scratch-linked-parent kind=relmap {
+    layer "run/scratch"
+    step "sh" "linked-parent.sh" "%case%"
+    run "check"
+    exit 0
+    stderr "is not a directory (a link or another file stands there); trying the next location"
+    file-holds "%case%/elsewhere/run-9-9/owner" "pid 1"
+}

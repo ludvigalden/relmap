@@ -102,3 +102,33 @@ case roots-pattern-two-stars kind=relmap {
     exit 2
     stderr "a pattern holds exactly one *, which never crosses a /"
 }
+
+// `refs check --json` writes one document per root; each becomes one
+// line with its root.
+case roots-refs-check kind=relmap {
+    step "sh" "history.sh" "repos/ledger" "repos/notes"
+    run "refs" "check" "--roots" "%tree%/repos/*" "--json"
+    exit 0
+    stderr "root %tree%/repos/ledger"
+    stderr "root %tree%/repos/notes"
+    stdout #"{"head":"2a1430caaa64714418a9eb6af6d55efba27d7601","misfiled":[],"query":"refs check","schema":1,"unresolved_refs":[],"unused":[],"root":"%tree%/repos/ledger"}"#
+    stdout #""unused":[],"root":"%tree%/repos/notes"}"#
+    stdout #"{"type":"roots","exit":0,"roots":[{"root":"%tree%/repos/ledger","exit":0},{"root":"%tree%/repos/notes","exit":0}]}"#
+}
+
+// One at a time, the default and eight at once write the same bytes:
+// root by root, in root order.
+case roots-order-tools-list kind=program {
+    step "relmap" "tools" "install" "--roots" "%tree%/repos/*"
+    run "sh" "ordering.sh" "tools" "list" "--json"
+    exit 0
+    stdout "same order exit=0"
+    stdout "root %tree%/repos/alpha"
+    stdout "root %tree%/repos/beta"
+}
+
+case roots-order-vet-map kind=program {
+    run "sh" "ordering.sh" "vet" "map"
+    exit 0
+    stdout "same order exit=0"
+}
