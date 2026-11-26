@@ -96,7 +96,9 @@ The files `written`, `file-holds`, `file-lacks`, `no-file`,
 written `%case%/PATH`, in the case's own directory. In the words of
 `run`, `step`, `try`, `env` and in the stream and file texts, `%tree%`
 stands for the composed tree and `%case%` for the case's own directory,
-which holds the tree, the case's home and its temporary files.
+which holds the tree, the case's home and its temporary files, and
+`%platform%` for the host's platform as the tool store names it
+(`linux-x64-gnu`, `macos-arm64`).
 
 A case needs at least one expectation. Expected document counts are the
 number of `.kdl` files under the family directory of the composed tree.

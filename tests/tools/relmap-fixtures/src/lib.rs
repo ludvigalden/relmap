@@ -21,6 +21,17 @@ use std::time::{Duration, Instant};
 use args::Options;
 use cases::{Case, Check, Expect, Group, Kind};
 
+/// The id the tool store names this host's entries and lock lines by
+/// (`linux-x64-gnu`, `macos-arm64`), so a case's expectation holds on
+/// any host; an unsupported host leaves `%platform%` unspelled, and the
+/// expectation then fails.
+fn host_platform() -> &'static str {
+    static ID: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    ID.get_or_init(|| {
+        tool_store::Platform::detect().map_or_else(|_| "%platform%".to_owned(), |p| p.id())
+    })
+}
+
 /// `0` every selected case passed, `1` a case failed, `2` the run could
 /// not start: a usage error, a missing binary or git, an unreadable
 /// case file or fixture, or a selection of no cases.
@@ -581,7 +592,8 @@ fn run_checks(
     let spelled = |word: &str| -> String {
         let word = word
             .replace("%tree%", &dir.to_string_lossy())
-            .replace("%case%", &case_dir.to_string_lossy());
+            .replace("%case%", &case_dir.to_string_lossy())
+            .replace("%platform%", host_platform());
         match &history {
             Some(map) => translate::into_word(&word, map),
             None => word,
@@ -881,6 +893,7 @@ fn check_run(
     let spelled = |text: &str| -> String {
         text.replace("%tree%", &places.tree.to_string_lossy())
             .replace("%case%", &places.case.to_string_lossy())
+            .replace("%platform%", host_platform())
     };
     // Where an expectation's path lies: in the composed tree, or in the
     // case's own directory.
