@@ -5,13 +5,55 @@
   ],
   "decisions": [
     {
+      "at_head": false,
+      "build_commit": "c0ffee0000000000000000000000000000000013",
       "channel": "beta",
-      "decision": "error",
-      "error": "tag-moved",
-      "expected": "c0ffee0000000000000000000000000000000014",
-      "found": "c0ffee0000000000000000000000000000000013",
+      "components": [
+        {
+          "component": "pkg-es-runtime",
+          "identity": "blake3:310d6bc2b7aa8a03441041176a24947fcd6dae09d23c3918605fb3337af5fda3",
+          "publish": [
+            {
+              "artifact": "runtime-package",
+              "checksum": null,
+              "files": [],
+              "kind": "npm-tarball",
+              "package": "@tern/runtime",
+              "targets": [
+                {
+                  "access": "public",
+                  "channel_tags": [],
+                  "environments": [],
+                  "formula": null,
+                  "kind": "npm-registry",
+                  "name": "npm",
+                  "registry": null,
+                  "repo": null,
+                  "repository": null,
+                  "url": null
+                }
+              ],
+              "to": [
+                "npm"
+              ],
+              "version_embedded": true
+            }
+          ],
+          "record": "changelog/versions/pkg-es-runtime/1.2.0-beta.1.json"
+        }
+      ],
+      "coverage": "pass",
+      "decision": "published",
+      "identity": "blake3:310d6bc2b7aa8a03441041176a24947fcd6dae09d23c3918605fb3337af5fda3",
       "line": "es-runtime",
+      "order": [
+        "runtime-package"
+      ],
+      "pending_not_blocking": [],
+      "rebuilt_at": "c0ffee0000000000000000000000000000000010",
+      "release": "changelog/releases/2026/10/08/es-runtime-1.2.0-beta.1.kdl",
       "tag": "runtime-v1.2.0-beta.1",
+      "tag_message": "blake3:310d6bc2b7aa8a03441041176a24947fcd6dae09d23c3918605fb3337af5fda3",
       "version": "1.2.0-beta.1"
     }
   ],
