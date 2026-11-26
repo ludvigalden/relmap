@@ -1,0 +1,8 @@
+change fixture-cases-carried-again {
+    summary "Carry the fixture cases main gained since the last rebase"
+    category internal
+    impact internal
+    touches "@repo"
+    commit "4b5889e8a0267d38b83920b15aa6f449e1a331ae"
+    detail "Main added 90 cases to the old case manifest and changed 13 more while the conversion was rebased; they are case files now. The new cases lie beside their neighbours, the webprobe browser and tool serving cases in group files of their own, and the three changed cases the cut had dropped are back in their changed form. The library holds both sides' new files, so the library-check cases count 107, and the suite runs 1168 named cases in 106 groups."
+}
