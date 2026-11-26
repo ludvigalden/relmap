@@ -1,0 +1,61 @@
+lockfileVersion: '9.0'
+
+settings:
+  autoInstallPeers: true
+  excludeLinksFromLockfile: false
+
+importers:
+
+  .:
+    devDependencies:
+      is-number:
+        specifier: 7.0.0
+        version: 7.0.0
+    optionalDependencies:
+      fsevents:
+        specifier: 2.3.3
+        version: 2.3.3
+
+  packages/good:
+    dependencies:
+      is-odd:
+        specifier: 3.0.1
+        version: 3.0.1
+
+packages:
+
+  fsevents@2.3.3:
+    resolution: {integrity: sha512-5xoDfX+fL7faATnagmWPpbFtwh/R77WmMMqqHGS65C3vvB0YHrgF+B1YmZ3441tMj5n63k0212XNoJwzlhffQw==}
+    engines: {node: ^8.16.0 || ^10.6.0 || >=11.0.0}
+    os: [darwin]
+
+  is-number@6.0.0:
+    resolution: {integrity: sha512-Wu1VHeILBK8KAWJUAiSZQX94GmOE45Rg6/538fKwiloUu21KncEkYGPqob2oSZ5mUT73vLGrHQjKw3KMPwfDzg==}
+    engines: {node: '>=0.10.0'}
+
+  is-number@7.0.0:
+    resolution: {integrity: sha512-41Cifkg6e8TylSpdtTpeLVMqvSBEVzTttHvERD741+pnZ8ANv0004MRL43QKPDlK9cGvNp6NZWZUBlbGXYxxng==}
+    engines: {node: '>=0.12.0'}
+
+  is-odd@3.0.1:
+    resolution: {integrity: sha512-CQpnWPrDwmP1+SMHXZhtLtJv90yiyVfluGsX5iNCVkrhQtU3TQHsUWPG9wkdk9Lgd5yNpAg9jQEo90CBaXgWMA==}
+    engines: {node: '>=4'}
+
+snapshots:
+
+  ? p@file:local-package-with-a-long-path-00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000(@types/t00@1.0.0)(@types/t01@1.0.0)(@types/t02@1.0.0)(@types/t03@1.0.0)(@types/t04@1.0.0)(@types/t05@1.0.0)(@types/t06@1.0.0)(@types/t07@1.0.0)(@types/t08@1.0.0)(@types/t09@1.0.0)(@types/t10@1.0.0)(@types/t11@1.0.0)(@types/t12@1.0.0)(@types/t13@1.0.0)(@types/t14@1.0.0)(@types/t15@1.0.0)(@types/t16@1.0.0)(@types/t17@1.0.0)(@types/t18@1.0.0)(@types/t19@1.0.0)(@types/t20@1.0.0)(@types/t21@1.0.0)(@types/t22@1.0.0)(@types/t23@1.0.0)(@types/t24@1.0.0)(@types/t25@1.0.0)(@types/t26@1.0.0)(@types/t27@1.0.0)(@types/t28@1.0.0)(@types/t29@1.0.0)(@types/t30@1.0.0)(@types/t31@1.0.0)(@types/t32@1.0.0)(@types/t33@1.0.0)(@types/t34@1.0.0)(@types/t35@1.0.0)(@types/t36@1.0.0)(@types/t37@1.0.0)(@types/t38@1.0.0)(@types/t39@1.0.0)(@types/t40@1.0.0)(@types/t41@1.0.0)(@types/t42@1.0.0)(@types/t43@1.0.0)(@types/t44@1.0.0)
+  : dependencies:
+      is-number: 7.0.0
+    transitivePeerDependencies:
+      - supports-color
+
+  fsevents@2.3.3:
+    optional: true
+
+  is-number@6.0.0: {}
+
+  is-number@7.0.0: {}
+
+  is-odd@3.0.1:
+    dependencies:
+      is-number: 6.0.0
