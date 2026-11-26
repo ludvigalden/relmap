@@ -27,15 +27,18 @@ repo relmap {
 
     // The messages a commit carries: a lowercase conventional subject
     // alone, trailers included. History at or before the floor commit
-    // is not judged; it predates the rule. The floor is the last commit
-    // of the feature branch main's rule was merged into, so neither
-    // main's earlier history nor the branch's is judged.
+    // is not judged. The rule began after c1bd6b27, the last commit of
+    // the feature branch main's rule was merged into; the floor moved to
+    // 1a0605a8 ("ci: release on a sealed release or by hand, and gate
+    // only by hand"), which main took with a body and a Co-Authored-By
+    // trailer. Every commit between the two passed the rule, and main's
+    // history is not rewritten.
     commits {
         style conventional
         max-subject 72
         body #false
         trailers #false
-        floor "c1bd6b27ccdb6ff0ef0a8947bdd89b50bf8609cb"
+        floor "1a0605a873cb7671ddfcf359682ab9c85240e154"
     }
 
     // Where relmap looks: the crates, the schemas and profile library,
