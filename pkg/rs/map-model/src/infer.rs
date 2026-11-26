@@ -347,7 +347,8 @@ fn holder(classified: &Classification, path: &str) -> Option<String> {
 /// The edges a topology input's stack files declare through the named
 /// inference: a binding naming a worker in its kind's `target`
 /// (`service` by default) is an edge of that kind. A worker is known by
-/// any id of its unit, the declared one included.
+/// any id of its unit, the declared one included, and by each alias the
+/// map declares for it.
 pub(crate) fn bindings(
     input: &Input,
     definition: &InferenceDef,
@@ -357,9 +358,8 @@ pub(crate) fn bindings(
 ) -> Vec<Edge> {
     let mut by_id: BTreeMap<&str, BTreeSet<&str>> = BTreeMap::new();
     for (path, unit) in identities.units() {
-        let read = unit.claims.iter().filter_map(|claim| claim.id.as_ref());
-        for id in unit.declared.iter().chain(read) {
-            by_id.entry(id).or_default().insert(path);
+        for name in unit.names() {
+            by_id.entry(name).or_default().insert(path);
         }
     }
     let files: Vec<&str> = tree

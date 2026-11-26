@@ -1425,6 +1425,56 @@ case invalid-worker-stack-cycle
     stderr dependency cycle over runtime: services/auth -runtime-> services/mailer -runtime-> services/auth
     stderr --> map/repo.kdl:39:5
 
+# The same stack with no unit declaring an id: each unit keeps the
+# public id its package manifest gives it, and an alias names the worker
+# each is deployed as. The bindings resolve their calling and bound
+# workers by the aliases, so the four runtime edges are the same.
+case worker-stack-alias-list-edges
+    kind relmap
+    fixture worker-stack
+    layer valid/worker-stack-alias
+    run list edges
+    exit 0
+    stdout edge apps/portal services/auth kind runtime from [binding:service input:stack] ordering callee-first
+    stdout edge apps/portal services/mailer kind runtime from [binding:service input:stack] ordering callee-first
+    stdout edge services/auth services/mailer kind runtime from [binding:service input:stack] ordering callee-first
+    stdout edge workers/sync services/auth kind runtime from [binding:service input:provider] ordering callee-first
+    errors
+
+case worker-stack-alias-units
+    kind relmap
+    fixture worker-stack
+    layer valid/worker-stack-alias
+    run list units
+    exit 0
+    stdout unit services/auth kinds [node-package] id @demo/services-auth workspaces [node-workspace:.] tags [node]
+    stdout unit workers/sync kinds [node-package] id @demo/workers-sync workspaces [node-workspace:.] tags [node]
+    errors
+
+# The mailer's back-binding names auth by its alias: the runtime cycle
+# check sees the circle.
+case invalid-worker-stack-alias-cycle
+    kind relmap
+    fixture worker-stack
+    layer valid/worker-stack-alias
+    layer invalid/worker-stack-cycle
+    run vet map
+    exit 1
+    errors RELMAP-RULE002
+    stderr dependency cycle over runtime: services/auth -runtime-> services/mailer -runtime-> services/auth
+    stderr --> map/repo.kdl:39:5
+
+# An alias another unit is known by, here the auth service's package
+# name: a binding naming it would bind both.
+case invalid-worker-stack-alias-taken
+    kind relmap
+    fixture worker-stack
+    layer invalid/worker-stack-alias-taken
+    run vet map
+    exit 1
+    errors RELMAP-MAP023
+    stderr workers/sync declares alias @demo/services-auth, which services/auth is also known by; a binding naming it would bind both
+
 # relmap's own rule, over five crates whose manifests depend on one
 # another as relmap's do: the deciding crates hold, and a deciding crate
 # that builds on run-exec breaks it twice, once for run-exec and once

@@ -48,6 +48,7 @@ object_type! {
         "id" => id: ::core::option::Option<Text>,
         "name" => name: ::core::option::Option<Text>,
         "binaries" => binaries: ::core::option::Option<::std::vec::Vec<Text>>,
+        "aliases" => aliases: ::std::vec::Vec<Text>,
         "tags" => tags: ::std::vec::Vec<TagRef>,
         "component" => component: ::core::option::Option<ComponentOverride>,
         "includes" => includes: ::std::vec::Vec<RepoPath>,
