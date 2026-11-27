@@ -45,3 +45,29 @@ case env-release-tool-default-versions {
     stdout "9.9.9 raw v9.9.9"
     stdout-lacks "nightly"
 }
+
+// Where the relmap a repository pins cannot be had, a verb that only
+// reads still runs, with the relmap the shim calls, and says the pin is
+// not met and how to meet it: the map can be read and its pin corrected
+// with relmap's own checks. Here the release directory holds nothing.
+case env-release-tool-unmet-pin-reads {
+    layer "run/libs/relmap-release"
+    run "tools" "exec" "--shim" "relmap" "--" "vet" "map"
+    exit 0
+    errors
+    stderr "warning[RELMAP-TOOL008]: relmap.relmap cannot be had (tool-install-failed)"
+    stderr "`vet map` only reads, so this relmap ("
+    stderr "configure relmap.relmap { pin \""
+    stdout "ok: vet map"
+}
+
+// A verb that vouches for what the pinned relmap would say is refused,
+// naming the ways to meet the pin.
+case env-release-tool-unmet-pin-refuses {
+    layer "run/libs/relmap-release"
+    run "tools" "exec" "--shim" "relmap" "--" "check"
+    exit 3
+    errors "RELMAP-TOOL008"
+    stderr "`check` runs with the relmap the map pins; to run it, pin the relmap this host has"
+    stderr "arg base \"URL\""
+}

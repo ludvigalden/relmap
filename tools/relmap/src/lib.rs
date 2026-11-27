@@ -1236,6 +1236,36 @@ fn indexes(command: &Command) -> bool {
     }
 }
 
+/// The verb of the command line `args`, and whether it only reads: it
+/// runs no action and writes nothing tracked. A line clap refuses
+/// (`--help` and `--version` too) only says so, and reads.
+pub(crate) fn verb_reads(args: &[std::ffi::OsString]) -> (String, bool) {
+    let line = std::iter::once(std::ffi::OsString::from("relmap")).chain(args.iter().cloned());
+    let Ok(matches) = roots::command().try_get_matches_from(line) else {
+        return ("relmap".to_owned(), true);
+    };
+    let mut words: Vec<&str> = Vec::new();
+    let mut at = &matches;
+    while let Some((word, below)) = at.subcommand() {
+        words.push(word);
+        at = below;
+    }
+    let reads = matches!(
+        words.as_slice(),
+        [
+            "vet" | "list" | "classify" | "identity" | "reach" | "affected" | "fingerprint",
+            ..
+        ] | [
+            "config" | "latest" | "pending" | "versions" | "version" | "coverage",
+            ..
+        ] | ["decide" | "explain" | "plan", ..]
+            | ["refs", "check"]
+            | ["commit", "check" | "policy"]
+            | ["tools", "list" | "doctor"]
+    );
+    (words.join(" "), reads)
+}
+
 /// Run the command line `args`, the program's name first: in this
 /// process when it names at most one root, else once per root, each in
 /// a process of its own (`--root` repeated, `--roots PATTERN`).
