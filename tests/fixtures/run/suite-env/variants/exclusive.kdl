@@ -1,0 +1,57 @@
+// A timing suite whose quiet host is claimed exclusive of the rest of
+// the run, beside a test action bound to no suite and a suite, neither
+// claiming anything; each takes a while and logs when it runs.
+repo demo {
+    provider quiet {
+        kind capability
+        precondition {
+            run "sh" "tools/quiet.sh"
+        }
+        claim exclusive
+    }
+
+    action unit-tests kind=test tool=demo.sh {
+        on repo
+        inputs "plain/**"
+        run "sh" "tools/held-engine.sh" "unit-tests" "alpha.txt" {
+            ok 0
+            findings 1
+            parse demo.results
+        }
+    }
+
+    action second kind=test tool=demo.sh {
+        on repo
+        inputs "cases/**"
+        run "sh" "tools/held-engine.sh" "second" "{cases}" {
+            ok 0
+            findings 1
+            parse demo.results
+        }
+    }
+
+    suite second action=demo.second {
+        root "cases"
+        discover static files "*.txt"
+        select case
+        whole allow
+    }
+
+    action timing kind=test tool=demo.sh {
+        on repo
+        inputs "cases/**"
+        run "sh" "tools/held-engine.sh" "timing" "{cases}" {
+            ok 0
+            findings 1
+            parse demo.results
+        }
+    }
+
+    suite timing action=demo.timing {
+        root "cases"
+        discover static files "*.txt"
+        select case
+        requires quiet
+        whole allow
+    }
+}

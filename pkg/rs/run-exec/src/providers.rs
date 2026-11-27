@@ -730,6 +730,19 @@ fn ask(cx: &Cx<'_>, task: &Task, dirs: &TaskDirs) -> Held {
             Some(TaskResult::new(String::new()).fail(Cause::PartitionImpossible, why.clone()));
         return held;
     }
+    // The scheduler held the rest of the run back for it before it
+    // was started: an exclusive claim is held already.
+    for by in &needs.exclusive_by {
+        held.report.claims.push(ClaimReport {
+            kind: "exclusive",
+            value: String::new(),
+            scope: None,
+            by: by.clone(),
+            checked: true,
+            available: None,
+            holder: None,
+        });
+    }
     if !held.providers(cx, needs, dirs) || !held.locks(cx, task, needs) {
         return held;
     }

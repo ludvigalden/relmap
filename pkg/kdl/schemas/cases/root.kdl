@@ -208,6 +208,15 @@ schema cases version="0" {
             field file RelPath
             field most Integer
         }
+        object Alone {
+            field file RelPath
+            field name Text
+        }
+        object Beside {
+            field file RelPath
+            field name Text
+            field other Text
+        }
         // The expectations, in the order written.
         union Expect {
             variant exit ExitCode
@@ -228,6 +237,8 @@ schema cases version="0" {
             variant no-file FileRef
             variant no-files-below FileRef
             variant overlap Overlap
+            variant alone Alone
+            variant beside Beside
         }
     }
 
@@ -633,7 +644,7 @@ schema cases version="0" {
 
     group expectations exit stdout stderr stdout-lacks stderr-lacks errors absent \
             json json-fixture stdout-bytes json-at written records file-holds file-lacks \
-            no-file no-files-below overlap
+            no-file no-files-below overlap alone beside
 
     node exit type=ExitCode {
         parents group=expecting
@@ -716,6 +727,17 @@ schema cases version="0" {
         parents group=expecting
         field file arg=0
         field most arg=1
+    }
+    node alone type=Alone {
+        parents group=expecting
+        field file arg=0
+        field name arg=1
+    }
+    node beside type=Beside {
+        parents group=expecting
+        field file arg=0
+        field name arg=1
+        field other arg=2
     }
 
     document {

@@ -58,6 +58,7 @@ schema map version="0" {
         enum ClaimKind {
             member memory
             member lock
+            member exclusive description="No other task of the run runs beside the task"
         }
         enum LockScope {
             member run description="Other tasks of this invocation"
@@ -185,10 +186,12 @@ schema map version="0" {
             field reason Text
             field cases "list<String>"
         }
-        // `claim memory "SIZE" [advisory]`, `claim lock "KEY" scope=…`.
+        // `claim memory "SIZE" [advisory]`, `claim lock "KEY" scope=…`,
+        // `claim exclusive`: the value is required of memory and lock,
+        // and refused of exclusive, by the test layer.
         object ResourceClaim {
             field kind ClaimKind
-            field value String
+            field value "optional<String>"
             // memory: recorded and not checked.
             field mode "optional<String>"
             field scope "optional<LockScope>"

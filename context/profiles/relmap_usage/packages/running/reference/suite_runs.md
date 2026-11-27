@@ -378,10 +378,11 @@ it are not asked.
 After the batch, however it ended (its exit, its time limit, the run's
 interrupt):
 
-| Checked                        | Failing                             | Code            | Cause               |
-| ------------------------------ | ----------------------------------- | --------------- | ------------------- |
-| each provider's `precondition` | it held before the batch, not after | `RELMAP-EXE070` | `precondition-lost` |
-| each environment's `clean`     | the environment left something      | `RELMAP-EXE069` | `teardown-failed`   |
+| Checked                        | Failing                                      | Code            | Cause               |
+| ------------------------------ | -------------------------------------------- | --------------- | ------------------- |
+| each provider's `precondition` | it held before the batch, not after          | `RELMAP-EXE070` | `precondition-lost` |
+| each environment's `clean`     | the environment left something               | `RELMAP-EXE069` | `teardown-failed`   |
+| a `claim exclusive`            | another task of the run ran beside the batch | `RELMAP-EXE074` | `not-alone`         |
 
 Either makes the batch a tool error and the run withheld, also when
 every case passed; the cases keep the records the engine gave them. A
@@ -412,6 +413,35 @@ where there is room for one. Where the host does not say what it has
 available, no two of them run at once. A task that claimed memory and was killed by
 something other than relmap ends as `killed`, and the run starts
 nothing further that claims memory (`resource-unavailable`).
+
+**Exclusive.** A batch whose suite, or a provider it depends on, says
+`claim exclusive` runs with no other task of its run: no other batch,
+no build, check or test action, no prerequisite, whatever
+`--max-tools` and the tasks' slots allow. It starts only once no other
+task of the run runs, and no task starts beside it until it has ended,
+so its providers' preconditions, before and after, are asked inside
+the same window. A task the plan puts after it does not start ahead of
+it while it waits; one the plan puts before it may. It never waits on
+another relmap run: a `claim lock … scope=host` keeps those out, as
+below. Two exclusive batches run one after the other. Exclusivity is
+what the run schedules, and not a look at the host: a process that is
+no task of the run is not held back, which is what a provider's
+precondition is for.
+
+Each task's window is measured from just before its work begins to
+just after it ends, and the windows are compared once the run's tasks
+have ended. An exclusive batch's `task` record carries `alone`: its
+window (`from_ms`, `to_ms`, milliseconds since the run's tasks began),
+`before`, the task started before it that ended last (`task`,
+`ended_ms`, or null), `after`, the first task started after it
+(`task`, `started_ms`, or null), and `overlapped`, every task whose
+window met its own. Nothing ran beside it when `before.ended_ms` is no
+later than `from_ms`, `after.started_ms` no earlier than `to_ms`, and
+`overlapped` is empty. Where `overlapped` is not empty the batch is a
+tool error (`RELMAP-EXE074`, `not-alone`) and its cases keep what the
+engine said of them: the run cannot vouch for a measurement it did not
+keep alone. Its `claims` hold `{"kind": "exclusive", "by": …,
+"checked": true}`.
 
 **Locks.** `scope=run` is a key one task of the run holds at a time, as
 an action's `exclusive` key is. `scope=checkout` and `scope=host` are
@@ -595,7 +625,9 @@ batch, what it hands the engine; with `--json` it writes the
 record `suite` and `batch` (`units`, `opaque`, `cases`), and its `plan`
 record `plan_id` and `selection_id`. A plan asks nothing of the host:
 under each batch it lists the providers the batch depends on with
-their probes pending, and its claims; with `--json` the batch's `task`
+their probes pending, and its claims, an exclusive one as `claims
+exclusive (BY): starts once no other task of the run runs; none starts
+beside it until it ends`; with `--json` the batch's `task`
 record carries them as `providers` and `claims`, and `impossible` for
 a split the engine cannot be handed.
 

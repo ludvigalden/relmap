@@ -96,4 +96,10 @@ pub(crate) const NODES: &[NodeShape] = &[
     NodeShape::new("overlap")
         .under(CASE_CHECK_TEMPLATE_PARENTS)
         .ty("Overlap"),
+    NodeShape::new("alone")
+        .under(CASE_CHECK_TEMPLATE_PARENTS)
+        .ty("Alone"),
+    NodeShape::new("beside")
+        .under(CASE_CHECK_TEMPLATE_PARENTS)
+        .ty("Beside"),
 ];

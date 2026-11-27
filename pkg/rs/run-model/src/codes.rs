@@ -107,6 +107,7 @@ pub fn of_cause(cause: &Cause, evidence: &str) -> Option<&'static Code> {
         Cause::ProviderFailed => &diagnostics::PROVIDER_FAILED,
         Cause::TeardownFailed => &diagnostics::TEARDOWN_FAILED,
         Cause::PreconditionLost => &diagnostics::PRECONDITION_LOST,
+        Cause::NotAlone => &diagnostics::NOT_ALONE,
         Cause::TreeModified => &diagnostics::TREE_MODIFIED,
         Cause::SelectionRejected => &diagnostics::SELECTION_REJECTED,
         Cause::ProtocolViolation => &diagnostics::PROTOCOL_VIOLATION,

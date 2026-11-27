@@ -1,0 +1,62 @@
+// The timing suite claims the run exclusive itself, and its one timing
+// case lies under a label that gives it a batch of its own; the other
+// cases are another batch, also exclusive.
+repo demo {
+    provider quiet {
+        kind capability
+        precondition {
+            run "sh" "tools/quiet.sh"
+        }
+    }
+
+    action unit-tests kind=test tool=demo.sh {
+        on repo
+        inputs "plain/**"
+        run "sh" "tools/held-engine.sh" "unit-tests" "alpha.txt" {
+            ok 0
+            findings 1
+            parse demo.results
+        }
+    }
+
+    action second kind=test tool=demo.sh {
+        on repo
+        inputs "cases/**"
+        run "sh" "tools/held-engine.sh" "second" "{cases}" {
+            ok 0
+            findings 1
+            parse demo.results
+        }
+    }
+
+    suite second action=demo.second {
+        root "cases"
+        discover static files "*.txt"
+        select case
+        whole allow
+    }
+
+    action timing kind=test tool=demo.sh {
+        on repo
+        inputs "cases/**"
+        run "sh" "tools/held-engine.sh" "timing" "{cases}" {
+            ok 0
+            findings 1
+            parse demo.results
+        }
+    }
+
+    suite timing action=demo.timing {
+        root "cases"
+        discover static files "*.txt"
+        select case
+        label alone {
+            reason "a timing is read alone"
+            cases "one.txt"
+            requires quiet
+            solo
+        }
+        claim exclusive
+        whole allow
+    }
+}

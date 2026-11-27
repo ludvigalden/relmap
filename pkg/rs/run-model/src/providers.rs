@@ -136,6 +136,10 @@ pub struct Needs {
     pub providers: Vec<Provider>,
     pub memory: Vec<Memory>,
     pub locks: Vec<Lock>,
+    /// Who claims the batch exclusive of the rest of its run (`suite
+    /// NS.NAME`, `provider NS.NAME`): it starts once no other task of
+    /// the run runs, and none starts beside it until it has ended.
+    pub exclusive_by: Vec<String>,
     /// Why the suite's cases cannot be handed to its engine as they
     /// would have to be: the batch is never started.
     pub impossible: Option<String>,
@@ -146,6 +150,7 @@ impl Needs {
         self.providers.is_empty()
             && self.memory.is_empty()
             && self.locks.is_empty()
+            && self.exclusive_by.is_empty()
             && self.impossible.is_none()
     }
 
@@ -247,9 +252,10 @@ impl ProviderReport {
 /// What became of one claim.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ClaimReport {
-    /// `memory` or `lock`.
+    /// `memory`, `lock` or `exclusive`.
     pub kind: &'static str,
-    /// The bytes claimed, or the lock's key.
+    /// The bytes claimed, or the lock's key; empty for an exclusive
+    /// claim, which has none and writes none.
     pub value: String,
     /// A lock's scope.
     pub scope: Option<&'static str>,
@@ -268,9 +274,14 @@ impl ClaimReport {
         let mut out = serde_json::Map::new();
         out.insert("kind".into(), self.kind.into());
         match (self.kind, self.value.parse::<u64>()) {
-            ("memory", Ok(bytes)) => out.insert("value".into(), bytes.into()),
-            _ => out.insert("value".into(), self.value.clone().into()),
-        };
+            ("memory", Ok(bytes)) => {
+                out.insert("value".into(), bytes.into());
+            }
+            ("exclusive", _) => {}
+            _ => {
+                out.insert("value".into(), self.value.clone().into());
+            }
+        }
         if let Some(scope) = self.scope {
             out.insert("scope".into(), scope.into());
         }
