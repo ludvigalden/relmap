@@ -1,0 +1,14 @@
+change stdout-closed-early {
+    summary "End quietly when the reader of stdout closes it early"
+    category fixed
+    impact public
+    touches "context" "tools/relmap"
+    commit "56a383717e42d89223f16564068e27f5570c992d"
+    detail """
+        Every verb printed its data with println!, which panics with a backtrace once \
+        the reader has closed the pipe, as relmap list cases | head -3 did. All output \
+        to stdout now goes through one writer: once the reader has gone the rest is \
+        dropped and the verb exits as it would have; any other failure to write is \
+        said once on stderr. A lint keeps println! out of the binary.
+        """
+}

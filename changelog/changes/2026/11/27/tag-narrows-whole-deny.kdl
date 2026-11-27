@@ -1,0 +1,16 @@
+change tag-narrows-whole-deny {
+    summary "Judge a whole-deny suite by the cases --tag and --covers leave it"
+    category fixed
+    impact public
+    touches "context" "pkg/rs/diagnostics" "pkg/rs/test-model"
+    commit "2463d92cc415b16161f83d1618346d2ddb3fcac3"
+    detail """
+        With no source, every suite declared whole deny was refused (RELMAP-REQ011) \
+        before a filter was applied, so relmap test --tag a and relmap plan test --tag \
+        a were refused for a suite none of whose cases carry the tag, though nothing \
+        of it would run. A filter is still no source: such a suite is now refused only \
+        where the filters leave it a case to run, or where its cases are not known, \
+        and the refusal says how many cases the filters keep and names --suite with \
+        the same filters; one they leave none is not run and needs no reason.
+        """
+}
