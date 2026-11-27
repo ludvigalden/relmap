@@ -427,18 +427,18 @@ The test layer's discovery (`list cases`, `vet map`, and for a suite its engine 
 
 Selecting cases (`reference/suite_runs.md`; each refuses the request, exit 2):
 
-| Code          | Level | Condition                                                                           |
-| ------------- | ----- | ----------------------------------------------------------------------------------- |
-| RELMAP-REQ009 | error | `--case` or `--exclude` names no case                                               |
-| RELMAP-REQ010 | error | `--tag` names a tag no facet declares                                               |
-| RELMAP-REQ011 | error | no source is given and a candidate suite does not run whole unasked                 |
-| RELMAP-REQ012 | error | `--suite` names a suite that runs whole only with `--whole "REASON"`                |
-| RELMAP-REQ013 | error | the change source does not read: no base, or a listing that is missing or malformed |
-| RELMAP-REQ014 | error | `--exclude` gives no reason                                                         |
-| RELMAP-REQ015 | error | `--confirms` names a run that cannot be answered: `confirms-unusable`               |
-| RELMAP-REQ016 | error | `--solo`, and a selected suite's engine takes no single case: `solo-unsupported`    |
-| RELMAP-REQ017 | error | a work case has the id of a committed case of its suite or of another work case     |
-| RELMAP-REQ018 | error | `--work` is given a case, suite, tag, covers, exclude or change flag                |
+| Code          | Level | Condition                                                                                            |
+| ------------- | ----- | ---------------------------------------------------------------------------------------------------- |
+| RELMAP-REQ009 | error | `--case` or `--exclude` names no case                                                                |
+| RELMAP-REQ010 | error | `--tag` names a tag no facet declares                                                                |
+| RELMAP-REQ011 | error | no source is given and a candidate suite that does not run whole unasked has a case the filters keep |
+| RELMAP-REQ012 | error | `--suite` names a suite that runs whole only with `--whole "REASON"`                                 |
+| RELMAP-REQ013 | error | the change source does not read: no base, or a listing that is missing or malformed                  |
+| RELMAP-REQ014 | error | `--exclude` gives no reason                                                                          |
+| RELMAP-REQ015 | error | `--confirms` names a run that cannot be answered: `confirms-unusable`                                |
+| RELMAP-REQ016 | error | `--solo`, and a selected suite's engine takes no single case: `solo-unsupported`                     |
+| RELMAP-REQ017 | error | a work case has the id of a committed case of its suite or of another work case                      |
+| RELMAP-REQ018 | error | `--work` is given a case, suite, tag, covers, exclude or change flag                                 |
 
 What a selection leaves open (each withholds the verdict, exit 3):
 

@@ -146,21 +146,21 @@ pub(crate) fn draft(session: &Session<'_>, args: &DraftArgs) -> Exit {
             return exit;
         }
     } else {
-        println!("head {}", report.head);
-        println!("{}", base.line());
+        outln!("head {}", report.head);
+        outln!("{}", base.line());
         for draft in &drafts {
             let verb = if args.write { "wrote" } else { "draft" };
-            println!(
+            outln!(
                 "{verb} {} commits={} units [{}]",
                 draft.path,
                 draft.commits.len(),
                 draft.units.join(" ")
             );
             if !args.write {
-                print!("{}", draft.text);
+                out!("{}", draft.text);
             }
         }
-        println!(
+        outln!(
             "changes draft base={} uncovered={} drafts={} written={written}",
             base.name,
             report.uncovered.len(),
@@ -407,16 +407,16 @@ pub(crate) fn place(session: &Session<'_>, args: &PlaceArgs) -> Exit {
         }
     } else {
         for one in &placed {
-            println!("{}", refs::misfiled_line(root, one.found));
+            outln!("{}", refs::misfiled_line(root, one.found));
             if one.moved {
-                println!(
+                outln!(
                     "moved {} to {}",
                     paths::shown(root, one.found.path()),
                     paths::shown(root, &one.to)
                 );
             }
         }
-        println!(
+        outln!(
             "changes place misfiled={} moved={moved} refused={refused}",
             placed.len()
         );

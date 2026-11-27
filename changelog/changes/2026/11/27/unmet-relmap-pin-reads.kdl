@@ -1,0 +1,19 @@
+change unmet-relmap-pin-reads {
+    summary """
+        Read a map whose pinned relmap cannot be had, saying how to meet the pin
+        """
+    category fixed
+    impact public
+    touches "context" "tools/relmap"
+    commit "723e57639600342e9304f9d905c36dd98c27c2d0"
+    detail """
+        Where a repository pinned another relmap than the host's and the release could \
+        not be fetched (the store downloads with no credential, and relmap's releases \
+        are private), the shim of relmap exited 3 for every verb, vet map and list \
+        included, so the pin could only be corrected blind. A verb that only reads \
+        (vet, list, plan, classify, coverage, explain and the like) now runs with the \
+        relmap the shim calls, after a warning that the pin is not met; any other verb \
+        is refused as before. Both name the ways out: pin the host's relmap, put the \
+        pinned release on PATH by hand, or give the recipe a base the host can read.
+        """
+}

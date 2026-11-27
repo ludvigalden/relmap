@@ -110,7 +110,7 @@ pub(crate) fn check(
                 .map(|(subject, problem)| problem_json(subject, problem))
                 .collect::<Vec<_>>(),
         });
-        println!("{document}");
+        outln!("{document}");
     } else {
         for (subject, problem) in &problems {
             let at = match (*subject, &message) {
@@ -129,9 +129,9 @@ pub(crate) fn check(
             );
         }
         if ok {
-            println!("ok: commit check");
+            outln!("ok: commit check");
         } else {
-            println!("failed: commit check problems={}", problems.len());
+            outln!("failed: commit check problems={}", problems.len());
         }
     }
     if ok { Exit::Clean } else { Exit::Findings }
@@ -203,39 +203,39 @@ pub(crate) fn policy(root: Option<PathBuf>, as_json: bool) -> Exit {
             "committers": committers.iter().map(identity_json).collect::<Vec<_>>(),
             "scan": scan,
         });
-        println!("{document}");
+        outln!("{document}");
         return Exit::Clean;
     }
     match &policy {
-        None => println!("message: no policy"),
+        None => outln!("message: no policy"),
         Some(policy) => {
             if policy.conventional && policy.open_types {
-                println!("style conventional types={}", run_model::commits::OPEN);
+                outln!("style conventional types={}", run_model::commits::OPEN);
             } else if policy.conventional {
-                println!("style conventional types={}", policy.types.join(","));
+                outln!("style conventional types={}", policy.types.join(","));
             }
             if !policy.scopes.is_empty() {
-                println!("scopes {}", policy.scopes.join(","));
+                outln!("scopes {}", policy.scopes.join(","));
             }
             for form in &policy.subjects {
-                println!("subject /{}/", form.pattern);
+                outln!("subject /{}/", form.pattern);
             }
             for form in &policy.refusals {
-                println!("refuse-subject /{}/", form.pattern);
+                outln!("refuse-subject /{}/", form.pattern);
             }
             if let Some(max) = policy.max_subject {
-                println!("max-subject {max}");
+                outln!("max-subject {max}");
             }
-            println!("body {}", policy.body);
-            println!("trailers {}", policy.trailers);
+            outln!("body {}", policy.body);
+            outln!("trailers {}", policy.trailers);
             for key in &policy.required {
-                println!("require-trailer {key}");
+                outln!("require-trailer {key}");
             }
             for key in &policy.forbidden {
-                println!("forbid-trailer {key}");
+                outln!("forbid-trailer {key}");
             }
             for named in &policy.values {
-                println!(
+                outln!(
                     "trailer {} values={} layer={}",
                     named.key,
                     named.values.len(),
@@ -243,13 +243,13 @@ pub(crate) fn policy(root: Option<PathBuf>, as_json: bool) -> Exit {
                 );
             }
             if let Some(floor) = &policy.floor {
-                println!("floor {floor}");
+                outln!("floor {floor}");
             }
         }
     }
     for (word, list) in [("author", &authors), ("committer", &committers)] {
         for identity in list {
-            println!(
+            outln!(
                 "{word} {} layer={}",
                 identity.shown(),
                 if identity.local { "map.local" } else { "map" }
@@ -257,7 +257,7 @@ pub(crate) fn policy(root: Option<PathBuf>, as_json: bool) -> Exit {
         }
     }
     if !scan.is_empty() {
-        println!("scan {}", scan.join(","));
+        outln!("scan {}", scan.join(","));
     }
     Exit::Clean
 }

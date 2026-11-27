@@ -135,18 +135,18 @@ pub(crate) fn suggest(root: Option<PathBuf>) -> Exit {
         // own yet, where adopting them reproduces what they hold.
         lines.extend(crate::files::suggest(&base));
         for text in &lines {
-            println!("{text}");
+            outln!("{text}");
         }
     } else {
         // A whole document: the imports first, as a map is written.
         let name = repo_name(&base);
-        println!("// A first map, drafted from one walk of the repository: the run");
-        println!("// library of each profile its files or units take, and its areas.");
-        println!("repo {name} {{");
+        outln!("// A first map, drafted from one walk of the repository: the run");
+        outln!("// library of each profile its files or units take, and its areas.");
+        outln!("repo {name} {{");
         let (imports, rest): (Vec<&String>, Vec<&String>) =
             lines.iter().partition(|text| text.starts_with("import "));
         for text in imports.into_iter().chain(rest) {
-            println!("    {text}");
+            outln!("    {text}");
         }
         // The git files the core library owns: one the repository writes
         // by hand stays its own, so the first check does not fail on it;
@@ -155,7 +155,7 @@ pub(crate) fn suggest(root: Option<PathBuf>) -> Exit {
             .into_iter()
             .partition(|file| base.join(file).exists());
         if !kept.is_empty() {
-            println!(
+            outln!(
                 "    // {} written by hand: relmap leaves {} alone; `relmap files adopt PATH` takes one over as it is.",
                 kept.join(" and "),
                 if kept.len() == 1 { "it" } else { "them" }
@@ -164,15 +164,15 @@ pub(crate) fn suggest(root: Option<PathBuf>) -> Exit {
                 .iter()
                 .map(|file| format!("core.{}", file.trim_start_matches('.')))
                 .collect();
-            println!("    disable {}", names.join(" "));
+            outln!("    disable {}", names.join(" "));
         }
         if !absent.is_empty() {
-            println!(
+            outln!(
                 "    // relmap writes {}: run `relmap files` once before the first check.",
                 absent.join(" and ")
             );
         }
-        println!("}}");
+        outln!("}}");
     }
     Exit::Clean
 }
@@ -568,7 +568,7 @@ pub(crate) fn check(root: Option<PathBuf>) -> Exit {
                 None,
             )
         );
-        println!("failed: map suggest --check areas=0");
+        outln!("failed: map suggest --check areas=0");
         return Exit::Findings;
     }
     let roots: Vec<&str> = survey.areas.roots().map(|(root, _)| root).collect();
@@ -607,7 +607,7 @@ pub(crate) fn check(root: Option<PathBuf>) -> Exit {
         );
     }
     let verdict = if outside.is_empty() { "ok" } else { "failed" };
-    println!(
+    outln!(
         "{verdict}: map suggest --check areas={declared} outside={}",
         outside.len()
     );

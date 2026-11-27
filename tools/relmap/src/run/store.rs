@@ -397,7 +397,7 @@ fn list(args: ToolsArgs) -> Exit {
     let in_use = InUse::of(&world).carrying(&carrying);
     let names: Vec<String> = store.tool_names().map(str::to_owned).collect();
     if args.json {
-        println!("{}", header("tools list", &world, &store));
+        outln!("{}", header("tools list", &world, &store));
     }
     let mut exit = Exit::Clean;
     for name in names {
@@ -429,9 +429,9 @@ fn list(args: ToolsArgs) -> Exit {
             record.version = version.map(str::to_owned);
             record.provenance = provenance.map(str::to_owned);
             record.size = size;
-            println!("{}", record.json(&store));
+            outln!("{}", record.json(&store));
         } else {
-            println!(
+            outln!(
                 "tool {name} pin {} from {} version {} provenance {} used {}{}{}",
                 pin.as_ref().map_or("-", |(value, _)| value),
                 pin.as_ref().map_or("-", |(_, source)| source),
@@ -602,7 +602,7 @@ fn resolve_each(store: &Store, names: &[String], in_use: &InUse, json: bool) -> 
     for name in names {
         let outcome = store.resolve(name);
         if json {
-            println!(
+            outln!(
                 "{}",
                 Record::resolved(store, in_use, name, &outcome).json(store)
             );
@@ -610,7 +610,7 @@ fn resolve_each(store: &Store, names: &[String], in_use: &InUse, json: bool) -> 
         match outcome {
             Ok(resolved) => {
                 if !json {
-                    println!(
+                    outln!(
                         "tool {name} ok version {} provenance {}{}{}{}",
                         resolved.version.as_deref().unwrap_or("-"),
                         resolved.provenance,
@@ -637,14 +637,14 @@ fn resolve_each(store: &Store, names: &[String], in_use: &InUse, json: bool) -> 
             // install can be had: said so, and no failure.
             Err(error) if error.installable => {
                 if !json {
-                    println!("tool {name} installable: {}", error.cause);
+                    outln!("tool {name} installable: {}", error.cause);
                 }
                 hint_lines(store, name);
             }
             Err(error) => {
                 exit = Exit::Withheld;
                 if !json {
-                    println!("tool {name} {}", error.kind.code());
+                    outln!("tool {name} {}", error.kind.code());
                 }
                 unresolved(&error);
                 hint_lines(store, name);
@@ -677,7 +677,7 @@ fn install(args: ToolsInstallArgs) -> Exit {
         Err(exit) => return exit,
     };
     if args.json {
-        println!("{}", header("tools install", &world, &store));
+        outln!("{}", header("tools install", &world, &store));
     }
     let exit = resolve_each(&store, &names, &in_use, args.json);
     write_lock(&store);
@@ -737,10 +737,10 @@ fn doctor(args: ToolsDoctorArgs) -> Exit {
         Err(exit) => return exit,
     };
     if args.json {
-        println!("{}", header("tools doctor", &world, &store));
+        outln!("{}", header("tools doctor", &world, &store));
     } else {
-        println!("store {}", store.root().display());
-        println!("platform {}", store.platform().id());
+        outln!("store {}", store.root().display());
+        outln!("platform {}", store.platform().id());
     }
     let exit = resolve_each(&store, &names, &in_use, args.json);
     if carrying.failed && exit == Exit::Clean {
@@ -792,7 +792,7 @@ fn versions(args: ToolsVersionsArgs) -> Exit {
             .map(|(name, _)| name.as_str())
             .collect();
         if args.json {
-            println!(
+            outln!(
                 "{}",
                 json!({
                     "type": "version",
@@ -804,7 +804,7 @@ fn versions(args: ToolsVersionsArgs) -> Exit {
                 })
             );
         } else {
-            println!(
+            outln!(
                 "{}{}{}{}",
                 listed.version,
                 if listed.raw == listed.version {
@@ -847,7 +847,7 @@ fn outdated(args: ToolsArgs) -> Exit {
                     exit = Exit::Findings;
                 }
                 if args.json {
-                    println!(
+                    outln!(
                         "{}",
                         json!({
                             "type": "outdated",
@@ -860,7 +860,7 @@ fn outdated(args: ToolsArgs) -> Exit {
                         })
                     );
                 } else {
-                    println!(
+                    outln!(
                         "tool {} pin {} locked {} wanted {} latest {}{}",
                         row.tool,
                         row.pin.as_deref().unwrap_or("-"),
@@ -953,9 +953,9 @@ pub(crate) fn store(command: StoreCommand) -> Exit {
                 Err(exit) => return exit,
             };
             if args.json {
-                println!("{}", json!({"type": "store", "path": store.root()}));
+                outln!("{}", json!({"type": "store", "path": store.root()}));
             } else {
-                println!("{}", store.root().display());
+                outln!("{}", store.root().display());
             }
             Exit::Clean
         }
@@ -967,13 +967,13 @@ pub(crate) fn store(command: StoreCommand) -> Exit {
             let entries = store.entries();
             for entry in &entries {
                 if args.json {
-                    println!("{}", entry_json(entry));
+                    outln!("{}", entry_json(entry));
                 } else {
-                    println!("{}", entry_line(entry));
+                    outln!("{}", entry_line(entry));
                 }
             }
             if !args.json {
-                println!("store: entries={}", entries.len());
+                outln!("store: entries={}", entries.len());
             }
             Exit::Clean
         }
@@ -1011,9 +1011,9 @@ pub(crate) fn store(command: StoreCommand) -> Exit {
                     record["intact"] = json!(intact);
                     record["checked"] = json!(checked);
                     record["files"] = json!(whole);
-                    println!("{record}");
+                    outln!("{record}");
                 } else {
-                    println!(
+                    outln!(
                         "{} {} checked {}",
                         entry_line(entry),
                         if *intact { "intact" } else { "damaged" },
@@ -1025,7 +1025,7 @@ pub(crate) fn store(command: StoreCommand) -> Exit {
                 }
             }
             if !args.json {
-                println!("store: entries={} damaged={damaged}", checked.len());
+                outln!("store: entries={} damaged={damaged}", checked.len());
             }
             if damaged == 0 {
                 Exit::Clean
@@ -1050,7 +1050,7 @@ pub(crate) fn store(command: StoreCommand) -> Exit {
                 Err(error) => return super::store_refusal(args.json, &error),
             };
             if args.json {
-                println!(
+                outln!(
                     "{}",
                     json!({
                         "type": "gc",
@@ -1074,32 +1074,32 @@ pub(crate) fn store(command: StoreCommand) -> Exit {
                     "removed"
                 };
                 for entry in &report.removed {
-                    println!("{verb} {}", entry_line(entry));
+                    outln!("{verb} {}", entry_line(entry));
                 }
                 for entry in &report.busy {
-                    println!("busy {}", entry_line(entry));
+                    outln!("busy {}", entry_line(entry));
                 }
                 for (name, bytes) in &report.caches {
                     match report.gone.get(name) {
                         Some(checkout) => {
-                            println!("{verb} cache {name} bytes={bytes} checkout-gone={checkout}")
+                            outln!("{verb} cache {name} bytes={bytes} checkout-gone={checkout}")
                         }
-                        None => println!("{verb} cache {name} bytes={bytes}"),
+                        None => outln!("{verb} cache {name} bytes={bytes}"),
                     }
                 }
                 for name in &report.busy_caches {
-                    println!("busy cache {name}");
+                    outln!("busy cache {name}");
                 }
                 for (dir, checkout, bytes) in &report.work {
-                    println!("{verb} work-copy {dir} bytes={bytes} checkout-gone={checkout}");
+                    outln!("{verb} work-copy {dir} bytes={bytes} checkout-gone={checkout}");
                 }
                 for dir in &report.busy_work {
-                    println!("busy work-copy {dir}");
+                    outln!("busy work-copy {dir}");
                 }
                 for (name, checkout) in &report.answers {
-                    println!("{verb} exec {name} checkout-gone={checkout}");
+                    outln!("{verb} exec {name} checkout-gone={checkout}");
                 }
-                println!(
+                outln!(
                     "store: {verb}={} busy={} downloads={} leftovers={} bytes={} caches={} busy-caches={} work-copies={} busy-work-copies={} exec={}",
                     report.removed.len(),
                     report.busy.len(),

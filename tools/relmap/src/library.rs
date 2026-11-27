@@ -301,15 +301,15 @@ pub(crate) fn check(dir: &Path) -> Exit {
         match tree.get(*path).map(std::fs::read) {
             None => {
                 drift += 1;
-                println!("drift {path}: in the binary, not in the tree");
+                outln!("drift {path}: in the binary, not in the tree");
             }
             Some(Err(error)) => {
                 drift += 1;
-                println!("drift {path}: unreadable in the tree: {error}");
+                outln!("drift {path}: unreadable in the tree: {error}");
             }
             Some(Ok(bytes)) if bytes != text.as_bytes() => {
                 drift += 1;
-                println!("drift {path}: the tree's bytes differ from the binary's");
+                outln!("drift {path}: the tree's bytes differ from the binary's");
             }
             Some(Ok(_)) => {}
         }
@@ -319,13 +319,13 @@ pub(crate) fn check(dir: &Path) -> Exit {
         .filter(|path| !embedded.contains_key(path.as_str()))
     {
         drift += 1;
-        println!("drift {path}: in the tree, not in the binary");
+        outln!("drift {path}: in the tree, not in the binary");
     }
     if drift == 0 {
-        println!("ok: library check files={}", embedded.len());
+        outln!("ok: library check files={}", embedded.len());
         Exit::Clean
     } else {
-        println!(
+        outln!(
             "failed: library check files={} drift={drift}",
             embedded.len()
         );

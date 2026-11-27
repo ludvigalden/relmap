@@ -186,6 +186,11 @@ findings and a summary line) goes to stderr, and stdout carries
 records alone, one JSON record per line under `--json`
 (`reference/run_verdicts.md`).
 
+A reader that closes stdout early (`relmap list cases | head -3`)
+ends the output, not the verb: what is left to print is dropped
+silently and the verb exits as it would have. Any other failure to
+write stdout is said once on stderr.
+
 ## Exit codes
 
 | Code | Meaning                                                                                                                                                               |

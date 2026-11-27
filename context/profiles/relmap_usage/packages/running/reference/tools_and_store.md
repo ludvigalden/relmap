@@ -378,7 +378,10 @@ relmap's own failures exit 3 with one `relmap: EXE: …` line on stderr
 (a name several tools provide: the `RELMAP-REQ019` diagnostic), never
 1 or 2, which are the tool's: no map at or above the directory, a name
 the map does not provide, a map that does not read, a tool that cannot
-be had.
+be had. The one exception is relmap's own tool, `relmap.relmap`: where
+the relmap the map pins cannot be had, a verb that only reads runs with
+the relmap `tools exec` is, after a warning (Installing relmap from a
+release, below).
 
 ### `tools shims --out DIR [--root DIR]...`
 
@@ -658,3 +661,14 @@ relmap's tool store downloads with no credential, so the
 environment, above). Once the pinned version is on PATH, a map that
 pins it (`configure relmap.relmap { pin "0.2.0" }`) takes the host's
 relmap and installs nothing.
+
+Where the pinned relmap cannot be had, a shim of `relmap` (`tools exec
+relmap`) still runs a verb that only reads (`vet`, `list`, `plan`,
+`classify`, `identity`, `reach`, `affected`, `fingerprint`, `config`,
+`latest`, `pending`, `versions`, `version`, `coverage`, `decide`,
+`explain`, `refs check`, `commit check`, `commit policy`, `tools list`,
+`tools doctor`) with the relmap it calls, after a warning that the pin
+is not met and how to meet it, so that the map can be read and its pin
+corrected with relmap's own checks. Any other verb is refused (exit 3)
+with the same ways out: pin the host's relmap, put the pinned release
+on PATH by hand, or give the recipe a base the host can read.

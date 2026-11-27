@@ -285,11 +285,11 @@ pub(crate) fn run(
             eprintln!("trace: hook {} duty {}", which.name(), duty.name);
         }
         if let Step::Stop(exit) = (duty.run)(&mut run) {
-            println!("hook {}: refused", which.name());
+            outln!("hook {}: refused", which.name());
             return exit;
         }
     }
-    println!("hook {}: ok touched={}", which.name(), run.touched.len());
+    outln!("hook {}: ok touched={}", which.name(), run.touched.len());
     Exit::Clean
 }
 
@@ -1123,7 +1123,7 @@ fn record_rewrites(run: &mut Run) -> Step {
         eprintln!("relmap: cannot write {file}: {error}");
         return Step::Stop(Exit::Findings);
     }
-    println!("wrote {file} pairs={}", pairs.len());
+    outln!("wrote {file} pairs={}", pairs.len());
     run.touched.push(file);
     // The new record changes what the changelog resolves to.
     run.loaded = None;
@@ -1317,8 +1317,8 @@ pub(crate) fn install(root: Option<PathBuf>, print: bool, duty: ChecksDuty) -> E
     eprintln!("{}", mode_statement(&stated_root, duty));
     if print {
         for which in Which::ALL {
-            println!("# {}", which.name());
-            print!("{}", script(which, duty));
+            outln!("# {}", which.name());
+            out!("{}", script(which, duty));
         }
         return Exit::Clean;
     }
@@ -1396,7 +1396,7 @@ pub(crate) fn install(root: Option<PathBuf>, print: bool, duty: ChecksDuty) -> E
             eprintln!("relmap: cannot write {}: {error}", path.display());
             return Exit::Findings;
         }
-        println!("installed {}", path.display());
+        outln!("installed {}", path.display());
     }
     if let Some(foreign) = &foreign {
         say_reach(foreign, &dir);

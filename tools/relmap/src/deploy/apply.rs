@@ -850,14 +850,14 @@ fn finish(
         }
     } else {
         for outcome in &outcomes {
-            println!(
+            outln!(
                 "deployment {} {} version {}",
                 outcome.id,
                 outcome.outcome.as_str(),
                 outcome.version.as_deref().unwrap_or("null")
             );
         }
-        println!(
+        outln!(
             "deploy apply environment={} head={} deployments={} complete={complete}",
             args.env,
             world.head,

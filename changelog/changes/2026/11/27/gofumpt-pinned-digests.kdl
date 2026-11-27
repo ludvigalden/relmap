@@ -1,0 +1,15 @@
+change gofumpt-pinned-digests {
+    summary "Check gofumpt 0.12.0 against digests the Go library writes"
+    category fixed
+    touches "input:library"
+    commit "9139517905fc9e623a9f93942f0c5393555794be"
+    detail """
+        The gofumpt recipe read each binary's digest from the release's \
+        sha256sums.txt, which gofumpt published up to 0.9.1 and no longer does. The \
+        pin is 0.12.0, so installing the tool failed with a 404 on the digest list and \
+        go.gofumpt-format was withheld on every host without gofumpt on PATH. The \
+        recipe for 0.12.0 now carries the digest of each platform's binary, taken from \
+        the downloaded assets, as the webprobe library does for lightpanda; a pin up \
+        to 0.9.1 still reads the digest list, and one between has no recipe.
+        """
+}

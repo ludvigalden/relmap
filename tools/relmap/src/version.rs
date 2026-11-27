@@ -136,7 +136,7 @@ pub(crate) fn run(session: &Session<'_>, args: Args) -> Exit {
             return exit;
         }
     } else {
-        println!("{presented}");
+        outln!("{presented}");
     }
     Exit::Clean
 }

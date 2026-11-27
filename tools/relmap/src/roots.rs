@@ -862,7 +862,7 @@ impl Tally {
             record.insert("type".to_owned(), Value::from("roots"));
             record.insert("exit".to_owned(), Value::from(exit.code()));
             record.insert("roots".to_owned(), Value::Array(self.entries));
-            println!("{}", Value::Object(record));
+            outln!("{}", Value::Object(record));
         }
         eprintln!(
             "roots total={} clean={} findings={} withheld={} unopened={}",

@@ -1,0 +1,26 @@
+// A second suite beside the scenarios: two self-checks, tagged as one
+// and cheap enough to run whole unasked. No case of the scenarios
+// carries their tag.
+repo demo {
+    facet purpose {
+        tag selfcheck
+    }
+
+    action checks kind=test tool=demo.sh {
+        on repo
+        inputs "checks/**"
+        run "sh" "tools/engine.sh" "{cases}" {
+            ok 0
+            findings 1
+            parse demo.results
+        }
+    }
+    suite checks action=demo.checks {
+        about "One self-check per file under checks"
+        root "checks"
+        discover static files "*.case"
+        select case
+        whole allow
+        tags selfcheck
+    }
+}

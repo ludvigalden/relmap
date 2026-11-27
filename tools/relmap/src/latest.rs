@@ -215,17 +215,17 @@ fn print(rows: &[Row], root: &Path, json: bool, mapped: Option<&vet::Mapped>) ->
     }
     for row in rows {
         match row.walk.found.as_ref() {
-            Some(found) => println!(
+            Some(found) => outln!(
                 "latest {} {} {} at {}",
                 row.line,
                 row.channel,
                 found.version,
                 found.sealed_at.as_deref().unwrap_or("-")
             ),
-            None => println!("latest {} {} none", row.line, row.channel),
+            None => outln!("latest {} {} none", row.line, row.channel),
         }
     }
-    println!("latest rows={}", rows.len());
+    outln!("latest rows={}", rows.len());
     Ok(())
 }
 

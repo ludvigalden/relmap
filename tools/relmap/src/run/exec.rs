@@ -248,14 +248,14 @@ pub(super) fn path(args: ToolsPathArgs) -> Exit {
         }
     }
     if args.json {
-        println!("{}", header("tools path", &world, &store));
+        outln!("{}", header("tools path", &world, &store));
     }
     let mut exit = Exit::Clean;
     let mut recorded: BTreeSet<String> = BTreeSet::new();
     for (tool, exe) in &wanted {
         let outcome = store.resolve(tool);
         if args.json && recorded.insert(tool.clone()) {
-            println!(
+            outln!(
                 "{}",
                 Record::resolved(&store, &in_use, tool, &outcome).json(&store)
             );
@@ -281,7 +281,7 @@ pub(super) fn path(args: ToolsPathArgs) -> Exit {
         };
         if !args.json {
             for (name, path) in &bins {
-                println!(
+                outln!(
                     "exe {name} tool {tool} version {} provenance {} path {}",
                     resolved.version.as_deref().unwrap_or("-"),
                     resolved.provenance,
@@ -873,6 +873,7 @@ fn resolve_and_exec(
     };
     let resolved = match store.resolve(&tool) {
         Ok(resolved) => resolved,
+        Err(error) if tool == OWN_TOOL => return own_unmet(&error, &args.args),
         Err(error) => return cannot(&error),
     };
     let located = match located(&store, &resolved, exe.as_deref()) {
@@ -930,6 +931,54 @@ fn resolve_and_exec(
         plain,
         Some((root, &tool)),
     )
+}
+
+/// relmap's own tool, as the library of its name declares it.
+const OWN_TOOL: &str = "relmap.relmap";
+
+/// Where the relmap a root pins cannot be had: a verb that only reads
+/// runs with this relmap, the one the shim calls, so the map can be
+/// read and its pin corrected; any other is refused. Both say how to
+/// meet the pin.
+fn own_unmet(error: &tool_store::Unresolved, args: &[OsString]) -> Exit {
+    let host = env!("CARGO_PKG_VERSION");
+    let (verb, reads) = crate::verb_reads(args);
+    let ways = format!(
+        "pin the relmap this host has (configure {OWN_TOOL} {{ pin \"{host}\" }}); or put the pinned release on PATH by hand, downloaded with a read-only token as `gh release download` does, since the store downloads with no credential and its recipe cannot fetch from a private repository; or have the recipe fetch from a base this host can read (configure {OWN_TOOL} {{ provide recipe from=relmap.release {{ arg base \"URL\"; bin relmap \"relmap\" }} }})"
+    );
+    let level = if reads { Level::Warning } else { Level::Error };
+    let code =
+        run_model::codes::of_tool_failure(error.kind.code()).unwrap_or(&diagnostics::TOOL_MISSING);
+    eprintln!(
+        "{}",
+        diagnostics::render(
+            level,
+            code,
+            &format!(
+                "{} cannot be had ({}): {}",
+                error.tool,
+                error.kind.code(),
+                error.cause
+            ),
+            // The pin is the map's, wherever in it.
+            "map",
+            None,
+        )
+    );
+    if !reads {
+        eprintln!("relmap: `{verb}` runs with the relmap the map pins; to run it, {ways}");
+        return Exit::Withheld;
+    }
+    eprintln!(
+        "relmap: `{verb}` only reads, so this relmap ({host}) runs it with the pin unmet; to meet the pin, {ways}"
+    );
+    match std::env::current_exe() {
+        Ok(exe) => become_tool("relmap", &exe, args, None, true, None),
+        Err(why) => {
+            eprintln!("relmap: relmap: cannot find this relmap's own executable: {why}");
+            Exit::Withheld
+        }
+    }
 }
 
 /// The first two lines of a shim, before the path of the relmap that
@@ -1084,7 +1133,7 @@ pub(super) fn shims(args: ToolsShimsArgs) -> Exit {
             foreign += 1;
             let wanted = names.contains(name);
             blocked |= wanted;
-            println!("foreign {name}");
+            outln!("foreign {name}");
             eprintln!(
                 "relmap: {} was not written by relmap tools shims; it is left alone{}",
                 path.display(),
@@ -1099,7 +1148,7 @@ pub(super) fn shims(args: ToolsShimsArgs) -> Exit {
                 return failed("remove", &path, &error);
             }
             removed += 1;
-            println!("removed {name}");
+            outln!("removed {name}");
         }
     }
     for name in &names {
@@ -1116,11 +1165,11 @@ pub(super) fn shims(args: ToolsShimsArgs) -> Exit {
                     return failed("write", &path, &error);
                 }
                 written += 1;
-                println!("shim {name}");
+                outln!("shim {name}");
             }
         }
     }
-    println!(
+    outln!(
         "shims: dir={} names={} written={written} unchanged={unchanged} removed={removed} foreign={foreign} host-only={}",
         dir.display(),
         names.len(),

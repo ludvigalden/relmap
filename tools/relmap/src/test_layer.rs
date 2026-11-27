@@ -200,7 +200,7 @@ pub(crate) fn list_cases(root: Option<PathBuf>, named: &[String]) -> Exit {
             exit = Exit::Findings;
         }
         let Some(source) = index.source else {
-            println!("suite {name} not-discovered");
+            outln!("suite {name} not-discovered");
             continue;
         };
         let unresolved = index.unresolved();
@@ -247,7 +247,7 @@ pub(crate) fn list_cases(root: Option<PathBuf>, named: &[String]) -> Exit {
             } else {
                 format!(" binds [{}]", binds.join(" "))
             };
-            println!(
+            outln!(
                 "case {} at {} source {} exercises [{}] uses [{}]{binds} tags [{}]{said}{state}",
                 index.reference(&case.id),
                 case.at,

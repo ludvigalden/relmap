@@ -224,7 +224,7 @@ pub(super) fn path(args: ToolsPathArgs) -> Exit {
     }
     let all = outcomes.iter().all(Result::is_ok);
     if args.json {
-        println!(
+        outln!(
             "{}",
             json!({
                 "type": "header",
@@ -245,7 +245,7 @@ pub(super) fn path(args: ToolsPathArgs) -> Exit {
                         .starts_with(&format!("{}.", known.library.name))
                 })
                 .map(|known| &known.library);
-            println!("{}", record(request, library, outcome, all));
+            outln!("{}", record(request, library, outcome, all));
         }
     }
     for (request, outcome) in requests.iter().zip(&outcomes) {
@@ -256,7 +256,7 @@ pub(super) fn path(args: ToolsPathArgs) -> Exit {
                         if request.exe.as_ref().is_some_and(|exe| exe != name) {
                             continue;
                         }
-                        println!(
+                        outln!(
                             "exe {name} tool {} version {} provenance {} path {}",
                             request.tool,
                             served.resolved.version.as_deref().unwrap_or("-"),

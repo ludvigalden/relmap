@@ -6,7 +6,7 @@
 // explicit ./DIR patterns, never ./..., so what it sees is what the
 // index holds. The module is the group: one invocation per module, run
 // from its root. Verified against Go 1.24.7 and 1.26.1, gofumpt 0.9.1
-// and golangci-lint 2.5.0 and 2.15.0.
+// and 0.12.0, and golangci-lint 2.5.0 and 2.15.0.
 //
 // The options of a request reach the actions that declare them:
 // `tags=LIST` (build tags) the packages' loaders, `goos=OS` and
@@ -70,12 +70,29 @@ profile go layer=ecosystem {
         default-version "0.12.0"
         pin "0.12.0"
         provide host
-        provide recipe {
+        // Up to 0.9.1 a release published sha256sums.txt beside its
+        // binaries; from 0.9.2 on it publishes the binaries alone, so a
+        // later version is fetched only where its digests are written
+        // here, taken from the downloaded assets (no listing to check
+        // them against). A pin between has no recipe.
+        provide recipe when="version <= 0.9.1" {
             fetch "https://github.com/mvdan/gofumpt/releases/download/v{version}/gofumpt_v{version}_{os}_{arch}" \
                     as="bin/gofumpt" {
                 os linux="linux" macos="darwin"
                 arch x64="amd64" arm64="arm64"
                 sha256-from "https://github.com/mvdan/gofumpt/releases/download/v{version}/sha256sums.txt"
+            }
+            bin gofumpt "bin/gofumpt"
+        }
+        provide recipe when="version = 0.12.0" {
+            fetch "https://github.com/mvdan/gofumpt/releases/download/v{version}/gofumpt_v{version}_{os}_{arch}" \
+                    as="bin/gofumpt" {
+                os linux="linux" macos="darwin"
+                arch x64="amd64" arm64="arm64"
+                sha256 linux-x64="3bc4fcad497439918f5f56d4987de4709a99da0a355e6bec13a7278532b01d38" \
+                        linux-arm64="4322f081241ab0618356aa5921a8c110e4c7acfc17175cc15dc57b2f4a4b652d" \
+                        macos-x64="1d3626892a321aca96a891696eaecb8f68e69e90582c2b55672d5ca210fd5fa8" \
+                        macos-arm64="1a3e325b956ed12c21031d9e13382bd51a4fabb57de8d40428819b9583c3cfb9"
             }
             bin gofumpt "bin/gofumpt"
         }

@@ -49,7 +49,7 @@ pub(crate) fn run(session: &Session<'_>) -> Exit {
             .records
             .latest_any(name, &declared.config)
             .map(|release| release.version().to_owned());
-        println!("line {name} {}", latest.as_deref().unwrap_or("no release"));
+        outln!("line {name} {}", latest.as_deref().unwrap_or("no release"));
         for file in &line.version_files {
             for manifest in manifests(mapped, &root, file) {
                 let version = read_version(&manifest, file);
@@ -74,7 +74,7 @@ fn report(root: &Option<PathBuf>, verdict: &Verdict, exit: Exit) -> Exit {
         .map(|root| paths::shown(root, &verdict.manifest))
         .unwrap_or_else(|| verdict.manifest.display().to_string());
     let Some(changelog) = verdict.changelog.clone() else {
-        println!(
+        outln!(
             "manifest {shown} unchecked: the changelog holds no release of line {}",
             verdict.line
         );
@@ -82,7 +82,7 @@ fn report(root: &Option<PathBuf>, verdict: &Verdict, exit: Exit) -> Exit {
     };
     match &verdict.version {
         Ok(version) if version == &changelog => {
-            println!("manifest {shown} {version} agrees");
+            outln!("manifest {shown} {version} agrees");
             exit
         }
         Ok(version) => {

@@ -39,7 +39,7 @@ pub(crate) fn run(session: &Session<'_>, impact: &str, json: bool, paths: &[Stri
         }
     } else {
         for (unit, reached) in &reach.reached {
-            println!(
+            outln!(
                 "reach {unit} impact {} line {} path [{}]",
                 reached.impact.as_str(),
                 mapped.graph.line(unit).unwrap_or("-"),
@@ -47,9 +47,11 @@ pub(crate) fn run(session: &Session<'_>, impact: &str, json: bool, paths: &[Stri
             );
         }
         for stopped in &reach.stopped {
-            println!(
+            outln!(
                 "stopped {} {} to {}",
-                stopped.unit, stopped.kind, stopped.to
+                stopped.unit,
+                stopped.kind,
+                stopped.to
             );
         }
     }

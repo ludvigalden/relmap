@@ -809,7 +809,10 @@ repository. The store downloads with no credential, so while that
 repository is private the recipe cannot fetch from it; install the
 release by hand with a read-only token (the usage profile's tools page,
 Installing relmap from a release) and the host's relmap is taken at
-the pin. A map that takes relmap from somewhere else sets both:
+the pin. Until it is, a shim of `relmap` still runs the verbs that only
+read with the relmap it calls, warning that the pin is not met, and
+refuses the others (the usage profile's tools page). A map that takes
+relmap from somewhere else sets both:
 
 ```kdl
 configure relmap.relmap {

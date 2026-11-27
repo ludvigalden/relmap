@@ -684,9 +684,10 @@ codes! {
     /// A request names a tag no facet declares.
     TAG_UNKNOWN = "RELMAP-REQ010", "tag-unknown", Error,
         "no tag is named <tag>";
-    /// A suite that runs whole only with a reason was given no source.
+    /// A suite that runs whole only with a reason was given no source,
+    /// and the filters, if any, leave it a case to run.
     SUITE_NEEDS_SOURCE = "RELMAP-REQ011", "suite-needs-source", Error,
-        "<suite> does not run whole without a reason: name paths, --changed, --case, --tag, or --suite <suite> --whole \"REASON\"";
+        "<suite> does not run whole without a reason: name paths, --changed or --case, or --suite <suite> --whole \"REASON\"; a filter (--tag, --covers) is no source";
     /// `--suite` names a suite that runs whole only with a reason.
     SUITE_NEEDS_WHOLE_REASON = "RELMAP-REQ012", "suite-needs-whole-reason", Error,
         "--suite <suite> runs every case of it, which the suite allows only with --whole \"REASON\"";

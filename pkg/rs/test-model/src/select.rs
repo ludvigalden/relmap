@@ -547,6 +547,27 @@ fn material_files<'a>(index: &'a dyn Index, scope: &Scope, seed: &'a Seed) -> Ve
     }
 }
 
+/// The refusal of a suite that does not run whole unasked, of a request
+/// with no source whose filters leave it `kept` cases (unknown where
+/// its cases are): a filter narrows a source and is none itself.
+fn filtered_refusal(request: &Request, name: &str, kept: Option<usize>) -> String {
+    let filters: Vec<String> = request
+        .tags
+        .iter()
+        .map(|tag| format!("--tag {tag}"))
+        .chain(request.covers.iter().map(|id| format!("--covers {id}")))
+        .collect();
+    let keeps = match kept {
+        Some(1) => "keeps 1 case of it".to_owned(),
+        Some(kept) => format!("keeps {kept} cases of it"),
+        None => "may keep cases of it, which are not known".to_owned(),
+    };
+    format!(
+        "{name} does not run whole unasked, and {filters} {keeps}: a filter narrows a source and is none itself; name paths, --changed or --case, or ask for the suite with --suite {name} --whole \"REASON\" {filters}",
+        filters = filters.join(" "),
+    )
+}
+
 /// Selects the cases of the candidate suites for a request.
 pub fn select<'a>(
     request: &Request,
@@ -646,10 +667,13 @@ pub fn select<'a>(
                 ),
             );
         }
-        // No source: everything. A filter removes cases and is no
-        // source.
+        // No source: everything. A filter is no source: a suite that
+        // does not run whole unasked is refused where the filters leave
+        // it a case to run (judged below), and needs no reason where
+        // they leave none.
         let everything = request.everything && candidate.under_request;
-        if everything && suite.whole == Whole::Deny {
+        let unasked = everything && suite.whole == Whole::Deny;
+        if unasked && !filtered {
             refuse(
                 &diagnostics::SUITE_NEEDS_SOURCE,
                 format!(
@@ -675,6 +699,15 @@ pub fn select<'a>(
 
         // ---- a suite whose cases are unknown ---------------------------
         if !index.discovered() {
+            // Nobody knows what the filters keep of a suite whose
+            // discovery came to nothing, so it is refused as if they
+            // kept something; an opaque suite holds no case to keep.
+            if unasked && filtered && !suite.is_opaque() {
+                refuse(
+                    &diagnostics::SUITE_NEEDS_SOURCE,
+                    filtered_refusal(request, &suite.name, None),
+                );
+            }
             let reached = everything || named_suite || !engine.is_empty() || !material.is_empty();
             let unknown = Undecided {
                 subject: suite.name.clone(),
@@ -968,6 +1001,21 @@ pub fn select<'a>(
                     State::Selected(found)
                 };
             out.states.insert(case.id.clone(), state);
+        }
+
+        // ---- a suite that does not run whole unasked, filtered --------
+        if unasked && filtered {
+            let kept = out
+                .states
+                .values()
+                .filter(|state| matches!(state, State::Selected(_) | State::Unresolved(_)))
+                .count();
+            if kept > 0 {
+                refuse(
+                    &diagnostics::SUITE_NEEDS_SOURCE,
+                    filtered_refusal(request, &suite.name, Some(kept)),
+                );
+            }
         }
 
         // ---- a whole-suite run, and what it settles ----------------------

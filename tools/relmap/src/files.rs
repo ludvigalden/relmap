@@ -1078,7 +1078,7 @@ pub(crate) fn run(args: Args) -> Exit {
             }
             if let Ok((text, _)) = new_text(item) {
                 let old = item.existing.clone().unwrap_or_default();
-                print!(
+                out!(
                     "{}",
                     file_model::diff::unified(&item.instance.path, &old, &text)
                 );
@@ -1104,7 +1104,7 @@ pub(crate) fn run(args: Args) -> Exit {
             .iter()
             .any(|problem| problem.code.level() == Level::Error);
         let count = survey.items.iter().filter(|item| selected(item)).count();
-        println!(
+        outln!(
             "{}: files checked={count} differing={}",
             if failing { "failed" } else { "ok" },
             found.len()
@@ -1138,8 +1138,8 @@ pub(crate) fn run(args: Args) -> Exit {
     found.extend(refused);
     for wrote in &wrote {
         match wrote {
-            Wrote::Rendered(path) => println!("wrote {path}"),
-            Wrote::Edited(path) => println!("edited {path}"),
+            Wrote::Rendered(path) => outln!("wrote {path}"),
+            Wrote::Edited(path) => outln!("edited {path}"),
         }
     }
     if args.prune {
@@ -1150,7 +1150,7 @@ pub(crate) fn run(args: Args) -> Exit {
             if inside(&root, &orphan.path).is_ok() && tracked_clean(&root, &orphan.path) {
                 match std::fs::remove_file(root.join(&orphan.path)) {
                     Ok(()) => {
-                        println!("removed {}", orphan.path);
+                        outln!("removed {}", orphan.path);
                         found.retain(|problem| problem.at != orphan.path);
                     }
                     Err(error) => eprintln!("relmap: cannot remove {}: {error}", orphan.path),
@@ -1181,7 +1181,7 @@ pub(crate) fn run(args: Args) -> Exit {
     let failing = found
         .iter()
         .any(|problem| problem.code.level() == Level::Error);
-    println!(
+    outln!(
         "{}: files written={} current={}",
         if failing { "failed" } else { "ok" },
         wrote.len(),
@@ -1255,7 +1255,7 @@ pub(crate) fn prepare(mapped: &Mapped, root: &Path, how: &Prepare) -> Vec<String
             change.summary(true)
         );
         if how.json {
-            println!("{}", change.record(true));
+            outln!("{}", change.record(true));
         }
         written.push(change.path);
     }
@@ -2002,7 +2002,7 @@ pub(crate) fn adopt(root: Option<PathBuf>, path: &str, write: Option<PathBuf>) -
     }
     match write {
         None => {
-            print!("{block}");
+            out!("{block}");
             Exit::Clean
         }
         Some(document) => {
@@ -2062,7 +2062,7 @@ pub(crate) fn adopt(root: Option<PathBuf>, path: &str, write: Option<PathBuf>) -
                             }
                             return Exit::Findings;
                         }
-                        println!("wrote {shown}");
+                        outln!("wrote {shown}");
                         eprintln!(
                             "note: {} is adopted; relmap files writes it from the declarations",
                             item.instance.path
@@ -2092,7 +2092,7 @@ pub(crate) fn adopt(root: Option<PathBuf>, path: &str, write: Option<PathBuf>) -
                         again_item.is_some_and(|other| other.status == Status::Current)
                     };
                     if current {
-                        println!("wrote {shown}");
+                        outln!("wrote {shown}");
                         Exit::Clean
                     } else {
                         let _ = restore();
@@ -2386,7 +2386,7 @@ pub(crate) fn explain(root: Option<PathBuf>, path: &str) -> Exit {
                 continue;
             };
             if file.paths.iter().any(|alternative| alternative == &wanted) || name == path {
-                println!("{wanted}: {name}, not in effect: {why}");
+                outln!("{wanted}: {name}, not in effect: {why}");
                 return Exit::Clean;
             }
         }
@@ -2403,13 +2403,13 @@ pub(crate) fn explain(root: Option<PathBuf>, path: &str) -> Exit {
         return Exit::Usage;
     };
     let file = &item.file;
-    println!("{}: {}", item.instance.path, file.name);
-    println!("  format {}", file.format.as_str());
-    println!("  declared at {}", site(&root, &file.site));
+    outln!("{}: {}", item.instance.path, file.name);
+    outln!("  format {}", file.format.as_str());
+    outln!("  declared at {}", site(&root, &file.site));
     if let Some(about) = &file.about {
-        println!("  about {about}");
+        outln!("  about {about}");
     }
-    println!(
+    outln!(
         "  paths {}",
         file.paths
             .iter()
@@ -2419,8 +2419,8 @@ pub(crate) fn explain(root: Option<PathBuf>, path: &str) -> Exit {
     );
     match &item.instance.owner {
         Owner::Repo => {}
-        Owner::Unit(unit) => println!("  for unit {} ({})", unit.root, unit.kinds.join(" ")),
-        Owner::Workspace(workspace) => println!(
+        Owner::Unit(unit) => outln!("  for unit {} ({})", unit.root, unit.kinds.join(" ")),
+        Owner::Workspace(workspace) => outln!(
             "  for workspace {} ({})",
             workspace.root,
             workspace.kinds.join(" ")
@@ -2432,11 +2432,11 @@ pub(crate) fn explain(root: Option<PathBuf>, path: &str) -> Exit {
         } else {
             "not in effect; the map enables the file itself"
         };
-        println!("  configures {target} ({state})");
+        outln!("  configures {target} ({state})");
         if let Some(action) = mapped.declared.action(target)
             && let Some(config) = &action.action.config
         {
-            println!(
+            outln!(
                 "  {target} finds its config among {}",
                 config.names.join(" ")
             );
@@ -2455,18 +2455,18 @@ pub(crate) fn explain(root: Option<PathBuf>, path: &str) -> Exit {
                     .iter()
                     .any(|config| file.paths.contains(config))
             {
-                println!("  {name} reads it as its config");
+                outln!("  {name} reads it as its config");
             }
         }
     }
-    println!("  commit {}", if file.commit { "#true" } else { "#false" });
-    println!(
+    outln!("  commit {}", if file.commit { "#true" } else { "#false" });
+    outln!(
         "  adopted {}",
         if file.adopted { "#true" } else { "#false" }
     );
     for when in &file.when {
         let holds = context.holds(file, when, &item.instance.root);
-        println!(
+        outln!(
             "  when {when:?}: {}",
             match holds {
                 Ok(true) => "holds".to_owned(),
@@ -2475,7 +2475,7 @@ pub(crate) fn explain(root: Option<PathBuf>, path: &str) -> Exit {
             }
         );
     }
-    println!("  layers:");
+    outln!("  layers:");
     // A unit block of another unit does not apply here.
     for layer in file
         .layers
@@ -2487,14 +2487,14 @@ pub(crate) fn explain(root: Option<PathBuf>, path: &str) -> Exit {
             (Some(layer), None) => format!("configure ({})", layer.as_str()),
             (Some(layer), Some(unit)) => format!("configure ({}) unit {unit}", layer.as_str()),
         };
-        println!("    {label} at {}", site(&root, &layer.site));
+        outln!("    {label} at {}", site(&root, &layer.site));
         for edit in &layer.edits {
-            println!("      {}", describe(edit));
+            outln!("      {}", describe(edit));
         }
     }
     let names = placeholder_names(item);
     if !names.is_empty() {
-        println!("  placeholders:");
+        outln!("  placeholders:");
         let resolver = owned::Placeholders {
             context: &context,
             file,
@@ -2503,8 +2503,8 @@ pub(crate) fn explain(root: Option<PathBuf>, path: &str) -> Exit {
         for name in names {
             use file_model::placeholder::Resolve;
             match resolver.resolve(&name) {
-                Ok(value) => println!("    {{{name}}} = {value}"),
-                Err(why) => println!("    {{{name}}}: {why}"),
+                Ok(value) => outln!("    {{{name}}} = {value}"),
+                Err(why) => outln!("    {{{name}}}: {why}"),
             }
         }
     }
@@ -2526,7 +2526,7 @@ pub(crate) fn explain(root: Option<PathBuf>, path: &str) -> Exit {
             Ok(_) => "does not render".to_owned(),
         },
     };
-    println!("  status {state}");
+    outln!("  status {state}");
     Exit::Clean
 }
 

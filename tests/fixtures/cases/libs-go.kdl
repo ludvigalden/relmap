@@ -197,3 +197,19 @@ case work-libs-go-not-compiled {
     errors "RELMAP-WORK005"
     records "expect/work-go-broken.jsonl"
 }
+
+// gofumpt's releases from 0.9.2 on publish no digest list beside their
+// binaries: the pinned build's digests are written in the library, so
+// with no gofumpt on PATH the recipe fetches the binary alone and is
+// checked against them. Offline, the refusal names that binary.
+case libs-go-gofumpt-pinned-digests {
+    layer "run/libs/go-gofumpt"
+    path-without "gofumpt"
+    run "tools" "install" "--offline" "go.gofumpt"
+    exit 3
+    errors "RELMAP-TOOL004"
+    stdout "tool go.gofumpt tool-offline-refused"
+    stderr "https://github.com/mvdan/gofumpt/releases/download/v0.12.0/gofumpt_v0.12.0_"
+    stderr "is not in the download cache"
+    stderr-lacks "is not known yet"
+}
