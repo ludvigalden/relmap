@@ -342,7 +342,8 @@ fn stamp_holds(entry: &Value) -> bool {
 
 /// What a checkout's answers derive from: relmap itself, the invoking
 /// PATH without shim directories, the steering variables, and each file
-/// and directory read. Any change voids the answer file.
+/// and directory read. Each PATH has an answer file of its own; any
+/// other change voids the file.
 struct Stamp {
     /// The PATH tools are looked up on.
     path: String,
@@ -398,7 +399,8 @@ impl Stamp {
     }
 }
 
-/// The answer file of one checkout, as read or as about to be written.
+/// The answer file of one checkout under one PATH, as read or as about
+/// to be written.
 struct Answers {
     /// Where it is kept.
     file: PathBuf,
@@ -573,11 +575,16 @@ impl Answers {
         }
         let mut staged = self.file.clone().into_os_string();
         staged.push(format!(".{}.tmp", std::process::id()));
-        if std::fs::write(&staged, format!("{}\n", self.document)).is_ok()
-            && std::fs::rename(&staged, &self.file).is_err()
-        {
-            let _ = std::fs::remove_file(&staged);
+        if std::fs::write(&staged, format!("{}\n", self.document)).is_err() {
+            return;
         }
+        if std::fs::rename(&staged, &self.file).is_err() {
+            let _ = std::fs::remove_file(&staged);
+            return;
+        }
+        // A file of a `PATH` not seen before: the checkout's oldest go
+        // once it has more than it keeps.
+        tool_store::trim_exec_answers(&self.file);
     }
 }
 
@@ -730,7 +737,8 @@ pub(super) fn exec(args: ToolsExecArgs) -> Exit {
         return Exit::Withheld;
     };
     let plain = args.plain || inherited.is_some();
-    let file = match tool_store::exec_answers(&options.env, &root) {
+    let path = tool_store::without_shims(options.env.get("PATH").map_or("", String::as_str));
+    let file = match tool_store::exec_answers(&options.env, &root, &path) {
         Ok(file) => file,
         Err(error) => {
             eprintln!(
@@ -740,7 +748,6 @@ pub(super) fn exec(args: ToolsExecArgs) -> Exit {
             return Exit::Withheld;
         }
     };
-    let path = tool_store::without_shims(options.env.get("PATH").map_or("", String::as_str));
     // Stamp unchanged: straight from the file, the map unread.
     if let Some(answers) = Answers::valid(&file, &root, &path) {
         match answers.meaning(name) {
@@ -780,7 +787,7 @@ fn inherited(name: &str, options: &Options) -> Option<PathBuf> {
         return None;
     }
     let path = tool_store::without_shims(options.env.get("PATH").map_or("", String::as_str));
-    let meaning = match tool_store::exec_answers(&options.env, &root)
+    let meaning = match tool_store::exec_answers(&options.env, &root, &path)
         .ok()
         .and_then(|file| Answers::valid(&file, &root, &path))
     {

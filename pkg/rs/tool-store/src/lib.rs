@@ -37,8 +37,9 @@ pub use proc::prepare_children;
 pub use recipe::Verified;
 pub use serve::{Chosen, Library, Served};
 pub use store::{
-    SHIM_MARKER, Store, TaskEnv, checkout_cache, exec_answers, hold_cache, keep_across_exec,
-    location, mark_entry_used, record_checkout, which_without_shims, without_shims,
+    EXEC_ANSWERS_KEPT, SHIM_MARKER, Store, TaskEnv, checkout_cache, exec_answers, hold_cache,
+    keep_across_exec, location, mark_entry_used, record_checkout, trim_exec_answers,
+    which_without_shims, without_shims,
 };
 pub use versions::{Listed, Listing, Outdated};
 

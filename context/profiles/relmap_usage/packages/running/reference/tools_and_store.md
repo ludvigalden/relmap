@@ -436,10 +436,17 @@ directory.
 ### The answer file
 
 Reading the map and resolving a tool on every call would cost tenths
-of a second. `tools exec` keeps, per checkout, an answer file in the
-store, `exec/co-KEY.json` (`KEY` as the checkout's caches have it):
-what each name means, and for each name it has run the executable, the
-`PATH` directories, the variables set and dropped and the caches.
+of a second, and seconds in a large repository. `tools exec` keeps, per
+checkout and per `PATH` it is called with, an answer file in the store,
+`exec/co-KEY-LOOKUP.json` (`KEY` as the checkout's caches have it,
+`LOOKUP` a key of the `PATH` without directories of shims): what each
+name means, and for each name it has run the executable, the `PATH`
+directories, the variables set and dropped and the caches. A `PATH`
+has a file of its own because a package manager gives each package's
+scripts one of their own (pnpm puts the package's `node_modules/.bin`
+first): callers with different `PATH`s keep their answers side by side
+rather than voiding one file in turn. At most 256 files are kept per
+checkout, the oldest going first.
 While the file's stamp holds, a call reads nothing else. The stamp is
 relmap's version and executable, the `PATH` without directories of
 shims, the variables a `provide env` names, and the size and
@@ -451,7 +458,7 @@ file: the tool is resolved as a run resolves it, the file rewritten,
 and the tool run. A tool built from the repository's own files (a
 recipe with `inputs`, or a `provide build`) is resolved every time: a
 recipe is keyed anew over its inputs, and a build action runs. `store gc` removes the
-answer file of a checkout that is gone.
+answer files of a checkout that is gone.
 
 ### A map that reaches a carried library
 
@@ -555,7 +562,7 @@ beside it (`co-KEY.checkout`, the checkout's path), as the work copies
 of a checkout do (`$XDG_CACHE_HOME/relmap/work/KEY/checkout`). Once that
 checkout is gone (its path no longer exists, or no longer holds `map/`,
 as with a deleted worktree or a removed scratch clone), `store gc`
-removes its caches, its work copies and its answer file of `tools
+removes its caches, its work copies and its answer files of `tools
 exec` whatever their age, each one a run holds excepted, and says so
 (`removed cache … checkout-gone=PATH`, `removed work-copy …
 checkout-gone=PATH`, `removed exec co-KEY.json checkout-gone=PATH`;

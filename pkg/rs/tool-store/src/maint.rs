@@ -428,7 +428,7 @@ impl Store {
     }
 }
 
-/// Removes the `relmap tools exec` answer files (`co-KEY.json`, each
+/// Removes the `relmap tools exec` answer files (`co-KEY-LOOKUP.json`, each
 /// naming its checkout as `root`) under `dir` whose checkout is gone. An
 /// unreadable file stays: the next `tools exec` rewrites it.
 fn collect_answers(dir: &Path, dry_run: bool, report: &mut GcReport) {

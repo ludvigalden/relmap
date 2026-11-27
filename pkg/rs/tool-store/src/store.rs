@@ -152,16 +152,67 @@ pub fn which_without_shims(name: &str, path: &str) -> Option<PathBuf> {
     sys::which(name, &without_shims(path))
 }
 
-/// The per-checkout answer file of `relmap tools exec` for the checkout
-/// at `repo`: `exec/co-KEY.json` under the store, `KEY` the key the
-/// checkout's caches have.
-pub fn exec_answers(env: &BTreeMap<String, String>, repo: &Path) -> Result<PathBuf, StoreError> {
+/// The answer file of `relmap tools exec` for the checkout at `repo`,
+/// called with `path` as the `PATH` tools are looked up on:
+/// `exec/co-KEY-LOOKUP.json` under the store, `KEY` the key the
+/// checkout's caches have and `LOOKUP` a key of the `PATH`. A file per
+/// `PATH`, since a package manager hands each package's scripts a `PATH`
+/// of their own: one file would be voided by each of them in turn.
+pub fn exec_answers(
+    env: &BTreeMap<String, String>,
+    repo: &Path,
+    path: &str,
+) -> Result<PathBuf, StoreError> {
     let repo = fs::canonicalize(repo).unwrap_or_else(|_| repo.to_path_buf());
     let checkout = hash::blake3_text(&repo.to_string_lossy());
-    Ok(location(None, env)?
-        .join("v1")
-        .join("exec")
-        .join(format!("co-{}.json", &checkout[..16])))
+    let lookup = hash::blake3_text(path);
+    Ok(location(None, env)?.join("v1").join("exec").join(format!(
+        "co-{}-{}.json",
+        &checkout[..16],
+        &lookup[..16]
+    )))
+}
+
+/// The most answer files `relmap tools exec` keeps for one checkout.
+pub const EXEC_ANSWERS_KEPT: usize = 256;
+
+/// Removes the oldest answer files of the checkout `file` is an answer
+/// file of, until at most [`EXEC_ANSWERS_KEPT`] are left: a `PATH` that
+/// is never seen again (a session's own directories lead it) would
+/// otherwise leave its file for as long as the checkout lives.
+pub fn trim_exec_answers(file: &Path) {
+    let (Some(dir), Some(name)) = (
+        file.parent(),
+        file.file_name().and_then(|name| name.to_str()),
+    ) else {
+        return;
+    };
+    let Some((checkout, _)) = name.rsplit_once('-') else {
+        return;
+    };
+    let prefix = format!("{checkout}-");
+    let Ok(entries) = fs::read_dir(dir) else {
+        return;
+    };
+    let mut kept: Vec<(std::time::SystemTime, PathBuf)> = entries
+        .flatten()
+        .filter(|entry| {
+            let name = entry.file_name();
+            let name = name.to_string_lossy();
+            name.starts_with(&prefix) && name.ends_with(".json")
+        })
+        .filter_map(|entry| Some((entry.metadata().ok()?.modified().ok()?, entry.path())))
+        .collect();
+    if kept.len() <= EXEC_ANSWERS_KEPT {
+        return;
+    }
+    kept.sort();
+    let over = kept.len() - EXEC_ANSWERS_KEPT;
+    for (_, path) in kept.into_iter().take(over) {
+        if path != file {
+            let _ = fs::remove_file(path);
+        }
+    }
 }
 
 /// Marks a store cache as used now and takes the lock that keeps

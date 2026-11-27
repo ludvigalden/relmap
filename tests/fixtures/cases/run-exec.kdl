@@ -189,6 +189,17 @@ case env-tools-exec-answers kind=program {
     stdout "rt 3.2.0"
 }
 
+// An answer file per PATH: calls under two PATHs in turn each resolve
+// once, and neither voids what the other kept.
+case env-tools-exec-answers-paths kind=program {
+    run "sh" "exec-answers-paths.sh"
+    exit 0
+    stdout "hosty ran: fourth"
+    stdout "hosty ran: fifth"
+    stdout "probes once each PATH had its answers: 0"
+    stdout "answer files: 2"
+}
+
 // Two roots that pin different versions of one tool: with the shim
 // directory first on PATH, the bare name runs the right one in each.
 case env-tools-shims-two-roots kind=program {
