@@ -1,0 +1,23 @@
+release relmap version="0.8.1" channel=stable {
+    summary "Memory claims side by side; faster shims, plans"
+    paragraph """
+        Tasks that claim memory run side by side while the host has room for their \
+        claims, a shim keeps its answers for each PATH it is called under, and \
+        planning compiles each path pattern and asks about each path once.
+        """
+    includes exec-answers-per-path memory-claims-side-by-side plan-lookups-once \
+            resolve-doc-link
+    section changed {
+        item "Run tasks that claim memory side by side while the host has room" \
+                covers=memory-claims-side-by-side
+    }
+    section fixed {
+        item "Keep a tools exec answer file for each PATH a checkout is run under" \
+                covers=exec-answers-per-path
+    }
+    section performance {
+        item "Compile each path pattern once and ask the tree about a path once" \
+                covers=plan-lookups-once
+    }
+    sealed at="fc68864332d133087287ba73f59816bcbdd7f307"
+}

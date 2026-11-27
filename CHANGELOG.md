@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.8.1 (2026-11-27)
+
+Memory claims side by side; faster shims, plans
+
+Tasks that claim memory run side by side while the host has room for their
+claims, a shim keeps its answers for each PATH it is called under, and planning
+compiles each path pattern and asks about each path once.
+
+### Changed
+
+- Run tasks that claim memory side by side while the host has room
+
+### Fixed
+
+- Keep a tools exec answer file for each PATH a checkout is run under
+
+### Performance
+
+- Compile each path pattern once and ask the tree about a path once
+
 ## 0.8.0 (2026-11-26)
 
 Rules by entry point and name, case ids by stem
@@ -102,17 +122,8 @@ every library pin moves to its newest release, and 46 fixes land.
 
 Identities bounded by history, KDL formatting
 
-An author or committer line takes until="SHA" to name only the history an old
-identity made, every KDL document is formatted under the schema its class names,
-and the pnpm install probe reads what the lockfiles say.
-
-### Added
-
 - Bound an old commit identity to the history it made
 - Format every KDL document under the schema its class names
-
-### Fixed
-
 - Probe a pnpm install by what its lockfiles say, never by their times
 - Read a wrapped scan pattern line as its declaration's own
 - Send only the given token's header past a persisted one

@@ -1,0 +1,65 @@
+{
+  "artifacts": [
+    "relmap-archive"
+  ],
+  "bump": "patch",
+  "changes": [
+    {
+      "commits": [
+        "df4e579d69f9c2b808949e42a36487d10efa0d3b"
+      ],
+      "id": "exec-answers-per-path",
+      "via": [
+        "tools/relmap"
+      ]
+    },
+    {
+      "commits": [
+        "ebd606cc51fa043daea75c8ac16a238d11f55ee3"
+      ],
+      "id": "memory-claims-side-by-side",
+      "via": [
+        "pkg/rs/run-exec",
+        "build",
+        "tools/relmap"
+      ]
+    },
+    {
+      "commits": [
+        "1c35152b0d31281767ac7fd7e4084419a76540ad"
+      ],
+      "id": "plan-lookups-once",
+      "via": [
+        "pkg/rs/run-model",
+        "build",
+        "tools/relmap"
+      ]
+    },
+    {
+      "commits": [
+        "df203ec2ff2c4bc895a971a1acb5e348d68e0a6f"
+      ],
+      "id": "resolve-doc-link",
+      "via": [
+        "pkg/rs/run-model",
+        "build",
+        "tools/relmap"
+      ]
+    }
+  ],
+  "channel": "stable",
+  "component": "tools-relmap",
+  "heads": [
+    "1c35152b0d31281767ac7fd7e4084419a76540ad"
+  ],
+  "id": "relmap",
+  "identity": "blake3:be27e1210849105bf59ddebb1236e015918991143eeaf925faab674824d49d68",
+  "line": "relmap",
+  "path": "tools/relmap",
+  "promotes": null,
+  "reason": "affected",
+  "rebuilt_at": "1c35152b0d31281767ac7fd7e4084419a76540ad",
+  "release": "changelog/releases/2026/11/27/relmap-0.8.1.kdl",
+  "schema": 1,
+  "version": "0.8.1"
+}
