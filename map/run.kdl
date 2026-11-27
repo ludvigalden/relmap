@@ -145,10 +145,13 @@ repo relmap {
             inputs "tests/fixtures/cases/**" "pkg/kdl/schemas/cases/**"
             timeout "1m"
         }
-        // At most 12 groups a run of the harness, so the suite's batches
-        // run side by side as the action's slots allow: each run has its
-        // own scratch root and each case its own home.
-        select case max=12
+        // At most 4 groups a run of the harness. Batches are cut from the
+        // groups in id order and run side by side as the action's slots
+        // allow, each run with its own scratch root and each case its own
+        // home, so a batch is as long as its groups together: small
+        // batches keep the long groups, which sort next to each other
+        // (the tern-* ones), from making one batch the run's length.
+        select case max=4
         uses "pkg/kdl/**"
         // The workspace manifest, the lock and the toolchain pin fix what
         // the binaries under test are built from, beside the crates the

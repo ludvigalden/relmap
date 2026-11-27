@@ -1,0 +1,180 @@
+defaults kind=relmap fixture="tern" {
+    layer "valid/deploy"
+}
+
+// Every release of the line yanked: each deployment is blocked,
+// no-release, DEP016, rather than left out of the plan.
+case deploy-all-yanked {
+    overlay "sealed-releases"
+    layer "valid/deploy-yank"
+    layer "valid/deploy-allyank"
+    layer "contract/deploy" at="expected/contract"
+    in-history
+    remote-tags "fixtures/deploy-tags.txt"
+    run "deploy" "plan" "--branch" "main" "--env" "staging" "--no-probe" "--json"
+    exit 1
+    errors "RELMAP-DEP016" "RELMAP-DEP016"
+    stdout "\"reason\": \"no-release\""
+    stdout "\"blocked\": 2"
+    stderr "api-bundle@api-worker/staging: every release of line api on stable is yanked"
+}
+
+// The worker follows the stack in each environment (its bundle is
+// built from the image): the plan orders it after, and when the stack's
+// apply leaves it unverified (DEP007), the worker is not applied.
+case deploy-apply-after-unverified {
+    overlay "sealed-releases"
+    layer "valid/deploy-after"
+    layer "contract/deploy" at="expected/contract"
+    in-history
+    remote-tags "fixtures/deploy-tags.txt"
+    step "sh" "fixtures/cloud/fake-tf" "seed" "run/staging" "2.7.0" "blake3:5ccee6ca2564d2f36493e4c2075983fe9fb5fb52ad47cc53d208db97f910c9cf" "2026-11-20T09:14:00Z" "41" "tern-api-staging"
+    step "sh" "fixtures/cloud/fake-tf" "seed" "worker/staging" "2.7.0" "blake3:5ccee6ca2564d2f36493e4c2075983fe9fb5fb52ad47cc53d208db97f910c9cf" "2026-11-20T09:15:00Z" "7" "tern-api-staging"
+    step "sh" "fixtures/cloud/relmap-into" "fixtures/live/live-staging.json" "deploy" "probe" "--env" "staging" "--prepare" "fixtures/prepared" "--now" "2026-11-22T11:58:02Z" "--json"
+    step "sh" "fixtures/cloud/relmap-into" "fixtures/plan.json" "deploy" "plan" "--branch" "main" "--env" "staging" "--live" "fixtures/live" "--now" "2026-11-22T12:00:00Z" "--json"
+    step "sh" "fixtures/cloud/fake-tf" "noop" "run/staging"
+    run "deploy" "apply" "--plan" "fixtures/plan.json" "--env" "staging" "--prepared" "fixtures/prepared" "--now" "2026-11-22T12:03:10Z" "--json"
+    exit 1
+    errors "RELMAP-DEP007"
+    stdout "\"outcome\": \"unverified\""
+    stdout "\"reason\": \"after\""
+    file-holds "fixtures/plan.json" "\"after\": ["
+    file-lacks "fixtures/cloud/state/calls" "worker/staging deploy"
+}
+
+// A plan naming a prepared path other than <id>/plan: DEP010, nothing
+// outside --prepared is read.
+case deploy-prepared-elsewhere {
+    overlay "sealed-releases"
+    layer "contract/deploy" at="expected/contract"
+    in-history
+    remote-tags "fixtures/deploy-tags.txt"
+    step "sh" "fixtures/cloud/seed-plan"
+    step "sh" "fixtures/cloud/relmap-into" "fixtures/live/live-staging.json" "deploy" "probe" "--env" "staging" "--prepare" "fixtures/prepared" "--now" "2026-11-22T11:58:02Z" "--json"
+    step "sh" "fixtures/cloud/relmap-into" "fixtures/live/live-production.json" "deploy" "probe" "--env" "production" "--prepare" "fixtures/prepared" "--now" "2026-11-22T11:58:05Z" "--json"
+    step "sh" "fixtures/cloud/relmap-into" "fixtures/plan.json" "deploy" "plan" "--branch" "main" "--live" "fixtures/live" "--now" "2026-11-22T12:00:00Z" "--json"
+    step "sed" "-i" ##"s#"api-image@api-run/staging/plan"#"../api-image@api-run/staging/plan"#"## "fixtures/plan.json"
+    run "deploy" "apply" "--plan" "fixtures/plan.json" "--env" "staging" "--prepared" "fixtures/prepared" "--now" "2026-11-22T12:03:10Z" "--json"
+    exit 1
+    errors "RELMAP-DEP010"
+    stderr "is not api-image@api-run/staging/plan, the one place a plan is prepared"
+    file-lacks "fixtures/cloud/state/calls" "run/staging apply"
+}
+
+// A live build no release of the line has: blocked, live-unknown, DEP003.
+case deploy-live-unknown {
+    overlay "sealed-releases"
+    layer "contract/deploy" at="expected/contract"
+    in-history
+    remote-tags "fixtures/deploy-tags.txt"
+    step "sh" "fixtures/cloud/fake-tf" "seed" "worker/staging" "3.0.0" "blake3:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff" "2026-11-22T11:55:00Z" "7" "tern-api-staging"
+    run "deploy" "plan" "--branch" "main" "--env" "staging" "--now" "2026-11-22T12:00:00Z" "--json"
+    exit 1
+    errors "RELMAP-DEP003"
+    stdout "\"reason\": \"live-unknown\""
+}
+
+// A preset target whose default action no library declares: DEP012.
+case deploy-action-missing {
+    overlay "sealed-releases"
+    layer "valid/deploy-preset"
+    layer "contract/deploy" at="expected/contract"
+    in-history
+    remote-tags "fixtures/deploy-tags.txt"
+    run "deploy" "plan" "--branch" "main" "--no-probe" "--json"
+    exit 3
+    errors "RELMAP-DEP012" "RELMAP-DEP012"
+    stderr "target api-worker deploys through cloudflare.worker-deploy, which the map does not declare"
+}
+
+// The source of a soaked promotion answers no since: blocked,
+// since-unknown, DEP015.
+case deploy-since-unknown {
+    overlay "sealed-releases"
+    layer "contract/deploy" at="expected/contract"
+    in-history
+    remote-tags "fixtures/deploy-tags.txt"
+    step "sh" "fixtures/cloud/answer-into" "fixtures/cloud/live-no-since.json" "fixtures/live/live-staging.json" "deploy" "probe" "--env" "staging" "--now" "2026-11-22T11:58:02Z" "--json"
+    step "sh" "fixtures/cloud/relmap-into" "fixtures/live/live-production.json" "deploy" "probe" "--env" "production" "--now" "2026-11-22T11:58:05Z" "--json"
+    run "deploy" "plan" "--branch" "main" "--live" "fixtures/live" "--now" "2026-11-22T12:00:00Z" "--json"
+    exit 1
+    errors "RELMAP-DEP015"
+    stdout "\"reason\": \"since-unknown\""
+    stderr "api-bundle@api-worker/production: api-bundle@api-worker/staging is live with no since, so its soak of 10m cannot be judged"
+}
+
+// A tag at another commit than the release commit: error, tag-moved,
+// DEP017.
+case deploy-tag-moved {
+    overlay "sealed-releases"
+    layer "contract/deploy" at="expected/contract"
+    in-history
+    remote-tags "fixtures/deploy-tags-moved.txt"
+    run "deploy" "plan" "--branch" "main" "--env" "staging" "--no-probe" "--json"
+    exit 1
+    errors "RELMAP-DEP017" "RELMAP-DEP017"
+    stdout "\"reason\": \"tag-moved\""
+}
+
+// A tag carrying another identity than the version file: error,
+// published-version-changed, DEP018.
+case deploy-tag-changed {
+    overlay "sealed-releases"
+    layer "contract/deploy" at="expected/contract"
+    in-history
+    remote-tags "fixtures/deploy-tags-changed.txt"
+    run "deploy" "plan" "--branch" "main" "--env" "staging" "--no-probe" "--json"
+    exit 1
+    errors "RELMAP-DEP018" "RELMAP-DEP018"
+    stdout "\"reason\": \"published-version-changed\""
+}
+
+// A lightweight tag carries no identity: error, tag-not-annotated,
+// TAG002.
+case deploy-tag-lightweight {
+    overlay "sealed-releases"
+    layer "contract/deploy" at="expected/contract"
+    in-history
+    remote-tags "fixtures/deploy-tags-lightweight.txt"
+    run "deploy" "plan" "--branch" "main" "--env" "staging" "--no-probe" "--json"
+    exit 1
+    errors "RELMAP-TAG002" "RELMAP-TAG002"
+    stdout "\"reason\": \"tag-not-annotated\""
+}
+
+// No commit of HEAD's history holds the release record: where the tag
+// should point cannot be checked, error, release-commit-unknown, DEP019.
+case deploy-release-untracked {
+    overlay "sealed-releases"
+    layer "valid/deploy-untracked"
+    layer "contract/deploy" at="expected/contract"
+    in-history
+    remote-tags "fixtures/deploy-tags.txt"
+    run "deploy" "plan" "--branch" "main" "--env" "staging" "--no-probe" "--json"
+    exit 1
+    errors "RELMAP-DEP019" "RELMAP-DEP019"
+    stdout "\"reason\": \"release-commit-unknown\""
+    stderr "git fetch --unshallow"
+}
+
+// What a form prints is masked before it is kept or shown: the plan
+// form's plan.txt and the probe's detail hold no secret.
+case deploy-secrets-plan {
+    overlay "sealed-releases"
+    layer "contract/deploy" at="expected/contract"
+    in-history
+    remote-tags "fixtures/deploy-tags.txt"
+    env "AWS_SECRET_ACCESS_KEY" "fixture-aws-secret-value-0451"
+    env "FAKE_CLOUD_LEAK" "1"
+    step "sh" "fixtures/cloud/seed-plan"
+    run "deploy" "probe" "--env" "staging" "--prepare" "fixtures/prepared" "--now" "2026-11-22T11:58:02Z" "--json"
+    exit 0
+    errors
+    stdout-lacks "fixture-aws-secret-value-0451"
+    stdout "key ***"
+    file-lacks "fixtures/prepared/api-image@api-run/staging/plan.txt" "fixture-aws-secret-value-0451"
+    file-holds "fixtures/prepared/api-image@api-run/staging/plan.txt" #"secret_key = "***""#
+}
+
+// The cloud library's deploy probes and applies, run as shipped against
+// recorded az and gcloud answers.

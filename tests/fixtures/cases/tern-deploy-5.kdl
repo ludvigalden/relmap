@@ -1,0 +1,158 @@
+defaults kind=relmap fixture="tern" {
+    layer "valid/deploy"
+}
+
+// Beside the kubernetes library, whose helm-deploy declares its
+// logins' credentials by name, the project and region a Google Cloud
+// login exports still reach the Cloud Run deploy as settings, and the
+// apply's --region carries the region's value without being refused.
+case libs-cloud-run-apply-beside-kubernetes {
+    overlay "sealed-releases"
+    layer "run/libs/cloud-deploy"
+    layer "run/libs/cloud-deploy-kubernetes"
+    layer "contract/deploy" at="expected/contract"
+    in-history
+    remote-tags "fixtures/deploy-tags.txt"
+    env "STUB_TOOLS" "%tree%/fixtures/rec/run-apply:%tree%/fixtures/rec/ca-apply:%tree%/fixtures/rec/versions"
+    env "STUB_STATE" "%case%/stub-applied"
+    env "STUB_LOG" "%case%/log"
+    env "GOOGLE_APPLICATION_CREDENTIALS" "%case%/login-key.json"
+    env "GOOGLE_CLOUD_PROJECT" "tern-project"
+    env "CLOUDSDK_CORE_PROJECT" "tern-project"
+    env "CLOUDSDK_COMPUTE_REGION" "europe-north1"
+    step "stub" "link" "%case%/bin" "az"
+    step "sh" "fixtures/cloud/gcloud-env" "%case%/bin"
+    step "sh" "fixtures/cloud/relmap-into" "fixtures/live/live-staging.json" "deploy" "probe" "--env" "staging" "--now" "2026-11-22T11:58:02Z" "--json"
+    step "sh" "fixtures/cloud/relmap-into" "fixtures/plan.json" "deploy" "plan" "--branch" "main" "--env" "staging" "--live" "fixtures/live" "--now" "2026-11-22T12:00:00Z" "--json"
+    run "deploy" "apply" "--plan" "fixtures/plan.json" "--env" "staging" "--now" "2026-11-22T12:03:10Z"
+    exit 0
+    errors
+    stdout "deployment api-bundle@api-worker/staging deployed version 3.0.0"
+    stderr-lacks "secret-in-argv"
+    stderr-lacks "CLOUDSDK_COMPUTE_REGION"
+    stderr-lacks "CLOUDSDK_CORE_PROJECT"
+    file-holds "%case%/bin/gcloud-env" "GOOGLE_APPLICATION_CREDENTIALS=%case%/login-key.json"
+    file-holds "%case%/bin/gcloud-env" "CLOUDSDK_CORE_PROJECT=tern-project"
+    file-holds "%case%/bin/gcloud-env" "CLOUDSDK_COMPUTE_REGION=europe-north1"
+    file-holds "%case%/log" "--region europe-north1 --update-env-vars"
+}
+
+// The cloudflare and kubernetes libraries' deploy probes and applies,
+// run as shipped against recorded wrangler and helm answers.
+
+// Workers: deployments status cuts the version message short; the probe
+// reads it in full from the deployment's version in versions list.
+case libs-cloudflare-worker-probe-full-message {
+    overlay "sealed-releases"
+    layer "run/libs/worker-helm-deploy"
+    layer "contract/deploy" at="expected/contract"
+    in-history
+    remote-tags "fixtures/deploy-tags.txt"
+    env "STUB_TOOLS" "%tree%/fixtures/rec/wr-full:%tree%/fixtures/rec/helm-stamped:%tree%/fixtures/rec/versions"
+    env "STUB_LOG" "%case%/log"
+    env "CLOUDFLARE_API_TOKEN" "fixture-t0ken-value-123456"
+    step "stub" "link" "%case%/bin" "wrangler" "helm"
+    run "deploy" "probe" "--env" "staging" "--now" "2026-11-23T15:20:00Z"
+    exit 0
+    errors
+    stdout "probe api-bundle@api-worker/staging live version 3.0.0 build blake3:aa4d609a9b24c7e5b915b4b83d53d15ea2d9f32a0c669c4bf8f74783ebad35c2"
+    file-holds "%case%/log" "wrangler versions list --name tern-api-staging --json"
+}
+
+// A version beyond what versions list shows is read through versions view.
+case libs-cloudflare-worker-probe-unlisted {
+    overlay "sealed-releases"
+    layer "run/libs/worker-helm-deploy"
+    layer "contract/deploy" at="expected/contract"
+    in-history
+    remote-tags "fixtures/deploy-tags.txt"
+    env "STUB_TOOLS" "%tree%/fixtures/rec/wr-unlisted:%tree%/fixtures/rec/helm-stamped:%tree%/fixtures/rec/versions"
+    env "CLOUDFLARE_API_TOKEN" "fixture-t0ken-value-123456"
+    step "stub" "link" "%case%/bin" "wrangler" "helm"
+    run "deploy" "probe" "--env" "staging" "--now" "2026-11-23T15:20:00Z"
+    exit 0
+    errors
+    stdout "probe api-bundle@api-worker/staging live version 3.0.0 build blake3:aa4d609a9b24c7e5b915b4b83d53d15ea2d9f32a0c669c4bf8f74783ebad35c2"
+}
+
+// A message cut short everywhere is never read as a build: unknown.
+case libs-cloudflare-worker-probe-truncated {
+    overlay "sealed-releases"
+    layer "run/libs/worker-helm-deploy"
+    layer "contract/deploy" at="expected/contract"
+    in-history
+    remote-tags "fixtures/deploy-tags.txt"
+    env "STUB_TOOLS" "%tree%/fixtures/rec/wr-cut:%tree%/fixtures/rec/helm-stamped:%tree%/fixtures/rec/versions"
+    env "CLOUDFLARE_API_TOKEN" "fixture-t0ken-value-123456"
+    step "stub" "link" "%case%/bin" "wrangler" "helm"
+    run "deploy" "probe" "--env" "staging" "--now" "2026-11-23T15:20:00Z"
+    exit 0
+    errors
+    stdout "probe api-bundle@api-worker/staging unknown"
+}
+
+// helm: the release's namespace is created when it does not exist yet.
+case libs-kubernetes-helm-deploy-creates-namespace {
+    overlay "sealed-releases"
+    layer "run/libs/worker-helm-deploy"
+    layer "contract/deploy" at="expected/contract"
+    in-history
+    remote-tags "fixtures/deploy-tags.txt"
+    env "STUB_TOOLS" "%tree%/fixtures/rec/helm-apply:%tree%/fixtures/rec/wr-stamped:%tree%/fixtures/rec/versions"
+    env "STUB_STATE" "%case%/stub-applied"
+    env "STUB_LOG" "%case%/log"
+    env "CLOUDFLARE_API_TOKEN" "fixture-t0ken-value-123456"
+    step "stub" "link" "%case%/bin" "wrangler" "helm"
+    step "sh" "fixtures/cloud/relmap-into" "fixtures/live/live-staging.json" "deploy" "probe" "--env" "staging" "--now" "2026-11-22T11:58:02Z" "--json"
+    step "sh" "fixtures/cloud/relmap-into" "fixtures/plan.json" "deploy" "plan" "--branch" "main" "--env" "staging" "--live" "fixtures/live" "--now" "2026-11-22T12:00:00Z" "--json"
+    run "deploy" "apply" "--plan" "fixtures/plan.json" "--env" "staging" "--now" "2026-11-22T12:03:10Z"
+    exit 0
+    errors
+    stdout "deployment api-image@api-run/staging deployed version 3.0.0"
+    file-holds "%case%/log" "helm upgrade tern-api-staging oci://ghcr.io/tern-dev/charts/api --install --create-namespace --rollback-on-failure --wait --namespace tern --values"
+}
+
+// What vet map refuses of the order of releases and of an image's name.
+case invalid-deploy-order {
+    overlay "sealed-releases"
+    layer "invalid/deploy-order"
+    run "vet" "map"
+    exit 1
+    errors "RELMAP-MAP017" "RELMAP-MAP017"
+    stderr "target api-run env production has steps all and promotes from staging, which moves to the newest release"
+    stderr #"artifact api-image is an oci-image delivered to deployment target api-run, and its name "api-{version}.img.tar" does not end .oci.tar"#
+}
+
+// A probe's answer maps exact values: like under a live field is
+// refused.
+case invalid-deploy-live-like {
+    overlay "sealed-releases"
+    layer "invalid/deploy-live-like"
+    run "vet" "map"
+    exit 1
+    errors "KDLITH-BND001" "KDLITH-REF001"
+    stderr "unknown node like under state"
+}
+
+// decide never publishes a yanked release.
+case decide-yanked {
+    overlay "sealed-releases"
+    layer "valid/deploy-yank"
+    layer "contract/deploy" at="expected/contract"
+    in-history
+    remote-tags "fixtures/deploy-tags-2.7.0.txt"
+    run "decide" "--branch" "main"
+    stdout "decision api stable none version 3.0.0 tag api-v3.0.0 reason release is yanked"
+}
+
+// The delivery export leaves a yanked release out: api is at 2.7.0.
+case export-delivery-yanked {
+    overlay "sealed-releases"
+    layer "valid/deploy-yank"
+    run "export" "--target" "delivery" "--out" "out"
+    exit 0
+    errors
+    file-holds "out/delivery.json" "\"id\": \"api-image@api-run/staging\""
+    file-holds "out/delivery.json" "\"schema\": \"relmap.delivery/1.1\""
+    file-lacks "out/delivery.json" "\"version\": \"3.0.0\""
+}
