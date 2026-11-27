@@ -1,0 +1,153 @@
+defaults kind=relmap fixture="tern" {
+    layer "valid/deploy"
+}
+
+// A probe that cannot say: the deployment is an error, DEP014, exit 1.
+case deploy-probe-unknown {
+    overlay "sealed-releases"
+    layer "contract/deploy" at="expected/contract"
+    in-history
+    remote-tags "fixtures/deploy-tags.txt"
+    env "FAKE_CLOUD_ANSWER" "expected/contract/answer-unknown.json"
+    run "deploy" "plan" "--branch" "main" "--env" "staging" "--now" "2026-11-22T12:00:00Z" "--json"
+    exit 1
+    errors "RELMAP-DEP014"
+    stdout "\"reason\": \"probe-unknown\""
+    stdout "\"code\": \"RELMAP-DEP014\""
+    stderr "api-bundle@api-worker/staging: the probe cannot say what is live: two revisions serve traffic"
+}
+
+// The live answer contract, printed by the worker's probe.
+case deploy-probe-live-answer {
+    overlay "sealed-releases"
+    layer "contract/deploy" at="expected/contract"
+    in-history
+    remote-tags "fixtures/deploy-tags.txt"
+    env "FAKE_CLOUD_ANSWER" "expected/contract/answer-live.json"
+    run "deploy" "probe" "--env" "production" "--now" "2026-11-22T11:58:05Z" "--json"
+    exit 0
+    json "expected/deploy-probe-live-answer.json"
+}
+
+// --files with a file the tag lists another digest for: DEP004, and no
+// form runs.
+case deploy-files-digest {
+    overlay "sealed-releases"
+    layer "contract/deploy" at="expected/contract"
+    in-history
+    remote-tags "fixtures/deploy-tags.txt"
+    step "sh" "fixtures/cloud/seed-plan"
+    step "sh" "fixtures/cloud/relmap-into" "fixtures/live/live-staging.json" "deploy" "probe" "--env" "staging" "--prepare" "fixtures/prepared" "--now" "2026-11-22T11:58:02Z" "--json"
+    step "sh" "fixtures/cloud/relmap-into" "fixtures/live/live-production.json" "deploy" "probe" "--env" "production" "--prepare" "fixtures/prepared" "--now" "2026-11-22T11:58:05Z" "--json"
+    step "sh" "fixtures/cloud/relmap-into" "fixtures/plan.json" "deploy" "plan" "--branch" "main" "--live" "fixtures/live" "--now" "2026-11-22T12:00:00Z" "--json"
+    run "deploy" "apply" "--plan" "fixtures/plan.json" "--env" "staging" "--prepared" "fixtures/prepared" "--files" "fixtures/files-bad" "--now" "2026-11-22T12:03:10Z" "--json"
+    exit 1
+    errors "RELMAP-DEP004"
+    stdout "\"code\": \"RELMAP-DEP004\""
+    file-lacks "fixtures/cloud/state/calls" "apply"
+}
+
+// An image from a tag minted before the oci block: DEP005.
+case deploy-tag-no-oci {
+    overlay "sealed-releases"
+    layer "contract/deploy" at="expected/contract"
+    in-history
+    remote-tags "fixtures/deploy-tags.txt"
+    run "deploy" "plan" "--branch" "main" "--env" "staging" "--to" "2.7.0" "--no-probe" "--json"
+    exit 1
+    errors "RELMAP-DEP005"
+    json-at "expected/deploy-to.json" "/deployments/1/code"
+    json-at "expected/deploy-to.json" "/deployments/1/reason"
+}
+
+// The stack's action declares AWS_*: its task gets the caller's key,
+// masked in what relmap shows; the worker's task does not get it.
+case deploy-secrets {
+    overlay "sealed-releases"
+    layer "contract/deploy" at="expected/contract"
+    in-history
+    remote-tags "fixtures/deploy-tags.txt"
+    env "AWS_SECRET_ACCESS_KEY" "fixture-aws-secret-value-0451"
+    env "FAKE_CLOUD_EXIT" "7"
+    run "deploy" "probe" "--env" "staging" "--now" "2026-11-22T11:58:02Z"
+    exit 3
+    errors "RELMAP-DEP001" "RELMAP-DEP001"
+    stderr "fake-tf: AWS_SECRET_ACCESS_KEY=***"
+    stderr "fake-tf: AWS_SECRET_ACCESS_KEY=withheld"
+    stderr-lacks "fixture-aws-secret-value-0451"
+}
+
+// A probe document made at another commit: DEP009.
+case deploy-plan-head-elsewhere {
+    overlay "sealed-releases"
+    layer "contract/deploy" at="expected/contract"
+    in-history
+    remote-tags "fixtures/deploy-tags.txt"
+    step "sh" "fixtures/cloud/relmap-into" "fixtures/live/live-staging.json" "deploy" "probe" "--env" "staging" "--now" "2026-11-22T11:58:02Z" "--json"
+    step "sh" "fixtures/cloud/rehead" "fixtures/live/live-staging.json"
+    run "deploy" "plan" "--branch" "main" "--env" "staging" "--live" "fixtures/live" "--now" "2026-11-22T12:00:00Z"
+    exit 3
+    errors "RELMAP-DEP009"
+}
+
+// relmap run never runs a deploy action: REQ035.
+case deploy-run-refused {
+    overlay "sealed-releases"
+    layer "contract/deploy" at="expected/contract"
+    in-history
+    remote-tags "fixtures/deploy-tags.txt"
+    run "run" "tern.api-tofu"
+    exit 2
+    errors "RELMAP-REQ035"
+}
+
+case deploy-probe-to-unknown {
+    overlay "sealed-releases"
+    layer "contract/deploy" at="expected/contract"
+    in-history
+    remote-tags "fixtures/deploy-tags.txt"
+    run "deploy" "probe" "--env" "staging" "--to" "2.9.0" "--now" "2026-11-22T11:58:02Z" "--json"
+    exit 1
+    errors "RELMAP-DEP008"
+    stdout-lacks "relmap.deploy-probe"
+}
+
+// A release published between the plan and the apply: what apply would
+// deploy is not what the plan (and its approval) saw, DEP013, nothing
+// applied.
+case deploy-apply-target-changed {
+    overlay "sealed-releases"
+    layer "contract/deploy" at="expected/contract"
+    in-history
+    remote-tags "fixtures/deploy-tags-2.7.0.txt"
+    step "sh" "fixtures/cloud/relmap-into" "fixtures/live/live-staging.json" "deploy" "probe" "--env" "staging" "--now" "2026-11-22T11:58:02Z" "--json"
+    try "sh" "fixtures/cloud/relmap-into" "fixtures/plan.json" "deploy" "plan" "--branch" "main" "--env" "staging" "--live" "fixtures/live" "--now" "2026-11-22T12:00:00Z" "--json"
+    step "sh" "fixtures/cloud/tag-remote" "api-v3.0.0" "c0ffee0000000000000000000000000000000035" "expected/contract/tag-message.txt"
+    run "deploy" "apply" "--plan" "fixtures/plan.json" "--env" "staging" "--now" "2026-11-22T12:03:10Z" "--json"
+    exit 1
+    errors "RELMAP-DEP013" "RELMAP-DEP013"
+    stdout "\"reason\": \"target-changed\""
+    stderr "api-bundle@api-worker/staging: the plan deploys 2.7.0, but 3.0.0 is the target now; plan again"
+    file-lacks "fixtures/cloud/state/calls" "deploy --message"
+    file-lacks "fixtures/cloud/state/calls" "apply"
+}
+
+// The branch moved on after the plan (a yank merged): the plan is a
+// newer run's to make, DEP020, nothing applied.
+case deploy-apply-superseded {
+    overlay "sealed-releases"
+    layer "contract/deploy" at="expected/contract"
+    in-history
+    remote-tags "fixtures/deploy-tags.txt"
+    step "sh" "fixtures/cloud/seed-plan"
+    step "sh" "fixtures/cloud/relmap-into" "fixtures/live/live-staging.json" "deploy" "probe" "--env" "staging" "--prepare" "fixtures/prepared" "--now" "2026-11-22T11:58:02Z" "--json"
+    step "sh" "fixtures/cloud/relmap-into" "fixtures/live/live-production.json" "deploy" "probe" "--env" "production" "--prepare" "fixtures/prepared" "--now" "2026-11-22T11:58:05Z" "--json"
+    step "sh" "fixtures/cloud/relmap-into" "fixtures/plan.json" "deploy" "plan" "--branch" "main" "--live" "fixtures/live" "--now" "2026-11-22T12:00:00Z" "--json"
+    step "sh" "fixtures/cloud/move-remote" "main" "c0ffee0000000000000000000000000000000034"
+    run "deploy" "apply" "--plan" "fixtures/plan.json" "--env" "staging" "--prepared" "fixtures/prepared" "--now" "2026-11-22T12:03:10Z" "--json"
+    exit 1
+    errors "RELMAP-DEP020"
+    stderr "and main on origin is at"
+    stdout-lacks "relmap.deploy-result"
+    file-lacks "fixtures/cloud/state/calls" "run/staging apply"
+}
