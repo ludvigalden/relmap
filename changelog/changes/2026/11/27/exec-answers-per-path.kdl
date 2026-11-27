@@ -1,0 +1,19 @@
+change exec-answers-per-path {
+    summary "Keep a tools exec answer file for each PATH a checkout is run under"
+    category fixed
+    impact public
+    touches "context" "pkg/rs/tool-store" "tools/relmap"
+    commit "df4e579d69f9c2b808949e42a36487d10efa0d3b"
+    detail """
+        A checkout had one answer file, and a call whose PATH differed from the one it \
+        was written under voided it, read the map again and rewrote it. A package \
+        manager gives each package's scripts a PATH of their own (pnpm puts the \
+        package's node_modules/.bin first), so with shims on PATH every node, tsc or \
+        pnpm a script started read the map: in a repository of 59 packages a type \
+        check that takes tsc 0.06 s took 12.9 s, and relmap test 280 s where it takes \
+        29 s without shims. The answer file is now exec/co-KEY-LOOKUP.json, one per \
+        checkout and PATH, at most 256 per checkout with the oldest removed first; \
+        store gc removes them all when the checkout is gone. The same run takes 30 s \
+        once each PATH has its file.
+        """
+}
