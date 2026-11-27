@@ -19,7 +19,7 @@ pub(crate) fn parts(session: &Session<'_>) -> Exit {
     };
     for (part, within) in classified.parts() {
         let within: Vec<&str> = within.collect();
-        println!("part {part} components [{}]", within.join(" "));
+        outln!("part {part} components [{}]", within.join(" "));
     }
     Exit::Clean
 }
@@ -32,7 +32,7 @@ pub(crate) fn components(session: &Session<'_>) -> Exit {
     };
     for (path, component) in classified.components() {
         let kinds: Vec<&str> = component.kinds().collect();
-        println!("component {path} kinds [{}]", kinds.join(" "));
+        outln!("component {path} kinds [{}]", kinds.join(" "));
     }
     Exit::Clean
 }
@@ -45,7 +45,7 @@ pub(crate) fn profiles(session: &Session<'_>) -> Exit {
     };
     for (name, why) in classified.profiles() {
         let state = if why.is_empty() { "off" } else { "on" };
-        println!("profile {name} {state} [{}]", why.join(" "));
+        outln!("profile {name} {state} [{}]", why.join(" "));
     }
     Exit::Clean
 }
@@ -59,7 +59,7 @@ pub(crate) fn selectors(session: &Session<'_>) -> Exit {
     };
     for selection in classified.selections() {
         let picked: Vec<&str> = selection.components().collect();
-        println!(
+        outln!(
             "selector {} {} components [{}]",
             selection.form(),
             selection.pattern(),
@@ -84,7 +84,7 @@ pub(crate) fn areas(session: &Session<'_>) -> Exit {
             })
             .count();
         let role = if fixture { "fixture" } else { "-" };
-        println!("area {area} role {role} files {files}");
+        outln!("area {area} role {role} files {files}");
     }
     Exit::Clean
 }
@@ -104,7 +104,7 @@ pub(crate) fn units(session: &Session<'_>) -> Exit {
             .map(|(kind, root)| format!("{kind}:{root}"))
             .collect();
         let tags: Vec<&str> = unit.tags.iter().map(String::as_str).collect();
-        println!(
+        outln!(
             "unit {} kinds [{}] id {} workspaces [{}] tags [{}]",
             unit.root,
             kinds.join(" "),
@@ -162,7 +162,7 @@ pub(crate) fn actions(session: &Session<'_>) -> Exit {
                 }
             })
             .collect();
-        println!(
+        outln!(
             "action {name} kind {} state {state} tool {} on {} forms [{}] except [{}] timeout {} configured [{}] labels [{}] options [{}]{}",
             action.kind.member(),
             action.tool.as_ref().map_or("-", |tool| tool.written()),
@@ -212,7 +212,7 @@ pub(crate) fn suites(session: &Session<'_>) -> Exit {
             .iter()
             .map(|label| label.name.as_str())
             .collect();
-        println!(
+        outln!(
             "suite {name} action {} discover {discover} select {select} protocol {} roots [{}] requires [{}] tags [{}] labels [{}] excludes {} whole {}",
             suite.action,
             suite
@@ -253,7 +253,7 @@ pub(crate) fn providers(session: &Session<'_>) -> Exit {
             .iter()
             .map(|(scope, share)| format!("{scope}:{}", share.as_str()))
             .collect();
-        println!(
+        outln!(
             "provider {name} kind {} needs [{}] platforms [{}] checks [{}] claims [{}] states [{}] inputs [{}]",
             provider.kind.as_str(),
             provider.needs.join(" "),
@@ -290,7 +290,7 @@ pub(crate) fn tools(session: &Session<'_>) -> Exit {
             .iter()
             .map(|(layer, _)| layer.as_str())
             .collect();
-        println!(
+        outln!(
             "tool {name} provide [{}] prune [{}] configured [{}] hints {}{}",
             methods.join(" "),
             effective.tool.prune.join(" "),
@@ -343,7 +343,7 @@ pub(crate) fn targets(session: &Session<'_>, paths: &[String]) -> Exit {
             .map(|workspace| format!("{}:{}", workspace.kind, workspace.root))
             .collect();
         let inputs: Vec<&str> = targets.inputs.iter().map(String::as_str).collect();
-        println!(
+        outln!(
             "target {path} files {} dirs [{}] units [{}] workspaces [{}] inputs [{}]",
             targets.files.len(),
             dirs.join(" "),
@@ -370,7 +370,7 @@ pub(crate) fn edges(session: &Session<'_>) -> Exit {
             .as_ref()
             .map(|order| format!(" ordering {order}"))
             .unwrap_or_default();
-        println!(
+        outln!(
             "edge {} {} kind {} from [{}]{ordering}",
             edge.consumer,
             edge.dependency,
@@ -403,7 +403,7 @@ pub(crate) fn changelog(session: &Session<'_>) -> Exit {
             }) => format!("{line}@{version}:{unit}"),
             _ => "-".to_owned(),
         };
-        println!(
+        outln!(
             "document {} {} {identity} {}",
             entry.family().as_str(),
             entry.date().unwrap_or("-"),
@@ -411,7 +411,7 @@ pub(crate) fn changelog(session: &Session<'_>) -> Exit {
         );
     }
     for family in Family::ALL {
-        println!(
+        outln!(
             "family {} documents={}",
             family.as_str(),
             index.family(family).count()
@@ -435,11 +435,11 @@ pub(crate) fn releases(session: &Session<'_>) -> Exit {
     };
     for (line, records) in releases.lines() {
         let versions: Vec<&str> = records.iter().map(|record| record.version()).collect();
-        println!("line {line} releases [{}]", versions.join(" "));
+        outln!("line {line} releases [{}]", versions.join(" "));
     }
     for (line, records) in releases.lines() {
         for record in records {
-            println!(
+            outln!(
                 "release {line} {} date {} channel {} sealed {} {}",
                 record.version(),
                 record.date(),

@@ -248,14 +248,14 @@ pub(super) fn path(args: ToolsPathArgs) -> Exit {
         }
     }
     if args.json {
-        println!("{}", header("tools path", &world, &store));
+        outln!("{}", header("tools path", &world, &store));
     }
     let mut exit = Exit::Clean;
     let mut recorded: BTreeSet<String> = BTreeSet::new();
     for (tool, exe) in &wanted {
         let outcome = store.resolve(tool);
         if args.json && recorded.insert(tool.clone()) {
-            println!(
+            outln!(
                 "{}",
                 Record::resolved(&store, &in_use, tool, &outcome).json(&store)
             );
@@ -281,7 +281,7 @@ pub(super) fn path(args: ToolsPathArgs) -> Exit {
         };
         if !args.json {
             for (name, path) in &bins {
-                println!(
+                outln!(
                     "exe {name} tool {tool} version {} provenance {} path {}",
                     resolved.version.as_deref().unwrap_or("-"),
                     resolved.provenance,
@@ -1084,7 +1084,7 @@ pub(super) fn shims(args: ToolsShimsArgs) -> Exit {
             foreign += 1;
             let wanted = names.contains(name);
             blocked |= wanted;
-            println!("foreign {name}");
+            outln!("foreign {name}");
             eprintln!(
                 "relmap: {} was not written by relmap tools shims; it is left alone{}",
                 path.display(),
@@ -1099,7 +1099,7 @@ pub(super) fn shims(args: ToolsShimsArgs) -> Exit {
                 return failed("remove", &path, &error);
             }
             removed += 1;
-            println!("removed {name}");
+            outln!("removed {name}");
         }
     }
     for name in &names {
@@ -1116,11 +1116,11 @@ pub(super) fn shims(args: ToolsShimsArgs) -> Exit {
                     return failed("write", &path, &error);
                 }
                 written += 1;
-                println!("shim {name}");
+                outln!("shim {name}");
             }
         }
     }
-    println!(
+    outln!(
         "shims: dir={} names={} written={written} unchanged={unchanged} removed={removed} foreign={foreign} host-only={}",
         dir.display(),
         names.len(),

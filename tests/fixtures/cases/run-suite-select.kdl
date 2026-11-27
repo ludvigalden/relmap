@@ -174,3 +174,21 @@ case suite-select-without-the-edge kind=relmap {
     stdout "\"selected\":0,\"unaffected\":5"
     stdout-lacks "\"state\":\"selected\""
 }
+
+// A reader that leaves before the output is written: the verb ends as
+// it would have, without a panic. The group sleeps until the reader
+// has gone, so every write meets a closed pipe.
+case suite-select-list-cases-to-a-closed-pipe kind=program {
+    run "sh" "-c" "{ sleep 1; relmap list cases; echo \"relmap exited $?\" >&2; } | true"
+    exit 0
+    stderr "relmap exited 0"
+    stderr-lacks "panicked"
+    stderr-lacks "cannot write"
+}
+
+case suite-select-plan-test-to-a-closed-pipe kind=program {
+    run "sh" "-c" "{ sleep 1; relmap plan test --case demo.scenarios::alpha.case; echo \"relmap exited $?\" >&2; } | true"
+    exit 0
+    stderr "relmap exited 0"
+    stderr-lacks "panicked"
+}

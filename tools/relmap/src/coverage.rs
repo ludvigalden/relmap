@@ -678,22 +678,26 @@ fn print(
     units_of: &dyn Fn(&str) -> Vec<String>,
     claims: &dyn Fn(&str) -> bool,
 ) {
-    println!("head {}", report.head);
+    outln!("head {}", report.head);
     if let Some(base) = base {
-        println!("{}", base.line());
+        outln!("{}", base.line());
     }
     for row in report.boundaries.per_line() {
-        println!(
+        outln!(
             "boundary {} {} sealed-at {}",
-            row.line, row.release, row.commit
+            row.line,
+            row.release,
+            row.commit
         );
     }
     match report.boundaries.for_lineless() {
-        Some(row) => println!(
+        Some(row) => outln!(
             "boundary-for-lineless {} {} sealed-at {}",
-            row.line, row.release, row.commit
+            row.line,
+            row.release,
+            row.commit
         ),
-        None => println!("scope {WHOLE_HISTORY}"),
+        None => outln!("scope {WHOLE_HISTORY}"),
     }
     for row in &report.in_scope {
         let detail = match &row.verdict {
@@ -708,7 +712,7 @@ fn print(
             Verdict::Exempt { exemption } => format!("exempt {exemption}"),
             _ => "uncovered".to_owned(),
         };
-        println!(
+        outln!(
             "commit {} lines [{}] {detail}",
             row.commit,
             row.lines.join(" ")
@@ -721,18 +725,18 @@ fn print(
             .find(|scoped| scoped.commit == row.commit)
             .map(|scoped| scoped.lines.join(" "))
             .unwrap_or_default();
-        println!(
+        outln!(
             "uncovered {} {} lines [{lines}] units [{}]",
             row.commit,
             row.date,
             units_of_paths(&row.paths, units_of).join(" ")
         );
-        println!(
+        outln!(
             "suggest {}",
             suggest(&row.commit, &row.date, &row.paths, claims, base)
         );
     }
-    println!(
+    outln!(
         "coverage verdict={} policy={} in-scope={} uncovered={} touches-warnings={}",
         outcome_word(report.outcome),
         report.policy,

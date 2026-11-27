@@ -75,7 +75,7 @@ fn refused(json: bool, cause: Cause, exit: Exit) -> Exit {
             }),
             unchecked: None,
         };
-        println!("{}", summary.to_json());
+        outln!("{}", summary.to_json());
     }
     exit
 }

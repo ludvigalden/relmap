@@ -26,11 +26,11 @@ pub(crate) fn run(session: &Session<'_>, json: bool) -> Exit {
             return exit;
         }
     } else {
-        println!("layers [{}]", settled.layers().join(" "));
-        println!("categories [{}]", settled.category_names().join(" "));
-        println!("channels [{}]", settled.channel_names().join(" "));
+        outln!("layers [{}]", settled.layers().join(" "));
+        outln!("categories [{}]", settled.category_names().join(" "));
+        outln!("channels [{}]", settled.channel_names().join(" "));
         for setting in settled.settings() {
-            println!(
+            outln!(
                 "set {} {} from {}",
                 shown(setting.path()),
                 scalar(setting.value()),

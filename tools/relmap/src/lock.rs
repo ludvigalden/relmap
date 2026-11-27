@@ -44,7 +44,7 @@ pub(crate) fn regenerate(args: RegenerateArgs) -> Exit {
             Err(exit) => return exit,
         };
         if periods.is_empty() {
-            println!("nothing to regenerate: no lock stands under changelog/");
+            outln!("nothing to regenerate: no lock stands under changelog/");
             return Exit::Clean;
         }
     } else {
@@ -202,7 +202,7 @@ fn remove_months(
         match std::fs::remove_file(&lock) {
             Ok(()) => {
                 if quiet != Quiet::All {
-                    println!("removed {shown}: {year_lock} holds {year}");
+                    outln!("removed {shown}: {year_lock} holds {year}");
                 }
                 removed.push(shown);
             }
@@ -222,15 +222,15 @@ fn report(root: &Path, changelog: &Path, period: &Period, outcome: &Outcome) {
             prior,
             fingerprint,
             files,
-        } => println!(
+        } => outln!(
             "wrote {shown} files={files} fingerprint={fingerprint} was={}",
             prior.spelled()
         ),
         Outcome::Unchanged { fingerprint, files } => {
-            println!("unchanged {shown} files={files} fingerprint={fingerprint}");
+            outln!("unchanged {shown} files={files} fingerprint={fingerprint}");
         }
-        Outcome::Deleted => println!("deleted {shown}: no documents under {}", period.spelled()),
-        Outcome::Nothing => println!("nothing to lock: no documents under {}", period.spelled()),
+        Outcome::Deleted => outln!("deleted {shown}: no documents under {}", period.spelled()),
+        Outcome::Nothing => outln!("nothing to lock: no documents under {}", period.spelled()),
     }
 }
 
@@ -348,13 +348,13 @@ pub(crate) fn check(root: Option<PathBuf>, json: bool) -> Exit {
     } else {
         for c in &checked {
             match c.reason {
-                None => println!(
+                None => outln!(
                     "lock {} valid files={} fingerprint={}",
                     c.lock,
                     c.files,
                     c.fingerprint.as_deref().unwrap_or("-")
                 ),
-                Some(reason) => println!(
+                Some(reason) => outln!(
                     "lock {} recreate reason={reason} action={}",
                     c.lock,
                     c.action()
@@ -362,7 +362,7 @@ pub(crate) fn check(root: Option<PathBuf>, json: bool) -> Exit {
             }
         }
         let word = if recreate == 0 { "ok" } else { "failed" };
-        println!(
+        outln!(
             "{word}: lock --check locks={} recreate={recreate}",
             checked.len()
         );

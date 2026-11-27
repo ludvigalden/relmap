@@ -76,7 +76,7 @@ pub(crate) fn run(session: &Session<'_>, json: bool) -> Exit {
         if json {
             objects.push(object(repository, &state));
         } else {
-            println!("{}", line(repository, &state));
+            outln!("{}", line(repository, &state));
         }
     }
     if json {

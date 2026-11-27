@@ -32,11 +32,11 @@ pub(crate) fn run(session: &Session<'_>, paths: &[String]) -> Exit {
     };
     if named.is_empty() {
         for (path, placed) in classified.files() {
-            println!("file {path} {}", placement(placed, index, path));
+            outln!("file {path} {}", placement(placed, index, path));
         }
     } else {
         for path in &named {
-            println!("file {path} {}", describe(model, classified, index, path));
+            outln!("file {path} {}", describe(model, classified, index, path));
         }
     }
     Exit::Clean

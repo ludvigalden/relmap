@@ -369,7 +369,7 @@ pub(crate) fn refusal_record(json: bool, cause: Cause, exit: Exit) {
         work: None,
         unchecked: None,
     };
-    println!("{}", summary.to_json());
+    outln!("{}", summary.to_json());
 }
 
 impl World {

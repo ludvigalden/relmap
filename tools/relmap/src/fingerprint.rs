@@ -58,7 +58,7 @@ pub(crate) fn run(session: &Session<'_>, component: &str, json: bool) -> Exit {
             return exit;
         }
     } else {
-        println!("fingerprint {component} {buildprint}");
+        outln!("fingerprint {component} {buildprint}");
     }
     Exit::Clean
 }

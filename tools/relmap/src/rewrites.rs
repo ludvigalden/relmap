@@ -235,7 +235,7 @@ pub(crate) fn add(session: &Session<'_>, args: &AddArgs) -> Exit {
     let file = format!("{REWRITES}/{}/{}.kdl", day.replace('-', "/"), args.name);
     match write(root, &file, &text) {
         Ok(()) => {
-            println!("wrote {file} mode={mode} replaced={replaced}");
+            outln!("wrote {file} mode={mode} replaced={replaced}");
             Exit::Clean
         }
         Err(message) => {

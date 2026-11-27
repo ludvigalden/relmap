@@ -933,9 +933,10 @@ fn print(
                 } else {
                     String::new()
                 };
-                println!(
+                outln!(
                     "decision {} {} none version {version}{tag} reason {reason}{pending}",
-                    decision.line, decision.channel
+                    decision.line,
+                    decision.channel
                 );
             }
             Outcome::Uncovered {
@@ -948,7 +949,7 @@ fn print(
                     (Some(version), Some(tag)) => format!(" version {version} tag {tag}"),
                     _ => String::new(),
                 };
-                println!(
+                outln!(
                     "decision {} {} error {UNCOVERED_COMMITS}{version} commits [{}]",
                     decision.line,
                     decision.channel,
@@ -962,9 +963,10 @@ fn print(
                 published,
             } => {
                 counts.2 += 1;
-                println!(
+                outln!(
                     "decision {} {} error {PUBLISHED_VERSION_CHANGED} version {version} tag {tag} identity {identity} published {published}",
-                    decision.line, decision.channel
+                    decision.line,
+                    decision.channel
                 );
             }
             Outcome::Unreleased {
@@ -978,7 +980,7 @@ fn print(
                     .iter()
                     .map(|(change, commits)| format!("{change}@{}", commits.join(",")))
                     .collect();
-                println!(
+                outln!(
                     "decision {} {} error {UNRELEASED_CODE} version {version} tag {tag} build-commit {build_commit} changes [{}]",
                     decision.line,
                     decision.channel,
@@ -992,9 +994,10 @@ fn print(
                 found,
             } => {
                 counts.2 += 1;
-                println!(
+                outln!(
                     "decision {} {} error {TAG_MOVED} version {version} tag {tag} expected {expected} found {found}",
-                    decision.line, decision.channel
+                    decision.line,
+                    decision.channel
                 );
             }
         }
@@ -1002,7 +1005,7 @@ fn print(
     let assumed = watermark
         .map(|watermark| format!(" assumed-covered-at={watermark}"))
         .unwrap_or_default();
-    println!(
+    outln!(
         "decide branch={branch} head={head}{assumed} channels=[{}] decisions={} release={} published={} none={} error={}",
         channels.join(" "),
         decisions.len(),
@@ -1030,7 +1033,7 @@ fn print_release(
     } else {
         String::new()
     };
-    println!(
+    outln!(
         "decision {} {} {word} {} tag {} rebuild-at {} release-file {} build-commit {build}{at}{pending}",
         decision.line,
         decision.channel,
@@ -1039,31 +1042,35 @@ fn print_release(
         latest.rebuilt_at.as_deref().unwrap_or("null"),
         latest.release
     );
-    println!("tag-message {} {}", latest.tag, latest.identity);
+    outln!("tag-message {} {}", latest.tag, latest.identity);
     for component in &latest.components {
         for publish in &component.publish {
-            println!(
+            outln!(
                 "publish {} {} to [{}]",
                 component.component,
                 publish.artifact,
                 publish.to.join(" ")
             );
             for target in &publish.targets {
-                println!(
+                outln!(
                     "target {} {} {}",
                     component.component,
                     publish.artifact,
                     target_text(target)
                 );
                 for object in target.objects.iter().flatten() {
-                    println!(
+                    outln!(
                         "object {} {} {} {} key {}",
-                        component.component, publish.artifact, target.name, object.file, object.key
+                        component.component,
+                        publish.artifact,
+                        target.name,
+                        object.file,
+                        object.key
                     );
                 }
             }
             for file in &publish.files {
-                println!(
+                outln!(
                     "file {} {} {} {}",
                     component.component,
                     publish.artifact,
@@ -1072,7 +1079,7 @@ fn print_release(
                 );
             }
             for environment in &publish.environments {
-                println!(
+                outln!(
                     "environment {} {} {} {} name {}",
                     component.component,
                     publish.artifact,
@@ -1082,16 +1089,20 @@ fn print_release(
                 );
             }
             if let Some(reuse) = &publish.reuse_from {
-                println!(
+                outln!(
                     "reuse {} {} from {} tag {} record {}",
-                    component.component, publish.artifact, reuse.version, reuse.tag, reuse.record
+                    component.component,
+                    publish.artifact,
+                    reuse.version,
+                    reuse.tag,
+                    reuse.record
                 );
             }
         }
     }
-    println!("order [{}]", latest.order.join(" "));
+    outln!("order [{}]", latest.order.join(" "));
     for change in &latest.deferred {
-        println!("pending {} deferred by {}", change, latest.version);
+        outln!("pending {} deferred by {}", change, latest.version);
     }
 }
 

@@ -129,10 +129,10 @@ fn line(session: &Session<'_>, args: &Args) -> Exit {
     } else {
         for one in &explained {
             for text in &one.text {
-                println!("{text}");
+                outln!("{text}");
             }
         }
-        println!(
+        outln!(
             "explain line={} branch={branch} head={} remote={} decisions={}",
             args.target,
             evaluated.head,
@@ -821,7 +821,7 @@ fn version_file(session: &Session<'_>, args: &Args, version: &str) -> Exit {
             record.artifacts.join(" ")
         ));
         for line in text {
-            println!("{line}");
+            outln!("{line}");
         }
     }
     Exit::Clean

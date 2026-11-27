@@ -642,9 +642,9 @@ pub(crate) fn discover(flags: &DiscoverFlags, named: &[String]) -> Exit {
     .to_string();
     if json {
         for record in &records {
-            println!("{record}");
+            outln!("{record}");
         }
-        println!("{summary}");
+        outln!("{summary}");
     }
     if let Some(tree) = &tree {
         for record in &records {

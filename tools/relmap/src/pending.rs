@@ -75,9 +75,9 @@ pub(crate) fn run(session: &Session<'_>, args: Args) -> Exit {
         }
     } else {
         for slug in &pending {
-            println!("change {slug}");
+            outln!("change {slug}");
         }
-        println!("pending {} changes", pending.len());
+        outln!("pending {} changes", pending.len());
     }
     Exit::Clean
 }

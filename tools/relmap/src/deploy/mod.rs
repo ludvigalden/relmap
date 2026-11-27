@@ -1581,10 +1581,10 @@ fn print_plan(world: &World<'_>, ids: &[&Deployment], judged: &[Judged], documen
         if !verdict.waits_on.is_empty() {
             line.push_str(&format!(" waits-on [{}]", verdict.waits_on.join(" ")));
         }
-        println!("{line}");
+        outln!("{line}");
     }
     let counts = &document["counts"];
-    println!(
+    outln!(
         "deploy plan branch={} head={} deployments={} deploy={} live={} waiting={} blocked={} error={} unprobed={}",
         world.branch,
         world.head,
@@ -1708,7 +1708,7 @@ fn probe(session: &Session<'_>, args: &ProbeArgs) -> Exit {
         }
     } else {
         for entry in document["deployments"].as_array().into_iter().flatten() {
-            println!(
+            outln!(
                 "probe {} {} version {} build {}",
                 entry["id"].as_str().unwrap_or_default(),
                 entry["live"]["state"].as_str().unwrap_or_default(),
@@ -1716,7 +1716,7 @@ fn probe(session: &Session<'_>, args: &ProbeArgs) -> Exit {
                 entry["live"]["build"].as_str().unwrap_or("null"),
             );
         }
-        println!(
+        outln!(
             "deploy probe environment={} head={} deployments={}",
             args.env,
             world.head,

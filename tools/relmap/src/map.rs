@@ -55,7 +55,7 @@ pub(crate) fn run(session: &Session<'_>, args: Args) -> Exit {
             } else {
                 "written"
             };
-            println!("map: markdown {} {verb}", markdown.path);
+            outln!("map: markdown {} {verb}", markdown.path);
             Exit::Clean
         }
         Err(exit) => exit,
@@ -79,7 +79,7 @@ impl Markdown {
         }
         match replace(&self.root.join(&self.path), self.bytes.as_bytes()) {
             Ok(()) => {
-                println!("wrote {}", self.path);
+                outln!("wrote {}", self.path);
                 Ok(vec![self.path.clone()])
             }
             Err(error) => {
@@ -314,7 +314,7 @@ fn check(
         kept = format!(" markdown={path}");
     }
     let verdict = if differ == 0 { "ok" } else { "failed" };
-    println!(
+    outln!(
         "{verdict}: map --check records={} differ={differ}{kept}",
         wanted.len(),
     );
@@ -366,7 +366,7 @@ fn write(
             _ => file.clone(),
         };
         match done {
-            Ok(verb) => println!("{verb} {shown}"),
+            Ok(verb) => outln!("{verb} {shown}"),
             Err(error) => {
                 eprintln!("relmap: cannot update {shown}: {error}");
                 return Err(Exit::Findings);
@@ -385,7 +385,7 @@ fn write(
         for old in copies.keys() {
             let file = format!("{PINS_DIR}{}", &old[LEGACY_PINS_DIR.len()..]);
             if root.join(&file).is_file() && remove(&root.join(old)).is_ok() {
-                println!("deleted {old}");
+                outln!("deleted {old}");
                 touched.push(old.clone());
             }
         }
@@ -402,7 +402,7 @@ fn write(
     } else {
         String::new()
     };
-    println!(
+    outln!(
         "map: records={} written={written} deleted={deleted}{moves} unchanged={}",
         wanted.len(),
         wanted.len() - written - moved

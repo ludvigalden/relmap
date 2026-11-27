@@ -42,10 +42,10 @@ pub(crate) fn run(session: &Session<'_>, json: bool, paths: &[String]) -> Exit {
         }
     } else {
         for (path, unit) in &units {
-            println!("{}", unit_line(path, unit));
+            outln!("{}", unit_line(path, unit));
         }
         for (path, part) in &parts {
-            println!(
+            outln!(
                 "part {path} kind {} dimension {} id {}",
                 part.kind,
                 part.dimension,

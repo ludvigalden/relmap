@@ -173,19 +173,19 @@ pub(crate) fn run(session: &Session<'_>, args: Args) -> Exit {
         }
     } else {
         for period in &suggest {
-            println!("suggest {period}");
+            outln!("suggest {period}");
         }
         for period in &locked {
-            println!("locked {period}");
+            outln!("locked {period}");
         }
         for j in &not_closed {
-            println!(
+            outln!(
                 "not-closed {}: {}",
                 j.period.spelled(),
                 j.reasons.join("; ")
             );
         }
-        println!(
+        outln!(
             "lock suggest granularity={granularity} suggest={} locked={} not-closed={}",
             suggest.len(),
             locked.len(),

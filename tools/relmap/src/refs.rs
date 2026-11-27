@@ -139,20 +139,20 @@ fn print(
     rewrites: &Rewrites,
     shallow: Option<&Shallow>,
 ) -> Vec<Why> {
-    println!("head {}", resolution.head());
+    outln!("head {}", resolution.head());
     let mut unresolved = Vec::new();
     for found in resolution.refs() {
         let shown = paths::shown(root, found.path());
         let field = found.owner().field();
         match found.outcome() {
-            Ok((commit, via)) => println!(
+            Ok((commit, via)) => outln!(
                 "ref {shown} {field} {} -> {commit} via {}",
                 found.raw(),
                 via_text(via)
             ),
             Err(why) => {
                 unresolved.push(why);
-                println!(
+                outln!(
                     "ref {shown} {field} {} unresolved {}",
                     found.raw(),
                     git::reason(why, shallow)
@@ -172,7 +172,7 @@ fn print(
             Some(_) => "differs",
             None => "absent",
         };
-        println!(
+        outln!(
             "replaced {} stored {stored} repository {} {verdict}",
             replaced.hash(),
             repository.unwrap_or("-")
@@ -180,10 +180,10 @@ fn print(
     }
     for (commit, records) in rewrites.squashes() {
         let records: Vec<&str> = records.into_iter().collect();
-        println!("squash {commit} records [{}]", records.join(" "));
+        outln!("squash {commit} records [{}]", records.join(" "));
     }
     let total = resolution.refs().len();
-    println!(
+    outln!(
         "refs total={total} resolved={} unresolved={}",
         total - unresolved.len(),
         unresolved.len()
@@ -365,24 +365,26 @@ pub(crate) fn check(session: &Session<'_>, args: CheckArgs) -> Exit {
             return exit;
         }
     } else {
-        println!("head {}", resolution.head());
+        outln!("head {}", resolution.head());
         for found in &unresolved {
             let field = found.field.unwrap_or("commit");
-            println!(
+            outln!(
                 "unresolved {} {field} {} ({})",
-                found.file, found.raw, found.reason
+                found.file,
+                found.raw,
+                found.reason
             );
             if let Some(suggest) = &found.suggest {
-                println!("suggest {suggest}");
+                outln!("suggest {suggest}");
             }
         }
         for found in &misfiled {
-            println!("{}", misfiled_line(root, found));
+            outln!("{}", misfiled_line(root, found));
         }
         for pair in &unused {
-            println!("unused replacement {} of {}", pair.from(), pair.record());
+            outln!("unused replacement {} of {}", pair.from(), pair.record());
         }
-        println!(
+        outln!(
             "refs check total={} resolved={} unresolved={} unused={} misfiled={}",
             resolution.refs().len(),
             resolution.refs().len() - unresolved.len(),

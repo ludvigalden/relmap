@@ -511,7 +511,7 @@ pub(crate) fn plan(flags: &RunFlags, request: Request, batch: Option<u32>, expla
     };
     if sources.as_ref().is_some_and(|sourced| sourced.nothing) {
         if flags.json {
-            println!(
+            outln!(
                 "{}",
                 json!({
                     "type": "plan",
@@ -748,6 +748,6 @@ pub(crate) fn plan(flags: &RunFlags, request: Request, batch: Option<u32>, expla
         .filter(|(name, value)| withholding.withholds(name) && !value.is_empty())
         .map(|(_, value)| value.as_str())
         .collect();
-    print!("{}", run_model::secret::Redactor::new(known).text(out));
+    out!("{}", run_model::secret::Redactor::new(known).text(out));
     exit
 }

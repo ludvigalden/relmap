@@ -3,6 +3,11 @@
 //! the index only for hook hygiene; relmap never fetches, builds or
 //! publishes.
 
+#![warn(clippy::print_stdout)]
+
+#[macro_use]
+mod out;
+
 mod affected;
 mod areas;
 mod changes;

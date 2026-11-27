@@ -38,7 +38,7 @@ pub(crate) fn probe(root: Option<PathBuf>) -> Exit {
         .map(|resolved| resolved.action.name.clone())
         .collect();
     if probed.is_empty() {
-        println!("ok: vet map --probe actions=0");
+        outln!("ok: vet map --probe actions=0");
         return Exit::Clean;
     }
     let options = Options::default();
@@ -70,7 +70,7 @@ pub(crate) fn probe(root: Option<PathBuf>) -> Exit {
             warned += 1;
             continue;
         }
-        println!("probe {name} tool={} claims={}", said.len(), declared.len());
+        outln!("probe {name} tool={} claims={}", said.len(), declared.len());
         let extra: Vec<&String> = said.difference(&declared).collect();
         let missing: Vec<&String> = declared.difference(&said).collect();
         let shown = |files: &[&String]| {
@@ -96,7 +96,7 @@ pub(crate) fn probe(root: Option<PathBuf>) -> Exit {
             warned += 1;
         }
     }
-    println!(
+    outln!(
         "ok: vet map --probe actions={} differences={warned}",
         probed.len()
     );

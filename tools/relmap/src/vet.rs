@@ -94,7 +94,7 @@ fn vetted(session: &Session<'_>, family: Family, named: &[PathBuf]) -> Result<Ex
         },
     };
     let verdict = if exit == Exit::Clean { "ok" } else { "failed" };
-    println!(
+    outln!(
         "{verdict}: vet {} documents={}{counts}",
         family.dir(),
         set.entries.len()
@@ -461,7 +461,7 @@ pub(crate) fn print_json(document: serde_json::Value, mapped: Option<&Mapped>) -
 pub(crate) fn print_document(document: &serde_json::Value) -> Result<(), Exit> {
     match diagnostics::json::pretty(document) {
         Ok(text) => {
-            print!("{text}");
+            out!("{text}");
             Ok(())
         }
         Err(error) => Err(unencodable("the JSON document", &error).into()),
