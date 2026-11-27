@@ -43,6 +43,37 @@ case suite-select-tag-is-no-source kind=relmap {
     run "test" "--tag" "sign-in" "--no-evidence"
     exit 2
     errors "RELMAP-REQ011"
+    stderr "demo.scenarios does not run whole unasked, and --tag sign-in keeps 2 cases of it"
+    stderr "--suite demo.scenarios --whole \"REASON\" --tag sign-in"
+}
+
+// A filter judges a suite that does not run whole unasked by what it
+// leaves: one it leaves no case to run is not run at all and needs no
+// reason, beside a suite that runs whole unasked; one it leaves a case
+// is still refused.
+case suite-select-tag-leaves-a-denied-suite-nothing kind=relmap {
+    layer "run/suite-select-tagged"
+    run "test" "--tag" "selfcheck" "--json" "--no-evidence"
+    exit 0
+    errors
+    stdout "\"suite\":\"demo.checks\",\"case\":\"first.case\",\"state\":\"selected\""
+    stdout "\"suite\":\"demo.checks\",\"case\":\"second.case\",\"state\":\"selected\""
+    stdout-lacks "\"suite\":\"demo.scenarios\",\"case\":\"alpha.case\",\"state\":\"selected\""
+}
+
+case suite-select-tag-leaves-a-denied-suite-nothing-plan kind=relmap {
+    layer "run/suite-select-tagged"
+    run "plan" "test" "--tag" "selfcheck"
+    exit 0
+    errors
+}
+
+case suite-select-tag-keeps-a-denied-suite-case kind=relmap {
+    layer "run/suite-select-tagged"
+    run "test" "--tag" "selfcheck" "--tag" "billing" "--no-evidence"
+    exit 2
+    errors "RELMAP-REQ011"
+    stderr "demo.scenarios does not run whole unasked, and --tag selfcheck --tag billing keeps 1 case of it"
 }
 
 // Paths. A path at a case's definition selects it; a path at or below a

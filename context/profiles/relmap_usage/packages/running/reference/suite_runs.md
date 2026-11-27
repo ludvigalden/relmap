@@ -177,7 +177,11 @@ Then, in this order:
 1. `--tag TAG` keeps the cases carrying the tag or one that descends
    from it, `--covers ID` those that cover the id; several values of one
    filter keep either, two filters keep what both keep. A case a filter
-   drops is `excluded by=filter`. A filter is no source.
+   drops is `excluded by=filter`. A filter is no source: with no source,
+   a suite declared `whole deny` that the filters leave a case to run
+   is still refused (`RELMAP-REQ011`), and one they leave none is not
+   run and needs no reason. Where its cases are unknown, nobody knows
+   what the filters leave, and it is refused.
 2. A case under a suite `label` is `excluded by=label`, with the label's
    reason, unless the request says `--with NAME` or names the case.
 3. A case a suite `exclude` covers is `excluded by=declaration`; one the
@@ -257,7 +261,7 @@ into exit 0.
 | `RELMAP-REQ008` | `--suite` names no suite the request can run                                       |
 | `RELMAP-REQ009` | `--case` or `--exclude` names no case: not `NS.SUITE::ID`, or the suite holds none |
 | `RELMAP-REQ010` | `--tag` names a tag no facet declares                                              |
-| `RELMAP-REQ011` | no source, and a candidate suite is declared `whole deny`                          |
+| `RELMAP-REQ011` | no source, and a candidate suite declared `whole deny` has a case the filters keep |
 | `RELMAP-REQ012` | `--suite` names a `whole deny` suite without `--whole "REASON"`                    |
 | `RELMAP-REQ013` | the change source does not read: no base, a listing that is missing or malformed   |
 | `RELMAP-REQ014` | `--exclude` without a reason                                                       |
