@@ -659,7 +659,7 @@ profile core layer=core {
                     as="bin/hadolint" {
                 os linux="linux" macos="macos"
                 arch x64="x86_64" arm64="arm64"
-                sha256-from "https://github.com/hadolint/hadolint/releases/download/v{version}/hadolint-{os}-{arch}.sha256"
+                sha256-from "https://github.com/hadolint/hadolint/releases/download/v{version}/checksums.sha256"
             }
             bin hadolint "bin/hadolint"
         }
