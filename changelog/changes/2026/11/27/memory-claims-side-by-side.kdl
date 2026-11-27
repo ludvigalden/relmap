@@ -1,0 +1,21 @@
+change memory-claims-side-by-side {
+    summary "Run tasks that claim memory side by side while the host has room"
+    category changed
+    impact public
+    touches "context" "pkg/rs/run-exec"
+    commit "ebd606cc51fa043daea75c8ac16a238d11f55ee3"
+    detail """
+        Tasks that claim memory, a suite's batches and the tasks of an action with a \
+        memory line, never ran at once, whatever --max-tools allowed, because what the \
+        host has available is read when one starts. A suite whose every batch claims \
+        memory therefore ran one batch at a time on any host. Now one starts beside \
+        others while their claims and its own together are no more than the host had \
+        available when the first of them started, and the host still has its own claim \
+        available; otherwise it waits for one of them to end, and is never refused for \
+        memory a task of its own run holds. A task that starts with none of them \
+        running is held against the host as before, and refused if the host has less. \
+        Where the host does not say what it has available, no two run at once, as \
+        before. A map that relied on a memory claim to keep two tasks apart needs an \
+        exclusive key or a lock for that.
+        """
+}

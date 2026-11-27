@@ -32,6 +32,40 @@ case suite-env-action-and-batch-that-claim-nothing-overlap kind=relmap {
     overlap "overlap.log" 2
 }
 
+// Two batches that claim memory run side by side while the host has
+// room for both claims: 64 MiB each, 8 GiB available.
+case suite-env-memory-claims-that-fit-overlap kind=relmap {
+    step "stub" "cp" "variants/held-memory.kdl" "map/env.kdl"
+    env "RELMAP_MEMINFO" "%tree%/meminfo/plenty"
+    run "test" "--no-evidence" "--only" "demo.first" "--only" "demo.second" "--max-tools" "2"
+    exit 0
+    errors
+    overlap "overlap.log" 2
+}
+
+// With room for one claim and not for both (96 MiB available), the
+// second batch waits for the first to end. It is not refused: the
+// memory it lacks is held by a task of the same run.
+case suite-env-memory-claims-that-do-not-fit-wait kind=relmap {
+    step "stub" "cp" "variants/held-memory.kdl" "map/env.kdl"
+    env "RELMAP_MEMINFO" "%tree%/meminfo/tight"
+    run "test" "--no-evidence" "--only" "demo.first" "--only" "demo.second" "--max-tools" "2"
+    exit 0
+    errors
+    overlap "overlap.log" 1
+}
+
+// An action bound to no suite counts as a batch does: its claim and a
+// batch's are held together.
+case suite-env-action-and-batch-memory-claims-wait kind=relmap {
+    step "stub" "cp" "variants/held-action.kdl" "map/env.kdl"
+    env "RELMAP_MEMINFO" "%tree%/meminfo/tight"
+    run "test" "--no-evidence" "--only" "demo.unit-tests" "--only" "demo.second" "--max-tools" "2"
+    exit 0
+    errors
+    overlap "overlap.log" 1
+}
+
 case suite-env-action-memory-above-available kind=relmap {
     step "stub" "cp" "variants/held-action.kdl" "map/env.kdl"
     step "stub" "subst" "map/env.kdl" "64MiB" "4GiB"
@@ -54,11 +88,12 @@ case suite-env-action-memory-shape-refused kind=relmap {
 }
 
 // A task that claimed memory and was killed from outside the run: the
-// run reports it and starts nothing further that claims memory.
+// run reports it and starts nothing further that claims memory. One
+// tool at a time, so the second has not started beside the first.
 case suite-env-killed-memory-task-stops-further-claims kind=relmap {
     step "stub" "cp" "variants/killed.kdl" "map/env.kdl"
     env "RELMAP_MEMINFO" "%tree%/meminfo/plenty"
-    run "test" "--no-evidence" "--only" "demo.first" "--only" "demo.second"
+    run "test" "--no-evidence" "--only" "demo.first" "--only" "demo.second" "--max-tools" "1"
     exit 3
     errors "RELMAP-EXE008" "RELMAP-EXE056"
     stderr "demo.second@.: an earlier task that claimed memory was killed; nothing further that claims memory is started"

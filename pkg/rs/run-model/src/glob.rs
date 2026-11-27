@@ -3,6 +3,9 @@
 //! Paths are `/`-separated, carry no leading `./`, and the repository
 //! root is `.`.
 
+use std::collections::HashMap;
+use std::sync::{Mutex, OnceLock, PoisonError};
+
 use regex::Regex;
 
 /// A compiled path pattern: `**/` spans any number of directories, `**`
@@ -14,8 +17,31 @@ pub struct Glob {
     prefix: String,
 }
 
+/// The patterns compiled so far, by their text. A plan asks for the
+/// same few patterns once per file it considers, and compiling one
+/// costs far more than matching it.
+static COMPILED: OnceLock<Mutex<HashMap<String, Glob>>> = OnceLock::new();
+
 impl Glob {
+    /// The pattern compiled, once per text for the life of the process.
     pub fn new(pattern: &str) -> Glob {
+        let compiled = COMPILED.get_or_init(|| Mutex::new(HashMap::new()));
+        if let Some(known) = compiled
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get(pattern)
+        {
+            return known.clone();
+        }
+        let glob = Glob::compile(pattern);
+        compiled
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .insert(pattern.to_owned(), glob.clone());
+        glob
+    }
+
+    fn compile(pattern: &str) -> Glob {
         let pattern = pattern.strip_prefix("./").unwrap_or(pattern);
         let chars: Vec<char> = pattern.chars().collect();
         let mut out = String::from("^");

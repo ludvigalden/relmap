@@ -83,6 +83,23 @@ pub(crate) fn memory(cx: &Cx<'_>, task: &Task) -> Vec<Memory> {
     out
 }
 
+/// The memory one task claims in all, in bytes; `None` when it claims
+/// none.
+pub(crate) fn claimed(cx: &Cx<'_>, task: &Task) -> Option<u64> {
+    let claims = memory(cx, task);
+    (!claims.is_empty()).then(|| {
+        claims
+            .iter()
+            .map(|claim| claim.bytes)
+            .fold(0u64, u64::saturating_add)
+    })
+}
+
+/// What the host has available now; `None` where it does not say.
+pub(crate) fn available(cx: &Cx<'_>) -> Option<u64> {
+    host(cx).0.mem_available
+}
+
 /// The limits one task's processes run under: the run's, with the
 /// grace its action declares.
 pub(crate) fn limits(cx: &Cx<'_>, task: &Task) -> Limits {

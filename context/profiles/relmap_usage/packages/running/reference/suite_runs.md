@@ -394,9 +394,22 @@ available is `MemAvailable` of `/proc/meminfo`, read when the batch is
 about to start; where the host has no such figure a claim cannot be
 held, and only a batch whose claims are all `advisory` runs, recorded
 as unchecked. Where the host does say, an advisory claim is held like
-any other. Tasks that claim memory never run at once, whatever
-`--max-tools` allows, batches and the tasks of an action with a
-`memory` line alike. A task that claimed memory and was killed by
+any other.
+
+Tasks that claim memory, batches and the tasks of an action with a
+`memory` line alike, run side by side only while the host has room for
+all their claims. The first to start is held against what the host has
+available then, as above. Another starts beside it while the claims of
+those running and its own together are no more than the host had
+available when the first of them started, and the host still has its
+own claim available; `--max-tools` and the tasks' slots bound them as
+they bound every task. One that does not fit waits for a running one to
+end: it is never refused for memory a task of its own run holds, and
+is held against the host, and refused if the host has less, only when
+it starts with none of them running. So a run takes as many of them at
+once as the host's memory and its processors allow, and one at a time
+where there is room for one. Where the host does not say what it has
+available, no two of them run at once. A task that claimed memory and was killed by
 something other than relmap ends as `killed`, and the run starts
 nothing further that claims memory (`resource-unavailable`).
 

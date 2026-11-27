@@ -1,0 +1,18 @@
+change plan-lookups-once {
+    summary "Compile each path pattern once and ask the tree about a path once"
+    category changed
+    impact public
+    touches "pkg/rs/run-model"
+    commit "1c35152b0d31281767ac7fd7e4084419a76540ad"
+    detail """
+        Planning compiled an include pattern into an expression again for every file \
+        it was held against, and looked for an action's configuration by asking the \
+        tree about the same few names in every directory above every file. Each \
+        pattern is now compiled once for the life of the process, and a directory's \
+        answer about a configuration is kept and reused by the directories below it. \
+        Reading the map to resolve a tool takes 0.7 s instead of 2.6 s in a repository \
+        of 59 packages and 1.7 s instead of 2.7 s in one of 6500 files; the same \
+        reading stands behind every verb and behind a shim's first call under a PATH. \
+        Plans are unchanged.
+        """
+}
