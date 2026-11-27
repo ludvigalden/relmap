@@ -1,0 +1,14 @@
+change hadolint-combined-checksums {
+    summary "Read the hadolint digest from the release's combined checksum file"
+    category fixed
+    touches "input:library"
+    commit "195048e84f00a1fe8d4812af3c6bdeaa38f32602"
+    detail """
+        The hadolint recipe read each binary's digest from a checksum file of its own, \
+        which the 2.14 releases publish. The pin is 2.15.1, whose releases publish one \
+        checksums.sha256 for every binary and no file per binary, so installing the \
+        tool failed with a 404 on the digest and the Dockerfile lint was withheld on \
+        every host that lacked 2.15.1. The recipe now reads the combined file, as the \
+        actionlint and dprint recipes do.
+        """
+}
