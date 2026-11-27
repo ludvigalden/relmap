@@ -48,6 +48,8 @@ pub struct Reader<'a> {
     docs: RefCell<BTreeMap<String, Rc<Doc>>>,
     ignores: RefCell<BTreeMap<String, Option<Rc<Gitignore>>>>,
     configs: RefCell<BTreeMap<(String, String), Option<String>>>,
+    /// What is at each path a lookup asked about: a file, a directory.
+    probes: RefCell<BTreeMap<String, (bool, bool)>>,
     /// Files claims took out, by action: the claim and the file it read.
     pub removed: RefCell<BTreeMap<(String, String), Removal>>,
     pub unreadable: RefCell<BTreeSet<Unreadable>>,
@@ -60,6 +62,7 @@ impl<'a> Reader<'a> {
             docs: RefCell::new(BTreeMap::new()),
             ignores: RefCell::new(BTreeMap::new()),
             configs: RefCell::new(BTreeMap::new()),
+            probes: RefCell::new(BTreeMap::new()),
             removed: RefCell::new(BTreeMap::new()),
             unreadable: RefCell::new(BTreeSet::new()),
         }
@@ -173,30 +176,40 @@ impl<'a> Reader<'a> {
         found
     }
 
-    fn find_config(&self, action: &Action, start: &str) -> Option<String> {
-        let mut dir = start;
-        loop {
-            for name in &action.config {
-                let candidate = join(dir, name);
-                if self.index.exists(&candidate)
-                    || (candidate != "." && self.index.is_dir(&candidate))
-                {
-                    return Some(candidate);
-                }
+    /// The action's configuration in `dir` itself, else what the
+    /// directory above answers: each directory is looked at once per
+    /// action, however many directories below it ask.
+    fn find_config(&self, action: &Action, dir: &str) -> Option<String> {
+        for name in &action.config {
+            let candidate = join(dir, name);
+            let (file, directory) = self.probe(&candidate);
+            if file || (candidate != "." && directory) {
+                return Some(candidate);
             }
-            for key in &action.config_keys {
-                let candidate = join(dir, &key.file);
-                if let Doc::Value(value) = &*self.doc(&candidate)
-                    && !at(value, &key.pointer).is_empty()
-                {
-                    return Some(candidate);
-                }
-            }
-            if dir == "." || dir.is_empty() {
-                return None;
-            }
-            dir = parent(dir);
         }
+        for key in &action.config_keys {
+            let candidate = join(dir, &key.file);
+            if let Doc::Value(value) = &*self.doc(&candidate)
+                && !at(value, &key.pointer).is_empty()
+            {
+                return Some(candidate);
+            }
+        }
+        if dir == "." || dir.is_empty() {
+            return None;
+        }
+        self.config_of(action, parent(dir))
+    }
+
+    /// Whether a file and whether a directory is at `path`, asked of
+    /// the index once: many actions look for the same few names.
+    fn probe(&self, path: &str) -> (bool, bool) {
+        if let Some(found) = self.probes.borrow().get(path) {
+            return *found;
+        }
+        let found = (self.index.exists(path), self.index.is_dir(path));
+        self.probes.borrow_mut().insert(path.to_owned(), found);
+        found
     }
 
     /// The outermost configuration of the action at or above `dir`.
@@ -445,7 +458,7 @@ impl<'a> Reader<'a> {
         let mut dir = dir;
         loop {
             let candidate = join(dir, name);
-            if self.index.exists(&candidate) {
+            if self.probe(&candidate).0 {
                 return Some(candidate);
             }
             if dir == "." || dir.is_empty() {
