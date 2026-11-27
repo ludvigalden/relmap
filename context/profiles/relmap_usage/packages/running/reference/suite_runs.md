@@ -322,7 +322,12 @@ selected. A suite's selected cases are kept apart, in this order, by:
    cases with an equal token for the scope share a batch; a case that
    touches a `share=solo` scope, or lies under a label that says
    `solo`, runs alone;
-4. `max` and the length of a command line.
+4. `max` and the length of a command line. Cut into batches by these,
+   the cases of a `select case` suite are taken in the order of the
+   `group` their listing gives them, then of their id, so the cases of
+   one group share a batch as far as `max` allows and the set-up they
+   share (a world the engine builds per batch, say) is made once. A
+   case without a group is its own.
 
 A batch's task is `NS.ACTION@KEY[#N]`. `KEY` is `.` for cases nothing
 keeps apart; otherwise it names what does, joined by commas: the

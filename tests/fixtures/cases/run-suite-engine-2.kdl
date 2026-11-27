@@ -160,3 +160,18 @@ case suite-engine-state-differs-inside-a-group-planned kind=relmap {
     errors "RELMAP-EXE059"
     stdout "partition-impossible: a/one.case and a/two.case of group a cannot share a batch"
 }
+
+// Under `select case`, the cases of one group share a batch where
+// `max` allows, though a case of another group comes between them by
+// id.
+case suite-engine-batches-keep-a-group-together kind=relmap {
+    step "stub" "cp" "listings/groups-apart" "listing/current"
+    step "stub" "subst" "map/engine.kdl" "select case" "select case max=2"
+    step "relmap" "discover" "--no-evidence"
+    run "plan" "test" "--json"
+    exit 0
+    errors
+    stdout "\"id\":\"demo.scenarios@.#1\""
+    stdout "\"argv\":[\"sh\",\"tools/engine.sh\",\"{scratch}/records.out\",\"a/one.case\",\"b/three.case\"]"
+    stdout "\"argv\":[\"sh\",\"tools/engine.sh\",\"{scratch}/records.out\",\"a/two.case\"]"
+}

@@ -179,7 +179,15 @@ pub fn partition(dispatch: &Dispatch<'_>) -> Vec<Batch> {
                 return vec![batch];
             }
             let mut out: Vec<Batch> = Vec::new();
-            for ((shown, key), units) in keyed {
+            for ((shown, key), mut units) in keyed {
+                // Handed one case at a time, an engine is still handed the
+                // cases of one group together, as far as `max` allows: the
+                // set-up they share is then made once.
+                if suite.select.unit == Unit::Case {
+                    units.sort_by(|(left, held), (right, other)| {
+                        (group_of(held[0]), left).cmp(&(group_of(other[0]), right))
+                    });
+                }
                 let most = if key.solo || *solo {
                     1
                 } else {

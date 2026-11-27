@@ -202,22 +202,22 @@ relmap reads (`1`). It exits 0; any other exit is a failed discovery.
 {"type":"end","cases":1,"problems":1}
 ```
 
-| Record              | Field                      | Meaning                                                                                                                                                    |
-| ------------------- | -------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `hello`, first line | `protocol`                 | required; an integer relmap reads, or the stream is refused                                                                                                |
-|                     | `engine`, `engine_version` | required; kept as provenance                                                                                                                               |
-|                     | `select`                   | required; `case`, `group` or `suite`, equal to the suite's own `select`                                                                                    |
-|                     | `deps`                     | required; `complete` (every dependency is reported, and an unlisted path in the suite's scope affects no case), `partial` or `none`                        |
-|                     | `states`, `order`          | optional; the state scopes tokens are reported for, and `true` where the engine honours `{cases.order}`                                                    |
-| `case`              | `id`                       | required; a case id as above                                                                                                                               |
-|                     | `at.path`, `at.line`       | the path is required: the definition, from the repository's root, under a `root` of the suite and matched by the discovery's `inputs`                      |
-|                     | `group`                    | required under `select group`: the unit the engine is handed for the case                                                                                  |
-|                     | `tags`, `covers`           | optional; tags a facet declares, and opaque ids `--covers` matches exactly                                                                                 |
-|                     | `deps[]`                   | optional; `rel` is `exercises`, `uses` or `binds`, `path` is from the repository's root (`uses` may be a pattern, `input:NAME` an input), `role` free text |
-|                     | `requires[]`               | optional; providers the map declares, by name in the suite's namespace or `NS.NAME`                                                                        |
-|                     | `state{}`                  | optional; one token per state scope a required provider declares                                                                                           |
-| `problem`           | `severity`, `message`      | required; `error` (a file that may hold cases could not be loaded), `warning` or `info`; `code` and `at.path` optional                                     |
-| `end`, last line    | `cases`, `problems`        | required; how many `case` and `problem` records the stream holds                                                                                           |
+| Record              | Field                      | Meaning                                                                                                                                                           |
+| ------------------- | -------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `hello`, first line | `protocol`                 | required; an integer relmap reads, or the stream is refused                                                                                                       |
+|                     | `engine`, `engine_version` | required; kept as provenance                                                                                                                                      |
+|                     | `select`                   | required; `case`, `group` or `suite`, equal to the suite's own `select`                                                                                           |
+|                     | `deps`                     | required; `complete` (every dependency is reported, and an unlisted path in the suite's scope affects no case), `partial` or `none`                               |
+|                     | `states`, `order`          | optional; the state scopes tokens are reported for, and `true` where the engine honours `{cases.order}`                                                           |
+| `case`              | `id`                       | required; a case id as above                                                                                                                                      |
+|                     | `at.path`, `at.line`       | the path is required: the definition, from the repository's root, under a `root` of the suite and matched by the discovery's `inputs`                             |
+|                     | `group`                    | required under `select group`: the unit the engine is handed for the case; under `select case`, optional: the cases of one group share a batch where `max` allows |
+|                     | `tags`, `covers`           | optional; tags a facet declares, and opaque ids `--covers` matches exactly                                                                                        |
+|                     | `deps[]`                   | optional; `rel` is `exercises`, `uses` or `binds`, `path` is from the repository's root (`uses` may be a pattern, `input:NAME` an input), `role` free text        |
+|                     | `requires[]`               | optional; providers the map declares, by name in the suite's namespace or `NS.NAME`                                                                               |
+|                     | `state{}`                  | optional; one token per state scope a required provider declares                                                                                                  |
+| `problem`           | `severity`, `message`      | required; `error` (a file that may hold cases could not be loaded), `warning` or `info`; `code` and `at.path` optional                                            |
+| `end`, last line    | `cases`, `problems`        | required; how many `case` and `problem` records the stream holds                                                                                                  |
 
 Unknown keys are ignored. An unknown record `type` is refused: it may be
 a record that must not be dropped. The same inputs must give the same
