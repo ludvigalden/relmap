@@ -233,8 +233,11 @@ what it `needs`, the gates over it (unless every one of them is
 `speculative`), the writers before it (writers run one at a time, in
 plan order, and a fixer only once every task that reads the tree has
 ended), and, for a task that reads the tree, the generators that write
-before it. Nothing else holds it back: a task waits for no unrelated
-one, whatever the phase `plan` shows for it. A prerequisite runs only
+before it. A batch claimed exclusive (`claim exclusive`,
+`reference/suite_runs.md`) starts only once no other task runs, and no
+task starts beside it, or ahead of it from behind it in plan order,
+until it has ended. Nothing else holds it back: a task waits for no
+unrelated one, whatever the phase `plan` shows for it. A prerequisite runs only
 once a task that needs it is about to run, the gates over that task
 having let it through. Records are reported in plan order, however the
 tasks ran.

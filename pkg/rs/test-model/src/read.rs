@@ -22,6 +22,9 @@ pub enum ShapeOf {
     /// An engine discovery whose command names a placeholder relmap
     /// does not fill.
     DiscoverPlaceholder,
+    /// A `claim exclusive` given a key or a scope, or written twice on
+    /// one declaration.
+    Exclusive,
 }
 
 /// A declaration the schema admits and the test layer cannot use.
@@ -87,8 +90,37 @@ impl Reader<'_> {
         claims: &[read::ResourceClaim],
     ) -> Vec<Claim> {
         let mut out = Vec::new();
+        let mut exclusive = false;
         for claim in claims {
+            let value = claim.value.as_deref().unwrap_or_default();
             match claim.kind {
+                read::ClaimKind::Exclusive => {
+                    // It holds the run and nothing else: a key would make
+                    // it a lock, a scope would reach other runs, which
+                    // only a lock keeps out.
+                    let refused = if claim.value.is_some() {
+                        Some(format!(
+                            "{what} claims exclusive \"{value}\"; an exclusive claim takes no key: \
+                             it holds every other task of the run, and a key is a lock's"
+                        ))
+                    } else if claim.scope.is_some() {
+                        Some(format!(
+                            "{what} claims exclusive with a scope; it holds the tasks of its own \
+                             run, and only a lock keeps out other runs"
+                        ))
+                    } else if exclusive {
+                        Some(format!("{what} claims exclusive twice"))
+                    } else {
+                        None
+                    };
+                    match refused {
+                        Some(message) => self.shape(ShapeOf::Exclusive, site, message),
+                        None => {
+                            exclusive = true;
+                            out.push(Claim::Exclusive);
+                        }
+                    }
+                }
                 read::ClaimKind::Memory => {
                     let advisory = match claim.mode.as_deref() {
                         None => false,
@@ -98,8 +130,7 @@ impl Reader<'_> {
                                 of,
                                 site,
                                 format!(
-                                    "{what} claims memory \"{}\" {other}; the only word after the size is advisory",
-                                    claim.value
+                                    "{what} claims memory \"{value}\" {other}; the only word after the size is advisory"
                                 ),
                             );
                             false
@@ -112,14 +143,18 @@ impl Reader<'_> {
                             format!("{what} gives a memory claim a scope; only a lock has one"),
                         );
                     }
-                    match parse_size(&claim.value) {
+                    match parse_size(value) {
                         Some(bytes) => out.push(Claim::Memory { bytes, advisory }),
+                        None if claim.value.is_none() => self.shape(
+                            of,
+                            site,
+                            format!("{what} claims memory without a size; write it as 512MiB or 2GiB"),
+                        ),
                         None => self.shape(
                             of,
                             site,
                             format!(
-                                "{what} claims memory \"{}\", which is no size; write it as 512MiB or 2GiB",
-                                claim.value
+                                "{what} claims memory \"{value}\", which is no size; write it as 512MiB or 2GiB"
                             ),
                         ),
                     }
@@ -130,14 +165,12 @@ impl Reader<'_> {
                             of,
                             site,
                             format!(
-                                "{what} claims lock \"{}\" with a second argument; a lock takes its key and scope=",
-                                claim.value
+                                "{what} claims lock \"{value}\" with a second argument; a lock takes its key and scope="
                             ),
                         );
                     }
-                    if claim.value.is_empty()
-                        || claim
-                            .value
+                    if value.is_empty()
+                        || value
                             .chars()
                             .any(|ch| ch == '/' || ch.is_control() || ch.is_whitespace())
                     {
@@ -145,8 +178,7 @@ impl Reader<'_> {
                             of,
                             site,
                             format!(
-                                "{what} claims lock \"{}\"; a key is one word without `/`",
-                                claim.value
+                                "{what} claims lock \"{value}\"; a key is one word without `/`"
                             ),
                         );
                         continue;
@@ -160,15 +192,14 @@ impl Reader<'_> {
                                 of,
                                 site,
                                 format!(
-                                    "{what} claims lock \"{}\" without scope=run|checkout|host",
-                                    claim.value
+                                    "{what} claims lock \"{value}\" without scope=run|checkout|host"
                                 ),
                             );
                             continue;
                         }
                     };
                     out.push(Claim::Lock {
-                        key: claim.value.clone(),
+                        key: value.to_owned(),
                         scope,
                     });
                 }

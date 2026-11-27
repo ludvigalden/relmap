@@ -167,6 +167,9 @@ pub enum Claim {
         key: String,
         scope: LockScope,
     },
+    /// No other task of the run runs beside the task: it starts once
+    /// none runs, and none starts until it has ended.
+    Exclusive,
 }
 
 impl Claim {
@@ -182,6 +185,7 @@ impl Claim {
                 }
             }
             Claim::Lock { key, scope } => format!("lock:{key}:{}", scope.as_str()),
+            Claim::Exclusive => "exclusive".to_owned(),
         }
     }
 }

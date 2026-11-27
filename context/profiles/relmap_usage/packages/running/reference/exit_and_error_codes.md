@@ -408,6 +408,7 @@ The test layer's discovery (`list cases`, `vet map`, and for a suite its engine 
 | ------------- | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | RELMAP-TST016 | error   | a suite's exclusions cover every case it holds (`vet map`)                                                                                                                   |
 | RELMAP-TST040 | error   | an action's `memory` is no size, or says more than a size and `advisory`                                                                                                     |
+| RELMAP-TST041 | error   | a `claim exclusive` is given a key or a scope, or written twice on one declaration                                                                                           |
 | RELMAP-REQ008 | error   | a request names a suite the map does not declare (exit 2)                                                                                                                    |
 | RELMAP-EXE040 | error   | a discovery could not be carried out: an enumerator's file cannot be read; an engine's command, or an action it takes a capture from, failed; or the command ran out of time |
 | RELMAP-EXE041 | error   | a suite holds no case                                                                                                                                                        |
@@ -469,6 +470,7 @@ Running suites (`reference/suite_runs.md`; each withholds the verdict, exit 3):
 | RELMAP-EXE069 | error | the teardown of the engine's environment failed, or an environment's `clean` check failed after a batch: `teardown-failed`                        |
 | RELMAP-EXE070 | error | a precondition held before a batch and not after it: `precondition-lost`                                                                          |
 | RELMAP-EXE071 | error | the run changed the work tree: `tree-modified`                                                                                                    |
+| RELMAP-EXE074 | error | a batch claimed exclusive had another task of its run beside it, by the windows the run measured: `not-alone`                                     |
 
 Load failures no registered code covers print one `relmap: <reason>`
 line (for example `relmap: git cat-file --batch failed: …`) and

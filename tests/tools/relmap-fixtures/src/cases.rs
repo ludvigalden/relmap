@@ -84,6 +84,20 @@ pub(crate) enum Expect {
         file: String,
         most: usize,
     },
+    /// Between the `start` and the `end` line of `name` in this file, no
+    /// other command that logged there was running: none started
+    /// before it and had not ended, and none started before it ended.
+    Alone {
+        file: String,
+        name: String,
+    },
+    /// `other` was running at some point between the `start` and the
+    /// `end` line of `name`: what `Alone` refuses, caught.
+    Beside {
+        file: String,
+        name: String,
+        other: String,
+    },
 }
 
 /// A command run in the composed tree before the case's own.
@@ -430,6 +444,15 @@ fn expect(expect: &kdl::Expect) -> Raw {
         E::NoFile(file) => Raw::Done(Expect::NoFile(path(&file.file))),
         E::NoFilesBelow(file) => Raw::Done(Expect::NoFilesBelow(path(&file.file))),
         E::Overlap(overlap) => Raw::Overlap(path(&overlap.file), overlap.most),
+        E::Alone(alone) => Raw::Done(Expect::Alone {
+            file: path(&alone.file),
+            name: text(&alone.name),
+        }),
+        E::Beside(beside) => Raw::Done(Expect::Beside {
+            file: path(&beside.file),
+            name: text(&beside.name),
+            other: text(&beside.other),
+        }),
     }
 }
 
@@ -467,6 +490,8 @@ fn expect_texts(expect: &mut Expect) -> Vec<&mut String> {
         Expect::JsonAt { file, pointer } => vec![file, pointer],
         Expect::Written { file, oracle } => vec![file, oracle],
         Expect::FileHolds { file, text } | Expect::FileLacks { file, text } => vec![file, text],
+        Expect::Alone { file, name } => vec![file, name],
+        Expect::Beside { file, name, other } => vec![file, name, other],
     }
 }
 
@@ -996,6 +1021,15 @@ fn placed(expect: Expect) -> Result<Expect, String> {
         },
         Expect::NoFile(file) => Expect::NoFile(after_run(&file)?),
         Expect::NoFilesBelow(file) => Expect::NoFilesBelow(after_run(&file)?),
+        Expect::Alone { file, name } => Expect::Alone {
+            file: after_run(&file)?,
+            name,
+        },
+        Expect::Beside { file, name, other } => Expect::Beside {
+            file: after_run(&file)?,
+            name,
+            other,
+        },
         other => other,
     })
 }

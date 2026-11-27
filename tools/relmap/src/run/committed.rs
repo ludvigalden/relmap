@@ -998,6 +998,7 @@ pub(crate) fn task(
         case_errors: Vec::new(),
         said: Default::default(),
         acceptances: Vec::new(),
+        alone: None,
     };
     Some((record, findings))
 }

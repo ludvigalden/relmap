@@ -315,6 +315,54 @@ pub struct TaskRecord {
     /// The acceptances of the action's findings the task judged; the
     /// error report says each. Never written.
     pub acceptances: Vec<crate::outcome::Acceptance>,
+    /// For a batch claimed exclusive, what ran around it.
+    pub alone: Option<Alone>,
+}
+
+/// What ran around a batch claimed exclusive, from the windows the run
+/// measured of every task it started: each from just before its work
+/// began to just after it ended, in milliseconds since the pass began.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Alone {
+    pub from_ms: f64,
+    pub to_ms: f64,
+    /// Of the tasks started before it, the one that ended last, and
+    /// when: no later than `from_ms` where nothing ran beside it.
+    pub before: Option<(String, f64)>,
+    /// The first task started after it, and when: no earlier than
+    /// `to_ms` where nothing ran beside it.
+    pub after: Option<(String, f64)>,
+    /// Every task whose window met its own; empty where it ran alone.
+    pub overlapped: Vec<String>,
+}
+
+impl Alone {
+    fn to_json(&self) -> String {
+        let ms = |time: f64| format!("{time:.3}");
+        let mut out = Object::bare();
+        out.raw("from_ms", &ms(self.from_ms));
+        out.raw("to_ms", &ms(self.to_ms));
+        match &self.before {
+            Some((task, ended)) => {
+                let mut before = Object::bare();
+                before.str("task", task);
+                before.raw("ended_ms", &ms(*ended));
+                out.raw("before", &before.finish());
+            }
+            None => out.raw("before", "null"),
+        }
+        match &self.after {
+            Some((task, started)) => {
+                let mut after = Object::bare();
+                after.str("task", task);
+                after.raw("started_ms", &ms(*started));
+                out.raw("after", &after.finish());
+            }
+            None => out.raw("after", "null"),
+        }
+        out.raw("overlapped", &strings(&self.overlapped));
+        out.finish()
+    }
 }
 
 impl TaskRecord {
@@ -360,6 +408,7 @@ impl TaskRecord {
             case_errors: Vec::new(),
             said: crate::records::Said::default(),
             acceptances: Vec::new(),
+            alone: None,
         }
     }
 
@@ -424,6 +473,9 @@ impl TaskRecord {
         }
         for (key, json) in self.env.iter().flat_map(|env| env.members()) {
             out.raw(key, &json);
+        }
+        if let Some(alone) = &self.alone {
+            out.raw("alone", &alone.to_json());
         }
         let mut provenance = Object::bare();
         provenance.opt_str("binary", self.provenance.binary.as_deref());

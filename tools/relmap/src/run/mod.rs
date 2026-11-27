@@ -864,6 +864,7 @@ fn files_task(
         case_errors: Vec::new(),
         said: Default::default(),
         acceptances: Vec::new(),
+        alone: None,
     };
     (record, findings)
 }

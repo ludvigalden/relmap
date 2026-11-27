@@ -1216,6 +1216,10 @@ codes! {
     /// The run changed the work tree.
     TREE_MODIFIED = "RELMAP-EXE071", "tree-modified", Error,
         "the run changed the work tree: <paths>";
+    /// A batch claimed exclusive had another task of its run running
+    /// beside it, by the windows the run measured.
+    NOT_ALONE = "RELMAP-EXE074", "not-alone", Error,
+        "<task>: claimed exclusive, and <tasks> ran beside it";
 
     // ---- what the cases found (RELMAP-EXE072, 073) -------------------------
     /// A case observed a defect in what it tests.
@@ -1353,6 +1357,11 @@ codes! {
     /// and `advisory`.
     MEMORY_SHAPE = "RELMAP-TST040", "memory-shape", Error,
         "action <action> declares <what>";
+    /// A suite's or a provider's `claim exclusive` given a key or a
+    /// scope, or written twice: it holds every other task of its own
+    /// run, and nothing narrower or wider.
+    EXCLUSIVE_SHAPE = "RELMAP-TST041", "exclusive-shape", Error,
+        "<what> claims exclusive <how>";
 }
 
 /// The exit stratum a failure ends a run in.

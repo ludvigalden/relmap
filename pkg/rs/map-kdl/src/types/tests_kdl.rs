@@ -78,6 +78,7 @@ enum_type! {
     pub enum ClaimKind {
         "memory" => Memory,
         "lock" => Lock,
+        "exclusive" => Exclusive,
     }
 }
 
@@ -216,7 +217,7 @@ object_type! {
     exhaustive;
     pub struct ResourceClaim {
         "kind" => kind: ClaimKind,
-        "value" => value: String,
+        "value" => value: ::core::option::Option<String>,
         "mode" => mode: ::core::option::Option<String>,
         "scope" => scope: ::core::option::Option<LockScope>,
     }

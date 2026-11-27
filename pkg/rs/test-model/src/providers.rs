@@ -202,6 +202,7 @@ pub fn needs<'a>(
                         });
                     }
                 }
+                Claim::Exclusive => out.exclusive_by.push(by.clone()),
             }
         }
     };

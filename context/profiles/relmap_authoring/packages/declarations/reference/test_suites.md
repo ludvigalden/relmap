@@ -65,6 +65,7 @@ share the name of the action it binds.
 | `checks required`                                                | a passed case reports at least one executed check; needs `protocol 1`                                                                                          |
 | `claim memory "SIZE" [advisory]`                                 | what one invocation needs (`512MiB`, `2GiB`), held against what the host has available; `advisory`: unchecked where the host cannot say                        |
 | `claim lock "KEY" scope=run\|checkout\|host`                     | a lock one invocation holds: among the run's tasks, the runs in this checkout, or this user's runs on the host                                                 |
+| `claim exclusive`                                                | no other task of the run runs beside one invocation: it starts once none runs, and none starts until it has ended; no key, no scope, once (`RELMAP-TST041`)    |
 
 ### Static enumerators
 
@@ -477,18 +478,18 @@ provider browser {
 }
 ```
 
-| Child                                 | Meaning                                                                                             |
-| ------------------------------------- | --------------------------------------------------------------------------------------------------- |
-| `kind capability\|environment`        | who runs the lifecycle: nobody (a probe decides readiness), or the engine inside its own invocation |
-| `about "TEXT"`                        | what the provider is                                                                                |
-| `needs PROVIDER…`                     | providers this one depends on; the chain has no circle (`RELMAP-TST009`)                            |
-| `inputs "GLOB"…`                      | files the environment is made of                                                                    |
-| `platform linux\|macos…`              | the platforms it exists on; absent, every platform                                                  |
-| `probe "PROGRAM" "ARG"… { ok CODE… }` | a read-only readiness check, run as written from the repository root; `ok` defaults to 0            |
-| `precondition { run … { ok … } }`     | a read-only check that must hold around every dependent batch                                       |
-| `clean { run … { ok … } }`            | `environment` only: a read-only check that nothing is left behind                                   |
-| `claim memory …`, `claim lock …`      | as on a suite                                                                                       |
-| `state NAME share=any\|same\|solo`    | `environment` only: a state scope cases share inside one invocation, and how                        |
+| Child                                               | Meaning                                                                                             |
+| --------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| `kind capability\|environment`                      | who runs the lifecycle: nobody (a probe decides readiness), or the engine inside its own invocation |
+| `about "TEXT"`                                      | what the provider is                                                                                |
+| `needs PROVIDER…`                                   | providers this one depends on; the chain has no circle (`RELMAP-TST009`)                            |
+| `inputs "GLOB"…`                                    | files the environment is made of                                                                    |
+| `platform linux\|macos…`                            | the platforms it exists on; absent, every platform                                                  |
+| `probe "PROGRAM" "ARG"… { ok CODE… }`               | a read-only readiness check, run as written from the repository root; `ok` defaults to 0            |
+| `precondition { run … { ok … } }`                   | a read-only check that must hold around every dependent batch                                       |
+| `clean { run … { ok … } }`                          | `environment` only: a read-only check that nothing is left behind                                   |
+| `claim memory …`, `claim lock …`, `claim exclusive` | as on a suite                                                                                       |
+| `state NAME share=any\|same\|solo`                  | `environment` only: a state scope cases share inside one invocation, and how                        |
 
 A check's command takes no placeholder. It is run as written from the
 repository root, with the environment a task without tools gets, and
@@ -516,7 +517,9 @@ What a run does with each child (usage profile,
   the batch ended. Failing, the batch is a tool error
   (`teardown-failed`), also when every case passed.
 - `claim`: counts for every batch that depends on the provider, beside
-  the suite's own.
+  the suite's own. `claim exclusive` on a provider holds the run for
+  every batch whose cases require it, and only for those: on a
+  provider a label requires, it reaches that label's cases alone.
 - `state NAME share=…`: how the cases of one batch may share the scope.
   A case carries one token per scope it touches; one without a token
   does not touch the scope. `any` constrains nothing: the engine
@@ -543,25 +546,26 @@ no test, with the reason as the first argument.
 
 ## What `vet map` refuses
 
-| Code            | Refused                                                                                                                                                                                                                                                |
-| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `RELMAP-TST001` | a suite binds an action nothing declares                                                                                                                                                                                                               |
-| `RELMAP-TST002` | a suite binds an action that is not of kind `test`                                                                                                                                                                                                     |
-| `RELMAP-TST003` | a suite binds an action that is not `on repo`: any other action's findings are filtered to the request, which would hide a failed case                                                                                                                 |
-| `RELMAP-TST004` | two suites bind one action                                                                                                                                                                                                                             |
-| `RELMAP-TST005` | `select case` or `select group`, and the action's run form has no place for the cases                                                                                                                                                                  |
-| `RELMAP-TST006` | a suite the schema admits and relmap cannot use: two enumerators, an enumerator given another's arguments, an expression that does not compile or lacks its group, cases selected with no discovery, a claim that is no size or a lock without a scope |
-| `RELMAP-TST007` | a suite that selects by `suite` and declares a `label`, an `exclude`, a `relate` with `requires`, or requires a provider with a state shared `same` or `solo`: its engine cannot tell the cases apart                                                  |
-| `RELMAP-TST008` | a provider nothing declares, named by a suite, a `relate`, a label or another provider                                                                                                                                                                 |
-| `RELMAP-TST009` | providers that need one another in a circle; the chain is named                                                                                                                                                                                        |
-| `RELMAP-TST010` | a provider relmap cannot use: a capability with a `state` or a `clean` check, a check that names a placeholder                                                                                                                                         |
-| `RELMAP-TST011` | an engine discovery without `inputs`                                                                                                                                                                                                                   |
-| `RELMAP-TST012` | a tag no facet declares                                                                                                                                                                                                                                |
-| `RELMAP-TST013` | a document under `map.local/` that configures, enables or disables a suite-bound action, or declares `untested`                                                                                                                                        |
-| `RELMAP-TST014` | a suite or a provider declared under `map.local/`                                                                                                                                                                                                      |
-| `RELMAP-TST015` | an `exercises`, `uses` or `root` written without a wildcard that names no file, directory or input                                                                                                                                                     |
-| `RELMAP-TST030` | an engine discovery whose command names a placeholder other than `{repo}`, `{relmap}`, `{scratch}` and a `{capture.ACTION.KEY}` of an action the suite's action needs                                                                                  |
-| `RELMAP-TST040` | an action's `memory` that is no size, or says more than a size and `advisory`                                                                                                                                                                          |
+| Code            | Refused                                                                                                                                                                                                                                                       |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `RELMAP-TST001` | a suite binds an action nothing declares                                                                                                                                                                                                                      |
+| `RELMAP-TST002` | a suite binds an action that is not of kind `test`                                                                                                                                                                                                            |
+| `RELMAP-TST003` | a suite binds an action that is not `on repo`: any other action's findings are filtered to the request, which would hide a failed case                                                                                                                        |
+| `RELMAP-TST004` | two suites bind one action                                                                                                                                                                                                                                    |
+| `RELMAP-TST005` | `select case` or `select group`, and the action's run form has no place for the cases                                                                                                                                                                         |
+| `RELMAP-TST006` | a suite the schema admits and relmap cannot use: two enumerators, an enumerator given another's arguments, an expression that does not compile or lacks its group, cases selected with no discovery, a claim that is no size, a lock without a key or a scope |
+| `RELMAP-TST007` | a suite that selects by `suite` and declares a `label`, an `exclude`, a `relate` with `requires`, or requires a provider with a state shared `same` or `solo`: its engine cannot tell the cases apart                                                         |
+| `RELMAP-TST008` | a provider nothing declares, named by a suite, a `relate`, a label or another provider                                                                                                                                                                        |
+| `RELMAP-TST009` | providers that need one another in a circle; the chain is named                                                                                                                                                                                               |
+| `RELMAP-TST010` | a provider relmap cannot use: a capability with a `state` or a `clean` check, a check that names a placeholder                                                                                                                                                |
+| `RELMAP-TST011` | an engine discovery without `inputs`                                                                                                                                                                                                                          |
+| `RELMAP-TST012` | a tag no facet declares                                                                                                                                                                                                                                       |
+| `RELMAP-TST013` | a document under `map.local/` that configures, enables or disables a suite-bound action, or declares `untested`                                                                                                                                               |
+| `RELMAP-TST014` | a suite or a provider declared under `map.local/`                                                                                                                                                                                                             |
+| `RELMAP-TST015` | an `exercises`, `uses` or `root` written without a wildcard that names no file, directory or input                                                                                                                                                            |
+| `RELMAP-TST030` | an engine discovery whose command names a placeholder other than `{repo}`, `{relmap}`, `{scratch}` and a `{capture.ACTION.KEY}` of an action the suite's action needs                                                                                         |
+| `RELMAP-TST040` | an action's `memory` that is no size, or says more than a size and `advisory`                                                                                                                                                                                 |
+| `RELMAP-TST041` | a suite's or a provider's `claim exclusive` given a key (a key is a lock's), given a scope (it holds its own run; only a lock reaches other runs), or written twice on one declaration                                                                        |
 
 The test layer is the same on every machine, which is why nothing of
 it lives in `map.local/`. A run verb (`check`, `fix`, `test`,

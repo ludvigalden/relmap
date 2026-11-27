@@ -1,0 +1,46 @@
+// Exclusive claims relmap refuses: one given a key, one given a scope,
+// one written twice on one suite.
+repo demo {
+    provider quiet {
+        kind capability
+        claim exclusive scope=host
+    }
+
+    action second kind=test tool=demo.sh {
+        on repo
+        inputs "cases/**"
+        run "sh" "tools/held-engine.sh" "second" "{cases}" {
+            ok 0
+            findings 1
+            parse demo.results
+        }
+    }
+
+    suite second action=demo.second {
+        root "cases"
+        discover static files "*.txt"
+        select case
+        claim exclusive
+        claim exclusive
+        whole allow
+    }
+
+    action timing kind=test tool=demo.sh {
+        on repo
+        inputs "cases/**"
+        run "sh" "tools/held-engine.sh" "timing" "{cases}" {
+            ok 0
+            findings 1
+            parse demo.results
+        }
+    }
+
+    suite timing action=demo.timing {
+        root "cases"
+        discover static files "*.txt"
+        select case
+        requires quiet
+        claim exclusive "timing"
+        whole allow
+    }
+}

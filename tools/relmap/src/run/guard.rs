@@ -129,5 +129,6 @@ pub(crate) fn verdict(root: &Path, before: &Snapshot) -> Option<TaskRecord> {
         case_errors: Vec::new(),
         said: Default::default(),
         acceptances: Vec::new(),
+        alone: None,
     })
 }

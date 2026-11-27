@@ -215,6 +215,8 @@ pub enum Cause {
     TeardownFailed,
     /// A precondition held before a batch and not after it.
     PreconditionLost,
+    /// A batch claimed exclusive had another task of its run beside it.
+    NotAlone,
     /// The run changed the work tree.
     TreeModified,
     /// The engine refused the cases it was handed.
@@ -287,6 +289,7 @@ impl Cause {
             Cause::ProviderFailed => "provider-failed",
             Cause::TeardownFailed => "teardown-failed",
             Cause::PreconditionLost => "precondition-lost",
+            Cause::NotAlone => "not-alone",
             Cause::TreeModified => "tree-modified",
             Cause::SelectionRejected => "selection-rejected",
             Cause::ProtocolViolation => "protocol-violation",

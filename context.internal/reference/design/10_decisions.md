@@ -47,6 +47,39 @@ rulings beside their designs.
   explicit owner decision to drop it.
 - Tests run deliberately: no hook runs them unless the map says so.
 
+## A batch claimed exclusive of its run
+
+Drafted for `claim exclusive` (`context/`'s `test_suites.md` and
+`suite_runs.md` state the built form), on the ask of a consumer whose
+timing case must run with nothing else of its run on the host. Each
+question took the strictest answer the scheduler can keep; the owner
+has not ruled on it yet.
+
+- **A claim, beside `memory` and `lock`.** It is what one invocation
+  needs of the run, so it sits where those do: on a suite, or on a
+  provider, where it reaches only the batches whose cases require the
+  provider. A label's `solo` keeps its meaning, a batch of its own,
+  and `--max-tools` stays a request's limit, not a declaration.
+- **Every other task of the run, not only batches.** Builds, checks,
+  prerequisites and actions bound to no suite are held as batches are;
+  a run-scoped lock on every action could not say it without
+  serialising them with each other too. The scheduler's own rule for a
+  generator compared in place carries it: the task starts once nothing
+  runs, nothing behind it in the queue starts first, and nothing
+  starts until it has ended.
+- **The run, and nothing wider.** A key would make it a lock and a
+  scope would reach other runs, which relmap can keep out only by a
+  lock both take; both are refused (`RELMAP-TST041`), as is the claim
+  written twice. A host-wide form is left for a later ruling.
+- **Measured, not assumed.** Every task's window is taken in the
+  thread that runs it, and an exclusive batch's record names the task
+  that ended last before it and the first that started after it. A
+  window another task met makes the batch a tool error
+  (`RELMAP-EXE074`): a measurement the run did not keep alone is not
+  vouched for. The scheduler gives no fixture a way to reach it; the
+  fixtures prove the window check on a planted overlap instead, in the
+  harness's `alone` and `beside` expectations.
+
 ## Rules over the names an import takes
 
 Settled for `names` in a rule's `allow` (`context/`'s

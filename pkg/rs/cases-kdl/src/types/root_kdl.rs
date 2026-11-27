@@ -281,6 +281,23 @@ object_type! {
     }
 }
 
+object_type! {
+    exhaustive;
+    pub struct Alone {
+        "file" => file: RelPath,
+        "name" => name: Text,
+    }
+}
+
+object_type! {
+    exhaustive;
+    pub struct Beside {
+        "file" => file: RelPath,
+        "name" => name: Text,
+        "other" => other: Text,
+    }
+}
+
 union_type! {
     exhaustive;
     pub enum Expect {
@@ -302,6 +319,8 @@ union_type! {
         "no-file" => NoFile(FileRef),
         "no-files-below" => NoFilesBelow(FileRef),
         "overlap" => Overlap(Overlap),
+        "alone" => Alone(Alone),
+        "beside" => Beside(Beside),
     }
 }
 
@@ -337,5 +356,7 @@ pub(crate) const TYPES: &[::kdlith_engine::TypeShape] = &[
     <Written as ::kdlith_engine::Shaped>::SHAPE,
     <FileText as ::kdlith_engine::Shaped>::SHAPE,
     <Overlap as ::kdlith_engine::Shaped>::SHAPE,
+    <Alone as ::kdlith_engine::Shaped>::SHAPE,
+    <Beside as ::kdlith_engine::Shaped>::SHAPE,
     <Expect as ::kdlith_engine::Shaped>::SHAPE,
 ];

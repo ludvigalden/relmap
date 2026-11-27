@@ -1,0 +1,23 @@
+change claim-exclusive {
+    summary "Let a suite or a provider claim its batches exclusive of their run"
+    category added
+    impact public
+    touches "context" "input:library" "pkg/rs/diagnostics" "pkg/rs/map-kdl" \
+            "pkg/rs/run-exec" "pkg/rs/run-model" "pkg/rs/test-model" "tools/relmap"
+    commit "af4e23bae2eca1401acf7cc71cd5f986da38c3be"
+    detail """
+        A suite or a provider may now say claim exclusive. A batch it reaches starts \
+        only once no other task of the run runs, and no task starts beside it until it \
+        has ended: no other batch, build, check or prerequisite, whatever --max-tools \
+        and the tasks' slots allow, so its preconditions are asked in the same window. \
+        Before, a lock kept out only the tasks that held its key, a label's solo gave \
+        a batch of its own, and only --max-tools held a whole run, so a timing case \
+        could not be declared to run with nothing else of its run. The plan shows the \
+        claim under each batch it holds. The batch's record carries alone: its window, \
+        the task that ended last before it and the first that started after it, and \
+        every task whose window met its own; one that something met is a tool error \
+        (RELMAP-EXE074, not-alone). A claim given a key or a scope, or written twice, \
+        is refused (RELMAP-TST041). A memory claim with no size and a lock with no key \
+        are refused as before, now with their own words.
+        """
+}

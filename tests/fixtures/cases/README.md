@@ -90,9 +90,11 @@ otherwise.
 | `no-file "PATH"` | nothing exists at PATH after the run |
 | `no-files-below "PATH"` | no file lies at or below PATH after the run |
 | `overlap "FILE" N` | the most `start` lines of FILE not yet followed by an `end` line, at any point, is N |
+| `alone "FILE" "NAME"` | between FILE's `start NAME` and `end NAME` lines, nothing else that logged there was running: none had started and not ended, and none started |
+| `beside "FILE" "NAME" "OTHER"` | OTHER was running at some point between FILE's `start NAME` and `end NAME` lines: what `alone` refuses, caught |
 
 The files `written`, `file-holds`, `file-lacks`, `no-file`,
-`no-files-below` and `overlap` look at lie in the composed tree, or,
+`no-files-below`, `overlap`, `alone` and `beside` look at lie in the composed tree, or,
 written `%case%/PATH`, in the case's own directory. In the words of
 `run`, `step`, `try`, `env` and in the stream and file texts, `%tree%`
 stands for the composed tree and `%case%` for the case's own directory,

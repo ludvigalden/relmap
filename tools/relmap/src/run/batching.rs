@@ -186,7 +186,7 @@ pub(crate) fn plan_members(batch: &Batch) -> Vec<(&'static str, serde_json::Valu
             .collect();
         out.push(("providers", providers.into()));
     }
-    if !needs.memory.is_empty() || !needs.locks.is_empty() {
+    if !needs.memory.is_empty() || !needs.locks.is_empty() || !needs.exclusive_by.is_empty() {
         let memory = needs.memory.iter().map(|claim| {
             json!({
                 "kind": "memory",
@@ -203,7 +203,20 @@ pub(crate) fn plan_members(batch: &Batch) -> Vec<(&'static str, serde_json::Valu
                 "by": lock.by,
             })
         });
-        out.push(("claims", memory.chain(locks).collect::<Vec<_>>().into()));
+        let exclusive = needs.exclusive_by.iter().map(|by| {
+            json!({
+                "kind": "exclusive",
+                "by": by,
+            })
+        });
+        out.push((
+            "claims",
+            memory
+                .chain(locks)
+                .chain(exclusive)
+                .collect::<Vec<_>>()
+                .into(),
+        ));
     }
     if let Some(why) = &needs.impossible {
         out.push(("impossible", why.clone().into()));
@@ -254,6 +267,11 @@ pub(crate) fn plan_lines(batch: &Batch) -> Vec<String> {
             lock.key,
             lock.scope.as_str(),
             lock.by
+        ));
+    }
+    for by in &needs.exclusive_by {
+        out.push(format!(
+            "  claims exclusive ({by}): starts once no other task of the run runs; none starts beside it until it ends"
         ));
     }
     if let Some(why) = &needs.impossible {

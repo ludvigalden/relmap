@@ -87,6 +87,109 @@ case suite-env-action-memory-shape-refused kind=relmap {
     stderr #"action demo.unit-tests declares memory "lots" is no size; write it as 512MiB or 2GiB"#
 }
 
+// ---- a batch claimed exclusive of the rest of its run -----------------
+//
+// The quiet host the timing suite requires claims the run exclusive: the
+// timing batch starts once no other task of the run runs, and none
+// starts beside it until it has ended, whatever --max-tools allows.
+case suite-env-exclusive-runs-alone kind=relmap {
+    step "stub" "cp" "variants/exclusive.kdl" "map/env.kdl"
+    run "test" "--no-evidence" "--only" "demo.unit-tests" "--only" "demo.second" "--only" \
+            "demo.timing" "--max-tools" "3"
+    exit 0
+    errors
+    alone "overlap.log" "timing"
+}
+
+// Its record says it was claimed, which task ended last before it and
+// which started first after it, and that nothing met its window.
+case suite-env-exclusive-records-what-ran-around-it kind=relmap {
+    step "stub" "cp" "variants/exclusive.kdl" "map/env.kdl"
+    run "test" "--json" "--no-evidence" "--only" "demo.unit-tests" "--only" "demo.second" \
+            "--only" "demo.timing" "--max-tools" "3"
+    exit 0
+    errors
+    alone "overlap.log" "timing"
+    stdout #"{"kind":"exclusive","by":"provider demo.quiet","checked":true}"#
+    stdout #""before":{"task":"demo.second@.","ended_ms":"#
+    stdout #""after":{"task":"demo.unit-tests@.","started_ms":"#
+    stdout #""overlapped":[]}"#
+}
+
+// A command that began before the run and never ended is beside the
+// timing batch however the run is scheduled: the window check catches
+// the planted overlap.
+case suite-env-exclusive-planted-overlap-caught kind=relmap {
+    step "stub" "write" "overlap.log" "start planted"
+    step "stub" "cp" "variants/exclusive.kdl" "map/env.kdl"
+    run "test" "--no-evidence" "--only" "demo.unit-tests" "--only" "demo.second" "--only" \
+            "demo.timing" "--max-tools" "3"
+    exit 0
+    errors
+    beside "overlap.log" "timing" "planted"
+}
+
+// A lock is what a map could say before the claim: it keeps out only the
+// tasks that hold its key, so the timing batch runs beside the others.
+case suite-env-lock-leaves-the-others-beside kind=relmap {
+    step "stub" "cp" "variants/locked-only.kdl" "map/env.kdl"
+    run "test" "--no-evidence" "--only" "demo.unit-tests" "--only" "demo.second" "--only" \
+            "demo.timing" "--max-tools" "3"
+    exit 0
+    errors
+    beside "overlap.log" "timing" "second"
+    beside "overlap.log" "timing" "unit-tests"
+}
+
+// The plan shows the claim under each batch it holds, a labelled solo
+// case's batch included.
+case suite-env-exclusive-plan kind=relmap {
+    step "stub" "cp" "variants/exclusive-suite.kdl" "map/env.kdl"
+    run "plan" "test" "--only" "demo.timing" "--with" "alone"
+    exit 0
+    errors
+    stdout "claims exclusive (suite demo.timing): starts once no other task of the run runs; none starts beside it until it ends"
+    no-file "overlap.log"
+}
+
+case suite-env-exclusive-plan-json kind=relmap {
+    step "stub" "cp" "variants/exclusive-suite.kdl" "map/env.kdl"
+    run "plan" "test" "--json" "--only" "demo.timing" "--with" "alone"
+    exit 0
+    errors
+    stdout #""claims":[{"kind":"exclusive","by":"suite demo.timing"}]"#
+}
+
+// An exclusive claim takes no key and no scope, and is written once.
+case suite-env-exclusive-shapes-refused kind=relmap {
+    step "stub" "cp" "variants/exclusive-shapes.kdl" "map/env.kdl"
+    run "vet" "map"
+    exit 1
+    errors "RELMAP-TST041" "RELMAP-TST041" "RELMAP-TST041"
+    stderr #"demo.timing claims exclusive "timing"; an exclusive claim takes no key"#
+    stderr "demo.quiet claims exclusive with a scope"
+    stderr "demo.second claims exclusive twice"
+}
+
+// A run verb does not start over one.
+case suite-env-exclusive-shape-stops-the-run kind=relmap {
+    step "stub" "cp" "variants/exclusive-shapes.kdl" "map/env.kdl"
+    run "test" "--no-evidence" "--only" "demo.second"
+    exit 2
+    errors "RELMAP-TST041" "RELMAP-TST041" "RELMAP-TST041"
+    no-file "overlap.log"
+}
+
+// A memory claim needs its size and a lock its key.
+case suite-env-claim-without-value-refused kind=relmap {
+    step "stub" "cp" "variants/claim-unvalued.kdl" "map/env.kdl"
+    run "vet" "map"
+    exit 1
+    errors "RELMAP-TST006" "RELMAP-TST006"
+    stderr "demo.second claims memory without a size"
+    stderr #"demo.second claims lock ""; a key is one word without `/`"#
+}
+
 // A task that claimed memory and was killed from outside the run: the
 // run reports it and starts nothing further that claims memory. One
 // tool at a time, so the second has not started beside the first.

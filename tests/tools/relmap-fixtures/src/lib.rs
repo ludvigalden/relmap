@@ -1005,6 +1005,29 @@ fn check_run(
                 }
                 Err(error) => problems.push(format!("cannot read {file}: {error}")),
             },
+            Expect::Alone { file, name } => match std::fs::read_to_string(placed(file)) {
+                Ok(log) => match beside(&log, name) {
+                    Ok(others) if others.is_empty() => {}
+                    Ok(others) => problems.push(format!(
+                        "{file} shows {} running beside {name}; it holds {:?}",
+                        others.join(", "),
+                        log.trim_end()
+                    )),
+                    Err(why) => problems.push(format!("{file}: {why}")),
+                },
+                Err(error) => problems.push(format!("cannot read {file}: {error}")),
+            },
+            Expect::Beside { file, name, other } => match std::fs::read_to_string(placed(file)) {
+                Ok(log) => match beside(&log, name) {
+                    Ok(others) if others.contains(other) => {}
+                    Ok(_) => problems.push(format!(
+                        "{file} shows nothing named {other} running beside {name}; it holds {:?}",
+                        log.trim_end()
+                    )),
+                    Err(why) => problems.push(format!("{file}: {why}")),
+                },
+                Err(error) => problems.push(format!("cannot read {file}: {error}")),
+            },
             Expect::NoFilesBelow(path) => {
                 if let Some(found) = first_file(&placed(path)) {
                     problems.push(format!("{} exists", found.display()));
@@ -1044,6 +1067,62 @@ fn check_run(
         problems.push(format!("stderr was: {}", stderr.trim_end()));
     }
     problems
+}
+
+/// What of a `start X` / `end X` log ran while `name` did: started and
+/// not ended when it started, or started before it ended. `name` must
+/// start once, and end.
+fn beside(log: &str, name: &str) -> Result<Vec<String>, String> {
+    let mut live: Vec<&str> = Vec::new();
+    let mut within = false;
+    let (mut started, mut ended) = (false, false);
+    let mut out: Vec<String> = Vec::new();
+    let note = |other: &str, out: &mut Vec<String>| {
+        if !out.iter().any(|seen| seen == other) {
+            out.push(other.to_owned());
+        }
+    };
+    for line in log.lines() {
+        let (verb, who) = line.split_once(' ').unwrap_or((line, ""));
+        match verb {
+            "start" if who == name => {
+                if started {
+                    return Err(format!("{name} starts more than once"));
+                }
+                started = true;
+                within = true;
+                for other in &live {
+                    note(other, &mut out);
+                }
+            }
+            "end" if who == name => {
+                if !within {
+                    return Err(format!("{name} ends without having started"));
+                }
+                within = false;
+                ended = true;
+            }
+            "start" => {
+                if within {
+                    note(who, &mut out);
+                }
+                live.push(who);
+            }
+            "end" => {
+                if let Some(at) = live.iter().position(|other| *other == who) {
+                    live.remove(at);
+                }
+            }
+            _ => {}
+        }
+    }
+    if !started {
+        return Err(format!("{name} never starts"));
+    }
+    if !ended {
+        return Err(format!("{name} never ends"));
+    }
+    Ok(out)
 }
 
 /// The first file at or below `path`, if any.

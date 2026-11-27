@@ -50,6 +50,7 @@ impl Vet<'_> {
                 ShapeOf::Provider => &diagnostics::TEST_PROVIDER_SHAPE,
                 ShapeOf::DiscoverInputs => &diagnostics::DISCOVER_INPUTS_EMPTY,
                 ShapeOf::DiscoverPlaceholder => &diagnostics::DISCOVER_PLACEHOLDER,
+                ShapeOf::Exclusive => &diagnostics::EXCLUSIVE_SHAPE,
             };
             self.report(code, shape.message.clone(), &shape.site);
         }

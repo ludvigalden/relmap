@@ -8,14 +8,14 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::{self, Sender};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::thread::Scope;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use run_model::gate::{GateState, Narrowing};
 use run_model::model::Decls;
 use run_model::model::{FormName, Ref};
 use run_model::outcome::{self, TaskResult};
 use run_model::plan::{self, Role, Task};
-use run_model::record::{BlockedMember, Finding, TaskRecord};
+use run_model::record::{Alone, BlockedMember, Finding, TaskRecord};
 use run_model::status::{Cause, SkipReason, TaskStatus};
 use tool_store::Store;
 
@@ -116,6 +116,26 @@ struct Pass<'a, 'c> {
     /// running that claim memory started; `None` while none runs, or
     /// where the host does not say.
     memory_base: Option<u64>,
+    /// When the pass began: what each task's window is measured from.
+    origin: Instant,
+    /// When each task that was started ran, in the order they ended; a
+    /// task started again after its gate failed has one per run.
+    windows: Vec<Window>,
+}
+
+/// From when to when one task ran, measured from the pass's start in
+/// the thread that ran it: before the scheduler hears of its start, and
+/// before it hears of its end.
+#[derive(Clone, Copy)]
+struct Window {
+    at: usize,
+    from: Duration,
+    to: Duration,
+}
+
+/// The milliseconds of a time since the pass began.
+fn millis(time: Duration) -> f64 {
+    time.as_secs_f64() * 1000.0
 }
 
 fn judged(result: &TaskResult) -> bool {
@@ -276,10 +296,51 @@ impl Pass<'_, '_> {
     }
 
     /// A task nothing may run beside: a generator compared in place
-    /// mutates the tree while it runs.
+    /// mutates the tree while it runs; a batch claimed exclusive asks
+    /// for it. It starts once nothing runs, and holds what queues after.
     fn solo(&self, at: usize) -> bool {
         let task = &self.tasks[at];
-        task.mode == plan::Mode::Drift && !exec::drifts_in_copy(self.cx.decls, task)
+        (task.mode == plan::Mode::Drift && !exec::drifts_in_copy(self.cx.decls, task))
+            || self.exclusive(at)
+    }
+
+    /// A batch its suite or a provider it depends on claims exclusive.
+    fn exclusive(&self, at: usize) -> bool {
+        self.tasks[at]
+            .batch
+            .as_ref()
+            .is_some_and(|batch| !batch.needs.exclusive_by.is_empty())
+    }
+
+    /// What the windows of the pass say of an exclusive task's last run:
+    /// the task that ended last of those started before it, the first
+    /// started after it, and every one whose window met its own.
+    fn alone(&self, at: usize) -> Option<Alone> {
+        let own = self.windows.iter().rev().find(|window| window.at == at)?;
+        let others = || self.windows.iter().filter(|window| window.at != at);
+        let id = |window: &Window| self.tasks[window.at].id.clone();
+        let before = others()
+            .filter(|window| window.from <= own.from)
+            .max_by_key(|window| window.to)
+            .map(|window| (id(window), millis(window.to)));
+        let after = others()
+            .filter(|window| window.from > own.from)
+            .min_by_key(|window| window.from)
+            .map(|window| (id(window), millis(window.from)));
+        let mut overlapped: Vec<String> = Vec::new();
+        for window in others().filter(|window| window.from < own.to && window.to > own.from) {
+            let task = id(window);
+            if !overlapped.contains(&task) {
+                overlapped.push(task);
+            }
+        }
+        Some(Alone {
+            from_ms: millis(own.from),
+            to_ms: millis(own.to),
+            before,
+            after,
+            overlapped,
+        })
     }
 
     fn weight(&self, at: usize) -> u32 {
@@ -330,7 +391,7 @@ impl Pass<'_, '_> {
         &mut self,
         scope: &'scope Scope<'scope, '_>,
         at: usize,
-        report: &Sender<(usize, Finished)>,
+        report: &Sender<(usize, Finished, Window)>,
     ) -> Live
     where
         Self: 'scope,
@@ -367,7 +428,9 @@ impl Pass<'_, '_> {
             .earlier
             .as_ref()
             .and_then(|earlier| earlier.take(&task));
+        let origin = self.origin;
         scope.spawn(move || {
+            let from = origin.elapsed();
             let finished = earlier.unwrap_or_else(|| {
                 catch_unwind(AssertUnwindSafe(|| {
                     exec::execute(cx, &task, &guards, &cancel)
@@ -384,7 +447,12 @@ impl Pass<'_, '_> {
                     }
                 })
             });
-            let _ = report.send((at, finished));
+            let window = Window {
+                at,
+                from,
+                to: origin.elapsed(),
+            };
+            let _ = report.send((at, finished, window));
         });
         live
     }
@@ -447,7 +515,7 @@ impl Pass<'_, '_> {
     fn run(&mut self) {
         let mut queue: Vec<usize> = Vec::new();
         let mut running: BTreeMap<usize, Live> = BTreeMap::new();
-        let (report, reports) = mpsc::channel::<(usize, Finished)>();
+        let (report, reports) = mpsc::channel::<(usize, Finished, Window)>();
         std::thread::scope(|scope| {
             loop {
                 if !signals::interrupted() {
@@ -481,9 +549,10 @@ impl Pass<'_, '_> {
                     }
                     continue;
                 }
-                if let Ok((at, finished)) = reports.recv_timeout(Duration::from_millis(50))
+                if let Ok((at, finished, window)) = reports.recv_timeout(Duration::from_millis(50))
                     && let Some(live) = running.remove(&at)
                 {
+                    self.windows.push(window);
                     if !running.values().any(|other| other.memory.is_some()) {
                         self.memory_base = None;
                     }
@@ -517,6 +586,8 @@ pub(crate) fn run_pass(cx: &Cx<'_>, tasks: Vec<Task>) -> PassOutput {
         deferred: vec![Vec::new(); count],
         started: vec![false; count],
         memory_base: None,
+        origin: Instant::now(),
+        windows: Vec::new(),
     };
     let positions = |ids: &[String]| -> Vec<usize> {
         ids.iter()
@@ -539,6 +610,44 @@ pub(crate) fn run_pass(cx: &Cx<'_>, tasks: Vec<Task>) -> PassOutput {
         .map(|task| task.role != Role::Prerequisite)
         .collect();
     pass.run();
+    // An exclusive batch's record says what ran around it, and one that
+    // something ran beside cannot vouch for its cases.
+    for at in 0..count {
+        if !pass.exclusive(at) {
+            continue;
+        }
+        let Some(alone) = pass.alone(at) else {
+            continue;
+        };
+        let Some(finished) = pass.done[at].as_mut() else {
+            continue;
+        };
+        if !alone.overlapped.is_empty() {
+            let detail = format!(
+                "claimed exclusive, and {} ran beside it",
+                alone.overlapped.join(", ")
+            );
+            finished
+                .record
+                .case_errors
+                .push((Cause::NotAlone, detail.clone()));
+            if finished.result.status != TaskStatus::Error {
+                let previous = std::mem::replace(
+                    &mut finished.result,
+                    TaskResult::new(String::new()).fail(Cause::NotAlone, detail),
+                );
+                finished.result.findings = previous.findings;
+                finished.result.all_findings = previous.all_findings;
+                finished.result.tests = previous.tests;
+                finished.result.partial = previous.partial;
+                finished.result.failure = previous.failure;
+                let blocked = std::mem::take(&mut finished.record.blocked);
+                finished.record.settle(&finished.result);
+                finished.record.blocked = blocked;
+            }
+        }
+        finished.record.alone = Some(alone);
+    }
     let interrupted = signals::interrupted();
     let mut output = PassOutput {
         records: Vec::new(),
