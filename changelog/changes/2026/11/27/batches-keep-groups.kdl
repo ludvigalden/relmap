@@ -1,0 +1,17 @@
+change batches-keep-groups {
+    summary "Batch the cases of one group together under select case"
+    category changed
+    impact public
+    touches "context" "pkg/rs/test-model"
+    commit "959fd72ebdc827f713096a908ee91db60a9c4fe2"
+    detail """
+        A select case suite's cases were cut into batches of at most max in id order, \
+        so cases that share an engine's set-up, such as a world the engine builds once \
+        per batch, landed in several batches and the set-up was made in each. Where an \
+        engine's listing gives a case its optional group, the cases of a batch key are \
+        now cut in the order of their group, then of their id: the cases of one group \
+        share a batch as far as max allows. Cases without a group keep the order they \
+        had. Which cases are selected does not change, nor the order a batch lists its \
+        cases in; batches can hold other cases than before, and their numbers follow.
+        """
+}
