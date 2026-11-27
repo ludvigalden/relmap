@@ -1,6 +1,6 @@
 change plan-lookups-once {
     summary "Compile each path pattern once and ask the tree about a path once"
-    category changed
+    category performance
     impact public
     touches "pkg/rs/run-model"
     commit "1c35152b0d31281767ac7fd7e4084419a76540ad"
