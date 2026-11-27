@@ -86,8 +86,8 @@ struct Live {
     keys: Vec<String>,
     writer: bool,
     solo: bool,
-    /// The task claims memory: no other that does runs beside it.
-    memory: bool,
+    /// The memory the task claims, in bytes; `None` when it claims none.
+    memory: Option<u64>,
 }
 
 struct Pass<'a, 'c> {
@@ -112,6 +112,10 @@ struct Pass<'a, 'c> {
     deferred: Vec<Vec<usize>>,
     /// Queued or running.
     started: Vec<bool>,
+    /// What the host had available when the first of the tasks now
+    /// running that claim memory started; `None` while none runs, or
+    /// where the host does not say.
+    memory_base: Option<u64>,
 }
 
 fn judged(result: &TaskResult) -> bool {
@@ -300,10 +304,26 @@ impl Pass<'_, '_> {
             && !(task.writer
                 && (running.values().any(|live| live.writer)
                     || earlier.iter().any(|other| self.tasks[*other].writer)))
-            // What the host has available is read when a task that
-            // claims memory starts, so no two of them run at once.
-            && (!running.values().any(|live| live.memory)
-                || crate::providers::memory(self.cx, task).is_empty())
+            && self.memory_fits(task, running)
+    }
+
+    /// Whether a task that claims memory may start beside those running:
+    /// alone always; beside others while every claim fits what the host
+    /// had when the first started and its own fits what it has now.
+    fn memory_fits(&self, task: &Task, running: &BTreeMap<usize, Live>) -> bool {
+        let Some(claim) = crate::providers::claimed(self.cx, task) else {
+            return true;
+        };
+        let mut held = running.values().filter_map(|live| live.memory).peekable();
+        if held.peek().is_none() {
+            return true;
+        }
+        let held = held.fold(0u64, u64::saturating_add);
+        let (Some(base), Some(now)) = (self.memory_base, crate::providers::available(self.cx))
+        else {
+            return false;
+        };
+        held.saturating_add(claim) <= base && claim <= now
     }
 
     fn start<'scope>(
@@ -335,7 +355,7 @@ impl Pass<'_, '_> {
             keys: task.exclusive.clone(),
             writer: task.writer,
             solo: self.solo(at),
-            memory: !crate::providers::memory(self.cx, &task).is_empty(),
+            memory: crate::providers::claimed(self.cx, &task),
         };
         let cancel = Arc::clone(&live.cancel);
         let report = report.clone();
@@ -442,6 +462,11 @@ impl Pass<'_, '_> {
                         } else if self.fits(at, &queue[..at_queue], &running) {
                             queue.remove(at_queue);
                             let live = self.start(scope, at, &report);
+                            if live.memory.is_some()
+                                && !running.values().any(|other| other.memory.is_some())
+                            {
+                                self.memory_base = crate::providers::available(self.cx);
+                            }
                             running.insert(at, live);
                             let used: u32 = running.values().map(|live| live.weight).sum();
                             self.peak = self.peak.max(used);
@@ -459,6 +484,9 @@ impl Pass<'_, '_> {
                 if let Ok((at, finished)) = reports.recv_timeout(Duration::from_millis(50))
                     && let Some(live) = running.remove(&at)
                 {
+                    if !running.values().any(|other| other.memory.is_some()) {
+                        self.memory_base = None;
+                    }
                     self.settle(at, finished, live.cancel.is_set(), &mut queue, &running);
                 }
             }
@@ -488,6 +516,7 @@ pub(crate) fn run_pass(cx: &Cx<'_>, tasks: Vec<Task>) -> PassOutput {
         admitted: vec![false; count],
         deferred: vec![Vec::new(); count],
         started: vec![false; count],
+        memory_base: None,
     };
     let positions = |ids: &[String]| -> Vec<usize> {
         ids.iter()
