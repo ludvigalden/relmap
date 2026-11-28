@@ -1,0 +1,15 @@
+change written-records-formatted {
+    summary "Write rewrite records and drafts in the layout core.kdl-format checks"
+    category fixed
+    impact public
+    touches "context" "tests/tools/relmap-fixtures" "tools/relmap"
+    commit "3fdabb42872e1f65a9cea52b19fa32b6934f6c9f"
+    detail """
+        The post-rewrite hook staged its rewrite record with each replace pair on one \
+        line, past the width core.kdl-format allows, so committing the record as the \
+        changelog procedure says was refused by the pre-commit hook until relmap fix \
+        had run. The hook, rewrites add, changes draft --write and files adopt --write \
+        now run the format actions that select what they wrote, the fix forms relmap \
+        fix runs, before they report or stage it, so the record commits as written.
+        """
+}
