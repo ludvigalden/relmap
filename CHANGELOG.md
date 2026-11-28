@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.9.0 (2026-11-28)
+
+Exclusive batch claims; filter, pin, tool fixes
+
+A suite or a provider can claim its batches exclusive of their run, a whole-deny
+suite is judged by the cases its filters leave, a map whose relmap pin is unmet
+still reads, and the gofumpt and hadolint recipes install again.
+
+### Added
+
+- Let a suite or a provider claim its batches exclusive of their run
+
+### Fixed
+
+- Judge a whole-deny suite by the cases --tag and --covers leave it
+- Read a map whose pinned relmap cannot be had, saying how to meet the pin
+- End quietly when the reader of stdout closes it early
+- Write rewrite records and drafts in the layout core.kdl-format checks
+- Check gofumpt 0.12.0 against digests the Go library writes
+- Read the hadolint digest from the release's combined checksum file
+
 ## 0.8.1 (2026-11-27)
 
 Memory claims side by side; faster shims, plans
@@ -42,12 +63,6 @@ a root whose map does not read runs the next tool on PATH.
 
 Served and built tools, accepts, newest pins
 
-A program is served the checked tools its library carries, a tool can be built
-fresh in the checkout, findings are accepted in a file bound to its digest,
-every library pin moves to its newest release, and 46 fixes land.
-
-### Added
-
 - Accept an action's findings in a file bound to its SHA-256
 - benches/, __tests__/ and Deno's test.ts are committed test code
 - Key a recipe by a unit's closure and check what its build read
@@ -58,9 +73,6 @@ every library pin moves to its newest release, and 46 fixes land.
 - Resolve a stack's bindings by the aliases a unit declares
 - Serve a program the checked tools its carried library declares
 - Take webprobe's browsers from the store with the webprobe library
-
-### Changed
-
 - A shim keeps the caller's cache variables, build flags and module paths
 - Check served files by their inode and times, and verify whole copies
 - Fail a tool whose map-written pin sources yield no version
@@ -68,9 +80,6 @@ every library pin moves to its newest release, and 46 fixes land.
 - Resolve a map's range pin to the newest version the store holds
 - Run every format check fresh unless --remember-format asks
 - Share a map's download-only tool entries by their downloads' digests
-
-### Fixed
-
 - A fn after a gated use or under not(all(test, ...)) is no test code
 - Build each work project in a cache directory of its own
 - Cloud Run deploy no longer refuses its own arguments
@@ -267,6 +276,6 @@ First pinnable relmap release
 - Build from a committed lockfile and a pinned toolchain
 - Run relmap check and the fixture suite on every change
 
-## 0.1.0 (2026-11-16)
+## Older releases
 
-Baseline of the first relmap development line
+- 0.1.0 (2026-11-16): Baseline of the first relmap development line

@@ -1,0 +1,92 @@
+{
+  "artifacts": [
+    "relmap-archive"
+  ],
+  "bump": "minor",
+  "changes": [
+    {
+      "commits": [
+        "af4e23bae2eca1401acf7cc71cd5f986da38c3be"
+      ],
+      "id": "claim-exclusive",
+      "via": [
+        "tools/relmap"
+      ]
+    },
+    {
+      "commits": [
+        "9139517905fc9e623a9f93942f0c5393555794be"
+      ],
+      "id": "gofumpt-pinned-digests",
+      "via": [
+        "input:library",
+        "data",
+        "tools/relmap"
+      ]
+    },
+    {
+      "commits": [
+        "195048e84f00a1fe8d4812af3c6bdeaa38f32602"
+      ],
+      "id": "hadolint-combined-checksums",
+      "via": [
+        "input:library",
+        "data",
+        "tools/relmap"
+      ]
+    },
+    {
+      "commits": [
+        "56a383717e42d89223f16564068e27f5570c992d"
+      ],
+      "id": "stdout-closed-early",
+      "via": [
+        "tools/relmap"
+      ]
+    },
+    {
+      "commits": [
+        "2463d92cc415b16161f83d1618346d2ddb3fcac3"
+      ],
+      "id": "tag-narrows-whole-deny",
+      "via": [
+        "pkg/rs/diagnostics",
+        "build",
+        "tools/relmap"
+      ]
+    },
+    {
+      "commits": [
+        "723e57639600342e9304f9d905c36dd98c27c2d0"
+      ],
+      "id": "unmet-relmap-pin-reads",
+      "via": [
+        "tools/relmap"
+      ]
+    },
+    {
+      "commits": [
+        "3fdabb42872e1f65a9cea52b19fa32b6934f6c9f"
+      ],
+      "id": "written-records-formatted",
+      "via": [
+        "tools/relmap"
+      ]
+    }
+  ],
+  "channel": "stable",
+  "component": "tools-relmap",
+  "heads": [
+    "3fdabb42872e1f65a9cea52b19fa32b6934f6c9f"
+  ],
+  "id": "relmap",
+  "identity": "blake3:056ad15c749eb7c9c8acc7159e8237e78cd2c242d3a6450af45d6301bab6af86",
+  "line": "relmap",
+  "path": "tools/relmap",
+  "promotes": null,
+  "reason": "affected",
+  "rebuilt_at": "3fdabb42872e1f65a9cea52b19fa32b6934f6c9f",
+  "release": "changelog/releases/2026/11/28/relmap-0.9.0.kdl",
+  "schema": 1,
+  "version": "0.9.0"
+}

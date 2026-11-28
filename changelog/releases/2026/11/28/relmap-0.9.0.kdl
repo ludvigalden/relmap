@@ -1,0 +1,30 @@
+release relmap version="0.9.0" channel=stable {
+    summary "Exclusive batch claims; filter, pin, tool fixes"
+    paragraph """
+        A suite or a provider can claim its batches exclusive of their run, a \
+        whole-deny suite is judged by the cases its filters leave, a map whose relmap \
+        pin is unmet still reads, and the gofumpt and hadolint recipes install again.
+        """
+    includes claim-exclusive gofumpt-pinned-digests hadolint-combined-checksums \
+            stdout-closed-early tag-narrows-whole-deny unmet-relmap-pin-reads \
+            written-records-formatted
+    section added {
+        item "Let a suite or a provider claim its batches exclusive of their run" \
+                covers=claim-exclusive
+    }
+    section fixed {
+        item "Judge a whole-deny suite by the cases --tag and --covers leave it" \
+                covers=tag-narrows-whole-deny
+        item "Read a map whose pinned relmap cannot be had, saying how to meet the pin" \
+                covers=unmet-relmap-pin-reads
+        item "End quietly when the reader of stdout closes it early" \
+                covers=stdout-closed-early
+        item "Write rewrite records and drafts in the layout core.kdl-format checks" \
+                covers=written-records-formatted
+        item "Check gofumpt 0.12.0 against digests the Go library writes" \
+                covers=gofumpt-pinned-digests
+        item "Read the hadolint digest from the release's combined checksum file" \
+                covers=hadolint-combined-checksums
+    }
+    sealed at="af42b6253fb3700845f772f956d2c23f73e968d7"
+}
