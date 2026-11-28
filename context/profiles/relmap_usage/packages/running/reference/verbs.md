@@ -347,8 +347,9 @@ other verb reads the changelog until it is written. The slug is
 `draft-<last path segment of the first unit>-<first eight digits of
 the oldest commit>`, to be renamed together with the file. Without
 `--write` each draft is printed under a `draft <path>` line; with it
-the files are written (`wrote <path>`), and a path that exists is
-refused before anything is written. A commit a record names already is
+the files are written (`wrote <path>`), laid out by the format
+actions that select them, and a path that exists is refused before
+anything is written. A commit a record names already is
 not drafted again: adding a later commit to a change is an edit of its
 record, followed by `changes place`.
 

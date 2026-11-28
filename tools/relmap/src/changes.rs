@@ -89,7 +89,7 @@ pub(crate) fn draft(session: &Session<'_>, args: &DraftArgs) -> Exit {
             .or_default()
             .push(row);
     }
-    let drafts: Vec<Draft> = groups
+    let mut drafts: Vec<Draft> = groups
         .iter()
         .map(|(units, rows)| drafted(units, rows, &|touch| mapped.claims(touch)))
         .collect();
@@ -113,6 +113,18 @@ pub(crate) fn draft(session: &Session<'_>, args: &DraftArgs) -> Exit {
                 return Exit::Findings;
             }
             written += 1;
+        }
+        // Laid out by the formatter `relmap check` holds them to, so a
+        // draft commits as written once its summary is.
+        let paths: Vec<String> = drafts.iter().map(|draft| draft.path.clone()).collect();
+        if !paths.is_empty() {
+            crate::run::format_written(root, &paths, "changes draft");
+        }
+        // What is reported is the text as it lies on disk.
+        for draft in &mut drafts {
+            if let Ok(text) = std::fs::read_to_string(root.join(&draft.path)) {
+                draft.text = text;
+            }
         }
     }
     let shallow = read.shallow.as_ref();

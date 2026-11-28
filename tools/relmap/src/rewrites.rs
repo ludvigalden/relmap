@@ -235,6 +235,9 @@ pub(crate) fn add(session: &Session<'_>, args: &AddArgs) -> Exit {
     let file = format!("{REWRITES}/{}/{}.kdl", day.replace('-', "/"), args.name);
     match write(root, &file, &text) {
         Ok(()) => {
+            // Laid out by the formatter `relmap check` holds it to, so
+            // the record commits as written.
+            crate::run::format_written(root, std::slice::from_ref(&file), "rewrites add");
             outln!("wrote {file} mode={mode} replaced={replaced}");
             Exit::Clean
         }

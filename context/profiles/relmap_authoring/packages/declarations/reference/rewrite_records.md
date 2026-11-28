@@ -12,6 +12,11 @@ from known pairs; both hold replace pairs only. A `fallback` record
 re-points every unresolved ref of the changes it names and holds
 exactly one fallback.
 
+The hook and `relmap rewrites add` lay out each record they write with
+the format actions that select it (`core.kdl-format` for a map that
+imports the core library), the fix forms `relmap fix` runs, so the
+record passes the pre-commit format check as written.
+
 ```kdl
 rewrite widget-amend mode=manual {
     reason "the widget commit was amended before the changelog commit"

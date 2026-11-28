@@ -1123,6 +1123,9 @@ fn record_rewrites(run: &mut Run) -> Step {
         eprintln!("relmap: cannot write {file}: {error}");
         return Step::Stop(Exit::Findings);
     }
+    // Laid out by the formatter the pre-commit check holds it to, so
+    // the record commits as written.
+    crate::run::format_written(&run.root, std::slice::from_ref(&file), "hook post-rewrite");
     outln!("wrote {file} pairs={}", pairs.len());
     run.touched.push(file);
     // The new record changes what the changelog resolves to.
