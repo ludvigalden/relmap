@@ -25,7 +25,7 @@ pub(crate) use tools::input_findings;
 pub(crate) use work::arguments as work_arguments;
 
 use std::collections::BTreeSet;
-use std::io::Write as _;
+use std::io::Write;
 use std::path::{Path, PathBuf};
 
 use diagnostics::Level;
@@ -869,9 +869,13 @@ fn files_task(
     (record, findings)
 }
 
-/// Lays out what `relmap files` wrote whole: the format actions that
-/// select those paths today run their fix form over them.
-pub(crate) fn format_written(root: &Path, paths: &[String]) {
+/// Lays out the files a relmap verb wrote whole (`paths`, from the
+/// root), so that they read as the checks require: the format actions
+/// that select those paths today run their fix form over them, the
+/// same forms `relmap fix` runs. `who` names the verb in the one line
+/// said when anything is formatted. What the run reports goes to
+/// standard error, so a verb's own output stays its own.
+pub(crate) fn format_written(root: &Path, paths: &[String], who: &str) {
     // A path no format action selects is not formatted, and fails
     // nothing.
     let options = Options {
@@ -900,8 +904,17 @@ pub(crate) fn format_written(root: &Path, paths: &[String]) {
     if plan.tasks.is_empty() {
         return;
     }
-    eprintln!("files: formatting what was written whole");
-    let _ = execute(&world, &options, &request, scope, &BTreeSet::new());
+    eprintln!("{who}: formatting what was written");
+    let Ok(store) = world.store(&options) else {
+        return;
+    };
+    let mut planned = plan_request(&world, &options, &request, scope);
+    let gathered = commits::gather(&world.root, &world.decls, &options);
+    gathered.apply(&mut planned);
+    let stderr = std::io::stderr();
+    let mut err = stderr.lock();
+    let mut out = std::io::stderr();
+    let _ = execute_planned_to(&world, &options, &store, &planned, &mut out, &mut err);
 }
 
 /// Why an interactive action cannot have the terminal here, if it
@@ -940,6 +953,25 @@ pub(crate) fn execute(
 
 /// Run the plan of a request already made.
 fn execute_planned(world: &World, options: &Options, store: &Store, planned: &PlanRequest) -> Exit {
+    let stdout = std::io::stdout();
+    let stderr = std::io::stderr();
+    let mut out = stdout.lock();
+    let mut err = stderr.lock();
+    let exit = execute_planned_to(world, options, store, planned, &mut out, &mut err);
+    let _ = out.flush();
+    exit
+}
+
+/// Run the plan of a request already made, its report written to `out`
+/// and its diagnostics to `err`.
+fn execute_planned_to(
+    world: &World,
+    options: &Options,
+    store: &Store,
+    planned: &PlanRequest,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+) -> Exit {
     let index = world.index();
     let mut plan = run_model::plan::plan(&world.decls, &index, planned);
     if options.prelude_only {
@@ -974,11 +1006,7 @@ fn execute_planned(world: &World, options: &Options, store: &Store, planned: &Pl
         repo_root: &world.root,
         options,
     };
-    let stdout = std::io::stdout();
-    let stderr = std::io::stderr();
-    let mut out = stdout.lock();
-    let mut err = stderr.lock();
-    let outcome = run_exec::run(&session, &plan, &mut out, &mut err);
+    let outcome = run_exec::run(&session, &plan, out, err);
     let _ = out.flush();
     Exit::from_code(outcome.exit())
 }

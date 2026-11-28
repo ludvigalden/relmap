@@ -172,3 +172,44 @@ case shallow-changes-place kind=relmap {
     stdout "changes place misfiled=0 moved=0 refused=0"
     stderr "relmap: this checkout is shallow (2 commits)"
 }
+
+// The records relmap writes are laid out by the formatter the checks
+// hold them to, so each commits as written: the post-rewrite hook's
+// record and `rewrites add`'s, whose `replace` lines run past the
+// width, and a draft. The map imports the core library's actions in
+// place of its profile alone, so core.kdl-format checks the records;
+// each case formats with the real kdlith, then checks what was written.
+case post-rewrite-record-is-formatted kind=relmap {
+    in-history
+    env "KDLITH_BIN" "%kdlith%"
+    step "stub" "subst" "map/repo.kdl" "profiles/core/profile.kdl" "profiles/core/tools.kdl"
+    step "sh" "-c" "printf '%s %s\\n' c0ffee0000000000000000000000000000000002 c0ffee0000000000000000000000000000000030 | relmap hook run post-rewrite rebase"
+    // tern's three rewrite records and the one the hook wrote.
+    run "check" "--only" "core.kdl-format" "changelog/rewrites"
+    exit 0
+    errors
+    stderr "core.kdl-format@.  check clean          4 "
+}
+
+case rewrites-add-record-is-formatted kind=relmap {
+    in-history
+    env "KDLITH_BIN" "%kdlith%"
+    step "stub" "subst" "map/repo.kdl" "profiles/core/profile.kdl" "profiles/core/tools.kdl"
+    step "relmap" "rewrites" "add" "lost-commit" "--replace" "dead000000000000000000000000000000000001=HEAD" "--committed" "dead000000000000000000000000000000000001=2026-10-20T08:00:00Z" "--reason" "the commit was lost in a rebase onto main, which recreated it under a new hash, so its pair is recorded by hand"
+    run "check" "--only" "core.kdl-format" "changelog/rewrites/2026/10/21/lost-commit.kdl"
+    exit 0
+    errors
+    stderr "core.kdl-format@.  check clean          1 "
+}
+
+case changes-draft-write-is-formatted kind=relmap {
+    layer "changes/branch"
+    in-history "beef000000000000000000000000000000000005"
+    env "KDLITH_BIN" "%kdlith%"
+    step "stub" "subst" "map/repo.kdl" "profiles/core/profile.kdl" "profiles/core/tools.kdl"
+    step "relmap" "changes" "draft" "--base" "main" "--write"
+    run "check" "--only" "core.kdl-format" "changelog/changes/2026/10"
+    exit 0
+    errors
+    stderr "core.kdl-format@.  check clean"
+}

@@ -100,7 +100,10 @@ written `%case%/PATH`, in the case's own directory. In the words of
 stands for the composed tree and `%case%` for the case's own directory,
 which holds the tree, the case's home and its temporary files, and
 `%platform%` for the host's platform as the tool store names it
-(`linux-x64-gnu`, `macos-arm64`).
+(`linux-x64-gnu`, `macos-arm64`). In the words of `run`, `step`, `try`
+and `env`, `%kdlith%` stands for the kdlith binary `--kdlith` names, so
+a relmap case can format with the real formatter (`env "KDLITH_BIN"
+"%kdlith%"`); without `--kdlith` it stays unspelled.
 
 A case needs at least one expectation. Expected document counts are the
 number of `.kdl` files under the family directory of the composed tree.

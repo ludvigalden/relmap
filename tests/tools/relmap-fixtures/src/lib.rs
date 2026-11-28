@@ -586,13 +586,20 @@ fn run_checks(
         }]);
     }
     let case_dir = root.case_dir(index);
-    // What `%tree%` and `%case%` stand for in a case's words. In a
-    // materialised history a fixture hash stands for its real commit, as
-    // it does in the changelog's documents.
+    // The kdlith binary the harness was given, for a relmap case whose
+    // map formats with the real formatter.
+    let kdlith = options.kdlith.as_ref().map_or_else(
+        || "%kdlith%".to_owned(),
+        |path| path.to_string_lossy().into_owned(),
+    );
+    // What `%tree%`, `%case%` and `%kdlith%` stand for in a case's words.
+    // In a materialised history a fixture hash stands for its real
+    // commit, as it does in the changelog's documents.
     let spelled = |word: &str| -> String {
         let word = word
             .replace("%tree%", &dir.to_string_lossy())
             .replace("%case%", &case_dir.to_string_lossy())
+            .replace("%kdlith%", &kdlith)
             .replace("%platform%", host_platform());
         match &history {
             Some(map) => translate::into_word(&word, map),

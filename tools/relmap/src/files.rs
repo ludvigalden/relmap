@@ -1173,7 +1173,7 @@ pub(crate) fn run(args: Args) -> Exit {
         })
         .collect();
     if !rendered.is_empty() {
-        crate::run::format_written(&root, &rendered);
+        crate::run::format_written(&root, &rendered, "files");
     }
     for problem in &found {
         eprintln!("{}", problem.render());
@@ -2062,6 +2062,7 @@ pub(crate) fn adopt(root: Option<PathBuf>, path: &str, write: Option<PathBuf>) -
                             }
                             return Exit::Findings;
                         }
+                        format_adopted(&root, &document);
                         outln!("wrote {shown}");
                         eprintln!(
                             "note: {} is adopted; relmap files writes it from the declarations",
@@ -2092,6 +2093,7 @@ pub(crate) fn adopt(root: Option<PathBuf>, path: &str, write: Option<PathBuf>) -
                         again_item.is_some_and(|other| other.status == Status::Current)
                     };
                     if current {
+                        format_adopted(&root, &document);
                         outln!("wrote {shown}");
                         Exit::Clean
                     } else {
@@ -2118,6 +2120,15 @@ pub(crate) fn adopt(root: Option<PathBuf>, path: &str, write: Option<PathBuf>) -
                 }
             }
         }
+    }
+}
+
+/// Lays out the map document an adoption wrote its block into, by the
+/// formatter `relmap check` holds it to.
+fn format_adopted(root: &Path, document: &Path) {
+    if let Ok(relative) = document.strip_prefix(root) {
+        let path = relative.to_string_lossy().replace('\\', "/");
+        crate::run::format_written(root, &[path], "files adopt");
     }
 }
 
