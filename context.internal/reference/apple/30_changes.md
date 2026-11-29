@@ -131,7 +131,8 @@ Store Connect API and waits for it (M6). Question 3.
 **Draft.** In an `apple` library:
 
 - `tool xcode`: `provide host`, version from `xcodebuild -version`,
-  pinned by `.xcode-version` (the file xcodes and Xcode Cloud read),
+  pinned by `.xcode-version` (the file xcodes reads; Xcode Cloud
+  takes its Xcode from the workflow instead),
   `hint "xcodes install {version} && xcodes select {version}" when="os
 macos"`; `provide env "DEVELOPER_DIR"` for a runner that keeps
   several Xcodes. Its `bin`s are `xcodebuild` and `xcrun`.
@@ -154,25 +155,37 @@ This is where the time goes, and most of it needs no new mechanism:
 ordinary actions in the `apple` library, all unbound.
 
 - `swift.swift-test`, `swift.swift-format` on every package (today);
-- SwiftLint on Swift sources (it ships Linux builds);
+- SwiftLint on Swift sources: on Linux it is built from source or
+  run from its image, and loads SourceKit from the toolchain the swift
+  library installs (`LINUX_SOURCEKIT_LIB_PATH`); its `analyze` rules
+  need an `xcodebuild` log and stay on the Mac;
 - a plist check (every `apple-plist`, `apple-entitlements` and
   `privacy-manifest` parses as a property list, XML or binary);
 - a String Catalog check (valid JSON; every key of the source
-  language has a value in each declared language, none `stale`);
+  language has a value in each declared language, none `stale`).
+  Xcode adds the keys when it builds, so a catalog is only as current
+  as the last Mac build;
 - an asset catalog check (each `Contents.json` parses and names files
   that exist; the app icon has its 1024 pt image, without alpha);
 - a privacy manifest check: the required-reason APIs a target's
   sources call, against the reasons its `PrivacyInfo.xcprivacy`
   declares;
-- an XcodeGen spec check, where XcodeGen runs on Linux (`20_landscape.md`);
+- an XcodeGen spec check: XcodeGen builds and runs on Linux, so the
+  project can be generated and checked here, and built on the Mac;
 - a metadata check over a `fastlane/metadata/` tree (the length limits
   of name, subtitle, keywords, promotional text, description, release
-  notes);
+  notes) and a screenshot check (each file's size is one App Store
+  Connect accepts, no alpha, and a watch app has Watch screenshots);
 - App Store Connect API actions (`kind=run`, network, the API key as a
-  file): list builds, start an Xcode Cloud build, read review state.
+  file): bundle identifiers, certificates and profiles; start an Xcode
+  Cloud build run (`ciBuildRuns`) and fetch its artifacts; read review
+  state. The app record itself can only be created on the App Store
+  Connect website, so it is an owner action, as is the first Xcode
+  Cloud workflow, which only Xcode can set up (on the Neo).
 
-Optionally, and behind a label (question 5): a type-check of the app
-targets against a Darwin SDK on Linux.
+Not on Linux: compiling the app targets. SwiftUI, UIKit and WatchKit
+need the Darwin SDK, which Xcode's licence keeps off non-Apple hardware
+(question 5).
 
 **Owner.** relmap's libraries; repositories enable what they use.
 
@@ -225,8 +238,9 @@ artifact ios-ipa component="apps/ios" kind=ipa {
 
 - artifact kinds `ipa` (and `xcarchive` for the dSYMs it holds), built
   by the release build on a macOS runner;
-- `apple.asc-deploy`: `apply` uploads the IPA (from Linux where an
-  upload path exists there, `20_landscape.md`) and, for the store
+- `apple.asc-deploy`: `apply` uploads the IPA (from Linux, through App
+  Store Connect's Build Upload API, plain HTTPS with the API key's
+  token; `20_landscape.md`) and, for the store
   environment, attaches the build to the version and submits it;
   `probe` reads the build App Store Connect serves to the environment;
 - the stamp a probe reads: App Store Connect keeps the marketing
@@ -258,7 +272,9 @@ reference. What the `apple` library needs to say:
 - or, for a repository that keeps its own, a temporary keychain made
   and deleted by the task (macOS only) holding the `.p12`.
 
-No new mechanism. Signing on Linux (`20_landscape.md`) is question 5.
+No new mechanism. App Store signing stays on the Mac: an `.ipa`
+signed on Linux (zsign, xtool) is a development build at best
+(`20_landscape.md`, question 5).
 
 ## M10. Release notes
 

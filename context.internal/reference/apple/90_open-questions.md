@@ -23,7 +23,9 @@ Each question has a recommendation. None is ruled.
    the Neo as a self-hosted runner (free, slow to build, holds the
    devices). Recommended: the workflow supports a runner label (M4)
    and the library an Xcode Cloud trigger (M6), and the repository
-   chooses; the cheapest default is in `20_landscape.md`.
+   chooses. The cheapest default (`00_overview.md`): Xcode Cloud's
+   included 25 hours for archive and upload, the Neo for simulator
+   and device work, and GitHub's macOS runners only past those.
 
 4. **Who remembers that a Mac vouched for a fingerprint.** relmap
    caches no run result. Recommended: the pipeline, as a commit status
@@ -33,13 +35,15 @@ Each question has a recommendation. None is ruled.
    `--remember-format` does for formatting, reverses a standing
    decision for one platform.
 
-5. **The Darwin SDK on Linux.** Cross-compiling and signing an app on
-   Linux works with a Darwin SDK extracted from Xcode, which Xcode's
-   licence allows only on Apple hardware (`20_landscape.md`).
-   Recommended: no library action that downloads or extracts an SDK;
-   an action behind a label that uses an SDK the machine already has,
-   so a repository that accepts the terms can type-check its app
-   targets on Linux, and the default path never depends on it.
+5. **The Darwin SDK on Linux.** xtool builds, signs and installs a
+   SwiftPM iOS app on Linux (not watchOS), with an iOS SDK it builds
+   from an `Xcode.xip`. Xcode's licence (§2.5, §2.7) forbids using the
+   Apple SDKs or running any of Xcode on non-Apple hardware, so every
+   such route breaches it, whoever extracts the SDK. Recommended: no
+   library action for it at all, and the Linux path ends at the
+   packages; the app targets compile on a Mac. Taking that risk for
+   faster compile checks is the owner's legal call, not a design
+   choice.
 
 6. **Who picks the build number.** Recommended: the deploy action,
    from App Store Connect (the highest build number of the version,
