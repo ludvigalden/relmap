@@ -821,6 +821,45 @@ impl Store {
         })
     }
 
+    /// What a stat of the repository can tell of a tool built from its
+    /// files, relative to the repository: each file its recipes'
+    /// `inputs` select, every directory that holds a file of the
+    /// repository (a file added or removed there changes it), and the
+    /// ignore files that decide which files the repository has. While
+    /// none of them changes size or modification time, the inputs hash
+    /// as they did. `None` for a tool no stat can speak for: one a build
+    /// action of the map builds, or any where the repository's files
+    /// were not listed.
+    pub fn input_paths(&self, tool: &str) -> Option<BTreeSet<String>> {
+        let decl = self.tools.get(tool)?;
+        let listing = self.opts.files.as_deref()?;
+        let mut globs: Vec<String> = Vec::new();
+        for provide in &decl.provides {
+            match provide {
+                Provide::Recipe(recipe) => globs.extend(recipe.inputs.iter().cloned()),
+                Provide::Build { .. } => return None,
+                _ => {}
+            }
+        }
+        let mut paths = crate::hash::selected_inputs(&globs, listing).ok()?;
+        paths.insert(".".to_owned());
+        paths.insert(".git/info/exclude".to_owned());
+        for file in listing {
+            let mut dir = file.as_str();
+            while let Some((parent, _)) = dir.rsplit_once('/') {
+                if !paths.insert(parent.to_owned()) {
+                    break;
+                }
+                dir = parent;
+            }
+            let name = file.rsplit('/').next().unwrap_or(file);
+            if matches!(name, ".gitignore" | ".ignore") {
+                paths.insert(file.clone());
+            }
+        }
+        Some(paths)
+    }
+
     /// The completion marker of the store entry a tool resolved to;
     /// `None` for a tool that is no store entry.
     pub fn entry_marker(resolved: &Resolved) -> Option<PathBuf> {

@@ -458,10 +458,16 @@ modification time of every file and directory under `map/` and
 answer also needs its executable, the completion marker of each store
 entry it uses and its caches to be there still. Anything else, or no
 file: the tool is resolved as a run resolves it, the file rewritten,
-and the tool run. A tool built from the repository's own files (a
-recipe with `inputs`, or a `provide build`) is resolved every time: a
-recipe is keyed anew over its inputs, and a build action runs. `store gc` removes the
-answer files of a checkout that is gone.
+and the tool run. The answer of a tool built from the repository's
+own files by a recipe with `inputs` also holds the size and
+modification time, taken before the inputs were hashed, of each file
+its inputs select, of every directory that holds a file of the
+repository (a file added or removed there changes it) and of the
+`.gitignore` and `.ignore` files and `.git/info/exclude`: while none
+of them changed, the entry keyed by those inputs is the one run, and
+an edit makes the next call key the recipe anew. A tool a
+`provide build` builds is resolved every time: its build action runs.
+`store gc` removes the answer files of a checkout that is gone.
 
 ### A map that reaches a carried library
 

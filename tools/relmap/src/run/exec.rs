@@ -298,7 +298,7 @@ pub(super) fn path(args: ToolsPathArgs) -> Exit {
 }
 
 /// The schema of the answer file.
-const ANSWERS_SCHEMA: &str = "relmap-exec/2";
+const ANSWERS_SCHEMA: &str = "relmap-exec/3";
 
 /// The variables besides those a `provide env` names that decide what a
 /// tool resolves to.
@@ -521,6 +521,7 @@ impl Answers {
                     ))
                 })
                 .collect::<Option<Vec<_>>>()?,
+            inputs: entry.get("inputs")?.as_array()?.clone(),
         };
         let executable = std::fs::metadata(&answer.exe).is_ok_and(|meta| meta.is_file());
         let entries = answer
@@ -528,7 +529,9 @@ impl Answers {
             .iter()
             .all(|(marker, size)| stat(marker).is_some_and(|(now, _)| now == *size));
         let caches = answer.caches.iter().all(|dir| dir.is_dir());
-        (executable && entries && caches).then_some(answer)
+        let root = Path::new(self.document.get("root")?.as_str()?);
+        let inputs = answer.inputs.iter().all(|entry| input_holds(root, entry));
+        (executable && entries && caches && inputs).then_some(answer)
     }
 
     /// Keeps `answer` for `name`.
@@ -558,6 +561,7 @@ impl Answers {
                     "caches": answer.caches,
                     "cache_vars": answer.cache_vars,
                     "markers": markers,
+                    "inputs": answer.inputs,
                 }),
             );
         }
@@ -606,6 +610,27 @@ struct Answer {
     /// The completion marker of each store entry the answer was
     /// resolved with, and its size.
     markers: Vec<(PathBuf, u64)>,
+    /// For a tool built from the repository's files, the stamp of each
+    /// path whose stat speaks for its inputs ([`Store::input_paths`]),
+    /// relative to the root, taken before it was resolved.
+    inputs: Vec<Value>,
+}
+
+/// A stamp entry of a path relative to `root`.
+fn input_stamped(root: &Path, path: &str) -> Value {
+    match stat(&root.join(path)) {
+        Some((size, modified)) => json!([path, size, modified]),
+        None => json!([path, null, null]),
+    }
+}
+
+/// Whether a stamp entry of a path relative to `root` still describes
+/// what is there.
+fn input_holds(root: &Path, entry: &Value) -> bool {
+    let Some(path) = entry.get(0).and_then(Value::as_str) else {
+        return false;
+    };
+    input_stamped(root, path) == *entry
 }
 
 /// Replaces relmap with `exe`, PATH led by `answer`'s directories
@@ -871,6 +896,19 @@ fn resolve_and_exec(
         );
         Exit::Withheld
     };
+    // A tool built from the repository's files keeps its answer with
+    // the stat of its inputs, taken before they are hashed so that an
+    // edit while it builds voids it; one built by a build action is
+    // resolved anew each time.
+    let closure = store.closure_names(&tool);
+    let inputs: Option<Vec<Value>> = closure
+        .iter()
+        .filter(|tool| store.built_from_repository(tool))
+        .try_fold(BTreeSet::new(), |mut all, tool| {
+            all.extend(store.input_paths(tool)?);
+            Some(all)
+        })
+        .map(|paths| paths.iter().map(|path| input_stamped(root, path)).collect());
     let resolved = match store.resolve(&tool) {
         Ok(resolved) => resolved,
         Err(error) if tool == OWN_TOOL => return own_unmet(&error, &args.args),
@@ -888,7 +926,6 @@ fn resolve_and_exec(
         Err(error) => return cannot(&error),
     };
     write_lock(&store);
-    let closure = store.closure_names(&tool);
     let entries: Vec<Arc<Resolved>> = closure
         .iter()
         .filter_map(|tool| store.resolve(tool).ok())
@@ -905,14 +942,12 @@ fn resolve_and_exec(
             .filter_map(|resolved| Store::entry_marker(resolved))
             .filter_map(|marker| stat(&marker).map(|(size, _)| (marker, size)))
             .collect(),
+        inputs: inputs.clone().unwrap_or_default(),
     };
     // The task environment's own locks are let go: the ones the tool
     // keeps are taken again, to be inherited.
     drop(env);
-    // A tool built from the repository's own files resolves by their
-    // content, which no stamp of a few files covers: it is resolved
-    // anew each time, and its answer is not kept.
-    if !closure.iter().any(|tool| store.built_from_repository(tool)) {
+    if inputs.is_some() {
         // Resolving wrote the local lock, which lies under map.local/:
         // the stamp is of the tree as it is now.
         let stamp = Stamp::taken(root, &store);
