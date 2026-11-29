@@ -96,13 +96,13 @@ A task of a deploy form receives, after relmap removes the caller's
 | Variable                                                   | Value                                                                                                                            |
 | ---------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
 | `RELMAP_DEPLOY_FORM`                                       | `probe`, `plan`, `apply` or `drift`                                                                                              |
-| `RELMAP_DEPLOY_FILE`                                       | the input document, `relmap.deploy-input/1.0`                                                                                    |
+| `RELMAP_DEPLOY_FILE`                                       | the input document, `relmap.deploy-input/1.1`                                                                                    |
 | `RELMAP_DEPLOY_VARS`                                       | the vars file, `{"relmap": {...}}`, usable as `-var-file` or a Helm values file                                                  |
 | `RELMAP_DEPLOY_PLAN`                                       | the plan file `plan` writes and `apply` applies; unset when the action has no `plan` form                                        |
 | `RELMAP_DEPLOY_ID`, `_ENV`, `_NAME`                        | the deployment's id, its environment and its name in the cloud                                                                   |
 | `RELMAP_DEPLOY_VERSION`, `_BUILD`, `_BUILD_COMMIT`, `_TAG` | the target version, its build identity, the tag's commit and the tag; for `drift`, the live ones                                 |
 | `RELMAP_DEPLOY_IMAGE`                                      | `REGISTRY/REPOSITORY@sha256:...` of an `oci-image`, else empty                                                                   |
-| `RELMAP_DEPLOY_PREVIOUS_VERSION`, `_PREVIOUS_BUILD`        | what the probe saw live; empty when nothing is, and on `probe`                                                                   |
+| `RELMAP_DEPLOY_PREVIOUS_VERSION`, `_PREVIOUS_BUILD`        | what the probe saw live; empty when nothing is (a pending build is not live), and on `probe`                                     |
 | `RELMAP_DEPLOY_SETTING_<NAME>`                             | each setting, its name upper-cased with every character but a letter or digit `_`; unset when the deployment has no such setting |
 
 The same facts are placeholders in the forms, `env`, `exclusive` and
@@ -137,15 +137,16 @@ variable "relmap" {
 
 ## The probe
 
-A probe answers with one `relmap.deploy-live/1.0` document:
+A probe answers with one `relmap.deploy-live/1.1` document (relmap
+reads every `relmap.deploy-live/1.x`; `pending` is new in 1.1):
 
-| Field              | Meaning                                                                                      |
-| ------------------ | -------------------------------------------------------------------------------------------- |
-| `state`            | `live`, `absent` (nothing deployed yet) or `unknown` (the probe cannot say; why in `detail`) |
-| `version`, `build` | with `live`: what the deployment was stamped with; required                                  |
-| `since`            | with `live`: RFC 3339 time the build went live, or null                                      |
-| `drift`            | set by relmap when a `drift` form ran; what a probe answers here is ignored                  |
-| `detail`           | free text                                                                                    |
+| Field              | Meaning                                                                                                                                                                                         |
+| ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `state`            | `live`, `pending` (a build was handed over and waits on something outside the pipeline: a review, an approval, processing), `absent` (nothing deployed yet) or `unknown` (the probe cannot say) |
+| `version`, `build` | with `live`: what the deployment was stamped with; with `pending`: what waits; required with both                                                                                               |
+| `since`            | with `live`: RFC 3339 time the build went live; with `pending`: when it was handed over; or null                                                                                                |
+| `drift`            | set by relmap when a `drift` form ran; what a probe answers here is ignored                                                                                                                     |
+| `detail`           | free text: why it is `unknown`, what a `pending` build waits for                                                                                                                                |
 
 - Without `parse`, stdout is the document.
 - With `parse NS.P` of a `json` parser holding a `live` node, the
@@ -166,7 +167,10 @@ A probe answers with one `relmap.deploy-live/1.0` document:
   Without field sources the value at the `live` path is the document.
   Each field reads the value at its path, else its `default`, maps it
   by exact value (`map`; `like` is refused), then strips
-  `strip-prefix` and prepends `prefix`, both literal text.
+  `strip-prefix` and prepends `prefix`, both literal text. `state`
+  maps the tool's own words to `live`, `pending`, `absent` or
+  `unknown` (`map "WAITING_FOR_REVIEW" pending`); without a `state`
+  source the answer is `live`.
   `absent-when-missing=#true`: nothing at the path reads as `absent`.
   `absent-when-unstamped=#true`: with field sources, an answer with
   neither a version nor a build (a resource that exists and no deploy
@@ -180,10 +184,11 @@ A probe answers with one `relmap.deploy-live/1.0` document:
 - `outcome absent exit=N match=REGEX stream=stderr` turns a tool's
   "not found" into `absent`.
 - A probe that exits with neither `ok` nor an outcome, prints nothing
-  readable, answers `live` without a version and build, or a `since`
-  that is no RFC 3339 time, is `RELMAP-DEP001`: the run exits 3.
-  `unknown` is an answer: the deployment is an `error`,
-  `probe-unknown` (`RELMAP-DEP014`).
+  readable, answers `live` or `pending` without a version and build,
+  or a `since` that is no RFC 3339 time, is `RELMAP-DEP001`: the run
+  exits 3. `unknown` is an answer: the deployment is an `error`,
+  `probe-unknown` (`RELMAP-DEP014`). `pending` is an answer too, and
+  no error (below).
 - What a form prints is masked (every secret value the task knew)
   before relmap keeps or shows any of it: a probe's `detail`, a
   prepared plan's `plan.txt`, and stderr.
@@ -248,6 +253,10 @@ published. Within that, an environment's `steps` says where it moves:
   through it; its soak is not measured then).
 - With nothing live (`absent`) there is no order to keep: both take
   the highest published release.
+- A `pending` build stands where it would stand live: the order is
+  kept from its release. With `steps all`, a published release pending
+  stays the target until it goes live; with `steps newest`, a newer
+  published release is the target and replaces it.
 
 The target is that release, or `--to`. The tag must list the sha256 of
 each of the artifact's files and, for an `oci-image`, the OCI digest of
@@ -267,19 +276,31 @@ What is live is then compared with the target:
 | ------------------------------------------------------- | ----------------------------------------------------------------- |
 | `absent`                                                | `deploy`, `forward`                                               |
 | the target build, no drift                              | `live`                                                            |
+| the target build, `pending`                             | `waiting`, `probe-pending`: nothing is applied again              |
 | the target build, drifted                               | `drift reconcile`: `deploy`, `reconcile`; else `blocked`, `drift` |
 | an older release's build                                | `deploy`, `forward`                                               |
 | a newer release's build, that release yanked, or `--to` | `deploy`, `back`                                                  |
 | a newer release's build otherwise                       | `blocked`, `live-ahead` (`RELMAP-DEP002`)                         |
 | a build no release of the line has                      | `blocked`, `live-unknown` (`RELMAP-DEP003`), unless `--to`        |
 
+A build `pending` that is not the target is compared as a live one
+is: an older release's is replaced (`deploy`, `forward`; the input
+document's `pending` says what is replaced), a yanked one's rolled
+back, a newer one's `live-ahead`, an unknown one's `live-unknown`.
+`probe-pending` is no finding: `deploy plan` and `deploy apply` exit 0
+on it, `deploy probe --prepare` prepares no plan for it, and
+`deploy apply` reports it `pending` (`reference/verbs.md`).
 A `deploy` then waits, in order, for what it follows in its
 environment (`after`: the deliveries the delivery export orders it
 after, live or deploying first in the same apply), for its promotion
 (the same target's source environment live with the same build, by
 its probe or a result document of the run) and for the soak (the
 source's `since` plus `soak`; `since: null` with a soak is `blocked`,
-`since-unknown`, `RELMAP-DEP015`). A roll back, a reconcile and `--to`
+`since-unknown`, `RELMAP-DEP015`). A source that holds the build
+`pending` does not hold it live: the promotion waits, and the soak
+starts from the `since` of the live answer once it goes live, never
+from when the build was handed over. A deployment pending waits for
+what follows it (`after`) in the same way. A roll back, a reconcile and `--to`
 wait for no promotion. `deploy plan --env E` still reads every
 environment E is promoted from, transitively, and lists them in the
 plan with `apply: false`. Approval is not relmap's: the protected

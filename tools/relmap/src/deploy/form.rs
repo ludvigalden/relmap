@@ -232,10 +232,15 @@ fn documents(deployment: &Deployment, form: DeployForm, facts: &Facts<'_>) -> (V
         Tagged::Published { commit, .. } => Some(commit.clone()),
         _ => None,
     });
-    let previous = facts.previous.and_then(|live| {
-        (live.state == LiveState::Live)
-            .then(|| json!({ "version": live.version, "build": live.build }))
-    });
+    let held = |state: LiveState| {
+        facts.previous.and_then(|live| {
+            (live.state == state).then(|| json!({ "version": live.version, "build": live.build }))
+        })
+    };
+    let previous = held(LiveState::Live);
+    // What the probe saw handed over and waiting, which a deploy that
+    // moves past it replaces.
+    let pending = held(LiveState::Pending);
     let artifact = candidate.map_or(Value::Null, |candidate| {
         artifact_json(deployment, candidate, Some(&local_paths(facts)))
     });
@@ -259,6 +264,7 @@ fn documents(deployment: &Deployment, form: DeployForm, facts: &Facts<'_>) -> (V
         "build_commit": build_commit,
         "direction": facts.direction.map(Direction::as_str),
         "previous": previous,
+        "pending": pending,
         "artifact": artifact,
         "before_code": deployment.before_code,
     });
@@ -558,8 +564,9 @@ fn live_of_fields(spec: &map_kdl::types::LiveSource, at: &Value) -> Result<Live,
         return Ok(Live::absent());
     }
     let live = Live {
-        state: LiveState::parse(&state)
-            .ok_or_else(|| format!("answered state {state:?}, not live, absent or unknown"))?,
+        state: LiveState::parse(&state).ok_or_else(|| {
+            format!("answered state {state:?}, not live, pending, absent or unknown")
+        })?,
         version,
         build,
         since: field(&spec.since),
@@ -577,8 +584,9 @@ fn live_document(document: &Value) -> Result<Live, String> {
     let state = document["state"].as_str().unwrap_or_default();
     let text = |key: &str| document[key].as_str().map(str::to_owned);
     let live = Live {
-        state: LiveState::parse(state)
-            .ok_or_else(|| format!("answered state {state:?}, not live, absent or unknown"))?,
+        state: LiveState::parse(state).ok_or_else(|| {
+            format!("answered state {state:?}, not live, pending, absent or unknown")
+        })?,
         version: text("version"),
         build: text("build"),
         since: text("since"),
@@ -589,10 +597,14 @@ fn live_document(document: &Value) -> Result<Live, String> {
     checked(live)
 }
 
-/// A live answer must name what is live.
+/// A live or pending answer must name what is live or pending.
 fn checked(mut live: Live) -> Result<Live, String> {
-    if live.state == LiveState::Live && (live.version.is_none() || live.build.is_none()) {
-        return Err("answered live without its version and build".to_owned());
+    let held = matches!(live.state, LiveState::Live | LiveState::Pending);
+    if held && (live.version.is_none() || live.build.is_none()) {
+        return Err(format!(
+            "answered {} without its version and build",
+            live.state.as_str()
+        ));
     }
     if let Some(since) = &live.since
         && release_model::deploy::parse_time(since).is_none()
@@ -601,7 +613,7 @@ fn checked(mut live: Live) -> Result<Live, String> {
             "answered since {since:?}, which is no RFC 3339 time"
         ));
     }
-    if live.state != LiveState::Live {
+    if !held {
         live.version = None;
         live.build = None;
         live.since = None;

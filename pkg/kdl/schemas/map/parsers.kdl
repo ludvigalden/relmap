@@ -75,14 +75,14 @@ schema map version="0" {
             field tests "list<TestSource>"
             field total "optional<TotalSource>"
             field adapter "optional<Command>"
-            // json: a deploy probe's answer, a relmap.deploy-live/1.0
+            // json: a deploy probe's answer, a relmap.deploy-live/1.x
             // document, read from the tool's own JSON.
             field live "optional<LiveSource>"
         }
         // Where a deploy probe's answer lies: with no field sources, the
         // value at `path` is the document; with them, each field is read
-        // from the tool's JSON (`state` mapped to live, absent or
-        // unknown). `absent-when-missing`: nothing at `path` reads as
+        // from the tool's JSON (`state` mapped to live, pending, absent
+        // or unknown). `absent-when-missing`: nothing at `path` reads as
         // nothing deployed. `absent-when-unstamped`: with field sources,
         // an answer with neither a version nor a build reads as nothing
         // deployed, as a resource no deploy has stamped yet.

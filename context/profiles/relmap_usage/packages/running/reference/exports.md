@@ -207,8 +207,8 @@ relmap's repository. Keys are sorted at every level.
 | the plan            | `relmap.deploy-plan/1.0`   | `deploy plan --json`; read by `deploy apply --plan`                  |
 | `live-<env>.json`   | `relmap.deploy-probe/1.0`  | `deploy probe --json`; read by `deploy plan --live` and `--evidence` |
 | `result-<env>.json` | `relmap.deploy-result/1.0` | `deploy apply --json`; read by `--evidence`                          |
-| the input document  | `relmap.deploy-input/1.0`  | relmap, for a deploy task (`$RELMAP_DEPLOY_FILE`)                    |
-| a probe's answer    | `relmap.deploy-live/1.0`   | a deploy action's probe                                              |
+| the input document  | `relmap.deploy-input/1.1`  | relmap, for a deploy task (`$RELMAP_DEPLOY_FILE`)                    |
+| a probe's answer    | `relmap.deploy-live/1.1`   | a deploy action's probe; relmap reads every 1.x                      |
 
 The plan holds `head`, `branch`, `remote`, `now`, `probed`, `to` (the
 version a break-glass plan rolls to, which `deploy apply` judges with
@@ -225,7 +225,9 @@ target `version`, `build`, `tag`, `build_commit` and `release`,
 `sha256` from the tag, the `image` by digest, and its `sources`),
 `before_code`, what is `live` with `probed_at`, and the judgement:
 `state` (`deploy`, `live`, `waiting`, `blocked`, `error`, `unprobed`),
-`direction` (`forward`, `back`, `reconcile`), `reason`, `until`,
+`direction` (`forward`, `back`, `reconcile`), `reason` (a `waiting`
+deployment whose probe answers its target build `pending` has
+`probe-pending`), `until`,
 `after`, `waits_on`, `approval`, `prepared` and `code` (the code of
 every `blocked` and `error` item). An environment's `apply` is true
 when it holds a `deploy`, or a promotion with no soak waiting on a
@@ -247,8 +249,8 @@ clear.
 
 A result document holds `head`, `environment`, `started_at`,
 `finished_at`, `complete` (every deployment `deployed` or `live`) and
-each deployment's `id`, `outcome` (`deployed`, `live`, `waiting`,
-`refused`, `failed`, `unverified`), `direction`, `version`, `build`,
+each deployment's `id`, `outcome` (`deployed`, `live`, `pending`,
+`waiting`, `refused`, `failed`, `unverified`), `direction`, `version`, `build`,
 `previous`, `live`, `reason`, `code` and the `tasks` it ran (`form`,
 `exit`, `seconds`). Besides the plan's reasons, `reason` is one of
 `file-digest-differs`, `environment-refused` (another deployment's
@@ -256,3 +258,20 @@ file differs, so nothing is applied), `live-changed`, `target-changed`,
 `prepared-mismatch`, `plan-failed`, `apply-failed`, `probe-failed`,
 `not-live-after-apply` and `after` (a deployment it follows was not
 deployed, or a form failed before it).
+
+`pending` is the outcome of a deployment whose target build the probe
+answers `pending`, `probe-pending` its reason: handed over by this
+apply (its `tasks` hold the apply form) or by an earlier one (nothing
+ran but the probe). It is neither `complete` nor a finding. Every
+document's `live` may carry `state: pending`, with the `version` and
+`build` that wait.
+
+The input document holds `form`, `id`, `target` (`name`, `kind`),
+`environment` (`name`, `deployment`, `channel`, `settings`), `line`,
+`component`, `channel`, the `version`, `build`, `tag` and
+`build_commit` the form is handed, `direction`, `previous` (`version`
+and `build` the probe saw live, or null), `pending` (since 1.1: the
+`version` and `build` the probe saw handed over and pending, which a
+deploy that moves past it replaces, or null), the `artifact` as the
+plan carries it with each file's local `path` under `--files`, and
+`before_code`.

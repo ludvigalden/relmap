@@ -51,11 +51,12 @@
   "form": "apply",
   "id": "api-image@api-run/staging",
   "line": "api",
+  "pending": null,
   "previous": {
     "build": "blake3:5ccee6ca2564d2f36493e4c2075983fe9fb5fb52ad47cc53d208db97f910c9cf",
     "version": "2.7.0"
   },
-  "schema": "relmap.deploy-input/1.0",
+  "schema": "relmap.deploy-input/1.1",
   "tag": "api-v3.0.0",
   "target": {
     "kind": "deployment",

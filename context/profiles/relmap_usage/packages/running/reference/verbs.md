@@ -625,7 +625,8 @@ as `decide` reads them.
 - `probe` writes the environment's probe document; `--prepare DIR`
   also runs the plan form of each deployment it judges `deploy` or
   `waiting` with a target (a reconcile of a drift `--drift` found
-  included), into `DIR/<id>/`, handed the direction an apply would
+  included; not one `waiting` on its own target `pending`), into
+  `DIR/<id>/`, handed the direction an apply would
   take; `--drift` runs each live deployment's drift form; `--to
 VERSION` probes and prepares for that version, as a plan with
   `--to` judges it.
@@ -640,8 +641,10 @@ VERSION` probes and prepares for that version, as a plan with
   judges `deploy`: the prepared plan under `--prepared` (refused when
   the plan names another path than `<id>/plan`, when it is missing or
   for another build, `RELMAP-DEP010`), else the plan form then the
-  apply form; then probes again (`RELMAP-DEP007` when the target is not
-  live). A deployment whose target is not the plan's version and build
+  apply form; then probes again (`RELMAP-DEP007` when the target is
+  neither live nor `pending`). A deployment the probe answers with its
+  target build `pending`, before the apply or after it, is `pending`:
+  handed over and waiting outside the pipeline, nothing applied again. A deployment whose target is not the plan's version and build
   (`RELMAP-DEP013`) or whose live build changed since the plan
   (`RELMAP-DEP006`) is refused. `--files DIR` hands the forms local
   copies of the artifact's files, each checked against the tag's
@@ -650,11 +653,11 @@ VERSION` probes and prepares for that version, as a plan with
 - `--now` is the time soaks are judged at and documents are stamped
   with; without it, the clock's.
 
-| Verb    | 0                                                | 1                                                                                            | 2                                                            | 3                                                                                                                                                     |
-| ------- | ------------------------------------------------ | -------------------------------------------------------------------------------------------- | ------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `plan`  | decided, no deployment `error` or `blocked`      | a deployment `error` or `blocked`; `--to` refused                                            | usage                                                        | could not decide: the map or changelog does not vet, tags unreadable, a version file stale, a probe failed, a `--live` file missing or made elsewhere |
-| `probe` | every probe answered                             | `--to` refused                                                                               | usage                                                        | a probe, drift or plan form failed                                                                                                                    |
-| `apply` | every deployment `deployed`, `live` or `waiting` | a deployment refused or not live after apply; the plan made at another commit, or superseded | usage; a `--plan` that cannot be read or is no plan document | a plan or apply form failed, a probe failed, the remote's branch unreadable                                                                           |
+| Verb    | 0                                                           | 1                                                                                            | 2                                                            | 3                                                                                                                                                     |
+| ------- | ----------------------------------------------------------- | -------------------------------------------------------------------------------------------- | ------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `plan`  | decided, no deployment `error` or `blocked`                 | a deployment `error` or `blocked`; `--to` refused                                            | usage                                                        | could not decide: the map or changelog does not vet, tags unreadable, a version file stale, a probe failed, a `--live` file missing or made elsewhere |
+| `probe` | every probe answered                                        | `--to` refused                                                                               | usage                                                        | a probe, drift or plan form failed                                                                                                                    |
+| `apply` | every deployment `deployed`, `live`, `pending` or `waiting` | a deployment refused or not live after apply; the plan made at another commit, or superseded | usage; a `--plan` that cannot be read or is no plan document | a plan or apply form failed, a probe failed, the remote's branch unreadable                                                                           |
 
 ## Commits a tool makes
 
