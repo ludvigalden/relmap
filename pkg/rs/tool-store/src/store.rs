@@ -1446,6 +1446,7 @@ impl Store {
             .env("RUST_BACKTRACE", "0")
             .env("PATH", &self.path)
             .envs(decl.env.iter().map(|(k, v)| (k, v)))
+            .env("PWD", &self.repo)
             .current_dir(&self.repo)
             .stdin(Stdio::null());
         let done = proc::run(command, proc::limit::PROBE).map_err(|e| e.to_string())?;
@@ -1508,6 +1509,7 @@ impl Store {
                 .env("RUST_BACKTRACE", "0")
                 .env("PATH", &path)
                 .envs(decl.env.iter().map(|(k, v)| (k, v)))
+                .env("PWD", &self.repo)
                 .current_dir(&self.repo)
                 .stdin(Stdio::null());
             let done = proc::run(command, proc::limit::PROBE).map_err(|e| e.to_string())?;

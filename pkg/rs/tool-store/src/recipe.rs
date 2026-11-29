@@ -2432,12 +2432,15 @@ impl Store {
                     // empty file to read, and a descriptor that keeps the
                     // lock held while an orphaned installer still writes.
                     let stdin = lock.try_clone().map_err(|e| io_failed("entry lock", e))?;
+                    let dir = finish(cwd)?;
                     let mut command = Command::new(exe);
                     command
                         .args(&argv[1..])
                         .env_clear()
                         .envs(&env)
-                        .current_dir(finish(cwd)?)
+                        // The step's own directory, never the caller's.
+                        .env("PWD", &dir)
+                        .current_dir(&dir)
                         .stdin(Stdio::from(stdin));
                     let done = proc::run(command, proc::limit::STEP)
                         .map_err(|e| io_failed(&argv[0], e))?;
