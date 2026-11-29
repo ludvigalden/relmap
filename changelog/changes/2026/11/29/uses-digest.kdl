@@ -1,0 +1,18 @@
+change uses-digest {
+    summary "Select cases below a file by the digest a uses dependency carries"
+    category added
+    impact public
+    touches "context" "pkg/rs/test-model" "tools/relmap"
+    commit "7f1a6588f6bffb286f45899d28908ce2a5ceff10"
+    detail """
+        A uses dependency of a relmap-cases listing may carry a digest of the part of \
+        the file the case depends on. A changed file then reaches the case only where \
+        the head's digest differs from the one the cases filed under the base give; an \
+        equal pair holds it back and the suite's notes say digest-held. Anything that \
+        cannot be compared selects the case, the uses reason naming both digests and \
+        the verdict: one-sided, unreadable, unfiled, not-a-file, added or deleted. A \
+        digest on another relation, a pattern, an input or a file the discovery's \
+        inputs do not name is refused (RELMAP-EXE044), and a relation also declared \
+        without it carries none. Without digests selection is unchanged.
+        """
+}
