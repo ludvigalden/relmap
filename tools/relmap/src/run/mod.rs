@@ -215,14 +215,26 @@ pub(crate) struct RunFlags {
     #[arg(long, conflicts_with = "base")]
     pub(crate) from_root: bool,
     /// List a prominent skip of this reason without withholding the
-    /// verdict; repeatable. Only network-denied and credentials-missing:
-    /// any other skip leaves what was asked unverified
+    /// verdict; repeatable. Only network-denied, credentials-missing and
+    /// other-platform: any other skip leaves what was asked unverified
     #[arg(
         long = "allow-skip",
         value_name = "REASON",
-        value_parser = clap::builder::PossibleValuesParser::new(["network-denied", "credentials-missing"])
+        value_parser = clap::builder::PossibleValuesParser::new([
+            "network-denied",
+            "credentials-missing",
+            "other-platform"
+        ])
     )]
     pub(crate) allow_skip: Vec<String>,
+    /// Run only the actions bound to this platform (`platform` on an
+    /// action); `plan` plans as a host of it would
+    #[arg(
+        long,
+        value_name = "PLATFORM",
+        value_parser = clap::builder::PossibleValuesParser::new(["linux", "macos"])
+    )]
+    pub(crate) platform: Option<String>,
 }
 
 impl RunFlags {
@@ -252,6 +264,7 @@ impl RunFlags {
             base: self.base.clone(),
             from_root: self.from_root,
             allow_skip: self.allow_skip.clone(),
+            platform: self.platform.clone(),
             env_allow: self.env_allow.clone(),
             ..Options::default()
         }
@@ -619,6 +632,21 @@ fn run_verb(flags: &RunFlags, request: Request, strict_tests: bool) -> Exit {
     }
     let mut options = flags.options();
     options.widen = request.widen;
+    if let Some(platform) = &options.platform {
+        let host = run_exec::options::host_platform(&options.env);
+        if *platform != host {
+            return refuse(
+                flags.json,
+                &diagnostics::PLATFORM_NOT_HOST,
+                &format!(
+                    "--platform {platform} runs the actions bound to {platform}, and this host is {host}; relmap plan plans for another platform"
+                ),
+                "--platform",
+                Cause::Usage,
+                Exit::Usage,
+            );
+        }
+    }
     let world = match World::open(flags.root.clone(), flags.json) {
         Ok(world) => world,
         Err(exit) => return exit,

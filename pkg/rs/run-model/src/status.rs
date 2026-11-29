@@ -61,6 +61,9 @@ pub enum SkipReason {
     /// A secret the task requires is yielded by no source, and its tool
     /// keeps no login.
     CredentialsMissing,
+    /// The action's tasks run on other platforms than the one planned
+    /// for.
+    OtherPlatform,
     /// An action on commits has no base to start its range from.
     NoBase,
     /// Tool choice gave everything the task would serve to another
@@ -79,6 +82,8 @@ pub enum SkipReason {
     ResourceBusy,
     /// A scoped action, on a request that names no path.
     Unscoped,
+    /// An action bound to no platform, under `--platform`.
+    Unbound,
     /// A reason an `outcome skip` rule declares.
     Declared(String),
 }
@@ -100,6 +105,7 @@ impl SkipReason {
             SkipReason::ToolPinMismatch => "tool-pin-mismatch",
             SkipReason::NetworkDenied => "network-denied",
             SkipReason::CredentialsMissing => "credentials-missing",
+            SkipReason::OtherPlatform => "other-platform",
             SkipReason::NoBase => "no-base",
             SkipReason::Superseded => "superseded",
             SkipReason::Deliberate => "deliberate",
@@ -108,6 +114,7 @@ impl SkipReason {
             SkipReason::ResourceUnavailable => "resource-unavailable",
             SkipReason::ResourceBusy => "resource-busy",
             SkipReason::Unscoped => "unscoped",
+            SkipReason::Unbound => "unbound",
             SkipReason::Declared(reason) => reason,
         }
     }
@@ -124,6 +131,7 @@ impl SkipReason {
                 | SkipReason::ToolPinMismatch
                 | SkipReason::NetworkDenied
                 | SkipReason::CredentialsMissing
+                | SkipReason::OtherPlatform
                 | SkipReason::ProviderUnavailable
                 | SkipReason::PreconditionUnsupported
                 | SkipReason::ResourceUnavailable

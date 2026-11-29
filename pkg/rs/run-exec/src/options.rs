@@ -181,6 +181,9 @@ pub struct Options {
     /// `--allow-skip REASON`: prominent skips of these reasons are
     /// listed and do not withhold the verdict.
     pub allow_skip: Vec<String>,
+    /// `--platform NAME`: only the actions bound to this platform, which
+    /// must be the host's except for `plan`.
+    pub platform: Option<String>,
 
     /// The request came from the hook: paths nothing selects do not fail.
     pub hook: bool,
@@ -271,6 +274,7 @@ impl Default for Options {
             base: None,
             from_root: false,
             allow_skip: Vec::new(),
+            platform: None,
             hook: false,
             withhold_unchecked: false,
             cases_only: false,
@@ -312,6 +316,11 @@ impl Options {
         request.dependents = self.dependents;
         request.widen = self.widen;
         request.offline = self.offline;
+        request.platform = self
+            .platform
+            .clone()
+            .unwrap_or_else(|| host_platform(&self.env));
+        request.platform_only = self.platform.is_some();
         request.hook = self.hook;
         request.base = self.base.clone();
         request.suites = self.suites.clone();
@@ -348,4 +357,16 @@ impl Options {
             .collect();
         options
     }
+}
+
+/// The variable that names the platform a run stands on in place of the
+/// host's own: how a fixture stands on another platform.
+pub const PLATFORM_VAR: &str = "RELMAP_PLATFORM";
+
+/// The platform this host is, as a map spells it (`linux`, `macos`):
+/// [`PLATFORM_VAR`] of the run's environment where it is set.
+pub fn host_platform(env: &BTreeMap<String, String>) -> String {
+    env.get(PLATFORM_VAR)
+        .cloned()
+        .unwrap_or_else(|| std::env::consts::OS.to_owned())
 }

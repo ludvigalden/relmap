@@ -37,10 +37,6 @@ const TAIL_CHARS: usize = 400;
 /// `/proc/meminfo`: how a fixture states the host's memory.
 const MEMINFO: &str = "RELMAP_MEMINFO";
 
-/// The platform providers are matched against, in place of the host's
-/// own: how a fixture stands on another platform.
-const PLATFORM: &str = "RELMAP_PLATFORM";
-
 /// What a lock does not do, said wherever one is reported.
 const LOCK_LIMIT: &str = "a relmap lock keeps out other relmap runs of this user, nothing else";
 
@@ -266,11 +262,7 @@ fn run_check(
 
 /// The platform providers are matched against.
 fn platform(cx: &Cx<'_>) -> String {
-    cx.options
-        .env
-        .get(PLATFORM)
-        .cloned()
-        .unwrap_or_else(|| std::env::consts::OS.to_owned())
+    crate::options::host_platform(&cx.options.env)
 }
 
 /// A `Name: N kB` line of the host's memory table, in bytes.

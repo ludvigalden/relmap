@@ -575,7 +575,14 @@ pub(crate) fn plan(flags: &RunFlags, request: Request, batch: Option<u32>, expla
         .filter_map(|task| task.tool.clone())
         .collect();
     let mut unavailable: BTreeMap<String, tool_store::Unresolved> = BTreeMap::new();
-    if !tools.is_empty() {
+    // A plan for another platform than the host's resolves no tool here:
+    // what this host has says nothing of what that one has, so the tasks
+    // stay planned with their tools late-bound.
+    let foreign = options
+        .platform
+        .as_ref()
+        .is_some_and(|platform| *platform != run_exec::options::host_platform(&options.env));
+    if !tools.is_empty() && !foreign {
         match world.store(&options) {
             Ok(store) => {
                 for tool in &tools {

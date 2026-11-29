@@ -961,6 +961,16 @@ fn action(effective: &EffectiveAction, state: State, site: &str) -> Action {
             .iter()
             .map(|label| label.as_str().to_owned())
             .collect(),
+        platforms: {
+            let mut platforms: Vec<String> = declared
+                .platforms
+                .iter()
+                .map(|platform| platform.member().to_owned())
+                .collect();
+            platforms.sort();
+            platforms.dedup();
+            platforms
+        },
         options: declared
             .options
             .iter()

@@ -641,6 +641,8 @@ schema map version="0" {
             field references "list<String>"
             field outputs "list<String>"
             field labels "list<Name>"
+            // The platforms its tasks run on; empty, every platform.
+            field platforms "list<HostPlatform>"
             // The options of the request the action takes.
             field options "list<OptionDecl>"
             // Its tasks run only on a request that names its paths.
@@ -1601,6 +1603,13 @@ schema map version="0" {
         field labels {
             from {
                 children label {
+                    args
+                }
+            }
+        }
+        field platforms {
+            from {
+                children platform {
                     args
                 }
             }

@@ -742,6 +742,9 @@ codes! {
     /// A scoped action is asked for on a request that names no path.
     UNSCOPED = "RELMAP-REQ038", "unscoped", Error,
         "<action> runs only on a request that names its paths (scoped)";
+    /// A run verb is asked to run another platform's actions.
+    PLATFORM_NOT_HOST = "RELMAP-REQ039", "platform-not-host", Error,
+        "--platform <platform> runs the actions bound to <platform>, and this host is <host>; relmap plan plans for another platform";
     /// A tool ended with an exit code its action lists neither as ok
     /// nor as findings.
     UNEXPECTED_EXIT = "RELMAP-EXE001", "unexpected-exit", Error,
@@ -1290,6 +1293,11 @@ codes! {
     /// engine derives from the case's definition.
     BINDING_DRIFT = "RELMAP-EXE092", "binding-drift", Error,
         "<case> is bound by <site> to <declared>, and <engine> derives <derived> from its definition at <path>";
+
+    // ---- where a task runs (RELMAP-EXE093) ---------------------------------
+    /// An action's tasks run on other platforms than this host's.
+    OTHER_PLATFORM = "RELMAP-EXE093", "other-platform", Error,
+        "<task>: <detail>";
 
     // ---- the test layer's declarations (RELMAP-TST0xx) ---------------------
     /// A suite binds an action no document declares.
