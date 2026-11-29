@@ -394,16 +394,38 @@ fn suite_record(
 }
 
 fn reason_json(reason: &Reason) -> serde_json::Value {
-    serde_json::json!({
+    let mut record = serde_json::json!({
         "kind": reason.kind,
         "path": reason.path,
         "change": reason.change.map(Change::letter),
         "via": reason.via,
-    })
+    });
+    if let Some(digests) = &reason.digest {
+        record["digest"] = serde_json::json!({
+            "base": digests.base,
+            "head": digests.head,
+            "verdict": digests.verdict,
+        });
+    }
+    record
 }
 
-/// One reason as the human view says it.
+/// One reason as the human view says it, with the digests of its
+/// dependency where either side gave one.
 fn reason_line(reason: &Reason) -> String {
+    let line = reason_words(reason);
+    match &reason.digest {
+        Some(digests) => format!(
+            "{line}  digest {} -> {} ({})",
+            digests.base.as_deref().unwrap_or("none"),
+            digests.head.as_deref().unwrap_or("none"),
+            digests.verdict
+        ),
+        None => line,
+    }
+}
+
+fn reason_words(reason: &Reason) -> String {
     let path = reason.path.as_deref().unwrap_or_default();
     match (reason.change, reason.kind) {
         (Some(change), "requires") => format!(

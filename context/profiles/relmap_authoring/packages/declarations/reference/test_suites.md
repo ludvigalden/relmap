@@ -203,22 +203,22 @@ relmap reads (`1`). It exits 0; any other exit is a failed discovery.
 {"type":"end","cases":1,"problems":1}
 ```
 
-| Record              | Field                      | Meaning                                                                                                                                                    |
-| ------------------- | -------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `hello`, first line | `protocol`                 | required; an integer relmap reads, or the stream is refused                                                                                                |
-|                     | `engine`, `engine_version` | required; kept as provenance                                                                                                                               |
-|                     | `select`                   | required; `case`, `group` or `suite`, equal to the suite's own `select`                                                                                    |
-|                     | `deps`                     | required; `complete` (every dependency is reported, and an unlisted path in the suite's scope affects no case), `partial` or `none`                        |
-|                     | `states`, `order`          | optional; the state scopes tokens are reported for, and `true` where the engine honours `{cases.order}`                                                    |
-| `case`              | `id`                       | required; a case id as above                                                                                                                               |
-|                     | `at.path`, `at.line`       | the path is required: the definition, from the repository's root, under a `root` of the suite and matched by the discovery's `inputs`                      |
-|                     | `group`                    | required under `select group`: the unit the engine is handed for the case                                                                                  |
-|                     | `tags`, `covers`           | optional; tags a facet declares, and opaque ids `--covers` matches exactly                                                                                 |
-|                     | `deps[]`                   | optional; `rel` is `exercises`, `uses` or `binds`, `path` is from the repository's root (`uses` may be a pattern, `input:NAME` an input), `role` free text |
-|                     | `requires[]`               | optional; providers the map declares, by name in the suite's namespace or `NS.NAME`                                                                        |
-|                     | `state{}`                  | optional; one token per state scope a required provider declares                                                                                           |
-| `problem`           | `severity`, `message`      | required; `error` (a file that may hold cases could not be loaded), `warning` or `info`; `code` and `at.path` optional                                     |
-| `end`, last line    | `cases`, `problems`        | required; how many `case` and `problem` records the stream holds                                                                                           |
+| Record              | Field                      | Meaning                                                                                                                                                                                                            |
+| ------------------- | -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `hello`, first line | `protocol`                 | required; an integer relmap reads, or the stream is refused                                                                                                                                                        |
+|                     | `engine`, `engine_version` | required; kept as provenance                                                                                                                                                                                       |
+|                     | `select`                   | required; `case`, `group` or `suite`, equal to the suite's own `select`                                                                                                                                            |
+|                     | `deps`                     | required; `complete` (every dependency is reported, and an unlisted path in the suite's scope affects no case), `partial` or `none`                                                                                |
+|                     | `states`, `order`          | optional; the state scopes tokens are reported for, and `true` where the engine honours `{cases.order}`                                                                                                            |
+| `case`              | `id`                       | required; a case id as above                                                                                                                                                                                       |
+|                     | `at.path`, `at.line`       | the path is required: the definition, from the repository's root, under a `root` of the suite and matched by the discovery's `inputs`                                                                              |
+|                     | `group`                    | required under `select group`: the unit the engine is handed for the case                                                                                                                                          |
+|                     | `tags`, `covers`           | optional; tags a facet declares, and opaque ids `--covers` matches exactly                                                                                                                                         |
+|                     | `deps[]`                   | optional; `rel` is `exercises`, `uses` or `binds`, `path` is from the repository's root (`uses` may be a pattern, `input:NAME` an input), `role` free text, `digest` on a `uses` of one file only (Digests, below) |
+|                     | `requires[]`               | optional; providers the map declares, by name in the suite's namespace or `NS.NAME`                                                                                                                                |
+|                     | `state{}`                  | optional; one token per state scope a required provider declares                                                                                                                                                   |
+| `problem`           | `severity`, `message`      | required; `error` (a file that may hold cases could not be loaded), `warning` or `info`; `code` and `at.path` optional                                                                                             |
+| `end`, last line    | `cases`, `problems`        | required; how many `case` and `problem` records the stream holds                                                                                                                                                   |
 
 Unknown keys are ignored. An unknown record `type` is refused: it may be
 a record that must not be dropped. The same inputs must give the same
@@ -233,20 +233,20 @@ relations, groups and tokens.
 
 What a listing is checked for, fresh or read from the cache:
 
-| Code            | Refused                                                                                                                                                                                                                                                                                                                                 |
-| --------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `RELMAP-EXE040` | the command could not be started, exited with anything but 0, was killed at its time limit, or printed more than was read; or an action it takes a capture from failed, did not run or captured no such value                                                                                                                           |
-| `RELMAP-EXE041` | the stream lists no case                                                                                                                                                                                                                                                                                                                |
-| `RELMAP-EXE042` | two `case` records share an id                                                                                                                                                                                                                                                                                                          |
-| `RELMAP-EXE043` | the static enumerator and the engine list different ids (up to twenty are named on each side), or two runs under `relmap discover --verify` list different records                                                                                                                                                                      |
-| `RELMAP-EXE044` | the stream breaks the protocol: no `hello` first, a `protocol` relmap does not read, a line that is no JSON object, an unknown `type`, no `end` or one whose counts differ, a `select` other than the suite's, an id that is no case id, a case without its `group` under `select group`, a case defined in a file `inputs` do not name |
-| `RELMAP-EXE045` | a `cases` pattern of a `relate`, a label or an exclusion matches no listed case                                                                                                                                                                                                                                                         |
-| `RELMAP-EXE046` | a reported dependency lies outside the suite's scope (its roots, the action's `inputs` and attach cover, the suite's `uses`, `exercises` and `engine`); the case is unresolved                                                                                                                                                          |
-| `RELMAP-EXE047` | a reported dependency names nothing in the tree; the case is unresolved                                                                                                                                                                                                                                                                 |
-| `RELMAP-EXE048` | a case names a tag no facet declares, a provider nothing declares, or a state scope none of its providers declares; the case is unresolved                                                                                                                                                                                              |
-| `RELMAP-EXE049` | a case is defined under no root of the suite; the case is unresolved                                                                                                                                                                                                                                                                    |
-| `RELMAP-EXE050` | a `problem` of severity `error`: the cases listed stand, and the file is an unresolved `load-problem` entry of every request that reaches the suite                                                                                                                                                                                     |
-| `RELMAP-EXE092` | the bindings a case's `relate` rules declare are not the ones its engine derives (below); the case is unresolved                                                                                                                                                                                                                        |
+| Code            | Refused                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `RELMAP-EXE040` | the command could not be started, exited with anything but 0, was killed at its time limit, or printed more than was read; or an action it takes a capture from failed, did not run or captured no such value                                                                                                                                                                                                                                    |
+| `RELMAP-EXE041` | the stream lists no case                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| `RELMAP-EXE042` | two `case` records share an id                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| `RELMAP-EXE043` | the static enumerator and the engine list different ids (up to twenty are named on each side), or two runs under `relmap discover --verify` list different records                                                                                                                                                                                                                                                                               |
+| `RELMAP-EXE044` | the stream breaks the protocol: no `hello` first, a `protocol` relmap does not read, a line that is no JSON object, an unknown `type`, no `end` or one whose counts differ, a `select` other than the suite's, an id that is no case id, a case without its `group` under `select group`, a case defined in a file `inputs` do not name, a `digest` on a relation other than `uses`, on a pattern or an input, or of a file `inputs` do not name |
+| `RELMAP-EXE045` | a `cases` pattern of a `relate`, a label or an exclusion matches no listed case                                                                                                                                                                                                                                                                                                                                                                  |
+| `RELMAP-EXE046` | a reported dependency lies outside the suite's scope (its roots, the action's `inputs` and attach cover, the suite's `uses`, `exercises` and `engine`); the case is unresolved                                                                                                                                                                                                                                                                   |
+| `RELMAP-EXE047` | a reported dependency names nothing in the tree; the case is unresolved                                                                                                                                                                                                                                                                                                                                                                          |
+| `RELMAP-EXE048` | a case names a tag no facet declares, a provider nothing declares, or a state scope none of its providers declares; the case is unresolved                                                                                                                                                                                                                                                                                                       |
+| `RELMAP-EXE049` | a case is defined under no root of the suite; the case is unresolved                                                                                                                                                                                                                                                                                                                                                                             |
+| `RELMAP-EXE050` | a `problem` of severity `error`: the cases listed stand, and the file is an unresolved `load-problem` entry of every request that reaches the suite                                                                                                                                                                                                                                                                                              |
+| `RELMAP-EXE092` | the bindings a case's `relate` rules declare are not the ones its engine derives (below); the case is unresolved                                                                                                                                                                                                                                                                                                                                 |
 
 `RELMAP-EXE040` to `RELMAP-EXE045` leave the suite not discovered.
 
@@ -285,6 +285,54 @@ declaration and the field it mirrors therefore cannot part in silence.
 A case no rule with `binds` matches keeps the bindings its engine
 derives; a suite no engine lists has its declared bindings and nothing
 to hold them against.
+
+### Digests
+
+A file is the finest thing a path names, and a case often depends on
+part of one: the functions it runs, the rows it reads. An engine that
+knows which part may say so with a `digest` on the `uses` dependency,
+a digest of that part computed by the engine itself:
+
+```json
+{
+  "rel": "uses",
+  "path": "services/drive/src/dispatch.ts",
+  "digest": "sha256:9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08"
+}
+```
+
+A change of the file then reaches the case only where the digest the
+listing of the head gives differs from the one the cases filed under the
+base give (usage profile, `reference/suite_runs.md`, What the base
+knew). relmap reads nothing of the part: what the digest is of, and that
+equal digests mean the case does not depend on what changed, is the
+engine's promise, as `deps complete` is.
+
+- A digest reads as `ALGORITHM:HEX`: the algorithm in lowercase letters
+  and digits, words joined by `-`; the hex in lowercase, at least 32
+  digits, in whole bytes. The two sides are compared as written.
+- It qualifies a `uses` of one file. On `exercises` or `binds`, on a
+  pattern or on an input, the listing is refused (`RELMAP-EXE044`): it
+  would narrow what nobody can compare.
+- The file must be one the discovery's `inputs` name, as a case's
+  definition must, or the listing is refused (`RELMAP-EXE044`): a cached
+  listing would give the digest of the file as it was.
+- A dependency stated twice with different digests, or also stated
+  without one (by a `relate`, the suite's own `uses` or a static
+  enumerator), carries none: a declaration names the whole file.
+- The case is selected, the reason naming both digests and why they did
+  not hold it back, where the base gives none and the head one or the
+  reverse (`one-sided`), where either is no digest (`unreadable`), where
+  no cases are filed under the base or the case is not among them
+  (`unfiled`), where the path is a directory (`not-a-file`), or where it
+  was added or deleted (`added`, `deleted`).
+- Only an equal pair holds the case back, and only from that path: a
+  path it also `exercises`, `binds` or matches otherwise still reaches
+  it. The changed path is then claimed by the case, and the suite's
+  record notes it (`digest-held`).
+
+A dependency neither side gives a digest is reached by its path, as
+ever.
 
 Under `select group` the engine is handed whole groups, so a label or
 an exclusion must take every case of a group or none: one that takes
@@ -440,7 +488,8 @@ declarations (usage profile, `reference/suite_runs.md`):
   `engine` pattern names, reaches every case;
 - a change to a path a case `uses`, to what it `exercises` or `binds`
   or to a unit that one is built from or runs with, or to the `inputs`
-  of a provider it requires, reaches that case;
+  of a provider it requires, reaches that case; a `uses` whose digest is
+  the same at the base and the head does not (Digests, above);
 - a change to anything else under a root, the action's `inputs` or the
   suite's `uses` reaches no case in particular. A statically discovered
   suite cannot rule it out either, so the selection is left unresolved
