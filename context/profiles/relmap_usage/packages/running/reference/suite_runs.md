@@ -117,6 +117,14 @@ request that names the listing's base with `--base REF`:
   base and still exist (reason `base-dependency`);
 - a change under `map/` selects the cases the declarations now describe
   differently (reason `relation-changed`);
+- a changed file a case `uses` with a digest (authoring profile,
+  `reference/test_suites.md`, Digests) reaches the case only where the
+  head's digest differs from the base's; an equal pair holds it back,
+  and the suite's `notes` say so (`digest-held: PATH changed, …`). Any
+  pair that cannot be compared (`one-sided`, `unreadable`, `unfiled`,
+  `not-a-file`, `added`, `deleted`) selects it, as a differing one
+  (`changed`) does; the `uses` reason then carries `digest`, with
+  `base`, `head` and `verdict`;
 - a case the base knew and discovery no longer finds is listed as
   `removed`, in the selection's records and in the summary's
   `selection.removed`.
@@ -156,7 +164,7 @@ A changed path reaches a case for one of these reasons:
 
 | Reason       | The path                                                                                                                              |
 | ------------ | ------------------------------------------------------------------------------------------------------------------------------------- |
-| `uses`       | matches a path or pattern the case `uses`                                                                                             |
+| `uses`       | matches a path or pattern the case `uses`, unless the digests of that dependency at the base and the head are equal                   |
 | `exercises`  | is, or lies in, what the case `exercises`; or lies in a unit from which a unit the case exercises is reached, with the chain in `via` |
 | `binds`      | is, or lies in, what the case `binds`, or lies in a unit from which it is reached, as for `exercises`                                 |
 | `defined-at` | is the file that defines the case, or lies in its definition directory                                                                |

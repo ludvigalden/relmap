@@ -162,6 +162,35 @@ impl Reader<'_> {
         })
     }
 
+    /// The digest a dependency carries, as written; a value that is no
+    /// string is kept in its JSON spelling, which never reads as one.
+    /// Only a `uses` of one file takes a digest.
+    fn digest(
+        &self,
+        id: &str,
+        rel: Rel,
+        path: &str,
+        written: Option<&Value>,
+    ) -> Result<Option<String>, (Fault, String)> {
+        let digest = match written {
+            None | Some(Value::Null) => return Ok(None),
+            Some(Value::String(text)) => text.clone(),
+            Some(other) => other.to_string(),
+        };
+        if rel != Rel::Uses {
+            return Err(self.bad(&format!(
+                "gives the case {id} a digest on its {} {path}; only a `uses` dependency takes one",
+                rel.as_str()
+            )));
+        }
+        if path.starts_with("input:") || crate::vet::is_glob(path) {
+            return Err(self.bad(&format!(
+                "gives the case {id} a digest on uses {path}, which is no single file"
+            )));
+        }
+        Ok(Some(digest))
+    }
+
     fn case(&self, record: &Value) -> Result<Case, (Fault, String)> {
         let id = self.text(record, "id", "case")?;
         if let Some(fault) = id_fault(&id) {
@@ -224,7 +253,8 @@ impl Reader<'_> {
                     })?;
                     let path = self.path(path, "dependency")?;
                     let role = dep.get("role").and_then(Value::as_str);
-                    case.depend(rel, &path, role, &source);
+                    let digest = self.digest(&id, rel, &path, dep.get("digest"))?;
+                    case.depend_digested(rel, &path, role, digest.as_deref(), &source);
                 }
             }
             Some(_) => {
@@ -480,6 +510,29 @@ pub fn index(
                 "discovery of {} lists cases defined in files its `inputs` do not name, so a change there would not be seen: {}",
                 suite.name,
                 named(&outside.iter().map(String::as_str).collect::<Vec<_>>())
+            ),
+        );
+    }
+    // A digest is compared between two listings: one the cache kept
+    // past a change of its file would compare the file as it was.
+    let undigestible: Vec<String> = listing
+        .cases
+        .iter()
+        .flat_map(|case| {
+            case.deps
+                .iter()
+                .filter(|dep| dep.digest.is_some() && !inputs.matches(&dep.path))
+                .map(move |dep| format!("{} uses {}", case.id, dep.path))
+        })
+        .collect();
+    if !undigestible.is_empty() {
+        index.fault(
+            Fault::Protocol,
+            None,
+            format!(
+                "discovery of {} gives digests of files its `inputs` do not name, so a change there would not be seen: {}",
+                suite.name,
+                named(&undigestible.iter().map(String::as_str).collect::<Vec<_>>())
             ),
         );
     }

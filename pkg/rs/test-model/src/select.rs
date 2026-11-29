@@ -78,6 +78,111 @@ pub struct Reason {
     /// The chain from the changed unit to the exercised one, or the
     /// provider and role that tie the path to the case.
     pub via: Vec<String>,
+    /// For a `uses` dependency that carries a digest on either side:
+    /// what the base and the head said of it, and why the two did not
+    /// hold the case back.
+    pub digest: Option<Digests>,
+}
+
+/// The digests of one `uses` dependency at the base of the change and
+/// at its head, and what their comparison came to.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Digests {
+    /// As the cases filed under the base give it; `None` where they
+    /// give none, or hold no such case.
+    pub base: Option<String>,
+    /// As the listing of the head gives it.
+    pub head: Option<String>,
+    /// `changed` (both read, and they differ), `one-sided` (one side
+    /// gives none), `unreadable` (one side is no digest), `unfiled`
+    /// (no cases are filed under the base, or the case is not among
+    /// them), `not-a-file` (the path is a directory), or `added` or
+    /// `deleted` (the path is not there on both sides).
+    pub verdict: &'static str,
+}
+
+/// Whether a digest reads as one: `ALGORITHM:HEX`, the algorithm in
+/// lowercase letters and digits with inner `-`, the hex lowercase and at
+/// least 32 digits (128 bits), in whole bytes.
+pub fn digest_reads(digest: &str) -> bool {
+    let Some((algorithm, hex)) = digest.split_once(':') else {
+        return false;
+    };
+    let word = |part: &str| {
+        !part.is_empty()
+            && part
+                .chars()
+                .all(|ch| ch.is_ascii_lowercase() || ch.is_ascii_digit())
+    };
+    algorithm.split('-').all(word)
+        && hex.len() >= 32
+        && hex.len() % 2 == 0
+        && hex
+            .chars()
+            .all(|ch| ch.is_ascii_digit() || ('a'..='f').contains(&ch))
+}
+
+/// What comparing a dependency's digests came to.
+enum Compared {
+    /// Neither side gives one: the path reaches the case as it always
+    /// has.
+    Plain,
+    /// Both read and are equal: the part of the file the case depends
+    /// on did not change, so the path does not reach it.
+    Held,
+    /// The path reaches the case, and this is why the digests did not
+    /// hold it back.
+    Reached(Digests),
+}
+
+/// Compares the base's and the head's digest of one `uses` of a case,
+/// for the seeds that change its path. Only two equal digests that
+/// read, of a file every seed modified, hold the case back.
+fn compare(
+    index: &dyn Index,
+    base: Option<&BTreeMap<String, Case>>,
+    case: &Case,
+    dep: &crate::cases::Dep,
+    seeds: &[&Seed],
+) -> Compared {
+    let filed = base.and_then(|base| base.get(&case.id));
+    let then = filed.and_then(|then| {
+        then.deps
+            .iter()
+            .find(|held| held.rel == Rel::Uses && held.path == dep.path)
+            .and_then(|held| held.digest.clone())
+    });
+    let now = dep.digest.clone();
+    if then.is_none() && now.is_none() {
+        return Compared::Plain;
+    }
+    let verdict = if filed.is_none() {
+        "unfiled"
+    } else if index.is_dir(&dep.path) {
+        "not-a-file"
+    } else if seeds.iter().any(|seed| seed.change == Change::Added) {
+        "added"
+    } else if seeds.iter().any(|seed| seed.change == Change::Deleted) {
+        "deleted"
+    } else {
+        match (&then, &now) {
+            (Some(then), Some(now)) => {
+                if !digest_reads(then) || !digest_reads(now) {
+                    "unreadable"
+                } else if then == now {
+                    return Compared::Held;
+                } else {
+                    "changed"
+                }
+            }
+            _ => "one-sided",
+        }
+    };
+    Compared::Reached(Digests {
+        base: then,
+        head: now,
+        verdict,
+    })
 }
 
 /// Where a case stands for one request.
@@ -361,6 +466,9 @@ struct Work<'a> {
     engines: BTreeMap<String, Vec<usize>>,
     /// For a unit or an input, the seeds that change it.
     changing: BTreeMap<String, Vec<usize>>,
+    /// For the suite at hand, the seeds a digest held back from a case,
+    /// each with how many cases it held back.
+    held: BTreeMap<usize, usize>,
 }
 
 impl Work<'_> {
@@ -431,16 +539,42 @@ impl Work<'_> {
                 path: Some(seed.path.clone()),
                 change: Some(seed.change),
                 via,
+                digest: None,
             });
         };
         for dep in &case.deps {
-            for at in self.covered(&dep.path) {
-                hit(
-                    &mut out,
-                    at,
-                    dep.rel.as_str(),
-                    dep.role.iter().cloned().collect(),
-                );
+            let found = self.covered(&dep.path);
+            if found.is_empty() {
+                continue;
+            }
+            let compared = if dep.rel == Rel::Uses {
+                let seeds: Vec<&Seed> = found.iter().map(|at| &request.seeds[*at]).collect();
+                compare(reading.index, candidate.base, case, dep, &seeds)
+            } else {
+                Compared::Plain
+            };
+            let digests = match compared {
+                Compared::Held => {
+                    // The seed is answered for: the case that uses it
+                    // depends on none of what changed.
+                    for at in found {
+                        self.attributed.insert(request.seeds[at].path.clone());
+                        *self.held.entry(at).or_default() += 1;
+                    }
+                    continue;
+                }
+                Compared::Plain => None,
+                Compared::Reached(digests) => Some(digests),
+            };
+            for at in found {
+                let seed = &request.seeds[at];
+                out.push(Reason {
+                    kind: dep.rel.as_str(),
+                    path: Some(seed.path.clone()),
+                    change: Some(seed.change),
+                    via: dep.role.iter().cloned().collect(),
+                    digest: digests.clone(),
+                });
             }
         }
         for at in self.defining(case) {
@@ -478,6 +612,7 @@ impl Work<'_> {
                                 path: Some(subject.to_owned()),
                                 change: None,
                                 via: chain.clone(),
+                                digest: None,
                             });
                         }
                     }
@@ -511,6 +646,7 @@ fn bare(kind: &'static str) -> Reason {
         path: None,
         change: None,
         via: Vec::new(),
+        digest: None,
     }
 }
 
@@ -642,6 +778,7 @@ pub fn select<'a>(
         defining: BTreeMap::new(),
         engines: BTreeMap::new(),
         changing,
+        held: BTreeMap::new(),
     };
     let filtered = !request.tags.is_empty() || !request.covers.is_empty();
 
@@ -747,11 +884,21 @@ pub fn select<'a>(
         // ---- sources ----------------------------------------------------
         let undecided_cases = index.unresolved();
         let mut reasons: BTreeMap<&str, Vec<Reason>> = BTreeMap::new();
+        work.held.clear();
         for case in index.cases.values() {
             let found = work.reasons(candidate, case);
             if !found.is_empty() {
                 reasons.insert(case.id.as_str(), found);
             }
+        }
+        // A seed a digest held back is claimed by the cases it was held
+        // back from: what they depend on of it is known, and unchanged.
+        let held: BTreeMap<usize, usize> = std::mem::take(&mut work.held);
+        for (at, cases) in &held {
+            out.notes.push(format!(
+                "digest-held: {} changed, and its digest is unchanged for the {cases} case(s) of {} that use it",
+                request.seeds[*at].path, suite.name
+            ));
         }
         if named_suite {
             all(index, "named", &mut reasons);
@@ -790,6 +937,7 @@ pub fn select<'a>(
                             path: Some(seed.path.clone()),
                             change: Some(seed.change),
                             via: Vec::new(),
+                            digest: None,
                         };
                         let held = reasons.entry(id.as_str()).or_default();
                         if !held.contains(&reason) {
@@ -817,6 +965,7 @@ pub fn select<'a>(
             .flatten()
             .filter(|reason| reason.change.is_some() && reason.kind != "engine")
             .filter_map(|reason| reason.path.as_deref())
+            .chain(held.keys().map(|at| request.seeds[*at].path.as_str()))
             .collect();
         let sites: BTreeSet<&str> = index.cases.values().map(|case| case.at.as_str()).collect();
         let site_dirs: Vec<&str> = sites

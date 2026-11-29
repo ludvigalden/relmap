@@ -1,0 +1,148 @@
+defaults fixture="run/base" {
+    layer "run/suite-engine"
+    layer "run/suite-digest"
+}
+
+// ---- digests of a uses dependency --------------------------------------
+//
+// The engine of run/suite-engine lists listing/current, and on a second
+// run listing/second where a case put one. run/suite-digest makes the
+// worlds inputs of the discovery and holds listings that give a/one.case
+// a digest of what it uses of worlds/one.yaml. Each case files the
+// listing under a base commit (the discovery there), changes
+// worlds/one.yaml, and asks for the change: the digest of the head is
+// held against the digest filed under the base.
+
+// The part of the file the case depends on did not change: the changed
+// path is answered for, and selects nothing.
+case suite-digest-equal-holds-the-case-back kind=relmap {
+    rename "gitignore" ".gitignore"
+    step "stub" "cp" "listings/digested" "listing/current"
+    step "git" "init" "-q" "-b" "main"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "base"
+    step "relmap" "discover" "--no-evidence"
+    step "stub" "append" "worlds/one.yaml" "# a comment the case depends on nothing of"
+    run "test" "--changed" "--base" "HEAD" "--json" "--no-evidence"
+    exit 3
+    errors
+    stdout #"{"type":"seed","path":"worlds/one.yaml","change":"M","class":"attributed","reason":null}"#
+    stdout "digest-held: worlds/one.yaml changed, and its digest is unchanged for the 1 case(s) of demo.scenarios that use it"
+    stdout "\"state\":\"vacuous\",\"cause\":\"nothing-selected\",\"exit\":3"
+    stdout "\"selection\":{\"complete\":true,\"selected\":0,"
+    stdout-lacks "\"state\":\"selected\""
+}
+
+// The control: the same change, the same cases, and no digest on either
+// side select the case as a path match always has.
+case suite-digest-none-selects-as-before kind=relmap {
+    rename "gitignore" ".gitignore"
+    step "stub" "cp" "listings/undigested" "listing/current"
+    step "stub" "cp" "recordings/only-one" "records/current"
+    step "git" "init" "-q" "-b" "main"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "base"
+    step "relmap" "discover" "--no-evidence"
+    step "stub" "append" "worlds/one.yaml" "# a comment the case depends on nothing of"
+    run "test" "--changed" "--base" "HEAD" "--json" "--no-evidence"
+    exit 0
+    errors
+    stdout #"{"type":"selection","suite":"demo.scenarios","case":"a/one.case","state":"selected","origin":"committed","reasons":[{"kind":"uses","path":"worlds/one.yaml","change":"M","via":["world"]}]}"#
+    stdout-lacks "digest"
+}
+
+// A digest that differs selects the case, and the reason names the
+// dependency with both digests.
+case suite-digest-changed-selects kind=relmap {
+    rename "gitignore" ".gitignore"
+    step "stub" "cp" "listings/digested" "listing/current"
+    step "stub" "cp" "listings/changed" "listing/second"
+    step "stub" "cp" "recordings/only-one" "records/current"
+    step "git" "init" "-q" "-b" "main"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "base"
+    step "relmap" "discover" "--no-evidence"
+    step "stub" "append" "worlds/one.yaml" "# a comment the case depends on nothing of"
+    run "test" "--changed" "--base" "HEAD" "--json" "--no-evidence"
+    exit 0
+    errors
+    stdout #"{"type":"selection","suite":"demo.scenarios","case":"a/one.case","state":"selected","origin":"committed","reasons":[{"kind":"uses","path":"worlds/one.yaml","change":"M","via":["world"],"digest":{"base":"sha256:1111111111111111111111111111111111111111111111111111111111111111","head":"sha256:2222222222222222222222222222222222222222222222222222222222222222","verdict":"changed"}}]}"#
+    stderr "uses worlds/one.yaml (world)  changed M  digest sha256:1111111111111111111111111111111111111111111111111111111111111111 -> sha256:2222222222222222222222222222222222222222222222222222222222222222 (changed)"
+}
+
+// Fail closed: whatever keeps the two digests from being compared
+// selects the case, and says why.
+case suite-digest-on-one-side-selects kind=relmap {
+    rename "gitignore" ".gitignore"
+    step "stub" "cp" "listings/digested" "listing/current"
+    step "stub" "cp" "listings/undigested" "listing/second"
+    step "stub" "cp" "recordings/only-one" "records/current"
+    step "git" "init" "-q" "-b" "main"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "base"
+    step "relmap" "discover" "--no-evidence"
+    step "stub" "append" "worlds/one.yaml" "# a comment the case depends on nothing of"
+    run "test" "--changed" "--base" "HEAD" "--json" "--no-evidence"
+    exit 0
+    errors
+    stdout #""digest":{"base":"sha256:1111111111111111111111111111111111111111111111111111111111111111","head":null,"verdict":"one-sided"}"#
+}
+
+case suite-digest-unreadable-selects kind=relmap {
+    rename "gitignore" ".gitignore"
+    step "stub" "cp" "listings/unreadable" "listing/current"
+    step "stub" "cp" "recordings/only-one" "records/current"
+    step "git" "init" "-q" "-b" "main"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "base"
+    step "relmap" "discover" "--no-evidence"
+    step "stub" "append" "worlds/one.yaml" "# a comment the case depends on nothing of"
+    run "test" "--changed" "--base" "HEAD" "--json" "--no-evidence"
+    exit 0
+    errors
+    stdout #""digest":{"base":"sha256:not-hex","head":"sha256:not-hex","verdict":"unreadable"}"#
+}
+
+// No cases are filed under the base: nothing says what the base gave.
+case suite-digest-unfiled-selects kind=relmap {
+    rename "gitignore" ".gitignore"
+    step "stub" "cp" "listings/digested" "listing/current"
+    step "stub" "cp" "recordings/only-one" "records/current"
+    step "git" "init" "-q" "-b" "main"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "base"
+    step "stub" "append" "worlds/one.yaml" "# a comment the case depends on nothing of"
+    run "test" "--changed" "--base" "HEAD" "--json" "--no-evidence"
+    exit 0
+    errors
+    stdout #""digest":{"base":null,"head":"sha256:1111111111111111111111111111111111111111111111111111111111111111","verdict":"unfiled"}"#
+}
+
+// Where a digest is put wrong, the listing is refused: a digest of a
+// file the discovery's inputs do not name would outlive its change in
+// the cache, and one on another relation or on a pattern narrows what
+// nobody can compare.
+case suite-digest-of-a-file-outside-the-inputs kind=relmap {
+    step "stub" "subst" "map/engine.kdl" " \"worlds/**\"" ""
+    step "stub" "cp" "listings/digested" "listing/current"
+    run "discover" "--no-evidence"
+    exit 3
+    errors "RELMAP-EXE044"
+    stderr "gives digests of files its `inputs` do not name, so a change there would not be seen: a/one.case uses worlds/one.yaml, a/two.case uses worlds/two.yaml"
+}
+
+case suite-digest-on-exercises kind=relmap {
+    step "stub" "cp" "listings/on-exercises" "listing/current"
+    run "discover" "--no-evidence"
+    exit 3
+    errors "RELMAP-EXE044"
+    stderr "gives the case a/one.case a digest on its exercises worlds/one.yaml; only a `uses` dependency takes one"
+}
+
+case suite-digest-on-a-pattern kind=relmap {
+    step "stub" "cp" "listings/on-pattern" "listing/current"
+    run "discover" "--no-evidence"
+    exit 3
+    errors "RELMAP-EXE044"
+    stderr "gives the case a/one.case a digest on uses worlds/*.yaml, which is no single file"
+}

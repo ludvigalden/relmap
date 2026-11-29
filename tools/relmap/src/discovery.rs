@@ -306,22 +306,27 @@ fn prune(dir: &Path, most: usize) {
 }
 
 /// One case as a selection compares it between two commits: where it
-/// is defined and everything it depends on, in one order.
+/// is defined and everything it depends on, in one order, each
+/// dependency with its digest where its engine gave one.
 pub(crate) fn case_record(case: &Case) -> Value {
-    let mut deps: Vec<(&str, &str)> = case
+    let mut deps: Vec<(&str, &str, Option<&str>)> = case
         .deps
         .iter()
-        .map(|dep| (dep.rel.as_str(), dep.path.as_str()))
+        .map(|dep| (dep.rel.as_str(), dep.path.as_str(), dep.digest.as_deref()))
         .collect();
     deps.sort_unstable();
     deps.dedup();
+    let dep = |(rel, path, digest): &(&str, &str, Option<&str>)| match digest {
+        Some(digest) => json!([rel, path, digest]),
+        None => json!([rel, path]),
+    };
     json!({
         "id": case.id,
         "at": case.at,
         "group": case.group,
         "tags": case.tags,
         "covers": case.covers,
-        "deps": deps.iter().map(|(rel, path)| json!([rel, path])).collect::<Vec<_>>(),
+        "deps": deps.iter().map(dep).collect::<Vec<_>>(),
         "requires": case.requires,
         "state": case.state,
     })
@@ -351,7 +356,11 @@ fn case_read(record: &Value) -> Option<Case> {
     };
     for dep in record.get("deps")?.as_array()? {
         let rel = Rel::parse(dep.get(0)?.as_str()?)?;
-        case.depend(rel, dep.get(1)?.as_str()?, None, "base");
+        let digest = match dep.get(2) {
+            None => None,
+            Some(digest) => Some(digest.as_str()?),
+        };
+        case.depend_digested(rel, dep.get(1)?.as_str()?, None, digest, "base");
     }
     for (scope, token) in record.get("state")?.as_object()? {
         case.state.insert(scope.clone(), token.as_str()?.to_owned());

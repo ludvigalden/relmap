@@ -80,6 +80,11 @@ pub struct Dep {
     pub path: String,
     /// Free text an engine gives: what the path is to the case.
     pub role: Option<String>,
+    /// What an engine says of the part of the file the case depends
+    /// on, as it wrote it: a `uses` dependency only. Equal at the base
+    /// and the head, a change of the file does not reach the case
+    /// through it; anything else does.
+    pub digest: Option<String>,
     /// Who stated it: `static:<enumerator>`, `derived:<engine>` or
     /// `declared:<site>`.
     pub source: String,
@@ -135,17 +140,37 @@ impl Case {
 
     /// Adds a dependency unless the case states it already.
     pub fn depend(&mut self, rel: Rel, path: &str, role: Option<&str>, source: &str) {
-        if self
+        self.depend_digested(rel, path, role, None, source);
+    }
+
+    /// Adds a dependency with the digest its engine gave, unless the
+    /// case states it already. Two statements of one dependency that
+    /// do not give it the same digest leave it none: a digest stands
+    /// only where every statement of the dependency agrees on it, so a
+    /// declared relation, which names the whole file, outweighs it.
+    pub fn depend_digested(
+        &mut self,
+        rel: Rel,
+        path: &str,
+        role: Option<&str>,
+        digest: Option<&str>,
+        source: &str,
+    ) {
+        if let Some(held) = self
             .deps
-            .iter()
-            .any(|dep| dep.rel == rel && dep.path == path)
+            .iter_mut()
+            .find(|dep| dep.rel == rel && dep.path == path)
         {
+            if held.digest.as_deref() != digest {
+                held.digest = None;
+            }
             return;
         }
         self.deps.push(Dep {
             rel,
             path: path.to_owned(),
             role: role.map(str::to_owned),
+            digest: digest.map(str::to_owned),
             source: source.to_owned(),
         });
     }
