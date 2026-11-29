@@ -109,3 +109,42 @@ case deploy-steps-pending {
     stdout "deployment api-image@api-run/staging waiting version 3.1.0 reason probe-pending\n"
     stdout "deployment api-bundle@api-worker/staging deploy version 3.2.0 direction forward\n"
 }
+
+// ---- release notes -----------------------------------------------------
+// The notes of the release deployed reach each form: in the input and
+// vars files, and as a markdown and a text file by RELMAP_DEPLOY_NOTES,
+// RELMAP_DEPLOY_NOTES_TEXT and {deploy.notes}, {deploy.notes-text}.
+case deploy-apply-notes {
+    overlay "sealed-releases"
+    layer "valid/deploy-notes"
+    layer "contract/deploy" at="expected/contract"
+    in-history
+    remote-tags "fixtures/deploy-tags.txt"
+    step "sh" "fixtures/cloud/fake-tf" "seed" "run/staging" "3.0.0" "blake3:aa4d609a9b24c7e5b915b4b83d53d15ea2d9f32a0c669c4bf8f74783ebad35c2" "2026-11-22T09:00:00Z" "42" "tern-api-staging"
+    step "sh" "fixtures/cloud/fake-tf" "seed" "worker/staging" "2.7.0" "blake3:5ccee6ca2564d2f36493e4c2075983fe9fb5fb52ad47cc53d208db97f910c9cf" "2026-11-20T09:14:00Z" "6" "tern-api-staging"
+    step "sh" "fixtures/cloud/relmap-into" "fixtures/plan.json" "deploy" "plan" "--branch" "main" "--env" "staging" "--now" "2026-11-22T12:00:00Z" "--json"
+    run "deploy" "apply" "--plan" "fixtures/plan.json" "--env" "staging" "--now" "2026-11-22T12:03:10Z"
+    exit 0
+    errors
+    stdout "deployment api-bundle@api-worker/staging deployed version 3.0.0\n"
+    written "fixtures/cloud/notes-arg.md" "expected/contract/notes.md"
+    written "fixtures/cloud/notes-arg.txt" "expected/contract/notes.txt"
+    written "fixtures/cloud/state/worker/staging/notes.md" "expected/contract/notes.md"
+    written "fixtures/cloud/state/worker/staging/notes.txt" "expected/contract/notes.txt"
+    file-holds "fixtures/cloud/state/worker/staging/input.json" "\"label\": \"Breaking\""
+    file-holds "fixtures/cloud/state/worker/staging/vars.json" "\"notes\": \"Paginated ledger listings"
+}
+
+// Handed no release (nothing is published), a form gets notes null and
+// empty notes files.
+case deploy-probe-no-notes {
+    overlay "sealed-releases"
+    layer "valid/deploy-notes"
+    layer "contract/deploy" at="expected/contract"
+    in-history
+    remote-tags "fixtures/deploy-tags-none.txt"
+    run "deploy" "probe" "--env" "staging" "--now" "2026-11-22T11:58:02Z"
+    exit 0
+    errors
+    written "fixtures/cloud/probe-notes.md" "expected/empty.md"
+}

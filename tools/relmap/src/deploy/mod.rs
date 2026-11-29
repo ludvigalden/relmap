@@ -177,6 +177,9 @@ pub(crate) struct Deployment {
     pub(crate) known: Vec<Known>,
     /// The artifact's files and sources at each candidate version.
     pub(crate) shipped: BTreeMap<String, Shipped>,
+    /// The release notes of each candidate version, as the input
+    /// document carries them.
+    pub(crate) notes: BTreeMap<String, Value>,
 }
 
 #[derive(Clone, Debug)]
@@ -498,7 +501,29 @@ pub(crate) fn world<'s>(
             any_yanked,
             known,
             shipped,
+            notes: BTreeMap::new(),
         });
+    }
+    // The notes of every release a form may be handed.
+    let wanted: BTreeSet<(String, String)> = deployments
+        .iter()
+        .flat_map(|deployment| {
+            deployment
+                .candidates
+                .iter()
+                .map(|candidate| (deployment.line.clone(), candidate.version.clone()))
+        })
+        .collect();
+    let notes =
+        crate::export::release_notes(session, &branch, &wanted).map_err(|_| Exit::Withheld)?;
+    for deployment in &mut deployments {
+        for candidate in &deployment.candidates {
+            if let Some(found) = notes.get(&(deployment.line.clone(), candidate.version.clone())) {
+                deployment
+                    .notes
+                    .insert(candidate.version.clone(), found.clone());
+            }
+        }
     }
     let decls = crate::run::decls_of(mapped, root);
     let mut unresolved = false;

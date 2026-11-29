@@ -103,11 +103,19 @@ pub(super) fn run(
     let dir = Private::new().map_err(refused)?;
     let input = dir.path.join("input.json");
     let vars = dir.path.join("vars.json");
+    let notes = dir.path.join("notes.md");
+    let notes_text = dir.path.join("notes.txt");
     let (input_doc, vars_doc) = documents(deployment, form, facts);
     for (path, document) in [(&input, &input_doc), (&vars, &vars_doc)] {
         let text = serde_json::to_string_pretty(&super::sorted(document.clone()))
             .map_err(|error| refused(format!("cannot encode {}: {error}", path.display())))?;
         std::fs::write(path, format!("{text}\n"))
+            .map_err(|error| refused(format!("cannot write {}: {error}", path.display())))?;
+    }
+    // The notes as files a form reads as they are: empty when it is
+    // handed no release.
+    for (path, key) in [(&notes, "markdown"), (&notes_text, "text")] {
+        std::fs::write(path, input_doc["notes"][key].as_str().unwrap_or_default())
             .map_err(|error| refused(format!("cannot write {}: {error}", path.display())))?;
     }
     let plan = match (&facts.plan, has_plan(world, deployment)) {
@@ -117,6 +125,8 @@ pub(super) fn run(
     let paths = Paths {
         input: &input,
         vars: &vars,
+        notes: &notes,
+        notes_text: &notes_text,
         plan: plan.as_deref(),
     };
     let values = placeholders(deployment, facts, &input_doc, &paths);
@@ -267,6 +277,10 @@ fn documents(deployment: &Deployment, form: DeployForm, facts: &Facts<'_>) -> (V
         "pending": pending,
         "artifact": artifact,
         "before_code": deployment.before_code,
+        "notes": candidate
+            .and_then(|candidate| deployment.notes.get(&candidate.version))
+            .cloned()
+            .unwrap_or(Value::Null),
     });
     let text = |value: &Value| value.as_str().unwrap_or_default().to_owned();
     let vars = json!({
@@ -286,6 +300,7 @@ fn documents(deployment: &Deployment, form: DeployForm, facts: &Facts<'_>) -> (V
             "image": text(&input["artifact"]["image"]["ref"]),
             "files": file_locations(deployment, facts),
             "settings": deployment.settings,
+            "notes": text(&input["notes"]["text"]),
         }
     });
     (input, vars)
@@ -323,10 +338,12 @@ fn file_locations(deployment: &Deployment, facts: &Facts<'_>) -> BTreeMap<String
     found
 }
 
-/// Where a form's two files and its plan file lie.
+/// Where a form's two files, its two notes files and its plan file lie.
 struct Paths<'p> {
     input: &'p Path,
     vars: &'p Path,
+    notes: &'p Path,
+    notes_text: &'p Path,
     plan: Option<&'p Path>,
 }
 
@@ -337,7 +354,13 @@ fn placeholders(
     input_doc: &Value,
     paths: &Paths<'_>,
 ) -> BTreeMap<String, String> {
-    let Paths { input, vars, plan } = *paths;
+    let Paths {
+        input,
+        vars,
+        notes,
+        notes_text,
+        plan,
+    } = *paths;
     let text = |value: &Value| value.as_str().unwrap_or_default().to_owned();
     let mut values: BTreeMap<String, String> = [
         ("id", deployment.id.clone()),
@@ -353,6 +376,8 @@ fn placeholders(
         ("previous-version", text(&input_doc["previous"]["version"])),
         ("input", input.to_string_lossy().into_owned()),
         ("vars", vars.to_string_lossy().into_owned()),
+        ("notes", notes.to_string_lossy().into_owned()),
+        ("notes-text", notes_text.to_string_lossy().into_owned()),
         (
             "plan",
             plan.map(|plan| plan.to_string_lossy().into_owned())
@@ -381,12 +406,20 @@ fn variables(
     input_doc: &Value,
     paths: &Paths<'_>,
 ) -> Vec<(String, String)> {
-    let Paths { input, vars, plan } = *paths;
+    let Paths {
+        input,
+        vars,
+        notes,
+        notes_text,
+        plan,
+    } = *paths;
     let text = |value: &Value| value.as_str().unwrap_or_default().to_owned();
     let mut env = vec![
         ("FORM", form.as_str().to_owned()),
         ("FILE", input.to_string_lossy().into_owned()),
         ("VARS", vars.to_string_lossy().into_owned()),
+        ("NOTES", notes.to_string_lossy().into_owned()),
+        ("NOTES_TEXT", notes_text.to_string_lossy().into_owned()),
         ("ID", deployment.id.clone()),
         ("ENV", deployment.env.clone()),
         ("NAME", deployment.name.clone()),

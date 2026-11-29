@@ -6,6 +6,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use changelog_kdl::types::{Item, Release as Record};
+use serde_json::{Value, json};
 
 use super::Model;
 use super::ndjson::{self, Documents};
@@ -232,6 +233,24 @@ fn full(
             blocks.push(wrap(paragraph, "", ""));
         }
     }
+    for (category, texts) in grouped(model, entries) {
+        blocks.push(format!(
+            "{} {}",
+            hashes(level),
+            one_line(label(model, category))
+        ));
+        blocks.push(bullets(texts.into_iter()));
+    }
+    let migrations = migrations(model, documents, kept, view);
+    if !migrations.is_empty() {
+        blocks.push(format!("{} Migration", hashes(level)));
+        blocks.push(bullets(migrations.into_iter()));
+    }
+}
+
+/// The entries' texts by category: the configuration's categories in
+/// its order, then any other by name.
+fn grouped<'e>(model: &Model<'_>, entries: &'e [Entry<'_>]) -> Vec<(&'e str, Vec<&'e str>)> {
     let mut by_category: BTreeMap<usize, (&str, Vec<&str>)> = BTreeMap::new();
     let order = model.config.category_names();
     let mut others: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
@@ -239,7 +258,7 @@ fn full(
         match order.iter().position(|known| *known == entry.category) {
             Some(at) => by_category
                 .entry(at)
-                .or_insert_with(|| (order[at], Vec::new()))
+                .or_insert_with(|| (entry.category.as_str(), Vec::new()))
                 .1
                 .push(entry.text),
             None => others
@@ -248,25 +267,93 @@ fn full(
                 .push(entry.text),
         }
     }
-    let sections = by_category.into_values().chain(others);
-    for (category, texts) in sections {
-        let label = model
-            .config
-            .category(category)
-            .map_or(category, |declared| declared.label.as_str());
-        blocks.push(format!("{} {}", hashes(level), one_line(label)));
-        blocks.push(bullets(texts.into_iter()));
-    }
-    let migrations: Vec<&str> = sorted(model, &kept.changes)
+    by_category.into_values().chain(others).collect()
+}
+
+/// A category's label, as the configuration declares it.
+fn label<'m>(model: &'m Model<'_>, category: &'m str) -> &'m str {
+    model
+        .config
+        .category(category)
+        .map_or(category, |declared| declared.label.as_str())
+}
+
+/// The migration notes of the changes the release shows.
+fn migrations<'d>(
+    model: &Model<'_>,
+    documents: &'d Documents<'_>,
+    kept: &Kept<'_>,
+    view: &View<'_>,
+) -> Vec<&'d str> {
+    sorted(model, &kept.changes)
         .into_iter()
         .filter(|slug| view.shows(slug))
         .filter_map(|slug| documents.changes.get(slug.as_str()))
         .filter_map(|change| change.migration.as_ref().map(|text| text.as_str()))
+        .collect()
+}
+
+/// A release's notes as a deploy form is handed them: the summary,
+/// the paragraphs, the entries by category and the migration notes, as
+/// data; the same rendered as markdown (as the release renders in full,
+/// without its heading, its sections under `##`) and as plain text
+/// (nothing wrapped, each entry on one line).
+pub(super) fn notes(model: &Model<'_>, documents: &Documents<'_>, kept: &Kept<'_>) -> Value {
+    let record = documents
+        .records
+        .get(&(kept.release.line(), kept.release.version()))
+        .copied();
+    let summary = record.map_or("", |record| record.summary.as_str());
+    let view = View::of(model, documents, kept, record);
+    let entries = entries(model, documents, kept, &view);
+    let sections = grouped(model, &entries);
+    let migrations = migrations(model, documents, kept, &view);
+    let paragraphs: Vec<String> = view
+        .paragraphs
+        .iter()
+        .map(|paragraph| verbatim(paragraph))
+        .filter(|paragraph| !paragraph.is_empty())
         .collect();
-    if !migrations.is_empty() {
-        blocks.push(format!("{} Migration", hashes(level)));
-        blocks.push(bullets(migrations.into_iter()));
+    let mut blocks: Vec<String> = Vec::new();
+    let mut plain: Vec<String> = Vec::new();
+    if !summary.trim().is_empty() {
+        blocks.push(wrap(summary, "", ""));
+        plain.push(one_line(summary));
     }
+    for paragraph in &paragraphs {
+        blocks.push(wrap(paragraph, "", ""));
+        plain.push(paragraph.clone());
+    }
+    let mut listed = |title: &str, texts: &[&str]| {
+        blocks.push(format!("## {}", one_line(title)));
+        blocks.push(bullets(texts.iter().copied()));
+        let items: Vec<String> = texts
+            .iter()
+            .map(|text| format!("- {}", one_line(text)))
+            .collect();
+        plain.push(format!("{}:\n{}", one_line(title), items.join("\n")));
+    };
+    for (category, texts) in &sections {
+        listed(label(model, category), texts);
+    }
+    if !migrations.is_empty() {
+        listed("Migration", &migrations);
+    }
+    json!({
+        "summary": verbatim(summary),
+        "paragraphs": paragraphs,
+        "sections": sections
+            .iter()
+            .map(|(category, texts)| json!({
+                "category": category,
+                "label": one_line(label(model, category)),
+                "items": texts.iter().map(|text| verbatim(text)).collect::<Vec<_>>(),
+            }))
+            .collect::<Vec<_>>(),
+        "migrations": migrations.iter().map(|text| verbatim(text)).collect::<Vec<_>>(),
+        "markdown": finish(&blocks),
+        "text": finish(&plain),
+    })
 }
 
 /// What one release shows of its record: the paragraphs and the

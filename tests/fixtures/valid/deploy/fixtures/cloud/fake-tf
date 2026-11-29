@@ -55,6 +55,8 @@ keep_files() {
     mkdir -p "$cloud/$key"
     if [ -n "${RELMAP_DEPLOY_FILE:-}" ]; then cp "$RELMAP_DEPLOY_FILE" "$cloud/$key/input.json"; fi
     if [ -n "${RELMAP_DEPLOY_VARS:-}" ]; then cp "$RELMAP_DEPLOY_VARS" "$cloud/$key/vars.json"; fi
+    if [ -n "${RELMAP_DEPLOY_NOTES:-}" ]; then cp "$RELMAP_DEPLOY_NOTES" "$cloud/$key/notes.md"; fi
+    if [ -n "${RELMAP_DEPLOY_NOTES_TEXT:-}" ]; then cp "$RELMAP_DEPLOY_NOTES_TEXT" "$cloud/$key/notes.txt"; fi
 }
 live_doc() {
     detail=$(printf 'revision %s-%05d' "$(state name)" "$(state serial 0)")

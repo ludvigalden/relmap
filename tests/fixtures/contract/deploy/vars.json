@@ -10,6 +10,7 @@
     "id": "api-image@api-run/staging",
     "image": "ghcr.io/tern-dev/api@sha256:97ea61c2068126c9a425eb266e31ddc512839974ce8f46617f7adc8314479458",
     "line": "api",
+    "notes": "Paginated ledger listings\n\nLedger listings return a cursor instead of the full set; clients follow the next cursor.\n\nBreaking:\n- Ledger listings are paginated\n\nMigration:\n- Clients must follow the next cursor.\n",
     "previous_build": "blake3:5ccee6ca2564d2f36493e4c2075983fe9fb5fb52ad47cc53d208db97f910c9cf",
     "previous_version": "2.7.0",
     "settings": {

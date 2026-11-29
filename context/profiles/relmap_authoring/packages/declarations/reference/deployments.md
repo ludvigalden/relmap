@@ -99,6 +99,7 @@ A task of a deploy form receives, after relmap removes the caller's
 | `RELMAP_DEPLOY_FILE`                                       | the input document, `relmap.deploy-input/1.1`                                                                                    |
 | `RELMAP_DEPLOY_VARS`                                       | the vars file, `{"relmap": {...}}`, usable as `-var-file` or a Helm values file                                                  |
 | `RELMAP_DEPLOY_PLAN`                                       | the plan file `plan` writes and `apply` applies; unset when the action has no `plan` form                                        |
+| `RELMAP_DEPLOY_NOTES`, `_NOTES_TEXT`                       | the release notes of the version handed (below), as markdown and as plain text; each file is empty when no version is handed     |
 | `RELMAP_DEPLOY_ID`, `_ENV`, `_NAME`                        | the deployment's id, its environment and its name in the cloud                                                                   |
 | `RELMAP_DEPLOY_VERSION`, `_BUILD`, `_BUILD_COMMIT`, `_TAG` | the target version, its build identity, the tag's commit and the tag; for `drift`, the live ones                                 |
 | `RELMAP_DEPLOY_IMAGE`                                      | `REGISTRY/REPOSITORY@sha256:...` of an `oci-image`, else empty                                                                   |
@@ -112,9 +113,10 @@ The same facts are placeholders in the forms, `env`, `exclusive` and
 `{deploy.image}`, `{deploy.previous-version}`,
 `{deploy.setting.NAME}`, `{deploy.file.NAME}` (the local path under
 `--files`, else the file's first source URL), `{deploy.input}`,
-`{deploy.vars}` and `{deploy.plan}`. None is a secret; outside a
-deploy action each is `RELMAP-RUN003`. The two files lie in a private
-directory removed when the form ends.
+`{deploy.vars}`, `{deploy.notes}`, `{deploy.notes-text}` and
+`{deploy.plan}`. None is a secret; outside a
+deploy action each is `RELMAP-RUN003`. The two files and the two
+notes files lie in a private directory removed when the form ends.
 
 A `{deploy.setting.NAME}` the deployment does not set does not expand:
 the form fails to plan. A setting a library makes optional is read
@@ -131,9 +133,38 @@ variable "relmap" {
     line = string, channel = string, version = string, build = string,
     build_commit = string, tag = string, direction = string,
     previous_version = string, previous_build = string, image = string,
-    files = map(string), settings = map(string) })
+    files = map(string), settings = map(string), notes = string })
 }
 ```
+
+## Release notes
+
+Every form is handed the notes of the release its version is, from
+the line's release record: what `CHANGELOG.md` renders of the release
+in full (`reference/release_records.md`), from the same default
+selection, as the branch deployed from reads it, with no component
+filter: the summary, the paragraph (or the notes files' paragraphs),
+the curated items and the included changes' summaries under their
+categories, and the changes' migration notes. A prerelease that the
+markdown does not keep carries what it carries less what the kept
+releases older than it carry. A drift form is handed the notes of the
+release live.
+
+`notes` in the input document holds them as data and rendered:
+
+| Member       | Holds                                                                                                    |
+| ------------ | -------------------------------------------------------------------------------------------------------- |
+| `summary`    | the release's summary, as written                                                                        |
+| `paragraphs` | the paragraphs, as written                                                                               |
+| `sections`   | each category with entries, in the configuration's order: `category`, its `label`, and its `items` texts |
+| `migrations` | the migration notes of the changes shown                                                                 |
+| `markdown`   | the summary, paragraphs, a `## LABEL` list per section and `## Migration`, wrapped as the export wraps   |
+| `text`       | the same as plain text: nothing wrapped, `LABEL:` above each list, one `- ITEM` line per entry           |
+
+`notes` is null, the vars file's `notes` (the `text`) empty and both
+notes files empty when the form is handed no version, as a probe of a
+deployment with nothing published is. Translations and a store's
+length limits are the deploy action's to apply.
 
 ## The probe
 

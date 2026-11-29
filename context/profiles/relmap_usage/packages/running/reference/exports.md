@@ -273,5 +273,7 @@ The input document holds `form`, `id`, `target` (`name`, `kind`),
 and `build` the probe saw live, or null), `pending` (since 1.1: the
 `version` and `build` the probe saw handed over and pending, which a
 deploy that moves past it replaces, or null), the `artifact` as the
-plan carries it with each file's local `path` under `--files`, and
-`before_code`.
+plan carries it with each file's local `path` under `--files`,
+`before_code`, and `notes` (since 1.1: the release notes of the
+version handed, as data and as `markdown` and `text`, or null when
+none is; the authoring profile's `reference/deployments.md`).
