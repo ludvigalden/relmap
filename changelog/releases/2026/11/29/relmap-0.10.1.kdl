@@ -1,0 +1,20 @@
+release relmap version="0.10.1" channel=stable {
+    summary "Private release pins, built-tool shims, task PWD"
+    paragraph """
+        A pin of a private repository's GitHub release installs through the API with a \
+        token, a shim of a tool built from the repository's files answers from a stamp \
+        instead of keying the recipe each call, and a task's PWD names the directory \
+        it runs in.
+        """
+    includes exec-built-answers github-release-api task-pwd
+    section fixed {
+        item "Fetch a private repository's GitHub release through the API with a token" \
+                covers=github-release-api
+        item "Give each task a PWD naming the directory it runs in" covers=task-pwd
+    }
+    section performance {
+        item "Keep the tools exec answer of a tool built from the repository's files" \
+                covers=exec-built-answers
+    }
+    sealed at="8745cbdae31dd5b82cbd5200262ad46d45f65b42"
+}
