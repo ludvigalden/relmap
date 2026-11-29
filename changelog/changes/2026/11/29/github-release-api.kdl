@@ -1,0 +1,23 @@
+change github-release-api {
+    summary """
+        Fetch a private repository's GitHub release through the API with a token
+        """
+    category fixed
+    impact public
+    touches "@repo" "context" "pkg/rs/tool-store" "tools/relmap"
+    commit "d7a451f9d1f93e1c055ec7f2eba95d7b3ad21591"
+    detail """
+        A pin of a newer relmap could not be installed: relmap's releases are private, \
+        GitHub serves a private repository's release assets only through its API, and \
+        the store fetched the download URL with no credential; the failure read `exit \
+        56`, curl's own line dropped. A download of a GitHub release URL that fails is \
+        now fetched again through GitHub's API (GITHUB_SERVER_URL and GITHUB_API_URL \
+        name another server), the release looked up by its tag and the asset by its \
+        id, with relmap's own GH_TOKEN, else GITHUB_TOKEN, else what gh auth token \
+        prints. The token goes to the API alone, in a header curl reads from a file \
+        only its owner can read, and no program the store runs sees it. A failed \
+        download says what the fetcher said (curl: (22) The requested URL returned \
+        error: 404), then what the API answered, or, with no token, that a private \
+        repository's release assets need one. Closes ludvigalden/relmap#77.
+        """
+}

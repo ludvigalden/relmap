@@ -1,0 +1,15 @@
+change task-pwd {
+    summary "Give each task a PWD naming the directory it runs in"
+    category fixed
+    impact public
+    touches "@repo" "pkg/rs/run-exec" "pkg/rs/tool-store"
+    commit "51ad7738110d2cdedfca42c2233645073003912e"
+    detail """
+        A task, a recipe's run step and a version probe inherited the caller's PWD. \
+        Where the caller reached the root through a symbolic link (/tmp on macOS is \
+        /private/tmp), that PWD names the task's directory by another path, and a tool \
+        that trusts PWD where it names the same directory took it: go test placed no \
+        overlay relmap gave it by the real path, and relmap test --work said no test \
+        ran. Each now runs with PWD set to its own directory.
+        """
+}
