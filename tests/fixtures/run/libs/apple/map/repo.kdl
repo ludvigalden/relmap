@@ -1,0 +1,14 @@
+// An iOS app beside a Swift package: the app's property lists (one of
+// them broken), a String Catalog that lacks a German translation, an
+// asset catalog, an XcodeGen spec and a SwiftLint configuration. The
+// recorded tool outputs the cases replay are no part of it.
+repo sample {
+    import "$relmap/profiles/apple/tools.kdl"
+    area "."
+    unit "App" {
+        component kind=ios-app
+    }
+    exclude "recorded tool outputs" {
+        path "rec" "expect"
+    }
+}

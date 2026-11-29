@@ -1,0 +1,20 @@
+[
+  {
+    "character" : null,
+    "file" : "%CWD%/App/ContentView.swift",
+    "line" : 4,
+    "reason" : "Line should be 120 characters or less; currently it has 131 characters",
+    "rule_id" : "line_length",
+    "severity" : "Error",
+    "type" : "Line Length"
+  },
+  {
+    "character" : null,
+    "file" : "%CWD%/Kit/Sources/Kit/Kit.swift",
+    "line" : 1,
+    "reason" : "Files should have a single trailing newline",
+    "rule_id" : "trailing_newline",
+    "severity" : "Warning",
+    "type" : "Trailing Newline"
+  }
+]

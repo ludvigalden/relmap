@@ -24,6 +24,8 @@ macro_rules! embed {
 const FILES: &[(&str, &str)] = embed![
     "profiles/api/profile.kdl",
     "profiles/api/tools.kdl",
+    "profiles/apple/profile.kdl",
+    "profiles/apple/tools.kdl",
     "profiles/build/profile.kdl",
     "profiles/build/tools.kdl",
     "profiles/bun/tools.kdl",
