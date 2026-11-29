@@ -182,6 +182,20 @@ case run-adapter-fails kind=relmap {
     stderr "parser-invalid"
 }
 
+// A task's PWD names the directory it runs in, not the caller's: a
+// caller that reached the root through a symbolic link names it by
+// another path, which a tool that trusts PWD where it names the same
+// directory (Go does) would take over the paths relmap gives it.
+case run-task-pwd kind=relmap {
+    layer "run/pwd"
+    step "ln" "-s" "%tree%" "%case%/link"
+    env "PWD" "%case%/link"
+    run "run" "demo.where"
+    exit 0
+    file-holds "pwd.seen" "PWD=/"
+    file-lacks "pwd.seen" "/link"
+}
+
 // Tools. `provide env "VAR"` is the executable the variable names; its
 // provenance says so.
 case run-provider-env kind=relmap {

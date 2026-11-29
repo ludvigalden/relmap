@@ -20,7 +20,9 @@ use crate::lock::Origin;
 use crate::pin::{self, Pin};
 use crate::store::{Draft, Facts, Fail, Store, join_path, safe};
 use crate::template::Template;
-use crate::{Failure, FetchRecord, Provenance, Resolved, hash, proc, sys, values, versions};
+use crate::{
+    Failure, FetchRecord, Provenance, Resolved, github, hash, proc, sys, values, versions,
+};
 
 /// Names the entry key's schema; changing what a key covers changes it.
 const SCHEMA: &str = "relmap tool store v1";
@@ -2430,12 +2432,15 @@ impl Store {
                     // empty file to read, and a descriptor that keeps the
                     // lock held while an orphaned installer still writes.
                     let stdin = lock.try_clone().map_err(|e| io_failed("entry lock", e))?;
+                    let dir = finish(cwd)?;
                     let mut command = Command::new(exe);
                     command
                         .args(&argv[1..])
                         .env_clear()
                         .envs(&env)
-                        .current_dir(finish(cwd)?)
+                        // The step's own directory, never the caller's.
+                        .env("PWD", &dir)
+                        .current_dir(&dir)
                         .stdin(Stdio::from(stdin));
                     let done = proc::run(command, proc::limit::STEP)
                         .map_err(|e| io_failed(&argv[0], e))?;
@@ -2450,9 +2455,114 @@ impl Store {
         Ok(fetches)
     }
 
+    /// Downloads `url` to `out` with the fetcher. A release asset of a
+    /// GitHub repository the fetcher cannot have (a private
+    /// repository's, which GitHub serves only through its API) is
+    /// fetched again through the API with a token, when there is one.
     pub(crate) fn download(&self, tool: &str, url: &str, out: &Path) -> Result<(), Fail> {
+        let failed = match self.fetch_with(tool, None, url, out) {
+            Ok(()) => return Ok(()),
+            Err(failed) => failed,
+        };
+        let Some(asset) = self
+            .opts
+            .fetcher
+            .is_none()
+            .then(|| github::Asset::of(url, &self.opts.env))
+            .flatten()
+        else {
+            return Err(failed);
+        };
+        let Some((token, source)) = github::token(
+            &self.opts.github_tokens,
+            &self.opts.env,
+            &self.path,
+            &asset.host,
+        ) else {
+            if !failed.cause.contains("404") {
+                return Err(failed);
+            }
+            let cause = format!(
+                "{}; GitHub serves a private repository's release assets only through its API, with a token: set {} or sign gh in (`gh auth login`), or meet the pin another way",
+                failed.cause,
+                github::TOKEN_VARIABLES.join(" or ")
+            );
+            return Err(Fail { cause, ..failed });
+        };
+        match self.release_asset(tool, &asset, &token, out) {
+            Ok(()) => Ok(()),
+            Err(why) => Err(install_failed(format!(
+                "{}; through GitHub's API with the token of {source}: {why}",
+                failed.cause
+            ))
+            .detail(failed.detail)),
+        }
+    }
+
+    /// Fetches `asset` through GitHub's API with `token`: the release by
+    /// its tag, then the asset by its id. `Err` says which failed.
+    fn release_asset(
+        &self,
+        tool: &str,
+        asset: &github::Asset,
+        token: &str,
+        out: &Path,
+    ) -> Result<(), String> {
+        let mut header = out.as_os_str().to_owned();
+        header.push(".relmap-auth");
+        let header = PathBuf::from(header);
+        let _ = fs::remove_file(&header);
+        github::write_header(&header, token)
+            .map_err(|error| format!("cannot write the request's header: {error}"))?;
+        let mut release = out.as_os_str().to_owned();
+        release.push(".release.json");
+        let release = PathBuf::from(release);
+        let fetched = (|| {
+            let auth = format!("@{}", header.to_string_lossy());
+            let api = [
+                "--header",
+                &auth,
+                "--header",
+                "X-GitHub-Api-Version: 2022-11-28",
+            ];
+            let mut extra: Vec<&str> = api.to_vec();
+            extra.extend(["--header", "Accept: application/vnd.github+json"]);
+            self.fetch_with(tool, Some(&extra), &asset.release_url(), &release)
+                .map_err(|failed| failed.cause)?;
+            let text = fs::read_to_string(&release)
+                .map_err(|error| format!("the release of {}: {error}", asset.tag))?;
+            let id = asset.id_in(&text)?;
+            let mut extra: Vec<&str> = api.to_vec();
+            extra.extend(["--header", "Accept: application/octet-stream"]);
+            self.fetch_with(tool, Some(&extra), &asset.asset_url(id), out)
+                .map_err(|failed| failed.cause)
+        })();
+        let _ = fs::remove_file(&header);
+        let _ = fs::remove_file(&release);
+        fetched
+    }
+
+    /// Runs the fetcher for `url` into `out`. `extra`: arguments for the
+    /// default fetcher, curl, placed before its `--output`; the fetcher
+    /// is then curl whatever the store's options name.
+    fn fetch_with(
+        &self,
+        tool: &str,
+        extra: Option<&[&str]>,
+        url: &str,
+        out: &Path,
+    ) -> Result<(), Fail> {
         let default: Vec<String> = FETCHER.iter().map(|&arg| arg.to_owned()).collect();
-        let argv = self.opts.fetcher.as_ref().unwrap_or(&default);
+        let argv = match extra {
+            Some(extra) => {
+                let at = default.len() - 3;
+                let mut argv = default[..at].to_vec();
+                argv.extend(extra.iter().map(|&arg| arg.to_owned()));
+                argv.extend(default[at..].iter().cloned());
+                argv
+            }
+            None => self.opts.fetcher.clone().unwrap_or(default),
+        };
         let argv: Vec<String> = argv
             .iter()
             .map(|arg| {
@@ -2475,10 +2585,16 @@ impl Store {
             .stdin(Stdio::null());
         let done = proc::run(command, proc::limit::FETCH).map_err(|e| io_failed("fetcher", e))?;
         if !done.ok() || !out.is_file() {
-            return Err(
-                install_failed(format!("fetching {url} failed: {}", done.status()))
-                    .detail(done.tail(600)),
-            );
+            // What the fetcher said is the cause (curl: `The requested
+            // URL returned error: 404`); its exit status alone reads as
+            // a network fault.
+            let said = done.gist(300);
+            let cause = if said.is_empty() {
+                format!("fetching {url} failed: {}", done.status())
+            } else {
+                format!("fetching {url} failed: {}: {said}", done.status())
+            };
+            return Err(install_failed(cause).detail(done.tail(600)));
         }
         Ok(())
     }

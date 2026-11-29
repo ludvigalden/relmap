@@ -71,3 +71,69 @@ case env-release-tool-unmet-pin-refuses {
     stderr "`check` runs with the relmap the map pins; to run it, pin the relmap this host has"
     stderr "arg base \"URL\""
 }
+
+// A release GitHub serves only through its API, as it serves a private
+// repository's: the download URL fails, and the release is fetched
+// again through the API with the token GH_TOKEN holds, the release
+// looked up by its tag and each asset by its id. The token is never
+// said.
+case env-release-tool-github-api {
+    layer "run/libs/relmap-github"
+    step "sh" "github.sh" "9.9.9"
+    env "GITHUB_SERVER_URL" "file://%tree%/server"
+    env "GITHUB_API_URL" "file://%tree%/api"
+    env "GH_TOKEN" "fixture-token"
+    unset "GITHUB_TOKEN"
+    run "tools" "install"
+    exit 0
+    errors
+    stdout "tool relmap.relmap ok version 9.9.9"
+    stderr-lacks "fixture-token"
+}
+
+// A shim of relmap meets the pin the same way, with the token a run
+// withholds from what the store runs: the pinned relmap runs.
+case env-release-tool-github-api-shim {
+    layer "run/libs/relmap-github"
+    step "sh" "github.sh" "9.9.9"
+    env "GITHUB_SERVER_URL" "file://%tree%/server"
+    env "GITHUB_API_URL" "file://%tree%/api"
+    env "GH_TOKEN" "fixture-token"
+    unset "GITHUB_TOKEN"
+    run "tools" "exec" "--shim" "relmap" "--" "--version"
+    exit 0
+    stdout "relmap 9.9.9"
+    stderr-lacks "cannot be had"
+}
+
+// Without a token, the failure keeps what the fetcher said of the
+// download URL, not its exit status alone.
+case env-release-tool-github-no-token {
+    layer "run/libs/relmap-github"
+    step "sh" "github.sh" "9.9.9"
+    env "GITHUB_SERVER_URL" "file://%tree%/server"
+    env "GITHUB_API_URL" "file://%tree%/api"
+    unset "GH_TOKEN" "GITHUB_TOKEN"
+    run "tools" "install"
+    exit 3
+    errors "RELMAP-TOOL008"
+    stdout "tool relmap.relmap tool-install-failed"
+    stderr "/server/ludvigalden/relmap/releases/download/v9.9.9/SHA256SUMS failed: exit 37: curl: (37)"
+}
+
+// With a token, a release without the asset says so, after what the
+// download URL answered.
+case env-release-tool-github-asset-missing {
+    layer "run/libs/relmap-github"
+    step "sh" "github.sh" "9.9.9" "SHA256SUMS"
+    env "GITHUB_SERVER_URL" "file://%tree%/server"
+    env "GITHUB_API_URL" "file://%tree%/api"
+    env "GH_TOKEN" "fixture-token"
+    unset "GITHUB_TOKEN"
+    run "tools" "install"
+    exit 3
+    errors "RELMAP-TOOL008"
+    stderr "SHA256SUMS failed: exit 37: curl: (37)"
+    stderr "through GitHub's API with the token of GH_TOKEN: the release v9.9.9 of ludvigalden/relmap has no asset SHA256SUMS"
+    stderr-lacks "fixture-token"
+}

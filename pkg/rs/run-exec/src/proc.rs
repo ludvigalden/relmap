@@ -366,6 +366,10 @@ pub fn run_interactive(spec: Spec<'_>, grace: Duration, cancel: &Cancel) -> io::
         .current_dir(spec.cwd)
         .env_clear()
         .envs(spec.env)
+        // The directory it runs in, not the caller's: a tool that
+        // trusts PWD where it names the same directory (Go does) would
+        // otherwise see the paths relmap gives it under another name.
+        .env("PWD", spec.cwd)
         .stdin(Stdio::inherit())
         .stdout(Stdio::inherit())
         .stderr(Stdio::inherit())
@@ -467,6 +471,10 @@ pub fn run(spec: Spec<'_>, limits: Limits, cancel: &Cancel) -> io::Result<Output
         .current_dir(spec.cwd)
         .env_clear()
         .envs(spec.env)
+        // The directory it runs in, not the caller's: a tool that
+        // trusts PWD where it names the same directory (Go does) would
+        // otherwise see the paths relmap gives it under another name.
+        .env("PWD", spec.cwd)
         .stdin(if spec.stdin.is_some() {
             Stdio::piped()
         } else if spec.echo.is_some() && !io::stdin().is_terminal() {

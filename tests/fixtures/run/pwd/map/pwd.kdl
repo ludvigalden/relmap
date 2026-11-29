@@ -1,0 +1,8 @@
+// An action that writes down the PWD it runs with.
+repo demo {
+    action where kind=lint tool=demo.stub {
+        about "Writes the PWD its task runs with to pwd.seen"
+        on repo
+        check "sh" "-c" #"printf 'PWD=%s\n' "$PWD" > pwd.seen"#
+    }
+}

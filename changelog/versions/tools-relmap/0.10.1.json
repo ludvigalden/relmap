@@ -1,0 +1,53 @@
+{
+  "artifacts": [
+    "relmap-archive"
+  ],
+  "bump": "patch",
+  "changes": [
+    {
+      "commits": [
+        "8ae6799293dbab3e4c0e317082285f6dc1a474ee",
+        "f184dbe87c176ec4f89329b69ad2041a7664dde3"
+      ],
+      "id": "exec-built-answers",
+      "via": [
+        "tools/relmap"
+      ]
+    },
+    {
+      "commits": [
+        "d7a451f9d1f93e1c055ec7f2eba95d7b3ad21591"
+      ],
+      "id": "github-release-api",
+      "via": [
+        "tools/relmap"
+      ]
+    },
+    {
+      "commits": [
+        "51ad7738110d2cdedfca42c2233645073003912e"
+      ],
+      "id": "task-pwd",
+      "via": [
+        "pkg/rs/run-exec",
+        "build",
+        "tools/relmap"
+      ]
+    }
+  ],
+  "channel": "stable",
+  "component": "tools-relmap",
+  "heads": [
+    "51ad7738110d2cdedfca42c2233645073003912e"
+  ],
+  "id": "relmap",
+  "identity": "blake3:07df66da12f9e3d68c34b3ad72dd097a1b9ccddf3a2c467ea6b473b1cb1fb305",
+  "line": "relmap",
+  "path": "tools/relmap",
+  "promotes": null,
+  "reason": "affected",
+  "rebuilt_at": "51ad7738110d2cdedfca42c2233645073003912e",
+  "release": "changelog/releases/2026/11/29/relmap-0.10.1.kdl",
+  "schema": 1,
+  "version": "0.10.1"
+}

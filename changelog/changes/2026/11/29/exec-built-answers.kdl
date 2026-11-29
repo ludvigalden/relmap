@@ -1,0 +1,22 @@
+change exec-built-answers {
+    summary "Keep the tools exec answer of a tool built from the repository's files"
+    category performance
+    impact public
+    touches "@repo" "context" "context.internal" "pkg/rs/tool-store" "tools/relmap"
+    commit "8ae6799293dbab3e4c0e317082285f6dc1a474ee"
+    commit "f184dbe87c176ec4f89329b69ad2041a7664dde3"
+    detail """
+        A shim or tools exec of a tool a recipe builds from the repository's files \
+        read the map and keyed the recipe anew on every call, and keying matched each \
+        literal path inputs unit= writes against every file of the repository: in a \
+        repository of 7382 files whose go-module unit has 6291, a call took 1.7 to 2.1 \
+        s here and 11 to 23 s on a loaded Mac. Literal input paths are now looked up \
+        in a set, so a call that keys the recipe takes about 1.0 s there, and the \
+        answer file keeps such a tool's answer with the size and modification time of \
+        each input file, of every directory holding a file of the repository and of \
+        the ignore files, taken before the inputs are hashed: an untouched checkout \
+        runs the tool in about 20 ms, and an edit, an added file or a removed one \
+        makes the next call key the recipe again. A tool a provide build builds is \
+        still resolved on every call.
+        """
+}

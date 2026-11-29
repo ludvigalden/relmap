@@ -49,9 +49,17 @@ Each was needed to make the design work on real input.
   entry's last use.
 - Answers are filled as names are run. Resolving every name up front
   would install every tool.
-- A tool built from the repository's own files (a recipe with
-  `inputs`) is resolved on every call: its key follows file content no
-  stamp of this size covers.
+- A tool built from the repository's own files by a recipe with
+  `inputs` keeps its answer with a stamp of its own: the stat of each
+  input file, of every directory holding a file of the repository and
+  of the ignore files, taken before the inputs are hashed. The design
+  resolved it on every call, which in Rig (6291 input files, one
+  go-module unit) cost 1.7 to 2.1 s a call here and 11 to 23 s on a
+  loaded Mac; with the stamp a call costs about 20 ms, and an edit
+  costs the next call one keying. A `provide build` tool is still
+  resolved on every call. Literal input paths (`inputs unit=` writes
+  one per file) are looked up in a set, not matched as patterns
+  against every file of the repository.
 - A fall-through searches the whole `PATH` without shim directories,
   not only what follows them.
 - `tools exec` without `--shim` outside any root exits 3. An ambiguous

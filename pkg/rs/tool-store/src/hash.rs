@@ -142,17 +142,70 @@ pub(crate) fn glob_regex(glob: &str) -> Result<Regex, String> {
     Regex::new(&out).map_err(|error| format!("glob `{glob}`: {error}"))
 }
 
+/// Whether a glob is a path and no pattern: it holds no `*` or `?`.
+fn literal(glob: &str) -> bool {
+    !glob.contains(['*', '?'])
+}
+
+/// `globs` split into paths, looked up in a set, and compiled patterns:
+/// `inputs unit=` writes one path per file of a unit, thousands of
+/// which would otherwise each be matched against every file.
+struct Globs<'a> {
+    paths: BTreeSet<&'a str>,
+    patterns: Vec<(&'a str, Regex)>,
+}
+
+impl<'a> Globs<'a> {
+    fn new(globs: &'a [String]) -> Result<Self, String> {
+        let mut paths = BTreeSet::new();
+        let mut patterns = Vec::new();
+        for glob in globs {
+            if literal(glob) {
+                paths.insert(glob.as_str());
+            } else {
+                patterns.push((glob.as_str(), glob_regex(glob)?));
+            }
+        }
+        Ok(Self { paths, patterns })
+    }
+
+    fn selects(&self, path: &str) -> bool {
+        self.paths.contains(path)
+            || self
+                .patterns
+                .iter()
+                .any(|(_, pattern)| pattern.is_match(path))
+    }
+}
+
 /// The globs among `globs` that select none of `listing` (relative,
 /// `/`-separated paths). A glob that does not compile is left to the
 /// recipe's own refusal.
 pub fn unmatched_inputs(globs: &[String], listing: &[String]) -> Vec<String> {
+    let listed: BTreeSet<&str> = listing.iter().map(String::as_str).collect();
     globs
         .iter()
         .filter(|glob| {
+            if literal(glob) {
+                return !listed.contains(glob.as_str());
+            }
             glob_regex(glob).is_ok_and(|pattern| !listing.iter().any(|path| pattern.is_match(path)))
         })
         .cloned()
         .collect()
+}
+
+/// The paths of `listing` that `globs` select.
+pub(crate) fn selected_inputs(
+    globs: &[String],
+    listing: &[String],
+) -> Result<BTreeSet<String>, String> {
+    let globs = Globs::new(globs)?;
+    Ok(listing
+        .iter()
+        .filter(|path| globs.selects(path))
+        .cloned()
+        .collect())
 }
 
 /// The hash of the files `globs` select under `root`, and the files.
@@ -168,35 +221,28 @@ pub(crate) fn inputs_hash(
     globs: &[String],
     listing: Option<&[String]>,
 ) -> Result<(String, BTreeSet<String>), String> {
-    let patterns = globs
-        .iter()
-        .map(|glob| glob_regex(glob))
-        .collect::<Result<Vec<_>, _>>()?;
-    let mut selected = BTreeSet::new();
-    match listing {
-        Some(paths) => {
-            for path in paths {
-                if patterns.iter().any(|pattern| pattern.is_match(path)) {
-                    selected.insert(path.clone());
+    let selected = match listing {
+        Some(paths) => selected_inputs(globs, paths)?,
+        None => {
+            let globs = Globs::new(globs)?;
+            let mut selected = BTreeSet::new();
+            // A path is the file there, when there is one; a directory
+            // of that name is no input.
+            for path in &globs.paths {
+                if std::fs::symlink_metadata(root.join(path)).is_ok_and(|meta| !meta.is_dir()) {
+                    selected.insert((*path).to_owned());
                 }
             }
-        }
-        None => {
-            for (glob, pattern) in globs.iter().zip(&patterns) {
+            for (glob, pattern) in &globs.patterns {
                 let fixed: Vec<&str> = glob
                     .split('/')
                     .take_while(|part| !part.contains(['*', '?']))
                     .collect();
-                let literal = fixed.len() == glob.split('/').count();
-                let base = if literal {
-                    fixed[..fixed.len() - 1].join("/")
-                } else {
-                    fixed.join("/")
-                };
-                walk(root, &base, pattern, &mut selected);
+                walk(root, &fixed.join("/"), pattern, &mut selected);
             }
+            selected
         }
-    }
+    };
     let mut hasher = blake3::Hasher::new();
     for path in &selected {
         let full = root.join(path);

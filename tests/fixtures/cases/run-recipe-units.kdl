@@ -83,6 +83,23 @@ case run-recipe-inputs-unit-dependency-edited-exec {
     stdout-lacks "marker lib-A"
 }
 
+// `tools exec` keeps the answer of a tool built from the repository's
+// files with the stat of its inputs: an untouched checkout keys and
+// probes nothing the second time, an edited input is resolved and run
+// again, and a file added to the unit voids the answer.
+case run-recipe-inputs-unit-exec-answers kind=program {
+    run "sh" "exec-answers.sh"
+    exit 0
+    stdout "marker lib-A"
+    stdout "probes after the first call: 0"
+    stdout "answer kept for app"
+    stdout "resolved again after the edit"
+    stdout "marker lib-B"
+    stdout "probes after the edit was resolved: 0"
+    stdout "resolved again after a file was added"
+    stdout #""inputs":{"files":8"#
+}
+
 // A file outside the closure keeps the key: nothing is built again.
 case run-recipe-inputs-unit-outside-edited {
     step "stub" "cp" "variants/unit.kdl" "map/repo.kdl"
