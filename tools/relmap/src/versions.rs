@@ -5,7 +5,7 @@
 
 use std::path::{Path, PathBuf};
 
-use map_kdl::types::VersionFile;
+use map_kdl::types::{VersionFile, VersionSpelling};
 use serde_json::Value;
 
 use crate::Exit;
@@ -13,10 +13,13 @@ use crate::paths;
 use crate::session::Session;
 use crate::vet::Mapped;
 
+mod plist;
+
 /// One manifest's verdict against the changelog.
 struct Verdict {
     line: String,
     changelog: Option<String>,
+    spell: VersionSpelling,
     manifest: PathBuf,
     version: Result<String, String>,
 }
@@ -56,6 +59,7 @@ pub(crate) fn run(session: &Session<'_>) -> Exit {
                 let verdict = Verdict {
                     line: name.to_owned(),
                     changelog: latest.clone(),
+                    spell: file.spell,
                     manifest,
                     version,
                 };
@@ -80,20 +84,26 @@ fn report(root: &Option<PathBuf>, verdict: &Verdict, exit: Exit) -> Exit {
         );
         return exit;
     };
+    let expected = spelled(&changelog, verdict.spell);
     match &verdict.version {
-        Ok(version) if version == &changelog => {
+        Ok(version) if version == expected => {
             outln!("manifest {shown} {version} agrees");
             exit
         }
         Ok(version) => {
             let code = &diagnostics::VERSION_DRIFT;
+            let spelling = if expected == changelog {
+                String::new()
+            } else {
+                format!(", whose core version is {expected}")
+            };
             eprintln!(
                 "{}",
                 diagnostics::render(
                     code.level(),
                     code,
                     &format!(
-                        "version file {shown} of line {} says {version}, but the changelog's latest release of that line is {changelog}",
+                        "version file {shown} of line {} says {version}, but the changelog's latest release of that line is {changelog}{spelling}",
                         verdict.line
                     ),
                     &shown,
@@ -140,11 +150,21 @@ fn manifests(mapped: &Mapped, root: &Option<PathBuf>, file: &VersionFile) -> Vec
         .collect()
 }
 
-/// The version `file`'s manifest holds, at the pointer its `toml=`,
-/// `json=`, or `yaml=` argument names.
+/// The version `file`'s manifest holds, at the key its `toml=`,
+/// `json=`, `yaml=`, `plist=` or `assign=` argument names.
 fn read_version(manifest: &Path, file: &VersionFile) -> Result<String, String> {
-    let text = std::fs::read_to_string(manifest)
-        .map_err(|error| format!("{}: {error}", manifest.display()))?;
+    let bytes =
+        std::fs::read(manifest).map_err(|error| format!("{}: {error}", manifest.display()))?;
+    if let Some(path) = file.plist.as_deref() {
+        return plist::string_at(&bytes, path)
+            .map_err(|reason| format!("{} {reason}", manifest.display()));
+    }
+    let text =
+        String::from_utf8(bytes).map_err(|error| format!("{}: {error}", manifest.display()))?;
+    if let Some(key) = file.assign.as_deref() {
+        return assigned(&text, key)
+            .ok_or_else(|| format!("{} assigns nothing to {key}", manifest.display()));
+    }
     let query = file
         .toml
         .as_deref()
@@ -170,4 +190,37 @@ fn read_version(manifest: &Path, file: &VersionFile) -> Result<String, String> {
         .and_then(Value::as_str)
         .map(str::to_owned)
         .ok_or_else(|| format!("{} holds nothing at {pointer}", manifest.display()))
+}
+
+/// The value the first line of `text` assigning `key` gives it: a line
+/// `KEY = VALUE`, spaces around `=` optional, that is not a `//` or `#`
+/// comment. The value is trimmed and loses one pair of surrounding
+/// quotes.
+fn assigned(text: &str, key: &str) -> Option<String> {
+    text.lines().find_map(|line| {
+        let line = line.trim_start();
+        if line.starts_with("//") || line.starts_with('#') {
+            return None;
+        }
+        let value = line
+            .strip_prefix(key)?
+            .trim_start_matches([' ', '\t'])
+            .strip_prefix('=')?
+            .trim();
+        let unquoted = ['"', '\'']
+            .into_iter()
+            .find_map(|quote| value.strip_prefix(quote)?.strip_suffix(quote));
+        Some(unquoted.unwrap_or(value).to_owned())
+    })
+}
+
+/// The release version as `spell` writes it: whole, or its core
+/// `MAJOR.MINOR.PATCH` without prerelease and build metadata.
+fn spelled(version: &str, spell: VersionSpelling) -> &str {
+    match spell {
+        VersionSpelling::Full => version,
+        VersionSpelling::Core => version
+            .split_once(['-', '+'])
+            .map_or(version, |(core, _)| core),
+    }
 }

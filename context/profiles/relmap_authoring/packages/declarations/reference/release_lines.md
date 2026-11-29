@@ -34,12 +34,32 @@ repo demo {
 - `components PATTERN...` — the line's members, as unit paths or
   patterns; at least one is required, and every pattern must match a
   component the map holds;
-- `version-file PATH toml=KEY | json=POINTER | yaml=POINTER` — a
-  manifest holding a copy of the line's version, checked against the
-  changelog's release records by `relmap versions`. Release records own
-  the version; these files are read, never authoritative. Exactly one
-  of `toml`, `json` or `yaml` names the field: a TOML key path, a JSON
-  pointer, or a YAML pointer;
+- `version-file PATH toml=KEY | json=POINTER | yaml=POINTER | plist=KEY | assign=KEY [spell=full|core]`
+  — a manifest holding a copy of the line's version, checked against
+  the changelog's release records by `relmap versions`. Release records
+  own the version; these files are read, never authoritative. `PATH`
+  may hold `*` globs. Exactly one of `toml`, `json`, `yaml`, `plist`
+  or `assign` names the field, or `relmap vet map` fails with
+  `KDLITH-BND013`, and `spell` says how the file writes the version:
+  - `toml=KEY`: a TOML key path, its keys joined by `.`;
+  - `json=POINTER` and `yaml=POINTER`: a pointer, as `/version`;
+  - `plist=KEY`: a key of an XML property list's top-level dictionary,
+    or a path of dictionary keys joined by `/`
+    (`plist="Release/Version"`), whose value is a `<string>`. A binary
+    property list is not read: `relmap versions` reports it
+    unreadable, and `plutil -convert xml1 FILE` makes it XML;
+  - `assign=KEY`: a line-oriented `KEY = VALUE` file, such as an
+    xcconfig, a Java `.properties` file or a `.env` file. The value is
+    that of the first line that assigns KEY, spaces around `=`
+    optional; lines starting with `//` or `#` are comments, and so are
+    skipped, as is a line assigning a longer key (`KEY_SUFFIX`). The
+    value is the rest of the line, trimmed, with one pair of
+    surrounding `"` or `'` quotes removed;
+  - `spell=full`, the default: the file holds the release version as
+    recorded; `spell=core`: it holds the version's `MAJOR.MINOR.PATCH`
+    without prerelease and build metadata, so a release `1.4.0-rc.1`
+    expects `1.4.0`, for a file whose version cannot carry a
+    prerelease;
 - `initial-version` — the line's first release version; a line that
   declares none starts at `0.1.0`;
 - `tag "TEMPLATE"` — the git tag template a release seals under; a

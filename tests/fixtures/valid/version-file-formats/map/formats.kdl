@@ -1,0 +1,7 @@
+// The platform build settings tern's version files live in.
+repo tern {
+    class platform-config {
+        tags config
+        glob "*.plist" "*.xcconfig" "*.properties"
+    }
+}

@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- The bundle's identity. -->
+	<key>CFBundleIdentifier</key>
+	<string>systems.example.tern</string>
+	<key>CFBundleName</key>
+	<string>Tern &amp; Co</string>
+	<key>CFBundleVersion</key>
+	<string>17</string>
+	<key>LSRequiresIPhoneOS</key>
+	<true/>
+	<key>UISupportedInterfaceOrientations</key>
+	<array>
+		<string>UIInterfaceOrientationPortrait</string>
+	</array>
+	<key>TernRelease</key>
+	<dict>
+		<key>Build</key>
+		<integer>17</integer>
+		<key>Version</key>
+		<string>0.4.0-rc.2</string>
+	</dict>
+	<key>CFBundleShortVersionString</key>
+	<string>0.4.0</string>
+</dict>
+</plist>

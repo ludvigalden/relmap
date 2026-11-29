@@ -1,0 +1,9 @@
+// A version file naming its field in two formats at once.
+repo tern {
+    line tern-gen {
+        components "tools/tern-gen"
+        version-file "tools/tern-gen/Info.plist" json="/version" plist="CFBundleShortVersionString"
+        initial-version "0.1.0"
+        channels stable
+    }
+}
