@@ -176,6 +176,25 @@ fn read_version(manifest: &Path, file: &VersionFile) -> Result<String, String> {
     // A TOML query names dotted keys; a JSON or YAML query is a
     // pointer. Both become the pointer the value is read at.
     let pointer = format!("/{}", query.trim_start_matches('/').replace('.', "/"));
+    if file.yaml.is_some() {
+        // YAML is read as YAML (its first document), not as JSON: a
+        // scalar a YAML file leaves unquoted (`MARKETING_VERSION: 1.4`)
+        // is read as the text it spells.
+        let value = file_model::yaml::read(&text)
+            .map_err(|error| format!("{} is not YAML: {error}", manifest.display()))?;
+        return value
+            .pointer(&pointer)
+            .filter(|value| {
+                !matches!(
+                    value,
+                    file_model::Value::Null
+                        | file_model::Value::Array(_)
+                        | file_model::Value::Object(_)
+                )
+            })
+            .and_then(file_model::Value::scalar_text)
+            .ok_or_else(|| format!("{} holds nothing at {pointer}", manifest.display()));
+    }
     let value = if file.toml.is_some() {
         let table: toml::Table = text.parse().map_err(|error: toml::de::Error| {
             format!("{} is not TOML: {error}", manifest.display())

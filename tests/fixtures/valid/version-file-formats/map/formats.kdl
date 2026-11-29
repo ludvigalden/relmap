@@ -2,6 +2,6 @@
 repo tern {
     class platform-config {
         tags config
-        glob "*.plist" "*.xcconfig" "*.properties"
+        glob "*.plist" "*.xcconfig" "*.properties" "project.yml"
     }
 }

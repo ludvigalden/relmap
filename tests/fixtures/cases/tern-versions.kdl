@@ -14,6 +14,7 @@ case versions-plist-assign-agree {
     stdout "manifest tools/tern/apple/Info.plist 0.4.0 agrees"
     stdout "manifest tools/tern/apple/Info.plist 0.4.0-rc.2 agrees"
     stdout "manifest tools/tern/apple/Version.xcconfig 0.4.0 agrees"
+    stdout "manifest tools/tern/apple/project.yml 0.4.0 agrees"
     stdout "manifest tools/tern/gradle.properties 0.4.0-rc.2 agrees"
 }
 

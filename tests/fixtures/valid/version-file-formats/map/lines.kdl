@@ -22,6 +22,8 @@ repo tern {
         // Assignment files: an xcconfig and a Java properties file.
         version-file "tools/tern/apple/Version.xcconfig" assign="MARKETING_VERSION" spell=core
         version-file "tools/tern/gradle.properties" assign="version"
+        // Block-style YAML, read as YAML: an XcodeGen spec's setting.
+        version-file "tools/tern/apple/project.yml" yaml="/settings/base/MARKETING_VERSION" spell=core
         initial-version "0.3.0"
         tag "tern-v{version}"
         channels stable rc preview

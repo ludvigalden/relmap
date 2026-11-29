@@ -42,7 +42,9 @@ repo demo {
   or `assign` names the field, or `relmap vet map` fails with
   `KDLITH-BND013`, and `spell` says how the file writes the version:
   - `toml=KEY`: a TOML key path, its keys joined by `.`;
-  - `json=POINTER` and `yaml=POINTER`: a pointer, as `/version`;
+  - `json=POINTER` and `yaml=POINTER`: a pointer, as `/version`. A
+    YAML file is read as YAML, its first document: a scalar it leaves
+    unquoted (`MARKETING_VERSION: 1.4`) is the text it spells;
   - `plist=KEY`: a key of an XML property list's top-level dictionary,
     or a path of dictionary keys joined by `/`
     (`plist="Release/Version"`), whose value is a `<string>`. A binary
