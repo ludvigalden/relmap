@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.10.0 (2026-11-29)
+
+Select cases by a uses dependency's digest
+
+A uses dependency of a relmap-cases listing can carry the digest of the part of
+a file a case depends on, and a changed file reaches the case only where that
+digest differs between the head and the base.
+
+### Added
+
+- Select cases below a file by the digest a uses dependency carries
+
 ## 0.9.0 (2026-11-28)
 
 Exclusive batch claims; filter, pin, tool fixes
@@ -45,18 +57,9 @@ compiles each path pattern and asks about each path once.
 
 Rules by entry point and name, case ids by stem
 
-A rule's allow can be limited to the entry points an import names or to the
-names it takes, a files suite names its cases by their file stems, and a shim in
-a root whose map does not read runs the next tool on PATH.
-
-### Added
-
 - Let a rule's allow limit the entry points an import names
 - Let a rule's allow limit the names an import takes
 - Name a files suite's cases by their file stems
-
-### Fixed
-
 - Run the next tool on PATH from a shim when the map does not read
 
 ## 0.7.0 (2026-11-26)
@@ -268,14 +271,7 @@ Dependency rules, more test runners, faster runs
 - Run only the fixers a check calls for, and re-check only what they wrote
 - Bring the profile library fixes together with the run verdicts
 
-## 0.1.1 (2026-11-17)
-
-First pinnable relmap release
-
-- Keep the version of the relmap line in the workspace manifest
-- Build from a committed lockfile and a pinned toolchain
-- Run relmap check and the fixture suite on every change
-
 ## Older releases
 
+- 0.1.1 (2026-11-17): First pinnable relmap release
 - 0.1.0 (2026-11-16): Baseline of the first relmap development line
