@@ -1,9 +1,14 @@
 # relmap for iOS and watchOS apps developed from Linux
 
-Status: **discovery, revision 1.** Nothing here is ruled or built. It
+Status: **built, revision 2.** On 2026-11-29 the owner directed that
+every gap be covered in the most general way, without designing for
+the App Store. M1 to M10 are built, generalised where the draft named
+App Store specifics; M11 is devenv's. `80_built.md` says what was
+built, where it differs from the draft, and what was not exercised.
+The design files keep the reasoning and describe relmap as it was
+before; `context/` is the reference for what relmap does now. It
 says what an App Store app's lifecycle needs, where each step can run,
-what relmap does of it today, and the changes that would let a
-repository declare the rest. It builds on `../environments/` (hints,
+and the changes that let a repository declare it. It builds on `../environments/` (hints,
 host tools) and leaves `../proposal/` as it is.
 
 | File                   | What it holds                                                         |
@@ -11,6 +16,7 @@ host tools) and leaves `../proposal/` as it is.
 | `10_verified.md`       | what relmap does today, checked in the code or by running it          |
 | `20_landscape.md`      | the tooling outside relmap: Linux, cloud Macs, App Store Connect, Neo |
 | `30_changes.md`        | M1 to M11: the changes, each a draft                                  |
+| `80_built.md`          | what was built, where it differs from the draft, what was not run     |
 | `90_open-questions.md` | the questions a ruling has to settle, each with a recommendation      |
 
 ## Why
