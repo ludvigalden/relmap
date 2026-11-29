@@ -1,0 +1,14 @@
+release relmap version="0.10.0" channel=stable {
+    summary "Select cases by a uses dependency's digest"
+    paragraph """
+        A uses dependency of a relmap-cases listing can carry the digest of the part \
+        of a file a case depends on, and a changed file reaches the case only where \
+        that digest differs between the head and the base.
+        """
+    includes uses-digest
+    section added {
+        item "Select cases below a file by the digest a uses dependency carries" \
+                covers=uses-digest
+    }
+    sealed at="4aef6b372dbb029d9a27734acc1be0297b9d8f8a"
+}
