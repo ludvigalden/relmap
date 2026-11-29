@@ -1,0 +1,21 @@
+change pre-push-git-lfs {
+    summary "Hand the push to git lfs pre-push where the root names filter=lfs"
+    category added
+    touches "context" "tools/relmap"
+    commit "f69a4b33a44ea94067f29c2c0254e9328ec33310"
+    detail """
+        The pre-push hook judged the identities of the pushed commits and let git \
+        push. A repository that sends files through git-lfs then uploaded no object: \
+        the hook the earlier tooling wrote called git lfs pre-push, and nothing of \
+        relmap's did. Where the root .gitattributes names filter=lfs, pre-push now \
+        hands the push to git lfs pre-push once the identities let it go on, with \
+        git's arguments and the push lines as git wrote them. The hook's own refusal \
+        stands first and starts nothing; git lfs pre-push failing refuses the push, \
+        and so does a git-lfs that is not on PATH, where a push that went on would \
+        upload nothing for those files. A root that names no filter=lfs starts \
+        nothing. Only the root file is read: a rule in an attributes file below the \
+        root, or in a global one, is not seen. Five fixture cases cover it with a stub \
+        git-lfs, and the hooks page says what the duty does and why a missing git-lfs \
+        refuses.
+        """
+}
