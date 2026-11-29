@@ -148,3 +148,37 @@ case deploy-probe-no-notes {
     errors
     written "fixtures/cloud/probe-notes.md" "expected/empty.md"
 }
+
+// ---- package artifacts -------------------------------------------------
+// A package delivered to a generic deployment target and a GitHub
+// release: vet map accepts it, and the delivery export and the plan
+// carry its kind and its file.
+case deploy-package-planned {
+    overlay "sealed-releases"
+    layer "valid/deploy-package"
+    layer "contract/deploy" at="expected/contract"
+    in-history
+    remote-tags "fixtures/deploy-tags.txt"
+    step "sh" "fixtures/cloud/seed-plan"
+    step "relmap" "vet" "map"
+    step "relmap" "export" "--out" "out" "--target" "delivery"
+    run "deploy" "plan" "--branch" "main" "--env" "staging" "--now" "2026-11-22T12:00:00Z" "--json"
+    exit 0
+    errors
+    stdout "\"kind\": \"package\""
+    stdout "\"name\": \"api-bundle-3.0.0.js\""
+    file-holds "out/delivery.json" "\"kind\": \"package\""
+}
+
+// What vet map refuses of a package: no name, and a delivery to an npm
+// registry, an OCI registry or a worker. MAP026 each.
+case invalid-package-declarations {
+    layer "invalid/package-declarations"
+    run "vet" "map"
+    exit 1
+    errors "RELMAP-MAP026" "RELMAP-MAP026" "RELMAP-MAP026" "RELMAP-MAP026"
+    stderr "artifact api-bundle is a package with no name, so a release names no file to upload"
+    stderr "artifact api-bundle is a package delivered to npm-registry target npm, which takes no package file"
+    stderr "artifact api-bundle is a package delivered to oci-registry target ghcr"
+    stderr "artifact api-bundle is a package delivered to cloudflare-worker target api-worker"
+}

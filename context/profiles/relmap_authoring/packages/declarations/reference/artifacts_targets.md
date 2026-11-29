@@ -92,7 +92,34 @@ repo demo {
 ```
 
 The artifact kinds: `tarball`, `formula`, `npm-tarball`, `static`,
-`worker-bundle`, `source-tag`, `binary`, `oci-image`.
+`worker-bundle`, `source-tag`, `binary`, `oci-image`, `package`.
+
+A `package` is a platform package file uploaded somewhere to be
+installed: an app bundle for a store, an `.apk` or `.aab`, an `.msix`,
+a `.dmg`, a `.deb`. It is a file like a tarball (its `name` names it,
+per platform with `platforms`, and a release tag lists its sha256), and
+it goes to a `deployment` target, whose deploy action uploads it, to a
+`github-release` or to an `object-store`:
+
+```kdl
+target app-store kind=deployment {
+    deploy acme.store-upload
+    env beta name="internal" channel=rc
+    env store name="public" channel=stable {
+        promote from=beta soak="48h"
+    }
+}
+artifact app-package component="apps/mobile" kind=package {
+    name "app-{version}.pkg"
+    to app-store
+    to github
+}
+```
+
+A `package` with no `name`, or delivered to any other kind of target
+(an `npm-registry`, an `oci-registry`, a `homebrew-tap`, a
+`go-module-proxy` or a `cloudflare-worker`), fails `vet map`
+(`RELMAP-MAP026`).
 
 An artifact's package is the public identifier `relmap decide` names
 it by (`relmap identity` shows where each comes from): for an

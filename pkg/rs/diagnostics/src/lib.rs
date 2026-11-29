@@ -172,6 +172,10 @@ codes! {
     /// A rule's allow lists `subpath` with no pattern.
     SUBPATH_EMPTY = "RELMAP-MAP025", "subpath-empty", Error,
         "rule <name>: its allow lists subpath with no pattern, so it allows no import; list the subpaths an import may name";
+    /// A `package` artifact names no file, or is delivered to a target
+    /// that takes no package file.
+    PACKAGE_DECLARATION = "RELMAP-MAP026", "package-declaration", Error,
+        "artifact <name> is a package <reason>";
     /// A unit reference names no component, or a part path no file.
     UNKNOWN_UNIT = "RELMAP-LINK001", "unknown-unit", Error,
         "<what> names unit \"<path>\", which the map does not hold";
