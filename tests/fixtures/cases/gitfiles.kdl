@@ -378,6 +378,117 @@ case commits-identities-push-remote-held kind=program {
     stderr-lacks "RELMAP-COMMIT"
 }
 
+// ---- pre-push: the push handed to git-lfs --------------------------------
+//
+// Where the root .gitattributes sends files through git-lfs, pre-push
+// hands the push to git lfs pre-push once the identities let it go on:
+// git's two arguments to the hook and the push lines as git wrote them.
+// The scenarios/push-lfs stub answers `version`, records what it is
+// given and exits as FAIL_LFS says. lfs-push.sh runs each push and
+// holds, beside the push's own exit, what the case names.
+
+// git-lfs succeeding lets the push go on, after it was given git's two
+// arguments and the push line as git wrote it.
+case commits-identities-push-lfs kind=program {
+    overlay "push-lfs"
+    env "LFS_STUB_DIR" "%case%"
+    step "git" "init" "-q" "-b" "main"
+    step "git" "add" "-f" "--pathspec-from-file=tracked.txt"
+    step "git" "commit" "-q" "-m" "base"
+    step "sh" "lfs-setup.sh"
+    step "git" "init" "-q" "--bare" "remote.git"
+    step "git" "remote" "add" "origin" "remote.git"
+    step "git" "commit" "-q" "--allow-empty" "-m" "Later"
+    step "relmap" "hook" "install"
+    run "sh" "lfs-push.sh" "upload"
+    exit 0
+    stderr "hook pre-push: 2 commit(s) of refs/heads/main that origin does not hold"
+    stderr "hook pre-push: git lfs pre-push ran over 1 pushed ref line(s)"
+    stdout "hook pre-push: ok touched=0"
+}
+
+// git-lfs failing refuses the push, and git pushes nothing.
+case commits-identities-push-lfs-failed kind=program {
+    overlay "push-lfs"
+    env "LFS_STUB_DIR" "%case%"
+    env "FAIL_LFS" "2"
+    step "git" "init" "-q" "-b" "main"
+    step "git" "add" "-f" "--pathspec-from-file=tracked.txt"
+    step "git" "commit" "-q" "-m" "base"
+    step "sh" "lfs-setup.sh"
+    step "git" "init" "-q" "--bare" "remote.git"
+    step "git" "remote" "add" "origin" "remote.git"
+    step "git" "commit" "-q" "--allow-empty" "-m" "Later"
+    step "relmap" "hook" "install"
+    run "sh" "lfs-push.sh" "failed"
+    exit 1
+    stderr "hook pre-push: git lfs pre-push exited with exit status: 2, so the push is refused"
+    stdout "hook pre-push: refused"
+    stdout-lacks "hook pre-push: ok"
+}
+
+// The hook's own verdict stands first: an identity the map does not
+// name refuses the push, and git-lfs is not started.
+case commits-identities-push-lfs-refused-first kind=program {
+    overlay "push-lfs"
+    env "LFS_STUB_DIR" "%case%"
+    step "git" "init" "-q" "-b" "main"
+    step "git" "add" "-f" "--pathspec-from-file=tracked.txt"
+    step "git" "commit" "-q" "-m" "base"
+    step "sh" "lfs-setup.sh"
+    step "git" "init" "-q" "--bare" "remote.git"
+    step "git" "remote" "add" "origin" "remote.git"
+    step "env" "GIT_AUTHOR_EMAIL=stranger@example.invalid" "git" "commit" "-q" "--allow-empty" "-m" "Later"
+    step "relmap" "hook" "install"
+    run "sh" "lfs-push.sh" "refused-first"
+    exit 1
+    stderr "error[RELMAP-COMMIT005]"
+    stdout "hook pre-push: refused"
+    stdout-lacks "hook pre-push: ok"
+}
+
+// Without a git-lfs that answers, nothing can upload the files the
+// root sends through it, so the push is refused and git pushes
+// nothing. The stub stands first on PATH and answers `version` as git
+// does for a command it does not hold.
+case commits-identities-push-lfs-absent kind=program {
+    overlay "push-lfs"
+    env "LFS_STUB_DIR" "%case%"
+    env "LFS_STUB_ABSENT" "1"
+    step "git" "init" "-q" "-b" "main"
+    step "git" "add" "-f" "--pathspec-from-file=tracked.txt"
+    step "git" "commit" "-q" "-m" "base"
+    step "sh" "lfs-setup.sh"
+    step "git" "init" "-q" "--bare" "remote.git"
+    step "git" "remote" "add" "origin" "remote.git"
+    step "git" "commit" "-q" "--allow-empty" "-m" "Later"
+    step "relmap" "hook" "install"
+    run "sh" "lfs-push.sh" "absent"
+    exit 1
+    stderr "hook pre-push: git-lfs is not on PATH, so the files .gitattributes sends through it cannot be uploaded, and the push is refused"
+    stdout "hook pre-push: refused"
+    stdout-lacks "hook pre-push: ok"
+}
+
+// A repository whose root names no filter=lfs sends nothing through
+// git-lfs: it is not started, git-lfs or no.
+case commits-identities-push-lfs-untracked kind=program {
+    overlay "push-lfs"
+    env "LFS_STUB_DIR" "%case%"
+    step "git" "init" "-q" "-b" "main"
+    step "git" "add" "-f" "--pathspec-from-file=tracked.txt"
+    step "git" "commit" "-q" "-m" "base"
+    step "sh" "lfs-stub-only.sh"
+    step "git" "init" "-q" "--bare" "remote.git"
+    step "git" "remote" "add" "origin" "remote.git"
+    step "git" "commit" "-q" "--allow-empty" "-m" "Later"
+    step "relmap" "hook" "install"
+    run "sh" "lfs-push.sh" "untracked"
+    exit 0
+    stdout "hook pre-push: ok touched=0"
+    stderr-lacks "git-lfs"
+}
+
 // ---- identities bounded by until ----------------------------------------
 //
 // An identity the repository no longer commits as is named with

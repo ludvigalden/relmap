@@ -1,0 +1,13 @@
+#!/bin/sh
+# A stand-in for git-lfs, first on the case's PATH. `version` answers
+# as git-lfs does, or as git does for a command it does not hold where
+# LFS_STUB_ABSENT is set. Anything else is recorded as the hook gave it,
+# then it exits as FAIL_LFS says.
+if [ "$1" = version ]; then
+    [ -z "${LFS_STUB_ABSENT:-}" ] || exit 127
+    echo "git-lfs/3.7.1 (fixture)"
+    exit 0
+fi
+printf '%s\n' "$@" > "$LFS_STUB_DIR/git-lfs-args"
+cat > "$LFS_STUB_DIR/git-lfs-stdin"
+exit "${FAIL_LFS:-0}"

@@ -1,7 +1,7 @@
 //! `relmap hook run|install`: the git hooks, each an ordered list of
 //! duties from one registry. A hook writes only changelog records,
-//! generated files and existing locks, runs only git, and reads the
-//! index for hygiene.
+//! generated files and existing locks, runs only git (git-lfs through
+//! it), and reads the index for hygiene.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::Read as _;
@@ -192,11 +192,24 @@ const POST_MERGE: &[Duty] = &[
     },
 ];
 
-const PRE_PUSH: &[Duty] = &[Duty {
-    name: "identities",
-    run: pushed_identities,
-    changelog: false,
-}];
+const PRE_PUSH: &[Duty] = &[
+    Duty {
+        name: "identities",
+        run: pushed_identities,
+        changelog: false,
+    },
+    Duty {
+        name: "git-lfs",
+        run: lfs_objects,
+        changelog: false,
+    },
+];
+
+/// The root attributes file, where a repository says which files git
+/// sends through git-lfs.
+const ATTRIBUTES: &str = ".gitattributes";
+/// The attribute that sends a file through git-lfs's filters.
+const LFS_FILTER: &str = "filter=lfs";
 
 /// The prefix of a staged change record's path.
 const CHANGES: &str = "changelog/changes/";
@@ -226,6 +239,9 @@ struct Run<'a> {
     refusals: usize,
     /// The files written or deleted, from the root, to stage.
     touched: Vec<String>,
+    /// The pushed refs git wrote to the pre-push hook's standard input,
+    /// read once, as git wrote them.
+    pushed: Option<Vec<u8>>,
     /// The regeneration plan, kept for the markdown duty after it, with
     /// the session it was planned over.
     plan: Option<(map::Plan, Session<'a>)>,
@@ -268,6 +284,7 @@ pub(crate) fn run(
         loaded: None,
         refusals: 0,
         touched: Vec::new(),
+        pushed: None,
         plan: None,
     };
     for duty in which.duties() {
@@ -363,6 +380,21 @@ impl Run<'_> {
             loaded.coverage = Some(assessed);
         }
         Ok(loaded.coverage.as_ref().expect("assessed just above"))
+    }
+
+    /// The pushed refs git wrote to standard input, read once and kept
+    /// as git wrote them: every duty of pre-push that reads them reads
+    /// the same bytes.
+    fn pushed(&mut self) -> Result<&[u8], Exit> {
+        if self.pushed.is_none() {
+            let mut input = Vec::new();
+            if let Err(error) = std::io::stdin().read_to_end(&mut input) {
+                eprintln!("relmap: cannot read the pushed refs from stdin: {error}");
+                return Err(Exit::Findings);
+            }
+            self.pushed = Some(input);
+        }
+        Ok(self.pushed.as_deref().unwrap_or_default())
     }
 
     fn refuse(&mut self, code: &Code, message: &str, at: &str) {
@@ -464,11 +496,11 @@ fn pushed_identities(run: &mut Run) -> Step {
         return Step::Next;
     }
     let remote = run.args.first().cloned().unwrap_or_default();
-    let mut input = String::new();
-    if let Err(error) = std::io::stdin().read_to_string(&mut input) {
-        eprintln!("relmap: cannot read the pushed refs from stdin: {error}");
-        return Step::Stop(Exit::Findings);
-    }
+    let pushed = match run.pushed() {
+        Ok(pushed) => String::from_utf8_lossy(pushed).into_owned(),
+        Err(exit) => return Step::Stop(exit),
+    };
+    let input = pushed.as_str();
     let zero = |sha: &str| !sha.is_empty() && sha.bytes().all(|byte| byte == b'0');
     let mut revisions: Vec<String> = Vec::new();
     let mut refs: Vec<String> = Vec::new();
@@ -554,6 +586,88 @@ fn pushed_identities(run: &mut Run) -> Step {
         return Step::Stop(Exit::Findings);
     }
     Step::Next
+}
+
+/// Where the root `.gitattributes` names `filter=lfs`, hands the push to
+/// `git lfs pre-push` with git's arguments and the push lines as git
+/// wrote them; its failure, or no git-lfs on PATH, refuses the push.
+fn lfs_objects(run: &mut Run) -> Step {
+    let attributes = match std::fs::read_to_string(run.root.join(ATTRIBUTES)) {
+        Ok(text) => text,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            if run.indexing.trace {
+                eprintln!("trace: hook pre-push duty git-lfs skipped: no {ATTRIBUTES}");
+            }
+            return Step::Next;
+        }
+        Err(error) => {
+            eprintln!(
+                "relmap: hook pre-push cannot read {ATTRIBUTES}, so it cannot say whether git-lfs has objects to upload: {error}"
+            );
+            return Step::Stop(Exit::Findings);
+        }
+    };
+    if !attributes
+        .lines()
+        .any(|line| line.split_whitespace().any(|word| word == LFS_FILTER))
+    {
+        if run.indexing.trace {
+            eprintln!(
+                "trace: hook pre-push duty git-lfs skipped: {ATTRIBUTES} names no {LFS_FILTER}"
+            );
+        }
+        return Step::Next;
+    }
+    if !crate::run::git_ok(&run.root, &["lfs", "version"]) {
+        eprintln!(
+            "hook pre-push: git-lfs is not on PATH, so the files {ATTRIBUTES} sends through it cannot be uploaded, and the push is refused"
+        );
+        return Step::Stop(Exit::Findings);
+    }
+    let pushed = match run.pushed() {
+        Ok(pushed) => pushed.to_vec(),
+        Err(exit) => return Step::Stop(exit),
+    };
+    let mut command = crate::git::command(&run.root);
+    command.arg("lfs").arg("pre-push").args(&run.args);
+    command.stdin(std::process::Stdio::piped());
+    let mut child = match command.spawn() {
+        Ok(child) => child,
+        Err(error) => {
+            eprintln!("hook pre-push: cannot start git lfs pre-push: {error}");
+            return Step::Stop(Exit::Findings);
+        }
+    };
+    // Its output is git's: the progress git-lfs prints goes where the
+    // push's own messages do.
+    if let Some(mut stdin) = child.stdin.take()
+        && let Err(error) = std::io::Write::write_all(&mut stdin, &pushed)
+        && error.kind() != std::io::ErrorKind::BrokenPipe
+    {
+        eprintln!("hook pre-push: cannot give git lfs pre-push the pushed refs: {error}");
+        let _ = child.wait();
+        return Step::Stop(Exit::Findings);
+    }
+    match child.wait() {
+        Ok(status) if status.success() => {
+            let lines = pushed
+                .split(|byte| *byte == b'\n')
+                .filter(|line| !line.is_empty())
+                .count();
+            eprintln!("hook pre-push: git lfs pre-push ran over {lines} pushed ref line(s)");
+            Step::Next
+        }
+        Ok(status) => {
+            eprintln!(
+                "hook pre-push: git lfs pre-push exited with {status}, so the push is refused"
+            );
+            Step::Stop(Exit::Findings)
+        }
+        Err(error) => {
+            eprintln!("hook pre-push: cannot wait for git lfs pre-push: {error}");
+            Step::Stop(Exit::Findings)
+        }
+    }
 }
 
 /// The checks duty (off with `--no-checks`): checks of the staged paths on
