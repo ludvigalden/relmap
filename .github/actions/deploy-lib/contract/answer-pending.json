@@ -1,0 +1,8 @@
+{
+  "build": "blake3:aa4d609a9b24c7e5b915b4b83d53d15ea2d9f32a0c669c4bf8f74783ebad35c2",
+  "detail": "waiting for review",
+  "schema": "relmap.deploy-live/1.1",
+  "since": "2026-11-22T11:40:00Z",
+  "state": "pending",
+  "version": "3.0.0"
+}
