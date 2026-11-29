@@ -1,0 +1,13 @@
+// The same repository taking relmap's releases from a GitHub server
+// the environment names (GITHUB_SERVER_URL), which serves them only
+// through its API (GITHUB_API_URL), as GitHub serves a private
+// repository's: the download URLs answer nothing.
+repo demo {
+    configure relmap.relmap {
+        provide host
+        provide recipe from=relmap.release {
+            arg base "file://{repo}/server/ludvigalden/relmap/releases/download"
+            bin relmap "relmap"
+        }
+    }
+}

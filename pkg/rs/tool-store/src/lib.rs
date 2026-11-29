@@ -3,6 +3,7 @@
 //! upstream-checked or trusted on first use.
 
 mod decl;
+mod github;
 mod hash;
 mod kdl;
 mod lock;
@@ -162,6 +163,14 @@ pub struct Options {
     /// Served: rehash every file of an entry at a serve, not only the
     /// executables served.
     pub verify_full: bool,
+    /// The tokens the store sends GitHub's API itself, by the variable
+    /// each was read from: a release asset of a private repository is
+    /// served only there. [`Options::new`] reads `GH_TOKEN` and
+    /// `GITHUB_TOKEN` from the process's environment. They stay out of
+    /// `env` like any other credential a run withholds: nothing the
+    /// store runs sees them, and curl reads the header that carries one
+    /// from a file only for a request to the API.
+    pub github_tokens: Vec<(String, String)>,
 }
 
 impl Options {
@@ -195,6 +204,10 @@ impl Options {
             builder: None,
             served: false,
             verify_full: false,
+            github_tokens: github::TOKEN_VARIABLES
+                .iter()
+                .filter_map(|name| Some(((*name).to_owned(), std::env::var(name).ok()?)))
+                .collect(),
         }
     }
 }

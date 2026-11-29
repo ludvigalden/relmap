@@ -979,7 +979,7 @@ fn own_unmet(error: &tool_store::Unresolved, args: &[OsString]) -> Exit {
     let host = env!("CARGO_PKG_VERSION");
     let (verb, reads) = crate::verb_reads(args);
     let ways = format!(
-        "pin the relmap this host has (configure {OWN_TOOL} {{ pin \"{host}\" }}); or put the pinned release on PATH by hand, downloaded with a read-only token as `gh release download` does, since the store downloads with no credential and its recipe cannot fetch from a private repository; or have the recipe fetch from a base this host can read (configure {OWN_TOOL} {{ provide recipe from=relmap.release {{ arg base \"URL\"; bin relmap \"relmap\" }} }})"
+        "pin the relmap this host has (configure {OWN_TOOL} {{ pin \"{host}\" }}); or, where the release is a private repository's, give the store a read-only token for GitHub's API (GH_TOKEN or GITHUB_TOKEN, or gh signed in), or put the pinned release on PATH by hand; or have the recipe fetch from a base this host can read (configure {OWN_TOOL} {{ provide recipe from=relmap.release {{ arg base \"URL\"; bin relmap \"relmap\" }} }})"
     );
     let level = if reads { Level::Warning } else { Level::Error };
     let code =

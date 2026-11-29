@@ -805,14 +805,15 @@ The recipe is the template `relmap.release`, whose `base` argument is
 `BASE`: by default
 `https://github.com/ludvigalden/relmap/releases/download`, the releases
 of relmap's own repository. The versions are the `vX.Y.Z` tags of that
-repository. The store downloads with no credential, so while that
-repository is private the recipe cannot fetch from it; install the
-release by hand with a read-only token (the usage profile's tools page,
-Installing relmap from a release) and the host's relmap is taken at
-the pin. Until it is, a shim of `relmap` still runs the verbs that only
-read with the relmap it calls, warning that the pin is not met, and
-refuses the others (the usage profile's tools page). A map that takes
-relmap from somewhere else sets both:
+repository. While that repository is private, GitHub serves its
+release assets only through its API, which the store reaches with a
+read-only token where the host has one (`GH_TOKEN`, `GITHUB_TOKEN`, or
+`gh` signed in; the usage profile's tools page, Installing relmap from
+a release); without one, install the release by hand and the host's
+relmap is taken at the pin. Until the pin is met, a shim of `relmap`
+still runs the verbs that only read with the relmap it calls, warning
+that the pin is not met, and refuses the others (the usage profile's
+tools page). A map that takes relmap from somewhere else sets both:
 
 ```kdl
 configure relmap.relmap {

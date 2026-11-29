@@ -661,10 +661,21 @@ the `GH_TOKEN` environment variable (or `GITHUB_TOKEN`); give it from
 the pipeline's secret store, never in a committed file. The token is
 needed only for the download.
 
-relmap's tool store downloads with no credential, so the
-`relmap.relmap` recipe cannot fetch from a private repository; a
-`*_TOKEN` variable is withheld from recipes in any case (A task's
-environment, above). Once the pinned version is on PATH, a map that
+relmap's tool store installs the `relmap.relmap` recipe with the same
+token. A download of a GitHub release URL
+(`SERVER/OWNER/REPO/releases/download/TAG/NAME`, `SERVER`
+`https://github.com` unless `GITHUB_SERVER_URL` names another) that
+fails is fetched again through GitHub's API (`https://api.github.com`,
+or `GITHUB_API_URL`): the release by its tag, then the asset by its
+id. The token is relmap's own `GH_TOKEN`, else its `GITHUB_TOKEN`,
+else what `gh auth token` prints for the server's host; it goes to the
+API alone, in a header curl reads from a file only its owner can read,
+and is never an argument or a variable of anything the store runs (a
+`*_TOKEN` variable is withheld from recipes and probes in any case, A
+task's environment, above). A failed download says what the fetcher
+said (`curl: (22) The requested URL returned error: 404`), then what
+the API answered, or, with no token where the URL answered 404, that
+a private repository's release assets need one. Once the pinned version is on PATH, a map that
 pins it (`configure relmap.relmap { pin "0.2.0" }`) takes the host's
 relmap and installs nothing.
 
@@ -676,5 +687,6 @@ relmap`) still runs a verb that only reads (`vet`, `list`, `plan`,
 `tools doctor`) with the relmap it calls, after a warning that the pin
 is not met and how to meet it, so that the map can be read and its pin
 corrected with relmap's own checks. Any other verb is refused (exit 3)
-with the same ways out: pin the host's relmap, put the pinned release
-on PATH by hand, or give the recipe a base the host can read.
+with the same ways out: pin the host's relmap, give the store a token
+for a private repository's release or put the pinned release on PATH
+by hand, or give the recipe a base the host can read.
