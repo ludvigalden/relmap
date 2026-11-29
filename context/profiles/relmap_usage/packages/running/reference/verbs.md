@@ -727,7 +727,21 @@ flags:
 | `--json`                | one JSON record per task and finding, then a summary record, on stdout                                                                                                                                                                                         |
 | `--base REF`            | where an action `on commits` starts its range, and where the change the `committed-tests` task checks starts (default: the merge base with the branch's upstream, else with `origin/HEAD`)                                                                     |
 | `--from-root`           | `check` only: the `commits` task reads every commit `HEAD` reaches, its root included, in place of the window after a base (`--base` is refused beside it); the floor then bounds the messages alone (the authoring reference on the git files)                |
-| `--allow-skip REASON`   | list a prominent skip of this reason without withholding the verdict; `network-denied` or `credentials-missing`; repeatable                                                                                                                                    |
+| `--allow-skip REASON`   | list a prominent skip of this reason without withholding the verdict; `network-denied`, `credentials-missing` or `other-platform`; repeatable                                                                                                                  |
+| `--platform PLATFORM`   | run only the actions bound to the platform (`linux`, `macos`; `platform` on an action, below); on the run verbs it must be the host's (`RELMAP-REQ039`), and `plan` plans as a host of it would                                                                |
+
+An action bound to platforms (`platform macos`) runs only on a host of
+one of them. On any other its tasks are not started and are the
+prominent skip `other-platform` (`RELMAP-EXE093`): the run is withheld,
+because what that host would check is unchecked, and `--allow-skip
+other-platform` lists the skip and keeps the verdict of what ran.
+`--platform NAME` narrows a request to the actions bound to `NAME`;
+an action bound to no platform is then listed as `unbound` and not run,
+since a host of any platform runs it. On `plan`, `--platform` may name
+another platform than the host's: the plan is the one a host of that
+platform would make, its tools left unresolved, so `relmap plan check
+--platform macos --json` on Linux says whether a change needs a macOS
+host at all (its `plan` record's `tasks`).
 
 `test` and `plan test` also take the flags that say which cases of the
 suites a request means (`reference/suite_runs.md`):

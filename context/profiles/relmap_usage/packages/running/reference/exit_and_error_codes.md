@@ -247,6 +247,7 @@ exit 2 unless the row says otherwise:
 | RELMAP-REQ036 | error | an option of the request (`--option`, `--filter`) is taken by no action in effect, or by none the request plans (the message names those that take it)     |
 | RELMAP-REQ037 | error | an option is given a value where an action takes it as a switch, or none where it carries one                                                              |
 | RELMAP-REQ038 | error | a `scoped` action is asked for (by its label or by name) on a request that names no path                                                                   |
+| RELMAP-REQ039 | error | a run verb is given `--platform` naming another platform than the host's: only `plan` plans for another platform                                           |
 
 A task's cause, and a skip that withholds the verdict, are reported
 with these codes; the token after the colon is the cause or skip
@@ -424,6 +425,7 @@ The test layer's discovery (`list cases`, `vet map`, and for a suite its engine 
 | RELMAP-EXE090 | warning | a `relate` declares a relation an engine that reports every dependency does not report: `relation-drift` (a finding of `discover`; said by `test`)                           |
 | RELMAP-EXE091 | info    | a `relate` declares a relation its engine reports itself: `relation-redundant`                                                                                               |
 | RELMAP-EXE092 | error   | an engine derives other bindings for a case than the `relate` rules matching it declare: `binding-drift`; the case is unresolved                                             |
+| RELMAP-EXE093 | error   | an action is bound to platforms this host is not one of: the skip `other-platform`, which withholds unless `--allow-skip other-platform`                                     |
 
 Selecting cases (`reference/suite_runs.md`; each refuses the request, exit 2):
 

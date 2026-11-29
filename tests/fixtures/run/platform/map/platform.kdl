@@ -1,0 +1,22 @@
+// Two lint actions over the text files: one bound to macos, one bound
+// to no platform. Neither has a tool, so each runs on any host the
+// case stands on (RELMAP_PLATFORM).
+repo demo {
+    action anywhere kind=lint {
+        on files {
+            classes text
+        }
+        check "true" {
+            ok 0
+        }
+    }
+    action mac-only kind=lint {
+        platform macos
+        on files {
+            classes text
+        }
+        check "true" {
+            ok 0
+        }
+    }
+}
