@@ -1,0 +1,13 @@
+change version-files-plist-assign {
+    summary "Read versions from property lists and assignment files, or their core"
+    category added
+    impact public
+    touches "context" "input:library" "pkg/rs/map-kdl" "tools/relmap"
+    commit "97a54c202b7d30d4ac518088dcd8de566b3022f2"
+    detail """
+        A version-file may be read as plist=KEY (an XML property list, keys joined by \
+        /) or assign=KEY (a KEY = VALUE file such as an xcconfig, .properties or \
+        .env), and spell=core compares it with the release version without its \
+        prerelease and build metadata, for files whose version cannot carry one.
+        """
+}

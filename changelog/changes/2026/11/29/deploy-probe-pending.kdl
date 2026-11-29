@@ -1,0 +1,18 @@
+change deploy-probe-pending {
+    summary """
+        Let a deploy probe answer pending for a build handed over, not yet live
+        """
+    category added
+    impact public
+    touches "context" "input:library" "pkg/rs/release-model" "tools/relmap"
+    commit "0333aeec892a676b17aaeb2a38a4862278fb95c9"
+    commit "3654f54c11859d5184b2ce68507e556de138bf18"
+    detail """
+        A probe may answer state pending (relmap.deploy-live/1.1) with the version and \
+        build handed over. A deployment whose pending build is its target waits \
+        (probe-pending): it is not applied again, holds nothing live for a promotion's \
+        soak, and deploy apply reports the outcome pending. The deploy input carries \
+        the pending build (relmap.deploy-input/1.1), and the deploy-probe action \
+        outputs the pending deployments.
+        """
+}
