@@ -11,6 +11,7 @@ mod finding;
 mod gitconfig;
 mod glob;
 mod graph;
+mod hcl;
 mod identity;
 mod ignored;
 mod imports;

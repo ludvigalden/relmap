@@ -12,6 +12,7 @@ diagnostics = { path = "../diagnostics" }
 file-model = { path = "../file-model" }
 map-kdl = { path = "../map-kdl" }
 granit-parser = { workspace = true }
+hcl-edit = { workspace = true }
 ignore = { workspace = true }
 regex = { workspace = true }
 serde_json = { workspace = true }

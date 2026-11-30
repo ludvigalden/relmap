@@ -10,7 +10,7 @@ use crate::classify::Classification;
 use crate::graph::{Edge, Origin, edge_of};
 use crate::identity::Identities;
 use crate::identity::source::{json_of_jsonc, yaml};
-use crate::{Catalog, Finding, Site, Tree, glob};
+use crate::{Catalog, Finding, Site, Tree, glob, hcl};
 
 /// Every unit by the identifiers it is known by, per dimension.
 struct Names {
@@ -79,7 +79,7 @@ pub(crate) fn manifests(
                 };
                 let written = match inference.mode {
                     InferMode::Paths => strings(inference, path, tree, findings),
-                    InferMode::TerraformModules => sources.modules(path, tree, findings),
+                    InferMode::TerraformModules => sources.modules(path, findings),
                     _ => continue,
                 };
                 let origin = Origin::Manifest(kind.to_owned());
@@ -158,7 +158,7 @@ pub(crate) fn outside(catalog: &Catalog, tree: &Tree, classified: &Classificatio
                         let written = strings(inference, at, tree, &mut Vec::new());
                         vec![(glob::join(at, file), written)]
                     }
-                    InferMode::TerraformModules => sources.modules_by_file(at, tree),
+                    InferMode::TerraformModules => sources.modules_by_file(at),
                     _ => continue,
                 };
                 for (manifest, written) in by_file {
@@ -401,11 +401,17 @@ fn local_targets(at: &str, written: &[String], tree: &Tree) -> Vec<String> {
     found
 }
 
-/// The Terraform and OpenTofu files of each component directory that a
-/// kind reading module sources holds, read once: a module is the files
-/// of one directory, never those below it.
+/// The module blocks of the Terraform and OpenTofu files of each
+/// component directory, read once where a kind reads module sources: a
+/// module is the files of one directory, never those below it.
 struct Sources {
-    by_dir: BTreeMap<String, Vec<String>>,
+    by_dir: BTreeMap<String, Vec<SourceFile>>,
+}
+
+/// One file's module blocks, or why it could not be read.
+struct SourceFile {
+    path: String,
+    read: Result<Vec<hcl::Module>, Finding>,
 }
 
 impl Sources {
@@ -419,101 +425,94 @@ impl Sources {
                 })
             })
         });
-        let mut by_dir: BTreeMap<String, Vec<String>> = BTreeMap::new();
+        let mut by_dir: BTreeMap<String, Vec<SourceFile>> = BTreeMap::new();
         if reads {
-            for file in tree.files() {
-                if file.ends_with(".tf") || file.ends_with(".tofu") {
-                    by_dir
-                        .entry(glob::parent(file).to_owned())
-                        .or_default()
-                        .push(file.to_owned());
+            for path in tree.files() {
+                if !(path.ends_with(".tf") || path.ends_with(".tofu")) {
+                    continue;
                 }
+                let read = match tree.text(path) {
+                    Ok(text) => hcl_text(path, &text).map(|body| hcl::modules(&body, &text)),
+                    Err(error) => Err(Finding::new(
+                        &diagnostics::UNREADABLE_MANIFEST,
+                        format!("{path} cannot be read for its module sources: {error}"),
+                        Site::new(path.to_owned(), None),
+                    )),
+                };
+                by_dir
+                    .entry(glob::parent(path).to_owned())
+                    .or_default()
+                    .push(SourceFile {
+                        path: path.to_owned(),
+                        read,
+                    });
             }
         }
         Self { by_dir }
     }
 
-    /// The module sources each file of the directory `at` writes, by
-    /// file; a file that cannot be read yields none here.
-    fn modules_by_file(&self, at: &str, tree: &Tree) -> Vec<(String, Vec<String>)> {
+    /// The literal module sources each file of the directory `at` writes,
+    /// by file; a file that cannot be read yields none here.
+    fn modules_by_file(&self, at: &str) -> Vec<(String, Vec<String>)> {
         self.by_dir
             .get(at)
             .into_iter()
             .flatten()
-            .filter_map(|file| Some((file.clone(), module_sources(&tree.text(file).ok()?))))
+            .filter_map(|file| {
+                let modules = file.read.as_ref().ok()?;
+                Some((
+                    file.path.clone(),
+                    modules
+                        .iter()
+                        .filter_map(|module| module.source.clone())
+                        .collect(),
+                ))
+            })
             .collect()
     }
 
-    /// Every module source the files of the directory `at` write; a file
-    /// that cannot be read is reported.
-    fn modules(&self, at: &str, tree: &Tree, findings: &mut Vec<Finding>) -> Vec<String> {
+    /// Every literal module source the files of the directory `at`
+    /// write. A file that cannot be read or parsed, and a source an
+    /// expression gives, is reported.
+    fn modules(&self, at: &str, findings: &mut Vec<Finding>) -> Vec<String> {
         let mut found = Vec::new();
         for file in self.by_dir.get(at).into_iter().flatten() {
-            match tree.text(file) {
-                Ok(text) => found.extend(module_sources(&text)),
-                Err(error) => findings.push(Finding::new(
-                    &diagnostics::UNREADABLE_MANIFEST,
-                    format!("{file} cannot be read for its module sources: {error}"),
-                    Site::new(file.clone(), None),
-                )),
+            match &file.read {
+                Ok(modules) => {
+                    for module in modules {
+                        match &module.source {
+                            Some(source) => found.push(source.clone()),
+                            None => findings.push(Finding::new(
+                                &diagnostics::MODULE_SOURCE_NOT_LITERAL,
+                                format!(
+                                    "module {} in {} takes its source from an expression, which terraform init refuses; write the source as a literal string",
+                                    module.name, file.path
+                                ),
+                                Site::new(file.path.clone(), module.at),
+                            )),
+                        }
+                    }
+                }
+                Err(finding) => findings.push(finding.clone()),
             }
         }
         found
     }
 }
 
-/// The literal `source` of each top-level `module "NAME" { … }` block
-/// of a Terraform or OpenTofu file, outside its comments. A source an
-/// expression computes is not read; Terraform takes none.
-fn module_sources(text: &str) -> Vec<String> {
-    // The file's lines without their comments, each with the depth of
-    // brackets it starts at.
-    let mut lines: Vec<(usize, String)> = Vec::new();
-    let mut line = String::new();
-    let mut depth = 0usize;
-    let mut start = 0usize;
-    for (_, c, quoted) in code(text) {
-        if c == '\n' && !quoted {
-            lines.push((start, std::mem::take(&mut line)));
-            start = depth;
-            continue;
-        }
-        if !quoted {
-            match c {
-                '{' | '[' => depth += 1,
-                '}' | ']' => depth = depth.saturating_sub(1),
-                _ => {}
-            }
-        }
-        line.push(c);
-    }
-    lines.push((start, line));
-    let mut found = Vec::new();
-    let mut in_module = false;
-    for (depth, line) in lines {
-        let line = line.trim();
-        if depth == 0 {
-            in_module = false;
-            let mut words = line.split_whitespace();
-            if words.next() == Some("module")
-                && words.next().is_some_and(|label| label.starts_with('"'))
-                && let Some((_, body)) = line.split_once('{')
-            {
-                in_module = true;
-                // A block written on one line: `module "a" { source = "./a" }`.
-                let body = body.trim().strip_suffix('}').unwrap_or(body);
-                found.extend(attributes(body).remove("source"));
-            }
-        } else if depth == 1
-            && in_module
-            && let Some((key, value)) = line.split_once('=')
-            && key.trim() == "source"
-            && let Some(value) = literal(value)
-        {
-            found.push(value);
-        }
-    }
-    found
+/// A Terraform or OpenTofu file parsed; one that does not parse is the
+/// finding that says so, at its position.
+fn hcl_text(path: &str, text: &str) -> Result<hcl_edit::structure::Body, Finding> {
+    hcl::parse(text).map_err(|unparsable| {
+        Finding::new(
+            &diagnostics::UNPARSABLE_HCL,
+            format!(
+                "{path} does not parse as HCL, so no edge is read from it: {}",
+                unparsable.why
+            ),
+            Site::new(path.to_owned(), Some(unparsable.at)),
+        )
+    })
 }
 
 /// What one manifest entry names: a unit by its identifier, or a path.
@@ -705,7 +704,14 @@ pub(crate) fn bindings(
                 continue;
             }
         };
-        for binding in hcl_bindings(&text) {
+        let body = match hcl_text(file, &text) {
+            Ok(body) => body,
+            Err(finding) => {
+                findings.push(finding);
+                continue;
+            }
+        };
+        for binding in hcl::bindings(&body) {
             let Some(declared) = definition.bindings.get(&binding.kind) else {
                 continue;
             };
@@ -732,240 +738,4 @@ pub(crate) fn bindings(
         ))
     });
     edges
-}
-
-/// One binding of a stack's top-level block, by its kind: the first
-/// word of a block named `<kind>_…binding`, or of the literal `type` of
-/// an entry of the block's `bindings` attribute.
-struct Binding {
-    kind: String,
-    caller: Option<String>,
-    /// The binding's literal attributes, by name.
-    attributes: BTreeMap<String, String>,
-}
-
-/// Every binding of each top-level block of a stack file, from literals
-/// only, called by the block's `name` (else `script_name`): a nested
-/// `<kind>_…binding` block, or an entry of a `bindings` map or list.
-fn hcl_bindings(text: &str) -> Vec<Binding> {
-    let mut found = Vec::new();
-    let mut depth = 0usize;
-    let mut name: Option<String> = None;
-    let mut script_name: Option<String> = None;
-    let mut open: Option<Binding> = None;
-    let mut first_in_resource = 0usize;
-    let mut lines = text.lines().map(str::trim);
-    while let Some(line) = lines.next() {
-        if line.is_empty() || line.starts_with('#') || line.starts_with("//") {
-            continue;
-        }
-        if depth == 1
-            && let Some((key, value)) = line.split_once('=')
-            && key.trim() == "bindings"
-            && value.trim_start().starts_with(['{', '['])
-        {
-            let mut value = value.to_owned();
-            while nesting(&value) > 0
-                && let Some(next) = lines.next()
-            {
-                value.push('\n');
-                value.push_str(next);
-            }
-            found.extend(entries(&value));
-            continue;
-        }
-        if let Some(block) = line.strip_suffix('{').map(str::trim) {
-            depth += 1;
-            if depth == 1 {
-                name = None;
-                script_name = None;
-                first_in_resource = found.len();
-            } else if depth == 2
-                && let Some(block) = block.split_whitespace().next()
-                && block.ends_with("binding")
-            {
-                let kind = block.split('_').next().unwrap_or(block).to_owned();
-                open = Some(Binding {
-                    kind,
-                    caller: None,
-                    attributes: BTreeMap::new(),
-                });
-            }
-            continue;
-        }
-        if line == "}" {
-            if depth == 2
-                && let Some(binding) = open.take()
-            {
-                found.push(binding);
-            }
-            if depth == 1 {
-                let caller = name.take().or_else(|| script_name.take());
-                for binding in &mut found[first_in_resource..] {
-                    binding.caller.clone_from(&caller);
-                }
-            }
-            depth = depth.saturating_sub(1);
-            continue;
-        }
-        let Some((key, value)) = line.split_once('=') else {
-            continue;
-        };
-        let Some(value) = literal(value) else {
-            continue;
-        };
-        match (depth, key.trim(), open.as_mut()) {
-            (1, "name", _) => name = Some(value),
-            (1, "script_name", _) => script_name = Some(value),
-            (2, key, Some(binding)) => {
-                binding.attributes.insert(key.to_owned(), value);
-            }
-            _ => {}
-        }
-    }
-    found
-}
-
-/// Each character of an HCL expression outside its comments, with
-/// whether it sits inside a quoted string. A block comment that spans
-/// lines leaves one line break behind.
-fn code(text: &str) -> impl Iterator<Item = (usize, char, bool)> + '_ {
-    let mut chars = text.char_indices().peekable();
-    let mut quoted = false;
-    let mut escaped = false;
-    let mut pending: Option<usize> = None;
-    std::iter::from_fn(move || {
-        loop {
-            let (at, c) = chars.next()?;
-            if quoted {
-                if escaped {
-                    escaped = false;
-                } else if c == '\\' {
-                    escaped = true;
-                } else if c == '"' {
-                    quoted = false;
-                    return Some((at, c, false));
-                }
-                return Some((at, c, true));
-            }
-            let comment = c == '#' || (c == '/' && chars.peek().is_some_and(|&(_, n)| n == '/'));
-            if comment {
-                while chars.next_if(|&(_, n)| n != '\n').is_some() {}
-                continue;
-            }
-            // A block comment is skipped but for its line breaks, so the
-            // lines around it stay where they are.
-            if c == '/' && chars.next_if(|&(_, n)| n == '*').is_some() {
-                let mut star = false;
-                for (at, n) in chars.by_ref() {
-                    if star && n == '/' {
-                        break;
-                    }
-                    star = n == '*';
-                    if n == '\n' {
-                        pending = Some(at);
-                    }
-                }
-                if let Some(at) = pending.take() {
-                    return Some((at, '\n', false));
-                }
-                continue;
-            }
-            if c == '"' {
-                quoted = true;
-            }
-            return Some((at, c, false));
-        }
-    })
-}
-
-/// How many brackets an expression leaves open.
-fn nesting(text: &str) -> usize {
-    let mut open = 0usize;
-    for (_, c, quoted) in code(text) {
-        match c {
-            '{' | '[' if !quoted => open += 1,
-            '}' | ']' if !quoted => open = open.saturating_sub(1),
-            _ => {}
-        }
-    }
-    open
-}
-
-/// The bindings a `bindings` attribute's value lists: each object
-/// literal one level inside it, a map's values or a list's items, with
-/// a literal `type`.
-fn entries(value: &str) -> Vec<Binding> {
-    let mut found = Vec::new();
-    let mut open = 0usize;
-    let mut start = 0usize;
-    for (at, c, quoted) in code(value) {
-        if quoted {
-            continue;
-        }
-        match c {
-            '{' | '[' => {
-                open += 1;
-                if open == 2 && c == '{' {
-                    start = at + 1;
-                }
-            }
-            '}' | ']' => {
-                if open == 2 && c == '}' {
-                    let attributes = attributes(&value[start..at]);
-                    if let Some(kind) = attributes.get("type") {
-                        let kind = kind.split('_').next().unwrap_or(kind).to_owned();
-                        found.push(Binding {
-                            kind,
-                            caller: None,
-                            attributes,
-                        });
-                    }
-                }
-                open = open.saturating_sub(1);
-            }
-            _ => {}
-        }
-    }
-    found
-}
-
-/// The literal attributes of an object literal's body, each `key =
-/// "value"` separated by commas or line breaks; a nested value and an
-/// expression are skipped.
-fn attributes(body: &str) -> BTreeMap<String, String> {
-    let mut found = BTreeMap::new();
-    let mut open = 0usize;
-    let mut item = String::new();
-    let mut items = Vec::new();
-    for (_, c, quoted) in code(body) {
-        if !quoted {
-            match c {
-                '{' | '[' => open += 1,
-                '}' | ']' => open = open.saturating_sub(1),
-                ',' | '\n' if open == 0 => {
-                    items.push(std::mem::take(&mut item));
-                    continue;
-                }
-                _ => {}
-            }
-        }
-        item.push(c);
-    }
-    items.push(item);
-    for item in items {
-        if let Some((key, value)) = item.split_once('=')
-            && let Some(value) = literal(value)
-        {
-            found.insert(key.trim().to_owned(), value);
-        }
-    }
-    found
-}
-
-/// The text of a quoted literal; `None` for anything an expression
-/// would have to compute.
-fn literal(value: &str) -> Option<String> {
-    let inner = value.trim().strip_prefix('"')?.strip_suffix('"')?;
-    (!inner.contains("${") && !inner.contains('"')).then(|| inner.to_owned())
 }
