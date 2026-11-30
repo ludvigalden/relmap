@@ -1,0 +1,17 @@
+change hcl-parsed {
+    summary """
+        Parse Terraform and OpenTofu files as HCL for module edges and bindings
+        """
+    category changed
+    impact public
+    touches "@repo" "context" "pkg/rs/diagnostics" "pkg/rs/map-model" "tools/relmap"
+    commit "858f841463ace80dac4e2cd47b58e069c39c0cd8"
+    detail """
+        Module sources and worker bindings were read from a file's lines, so a heredoc \
+        holding an unbalanced brace before a module block could hide it. The files are \
+        now parsed as HCL (hcl-edit) and still never evaluated: a source or binding is \
+        taken only where it is a literal. A module whose source an expression gives, \
+        which terraform init refuses, is RELMAP-MAP027, and a file that does not parse \
+        is RELMAP-MAP026 at the position where it stops; neither makes an edge.
+        """
+}
