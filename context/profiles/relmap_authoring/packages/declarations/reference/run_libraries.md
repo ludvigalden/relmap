@@ -170,7 +170,9 @@ repository's style; the security scanners (`core.private-keys`,
 The tool `rust.cargo` is pinned by `rust-toolchain.toml`
 (`toolchain.channel`) or a `rust-toolchain` file; a toolchain the host
 lacks is installed into the store with the host's rustup (`rust.rustup`),
-and no probe installs one by itself. A host toolchain counts only
+and no probe installs one by itself. A store toolchain's tasks get
+`RUSTUP_TOOLCHAIN` naming it by path, so `cargo clippy` and `cargo fmt`
+run it even where cargo finds the host's rustup proxies first. A host toolchain counts only
 where its rustfmt and cargo-clippy run. Where the host has no rustup,
 `rust.rustup` is installed from its release (`rustup-init`, run by the
 name rustup). Stable releases are listed from the Rust tags, so a

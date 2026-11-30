@@ -66,6 +66,8 @@ pub(crate) struct Draft {
     pub(crate) bins: Vec<(String, PathBuf)>,
     pub(crate) facts: BTreeMap<String, String>,
     pub(crate) prefix: Option<PathBuf>,
+    /// The recipe's task variables, the prefix filled in.
+    pub(crate) env: Vec<(String, String)>,
     pub(crate) recipe: Option<String>,
     pub(crate) installed: bool,
     pub(crate) fetches: Vec<FetchRecord>,
@@ -1178,6 +1180,7 @@ impl Store {
             bins: draft.bins,
             facts: draft.facts,
             prefix: draft.prefix,
+            env: draft.env,
             recipe: draft.recipe,
             installed: draft.installed,
             fetches: draft.fetches,
@@ -1237,6 +1240,7 @@ impl Store {
             bins,
             facts: facts.unwrap_or_default(),
             prefix: None,
+            env: Vec::new(),
             recipe: None,
             installed: false,
             fetches: Vec::new(),
@@ -1303,6 +1307,7 @@ impl Store {
             bins,
             facts: facts.unwrap_or_default(),
             prefix: None,
+            env: Vec::new(),
             recipe: None,
             installed: false,
             fetches: Vec::new(),
@@ -1341,6 +1346,7 @@ impl Store {
             bins,
             facts: facts.unwrap_or_default(),
             prefix: None,
+            env: Vec::new(),
             recipe: None,
             installed: false,
             fetches: Vec::new(),
@@ -1746,7 +1752,7 @@ impl Store {
         let mut vars = BTreeMap::new();
         for resolved in order.iter().rev() {
             let decl = &self.tools[&resolved.tool];
-            for (key, value) in &decl.env {
+            for (key, value) in decl.env.iter().chain(&resolved.env) {
                 vars.insert(key.clone(), value.clone());
                 env.cache_vars.retain(|name| name != key);
             }

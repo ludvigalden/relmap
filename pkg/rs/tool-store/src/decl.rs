@@ -273,6 +273,12 @@ pub struct Recipe {
     pub when: Option<String>,
     /// What the download weighs, in bytes, as declared.
     pub size: Option<u64>,
+    /// Variables set for every task of the tool, and the tool run in the
+    /// caller's place, where the tool comes from this recipe: templates
+    /// that may name `{prefix}` beside the recipe's own placeholders.
+    /// Not part of the entry key: they change what runs, not what is
+    /// installed.
+    pub env: Vec<(String, String)>,
 }
 
 impl Default for Recipe {
@@ -290,6 +296,7 @@ impl Default for Recipe {
             refused: None,
             when: None,
             size: None,
+            env: Vec::new(),
         }
     }
 }
