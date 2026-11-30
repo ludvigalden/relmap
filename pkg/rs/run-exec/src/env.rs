@@ -93,7 +93,14 @@ pub fn build(
     env.insert("NO_COLOR".to_string(), "1".to_string());
     env.insert("CLICOLOR".to_string(), "0".to_string());
     env.insert("TERM".to_string(), "dumb".to_string());
-    env.insert("TMPDIR".to_string(), tmp.to_string_lossy().into_owned());
+    // A tool that keeps a cache as its TMPDIR (`cache NAME env=TMPDIR`)
+    // keeps it: 1Password's op keeps its encrypted cache and its daemon
+    // under TMPDIR, so a private one per task made every read start cold
+    // and count against the account's read limit again. Every other task
+    // gets its private TMPDIR.
+    if !tools.vars.iter().any(|(name, _)| name == "TMPDIR") {
+        env.insert("TMPDIR".to_string(), tmp.to_string_lossy().into_owned());
+    }
     for (name, value) in declared {
         env.insert(name.clone(), value.clone());
     }
