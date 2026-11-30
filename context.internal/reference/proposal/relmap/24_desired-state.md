@@ -18,6 +18,12 @@ relmap owns the first three and touches neither of the last two.
 **Ruled**: Desired is derived, never stored. `Desired = f(Declared,
 Decided)`. No file in git says what is deployed.
 
+**Superseded in part (2026-11-30, `40_decisions.md`, S6):** since
+0.4.0 `relmap deploy` reads Observed state through a deploy action's
+probe and reports what an apply did (`relmap.deploy-result/1.0`).
+Desired is still derived. Withdrawal, recommended below where relmap
+had no equivalent, is built as a release record's `yanked` node.
+
 ## Channels and environments
 
 **Ruled.** A repository's promotion path is expressed with what the

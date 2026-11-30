@@ -1,5 +1,22 @@
 # What relmap is for
 
+**Superseded in part (2026-11-30, `40_decisions.md`, S6).** "The line"
+below no longer holds for deployment. Since 0.4.0 `relmap deploy`
+compares what is live with what should be, plans, applies and detects
+drift, each through the `kind=deploy` action a map declares; the
+action's commands are what change the account. relmap still owns no
+infrastructure topology, declares no readiness checks of platform
+resources, and tags and publishes no release itself.
+
+Of "What this cuts", the `relmap deliver` verb with its engine, phases
+and gate, the readiness expectations, bindings and resources as map
+nodes, and effect classes with an apply permission stay cut. Two rows
+came back in another form: `deploy apply` refuses a stale plan
+document, and a deployment is observed and stepped by its action's
+forms and its environment's `steps`, not by behaviour a target kind
+declares. The sentence quoted under "What relmap still runs" has been
+corrected: relmap deploys.
+
 **Directed.** relmap is an aggregator. It makes a repository's own
 tools consistent and tells them what the repository knows about
 itself. It replaces none of them.

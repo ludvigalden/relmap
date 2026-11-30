@@ -3,6 +3,17 @@
 relmap says what should be live and in what order. An established
 tool makes it so. This file is the line between them.
 
+**Superseded in part (2026-11-30, `../relmap/40_decisions.md`, S6).**
+Since 0.4.0 `relmap deploy` takes these steps itself for the
+deployments a map declares: it asks what is live, even where a
+reconciling tool stands below, and runs the apply, each through the
+declared action, whose commands call the platform's tool. "relmap
+enforces none of these" no longer holds for what it deploys: it keeps
+the delivery order, compares builds, treats a probe that cannot answer
+as an error, and rolls back on a yank (`--to` also deploys another
+published version). Platform readiness, bindings and resources stay
+with their tools.
+
 ## Who does what
 
 | Step                                             | Whose                                                              |

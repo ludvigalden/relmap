@@ -1,5 +1,14 @@
 # Part 3: delivery, on top of relmap
 
+**Superseded in part (2026-11-30, `../relmap/40_decisions.md`, S6).**
+relmap now deploys: `relmap deploy` probes what is live and applies
+through the `kind=deploy` actions a map declares, and relmap's own
+libraries declare such actions for OpenTofu, Terraform, Cloudflare
+Workers, Cloud Run, Lambda, ECS, Azure Container Apps, Helm and GitOps
+commits. The pages of this part, case studies included, design tools on
+top of a relmap that stops at the delivery document, and their account
+of what repositories do is the one surveyed then, not re-checked since.
+
 Nothing in this part changes relmap. It is about the tools that take
 relmap's delivery document and do something with it: first the tools
 two repositories already have, later perhaps a shared one.

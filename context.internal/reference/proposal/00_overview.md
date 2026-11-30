@@ -3,6 +3,15 @@
 Status: **design draft, revision 4**. Nothing here specifies shipped
 behaviour.
 
+**Superseded in part (2026-11-30): relmap deploys.** `relmap deploy
+plan|probe|apply`, shipped in 0.4.0, judges what each deployment
+should run, probes what is live, plans, applies and checks drift
+through the `kind=deploy` actions a map declares, and deployment stays
+(`relmap/40_decisions.md`, S6). Where these pages say that relmap
+observes or applies nothing, or stops at a document, they record the
+design as it stood before. The delivery engine of revision 3 is still
+cut. `context/` is the reference for what is shipped.
+
 This proposal began as "the deliver layer": one bundle about a
 delivery tool. Three revisions later it is three parts, because the
 review kept arriving at the same answer from different sides: relmap
