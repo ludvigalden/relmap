@@ -253,6 +253,9 @@ pub struct Resolved {
     pub facts: BTreeMap<String, String>,
     /// The store prefix, for a store entry.
     pub prefix: Option<PathBuf>,
+    /// The variables its recipe sets for the tool's tasks, for a store
+    /// entry: set after the tool's own `env`.
+    pub env: Vec<(String, String)>,
     /// The hash of the normalised recipe, for a store entry.
     pub recipe: Option<String>,
     /// Whether this process ran the recipe.

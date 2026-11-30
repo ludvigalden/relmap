@@ -1,0 +1,18 @@
+change recipe-env {
+    summary "Run the pinned Rust toolchain from the store, not the host's proxies"
+    category fixed
+    impact public
+    touches "@repo" "context" "input:library" "pkg/rs/map-kdl" "pkg/rs/tool-store" \
+            "tools/relmap"
+    commit "9cf4144fc853c2f178a0276936f0a08b0b1d86ae"
+    detail """
+        A Rust toolchain the store installed for a pin the host lacked still failed \
+        cargo clippy and cargo fmt with "toolchain is not installed": cargo looks for \
+        a subcommand in CARGO_HOME/bin before PATH, where the host's rustup proxies \
+        answer for the pin themselves. A recipe may now set env NAME "VALUE" for the \
+        tasks of the tool it provides, and the tool run in the caller's place, its \
+        value naming {prefix}; it is no part of the entry's key, so installed entries \
+        stay. The rust library's cargo recipe sets RUSTUP_TOOLCHAIN to the toolchain \
+        it installed, so the proxies run that one.
+        """
+}

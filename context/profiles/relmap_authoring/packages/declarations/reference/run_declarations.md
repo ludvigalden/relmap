@@ -120,7 +120,7 @@ tool cargo {
 | `require "VALUE" at-least= at-most= equals= why=`                                                                                     | a precondition on probed facts; at least one comparison (`RELMAP-RUN016`)                                                                                                                                                                                                    |
 | `needs NS.T…`                                                                                                                         | tools put before this one on a task's PATH                                                                                                                                                                                                                                   |
 | `prune "DIR"…`                                                                                                                        | directory names the tool creates: never walked, at any depth (`reference/map_tree.md`); a name, not a path (`RELMAP-AREA006`)                                                                                                                                                |
-| `cache NAME env=VAR scope=checkout\|user\|run`                                                                                        | where a tool-native cache lives: per checkout, per user, or per run; `env=TMPDIR` replaces the private TMPDIR the tool's tasks and sources get                                                                                                                                                                                                          |
+| `cache NAME env=VAR scope=checkout\|user\|run`                                                                                        | where a tool-native cache lives: per checkout, per user, or per run; `env=TMPDIR` replaces the private TMPDIR the tool's tasks and sources get                                                                                                                               |
 | `provide host ["EXE"…] [names=#false]`                                                                                                | found on PATH; with names, every one of them must be on PATH and the ones after the first must answer `--version` (a shim for a missing component does not), else the next `provide` is tried; `names=#false` (with no names): the tool provides no executable outside a run |
 | `provide env "VAR" [names=#false]`                                                                                                    | a path the named environment variable holds; `names=#false` as for `provide host`                                                                                                                                                                                            |
 | `provide recipe [relocatable=#false] [when=COND] [from=NS.TEMPLATE] { … }`                                                            | declared steps that fill an empty directory; `provide` nodes are tried in the order written, one whose `when` does not hold is passed over                                                                                                                                   |
@@ -227,6 +227,15 @@ macos-x64=N macos-arm64=N`, one per platform, as `sha256` takes them)
   `RELMAP-TOOL006`, found before the file is hashed. A larger body is
   a mismatch, never cut off;
 - `arg NAME "VALUE"` — with `from=`, a value of the template's;
+- `env NAME "VALUE"` — a variable set, after the tool's own `env`, for
+  every task of the tool and for the tool run in the caller's place
+  (`tools exec`, a shim), where the tool comes from this recipe and
+  not from the host; the value may name `{prefix}`, the entry's
+  directory, beside the recipe's placeholders. It is no part of the
+  entry's key. The rust library's cargo recipe sets `RUSTUP_TOOLCHAIN`
+  to the toolchain it installed, so the host's rustup proxies, which
+  cargo finds for `cargo clippy` and `cargo fmt` in `CARGO_HOME/bin`
+  before `PATH`, run that toolchain and not a pin the host lacks;
 - `inputs "PATTERN"…` — repository files whose content keys the entry,
   for a tool built from the repository; matched against every file of
   the repository that git's ignore rules and the map's exclusions leave
@@ -283,7 +292,8 @@ whole group is ended, what it started in the background included, and
 the step fails as `timed out`; at most 32 MiB of each output stream is
 kept, with its last 64 KiB.
 
-Placeholders in a recipe: `{prefix}` and `{work}` (in `run` steps),
+Placeholders in a recipe: `{prefix}` and `{work}` (in `run` steps;
+`{prefix}` also in `env`),
 `{version}` and its parts `{version.major}` `{version.minor}`
 `{version.patch}` `{version.pre}` `{version.build}`, `{version.raw}`
 (the version as published: the `raw` group of the `versions` tag

@@ -148,7 +148,14 @@ struct Plan {
     raw: Option<String>,
     /// The bins and the probe, as the content key covers them.
     layout: Value,
+    /// The recipe's task variables, bound but for the prefix, which
+    /// stands as [`PREFIX_MARK`] until the entry's place is known.
+    env: Vec<(String, String)>,
 }
+
+/// Where a recipe's task variable names `{prefix}`, until the entry's
+/// place is known.
+const PREFIX_MARK: &str = "\u{1}prefix\u{1}";
 
 /// What a map's recipe is keyed by besides its steps.
 struct ContentShape<'a> {
@@ -1174,6 +1181,14 @@ impl Store {
                 }
             }
         }
+        let at_prefix = |name: &str| (name == "prefix").then(|| PREFIX_MARK.to_owned());
+        let mut env = Vec::new();
+        for (name, value) in &recipe.env {
+            env.push((
+                name.clone(),
+                plain(bind(value, recipe_spelling, &at_prefix, false)?),
+            ));
+        }
         let mut bins = Vec::new();
         let mut wanted: Vec<String> = recipe.requires.clone();
         for bin in &recipe.bins {
@@ -1340,6 +1355,7 @@ impl Store {
             pending,
             raw,
             layout,
+            env,
         })
     }
 
@@ -1849,6 +1865,16 @@ impl Store {
                     .collect(),
                 facts: meta.facts,
                 prefix: Some(prefix.clone()),
+                env: plan
+                    .env
+                    .iter()
+                    .map(|(name, value)| {
+                        (
+                            name.clone(),
+                            value.replace(PREFIX_MARK, &prefix.to_string_lossy()),
+                        )
+                    })
+                    .collect(),
                 recipe: Some(plan.recipe_hash.clone()),
                 installed,
                 fetches: meta.fetches,

@@ -646,6 +646,11 @@ fn recipe(
         refused,
         requires,
         when: provider.when.as_ref().map(|when| when.as_str().to_owned()),
+        env: provider
+            .env
+            .iter()
+            .map(|(name, value)| (name.as_str().to_owned(), fill(&value.value)))
+            .collect(),
         size: provider
             .size
             .as_ref()

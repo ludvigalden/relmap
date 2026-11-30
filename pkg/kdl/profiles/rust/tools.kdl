@@ -94,6 +94,11 @@ profile rust layer=ecosystem {
             bin cargo-clippy "rustup/toolchains/{version}-{triple}/bin/cargo-clippy"
             bin clippy-driver "rustup/toolchains/{version}-{triple}/bin/clippy-driver"
             requires rust.rustup
+            // cargo looks for a subcommand (cargo-clippy, cargo-fmt) in
+            // CARGO_HOME/bin before PATH, where the host's rustup proxies
+            // are: named by path, the toolchain is the one they run, so
+            // a pin the host has not installed still runs this one.
+            env RUSTUP_TOOLCHAIN "{prefix}/rustup/toolchains/{version}-{triple}"
         }
         // A host toolchain without the rustfmt or clippy component is not
         // this tool: its rustup shims answer with an error, and the

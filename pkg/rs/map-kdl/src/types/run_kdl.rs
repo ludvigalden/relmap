@@ -408,6 +408,7 @@ object_type! {
         "input-units" => input_units: ::std::vec::Vec<String>,
         "inputs-check" => inputs_check: ::core::option::Option<InputsCheck>,
         "requires" => requires: ::std::vec::Vec<ToolRef>,
+        "env" => env: ::std::collections::BTreeMap<EnvName, EnvValue>,
         "when" => when: ::core::option::Option<ProvideCondition>,
         "from" => from: ::core::option::Option<TemplateRef>,
         "args" => args: ::std::collections::BTreeMap<Name, TemplateValue>,

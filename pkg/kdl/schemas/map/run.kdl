@@ -412,6 +412,10 @@ schema map version="0" {
             field inputs-check "optional<InputsCheck>"
             // Tools whose resolved versions key the entry.
             field requires "list<ToolRef>"
+            // recipe: variables set for the tool's tasks, and the tool run
+            // in the caller's place, where the tool comes from this
+            // recipe; a value may name `{prefix}`.
+            field env "map<EnvName, EnvValue>"
             // Tried only where every condition holds.
             field when "optional<ProvideCondition>"
             // recipe: the template whose steps come first.
@@ -1186,6 +1190,12 @@ schema map version="0" {
                 }
             }
         }
+        field env {
+            from {
+                entries env key="arg(0)" value=EnvValue
+            }
+            duplicate-keys reject
+        }
         // Only a recipe has steps.
         children fetch max-occurs=0 {
             when property=method equals=recipe
@@ -1215,6 +1225,9 @@ schema map version="0" {
             when property=method equals=recipe
         }
         children size max-occurs=0 {
+            when property=method equals=recipe
+        }
+        children env max-occurs=0 {
             when property=method equals=recipe
         }
     }
@@ -1839,7 +1852,7 @@ schema map version="0" {
     }
 
     node env type=EnvValue {
-        parents tool run
+        parents tool run provide
         field value arg=1
     }
     node env type=EnvValue {

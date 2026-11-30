@@ -200,3 +200,25 @@ case env-tools-shims-host-only {
     file-holds "shims/rt" "tools exec --shim 'rt'"
     no-file "shims/stub"
 }
+
+// A recipe's env reaches the tasks of the tool it provides, its
+// {prefix} the store entry's: how a toolchain is named by path to the
+// host's proxies of it.
+case run-provision-recipe-env {
+    step "stub" "subst" "map/tools.kdl" "            bin rt \"bin/rt\"" "            env RT_HOME \"{prefix}/share/{version}\"\n            bin rt \"bin/rt\""
+    step "stub" "subst" "map/tools.kdl" "echo \"$PATH\" > \"$OUT\"" "echo \"$RT_HOME\" > \"$OUT\""
+    run "run" "demo.path"
+    exit 0
+    file-holds "%case%/path.log" "%case%/home/.cache/relmap/store/v1/entries/demo.rt/3.1/"
+    file-holds "%case%/path.log" "/share/3.1\n"
+}
+
+// A placeholder a recipe does not know is refused where the recipe is
+// planned, as in its steps.
+case run-provision-recipe-env-unknown-placeholder {
+    step "stub" "subst" "map/tools.kdl" "            bin rt \"bin/rt\"" "            env RT_HOME \"{nope}/share\"\n            bin rt \"bin/rt\""
+    run "run" "demo.path"
+    exit 3
+    errors "RELMAP-TOOL009"
+    stderr "recipe: `{nope}/share`: unknown placeholder `{nope}`"
+}

@@ -324,6 +324,7 @@ impl Store {
             bins: draft.bins,
             facts: draft.facts,
             prefix: draft.prefix,
+            env: draft.env,
             recipe: draft.recipe,
             installed: draft.installed,
             fetches: draft.fetches,
