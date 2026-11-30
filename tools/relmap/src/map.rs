@@ -468,31 +468,10 @@ fn present(root: &Path) -> Result<BTreeMap<String, Held>, String> {
 /// Every version file under `at`, by its path from the root.
 fn files_under(root: &Path, at: &str) -> Result<BTreeMap<String, Vec<u8>>, String> {
     let mut found = BTreeMap::new();
-    let dir = root.join(at);
-    let components = match std::fs::read_dir(&dir) {
-        Ok(entries) => entries,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(found),
-        Err(error) => return Err(format!("cannot read {at}: {error}")),
-    };
-    for component in components {
-        let component = component.map_err(|error| format!("cannot read {at}: {error}"))?;
-        if !component.path().is_dir() {
-            continue;
-        }
-        let key = component.file_name().to_string_lossy().into_owned();
-        let files = std::fs::read_dir(component.path())
-            .map_err(|error| format!("cannot read {at}/{key}: {error}"))?;
-        for file in files {
-            let file = file.map_err(|error| format!("cannot read {at}/{key}: {error}"))?;
-            let name = file.file_name().to_string_lossy().into_owned();
-            if !name.ends_with(".json") {
-                continue;
-            }
-            let shown = format!("{at}/{key}/{name}");
-            let bytes = std::fs::read(file.path())
-                .map_err(|error| format!("cannot read {shown}: {error}"))?;
-            found.insert(shown, bytes);
-        }
+    for file in release_model::version_files(root, at)? {
+        let bytes = std::fs::read(root.join(&file.shown))
+            .map_err(|error| format!("cannot read {}: {error}", file.shown))?;
+        found.insert(file.shown, bytes);
     }
     Ok(found)
 }
