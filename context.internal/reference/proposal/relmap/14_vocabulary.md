@@ -3,6 +3,13 @@
 One word, one meaning, across all three parts. Where relmap already
 has a word for a thing, the proposal uses relmap's word.
 
+**Since 0.4.0 (noted 2026-11-30, `40_decisions.md`, S6):** relmap
+plans deployments itself, so "plan" is also its word, in `relmap deploy
+plan`; a **deployment** is a delivery as `relmap deploy` judges it; and
+withdrawal is built as a release record's `yanked` node. "No delivery
+engine" below means the one revision 3 designed, which `relmap deploy`
+is not.
+
 ## Terms
 
 | Term               | Meaning                                                                                                             | Origin                       |

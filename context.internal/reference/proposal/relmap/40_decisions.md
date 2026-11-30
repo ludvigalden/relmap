@@ -13,6 +13,19 @@ file holds what concerns relmap.
 | S3  | relmap does not own infrastructure topology; it reads the edges it needs from declarations and structured files | directed | `10_scope.md` |
 | S4  | Logic several repositories share becomes a tool on top of relmap, in a repository of its own, never relmap code | directed | `10_scope.md` |
 | S5  | relmap has no verb that delivers; it runs whatever a map declares when that is named, as today                  | ruled    | `10_scope.md` |
+| S6  | Deployment stays: `relmap deploy` judges, probes and applies deployments through declared `kind=deploy` actions | directed | below         |
+
+**S6 (2026-11-30)** supersedes S5, and S2 except for readiness
+checking. S2 and S5 stay above as they were recorded. `relmap deploy
+plan|probe|apply` shipped in 0.4.0: it compares each deployment's live
+build with the published release it should run, applies the difference
+and, where the action has a `drift` form, detects drift. The
+platform's commands live in the actions, several of them declared by
+relmap's own libraries. Still cut: the `relmap deliver` verb and its
+engine, phases and readiness gate, readiness expectations, effect
+classes with an apply permission, and bindings and resources as map
+nodes. S3 stands. C6 below is built, as a release record's `yanked`
+node.
 
 ## The declaration language
 

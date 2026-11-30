@@ -15,6 +15,11 @@ and Skerry's does not, and what `cloudflare.cf-profile` does. The
 line counts of the case studies are the first draft's, confirmed to
 sum and not re-measured.
 
+**Since this survey (noted 2026-11-30):** 0.4.0 added `relmap deploy`
+with `kind=deploy` actions, and a release record's `yanked` node. What
+is said below about executing a deploy, and about there being no
+rollback record, describes the surveyed commit.
+
 ## relmap already models delivery
 
 | Concept the first draft introduced | What relmap already has                                                                                                                                                    | Where                                                               |

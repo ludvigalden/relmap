@@ -67,3 +67,6 @@ The proposal does none of the three. relmap states what should be
 live, as a document. The repository's tool reads it and goes on doing
 what it does. A shared tool is built later, on top, if two
 repositories turn out to be running the same one (`30_tools.md`).
+
+**Superseded in part (2026-11-30):** since 0.4.0 relmap itself probes,
+plans and applies, through declared actions (`00_overview.md`).

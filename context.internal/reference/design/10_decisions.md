@@ -28,8 +28,15 @@ rulings beside their designs.
 
 ## Scope
 
-- relmap decides, provisions and runs checks, fixers and tests; it
-  never tags, publishes or deploys.
+- relmap decides, provisions and runs checks, fixers and tests, and
+  deploys. It tags and publishes no release itself.
+- Deployment stays (2026-11-30). This supersedes the earlier ruling
+  that relmap never deploys. `relmap deploy`, shipped in 0.4.0,
+  judges, probes and applies deployments through the `kind=deploy`
+  actions a map declares. It is not the delivery engine the proposal
+  cut: there is no `relmap deliver` verb, no phases, effect classes or
+  readiness expectations, and no bindings or resources in the map
+  (`../proposal/relmap/40_decisions.md`, S6).
 - Changes are tracked only by declared changelog records, never by
   git status, the index or diffs.
 - Run results are never cached; scratch directories are allowed.

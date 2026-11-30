@@ -1,5 +1,10 @@
 # Open questions
 
+**Noted 2026-11-30 (`40_decisions.md`, S6):** C6, listed below as
+awaiting a ruling, is built: a release record's `yanked` node withdraws
+a version. Question 1's "relmap observes nothing" no longer holds,
+since `relmap deploy` probes what is live.
+
 ## Awaiting the owner
 
 | Ruling | Recommended                                                  | Alternative, and what it costs                                                                  |

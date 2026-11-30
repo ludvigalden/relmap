@@ -6,8 +6,10 @@ description: >-
   for, the per-version files under changelog/versions/, and changelog
   exports for pipelines and embedding tools. From the same map it
   provisions the repository's tools, writes the configuration files it
-  owns, and runs its checks, fixers, tests and declared programs. It never tags, publishes or
-  deploys anything.
+  owns, and runs its checks, fixers, tests and declared programs. relmap
+  deploy deploys published releases to environments through the deploy
+  actions the map declares. relmap itself tags no release; pipelines tag
+  and publish.
 path: github.com/ludvigalden/relmap
 name: relmap
 requires: []

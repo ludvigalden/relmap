@@ -4,6 +4,10 @@ relmap's whole contribution to delivery, and to any tool built on it,
 is two documents. They are how a program uses what relmap knows
 without re-deriving it.
 
+**Superseded in part (2026-11-30, `40_decisions.md`, S6):** the two
+documents are no longer relmap's whole contribution to delivery. Since
+0.4.0 relmap also deploys, with `relmap deploy`.
+
 | Document        | Target                     | Holds                                             | Read by                                                |
 | --------------- | -------------------------- | ------------------------------------------------- | ------------------------------------------------------ |
 | `graph.json`    | `export --target graph`    | what the map declares about structure             | generators, rule tools, anything that needs the wiring |

@@ -5,6 +5,11 @@ done. Breaking changes are allowed and several items make them.
 `70_sequence.md` orders the items; `60_debt.md` holds debt that
 blocks nothing here.
 
+**Superseded in part (2026-11-30, `40_decisions.md`, S6):** since
+0.4.0 `relmap deploy` plans and applies deployments, so "What is not a
+change to relmap" holds only for the `relmap deliver` verb, its engine
+and its expectations.
+
 Surveyed at `69816fe`. Each item says what waits on it:
 
 - **documents** — the exports cannot be written before it;

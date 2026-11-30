@@ -1,8 +1,10 @@
 # Artifacts and targets
 
 A component with an artifact is a buildable; one whose artifact has a
-target is a releasable. Nothing here builds or publishes: the
-declarations are what a pipeline reads to decide.
+target is a releasable. Declaring them builds and publishes nothing:
+the declarations are what a pipeline reads to decide, and `relmap
+deploy` reads the deployment targets to deploy to them
+(`reference/deployments.md`).
 
 ## Targets
 

@@ -220,15 +220,22 @@ print one `relmap: <reason>` line and exit 1.
 
 ## How git is read
 
-relmap never fetches, tags, commits, pushes or builds. It reads the
-repository's commit history with git when a verb needs commits
-(`cat-file`, `rev-list`, `log`, `diff-tree`, `merge-tree`), reads a
-remote's tags through `git ls-remote` (`relmap decide`, `relmap
-explain`), and stages what a hook wrote through `git update-index`.
+relmap itself never fetches, tags, commits, pushes or builds. It
+reads the repository's commit history with git when a verb needs
+commits (`cat-file`, `rev-list`, `log`, `diff-tree`, `merge-tree`),
+reads a remote's tags through `git ls-remote` (`relmap decide`,
+`relmap explain`, `relmap deploy`) and, for `relmap deploy apply`,
+the tip of the plan's branch there, and stages what a hook wrote
+through `git update-index`. An action a map declares does what its
+commands do: the `kubernetes.gitops-commit` deploy action, which
+`relmap deploy apply` runs, commits and pushes to the repository its
+deployment names.
 A verb that needs git fails closed when git cannot serve it: the run
 prints `relmap: <git failure>` (coverage appends `; coverage needs
 git`, decide and explain append `; decide reads tags through git and
-never fetches`) and exits 1. `relmap version` alone degrades instead
-of failing — see `reference/presented_version.md`. A shallow checkout
-is not a git failure: the verbs that read commits say what they could
-not see and exit 3 (`reference/verbs.md`, "Shallow checkouts").
+never fetches`) and exits 1. `relmap deploy` exits 3 instead when it
+cannot read the remote's tags or branch (`reference/verbs.md`,
+"Deployments"). `relmap version` alone degrades instead of failing —
+see `reference/presented_version.md`. A shallow checkout is not a git
+failure: the verbs that read commits say what they could not see and
+exit 3 (`reference/verbs.md`, "Shallow checkouts").

@@ -20,8 +20,13 @@ re-release, which commits no declared change accounts for. The map
 also says where relmap looks (its areas) and declares the tools and
 actions the repository is checked, fixed, tested and run with: `relmap
 check`, `fix`, `test`, `install` and `run` provision those tools and
-run those actions as sub-processes, and say what they found. relmap
-never tags, publishes or deploys anything; pipelines do that.
+run those actions as sub-processes, and say what they found. `relmap
+deploy` deploys published releases to environments through the
+`kind=deploy` actions the map declares: `plan` judges, `probe` asks
+what is live and `apply` deploys (`reference/verbs.md`,
+"Deployments"). relmap itself tags no release: pipelines tag and
+publish, and a publish action the map has, such as `node.npm-publish`,
+runs when `relmap run` names it.
 
 Run relmap from the repository root; every verb that reads it also
 takes `--root <DIR>`. A usage error prints the command's usage line
