@@ -255,12 +255,16 @@ profile terraform layer=ecosystem {
         }
         fix "terraform" "fmt" "-no-color" "-list=false" "{files}"
     }
-    // The same files, formatted by OpenTofu: a repository enables it in
-    // place of terraform-fmt.
+    // The same files and OpenTofu's own, formatted by OpenTofu: a
+    // repository enables it in place of terraform-fmt.
+    // OpenTofu's own .tofu sources and .tofutest.hcl tests are tofu's
+    // alone: terraform fmt refuses them.
     action tofu-fmt kind=format tool=terraform.tofu default=off {
-        about "Formats Terraform sources, variable files and tests with tofu fmt"
+        about """
+            Formats Terraform and OpenTofu sources, variable files and tests with tofu fmt
+            """
         on files {
-            classes tf-source tf-vars
+            classes tf-source tofu-source tf-vars tofu-test
             not-tags generated fixture
         }
         concern format
@@ -335,6 +339,25 @@ profile terraform layer=ecosystem {
         check "sh" "-c" """
             terraform init -backend=false -input=false -no-color -lockfile=readonly >&2 && \
             exec terraform validate -json -no-color
+            """ {
+            ok 0
+            findings 1
+            parse terraform.validate
+            outcome error match="(?m)^Error: " stream=stderr
+        }
+        network #true
+    }
+    // The same, by OpenTofu, which also reads the stack's .tofu files: a
+    // repository enables it in place of terraform-validate.
+    action tofu-validate kind=typecheck tool=terraform.tofu default=off {
+        about "Validates Terraform and OpenTofu stacks with tofu validate"
+        on units {
+            kinds tf-stack
+        }
+        env TF_DATA_DIR "{scratch}/tofu"
+        check "sh" "-c" """
+            tofu init -backend=false -input=false -no-color -lockfile=readonly >&2 && exec \
+            tofu validate -json -no-color
             """ {
             ok 0
             findings 1

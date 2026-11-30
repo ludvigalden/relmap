@@ -21,6 +21,8 @@ table parsers {
     row tflint-findings only=terraform.tflint-check target="modules/net" rec=tflint-findings tools=tflint
     // terraform.terraform-validate: the stack initialised in scratch, one diagnostic.
     row validate-findings only=terraform.terraform-validate target="stacks/web" rec=validate-findings tools="terraform sh"
+    // terraform.tofu-validate, in place of terraform-validate: a diagnostic in the stack's .tofu file too.
+    row tofu-validate-findings only=terraform.tofu-validate target="stacks/web" rec=tofu-validate-findings layer="run/libs/terraform-tofu" tools="tofu sh"
     // terraform.terraform-docs-generate: the module's README is missing.
     row docs-findings only=terraform.terraform-docs-generate target="modules/net" rec=docs-findings tools=terraform-docs
 }
@@ -37,6 +39,35 @@ case libs-terraform-fmt-fix {
     records "expect/fmt-fix.jsonl"
     file-lacks "modules/net/main.tf" #"{\ntype=string"#
     file-holds "modules/net/dev.tfvars" #"region = "eu""#
+}
+
+// OpenTofu's .tofu sources are classified, belong to their stack, and
+// tofu-fmt formats them where terraform-fmt, which refuses them, does
+// not.
+case libs-terraform-tofu-sources {
+    layer "run/libs/terraform-tofu"
+    run "vet" "map"
+    exit 0
+    stderr-lacks "extra.tofu is matched by no class"
+}
+
+case libs-terraform-tofu-sources-planned {
+    layer "run/libs/terraform-tofu"
+    env "STUB_TOOLS" "%tree%/rec/versions"
+    step "stub" "link" "%case%/bin" "tofu"
+    run "plan" "check" "--no-install" "--only" "terraform.tofu-fmt" "stacks/web"
+    exit 0
+    stdout "stacks/web/extra.tofu"
+}
+
+case libs-terraform-tofu-sources-not-terraform-fmt {
+    step "stub" "cp" "stacks/web/main.tf" "stacks/web/extra.tofu"
+    env "STUB_TOOLS" "%tree%/rec/versions"
+    step "stub" "link" "%case%/bin" "terraform"
+    run "plan" "check" "--no-install" "--only" "terraform.terraform-fmt" "stacks/web"
+    exit 0
+    stdout "terraform fmt -no-color -check -list=true"
+    stdout-lacks "extra.tofu"
 }
 
 // terraform.tofu-fmt fix: the same files, by tofu.

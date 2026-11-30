@@ -66,12 +66,31 @@ pub(crate) fn manifests(
     findings: &mut Vec<Finding>,
 ) -> Vec<Edge> {
     let names = Names::new(identities);
+    let sources = Sources::new(catalog, tree, classified);
     let mut edges = Vec::new();
     for (path, component) in classified.components() {
         for kind in component.kinds() {
             let Some(decl) = catalog.kinds.get(kind) else {
                 continue;
             };
+            for inference in &decl.infers {
+                let Some(edge_kind) = inference.kind else {
+                    continue;
+                };
+                let written = match inference.mode {
+                    InferMode::Paths => strings(inference, path, tree, findings),
+                    InferMode::TerraformModules => sources.modules(path, tree, findings),
+                    _ => continue,
+                };
+                let origin = Origin::Manifest(kind.to_owned());
+                for target in local_targets(path, &written, tree) {
+                    if let Some(dependency) = holder(classified, &target)
+                        && dependency != *path
+                    {
+                        edges.push(edge_of(path, &dependency, edge_kind, origin.clone()));
+                    }
+                }
+            }
             let dimension = catalog.dimension(kind);
             for inference in decl.infers.iter().filter(|i| i.mode == InferMode::Manifest) {
                 let Some(edge_kind) = inference.kind else {
@@ -124,11 +143,32 @@ pub(crate) struct Outside {
 /// edges are read, and yields nothing here.
 pub(crate) fn outside(catalog: &Catalog, tree: &Tree, classified: &Classification) -> Vec<Outside> {
     let mut found: BTreeSet<(String, String)> = BTreeSet::new();
+    let sources = Sources::new(catalog, tree, classified);
     for (at, component) in classified.components() {
         for kind in component.kinds() {
             let Some(decl) = catalog.kinds.get(kind) else {
                 continue;
             };
+            for inference in &decl.infers {
+                let by_file: Vec<(String, Vec<String>)> = match inference.mode {
+                    InferMode::Paths => {
+                        let Some(file) = inference.operands.get(1) else {
+                            continue;
+                        };
+                        let written = strings(inference, at, tree, &mut Vec::new());
+                        vec![(glob::join(at, file), written)]
+                    }
+                    InferMode::TerraformModules => sources.modules_by_file(at, tree),
+                    _ => continue,
+                };
+                for (manifest, written) in by_file {
+                    for path in written.iter().filter(|written| local(written)) {
+                        if let Some(path) = crate::repository::leaving(at, path) {
+                            found.insert((manifest.clone(), path));
+                        }
+                    }
+                }
+            }
             for inference in decl.infers.iter().filter(|i| i.mode == InferMode::Manifest) {
                 let [method, file, query, ..] = inference.operands.as_slice() else {
                     continue;
@@ -221,6 +261,256 @@ fn replacements(text: &str) -> Vec<String> {
             || word.starts_with('/')
         {
             found.push(word.to_owned());
+        }
+    }
+    found
+}
+
+/// The strings a `paths` inference (`method file pointer`) selects in
+/// the manifest at `at`, as written: `*` is each item of a list or
+/// value of an object; a `prefix` keeps the strings past it.
+fn strings(
+    inference: &map_kdl::types::Inference,
+    at: &str,
+    tree: &Tree,
+    findings: &mut Vec<Finding>,
+) -> Vec<String> {
+    let [method, file, query, ..] = inference.operands.as_slice() else {
+        return Vec::new();
+    };
+    let path = glob::join(at, file);
+    if !tree.has(&path) {
+        return Vec::new();
+    }
+    let Some(value) = document(method, &path, tree, findings) else {
+        return Vec::new();
+    };
+    let segments: Vec<&str> = match method.as_str() {
+        "toml" => query.split('.').collect(),
+        _ => pointer(query),
+    };
+    let mut selected = vec![&value];
+    for segment in segments {
+        selected = selected
+            .into_iter()
+            .flat_map(|value| -> Vec<&serde_json::Value> {
+                match (segment, value) {
+                    ("*", serde_json::Value::Array(items)) => items.iter().collect(),
+                    ("*", serde_json::Value::Object(members)) => members.values().collect(),
+                    (key, serde_json::Value::Array(items)) => key
+                        .parse::<usize>()
+                        .ok()
+                        .and_then(|index| items.get(index))
+                        .into_iter()
+                        .collect(),
+                    (key, value) => value.get(key).into_iter().collect(),
+                }
+            })
+            .collect();
+    }
+    let mut found = Vec::new();
+    for value in selected {
+        let texts: Vec<&str> = match value {
+            serde_json::Value::String(text) => vec![text.as_str()],
+            serde_json::Value::Array(items) => {
+                items.iter().filter_map(serde_json::Value::as_str).collect()
+            }
+            serde_json::Value::Object(members) => members
+                .values()
+                .filter_map(serde_json::Value::as_str)
+                .collect(),
+            _ => Vec::new(),
+        };
+        for text in texts {
+            let text = match inference.prefix.as_deref() {
+                Some(prefix) => match text.strip_prefix(prefix) {
+                    Some(rest) => rest,
+                    None => continue,
+                },
+                None => text,
+            };
+            found.push(text.to_owned());
+        }
+    }
+    found
+}
+
+/// The document of a manifest a `paths` inference reads, as JSON; a
+/// manifest that does not parse is reported and yields none.
+fn document(
+    method: &str,
+    path: &str,
+    tree: &Tree,
+    findings: &mut Vec<Finding>,
+) -> Option<serde_json::Value> {
+    let mut unreadable = |why: String| {
+        findings.push(Finding::new(
+            &diagnostics::UNREADABLE_MANIFEST,
+            format!("{path} cannot be read for its dependencies: {why}"),
+            Site::new(path.to_owned(), None),
+        ));
+        None
+    };
+    let text = match tree.text(path) {
+        Ok(text) => text,
+        Err(error) => return unreadable(error.to_string()),
+    };
+    match method {
+        "toml" => match text.parse::<toml::Table>() {
+            Ok(table) => Some(serde_json::to_value(table).unwrap_or_default()),
+            Err(error) => unreadable(error.message().to_owned()),
+        },
+        "json" => match serde_json::from_str(&json_of_jsonc(&text)) {
+            Ok(value) => Some(value),
+            Err(error) => unreadable(error.to_string()),
+        },
+        "yaml" => match yaml(&text) {
+            Ok(value) => Some(value),
+            Err(why) => unreadable(why),
+        },
+        _ => None,
+    }
+}
+
+/// Whether a path as written is a local one: relative, and no URL. A
+/// remote reference (`https://…`, `git::…`, `github.com/org/repo//dir`)
+/// is no path of the repository.
+fn local(written: &str) -> bool {
+    !written.is_empty()
+        && !written.contains("://")
+        && !written.contains("::")
+        && !written.contains("//")
+        && !written.contains('?')
+        && !written.starts_with('/')
+        && !written.starts_with('\\')
+}
+
+/// The local paths among `written`, each read from the directory `at`
+/// as a path from the root, kept where the tree holds a file at or
+/// below it: a path that leaves the repository or names nothing here is
+/// no target.
+fn local_targets(at: &str, written: &[String], tree: &Tree) -> Vec<String> {
+    let mut found: Vec<String> = written
+        .iter()
+        .filter(|written| local(written))
+        .filter_map(|written| normalize(at, written))
+        .filter(|path| tree.holds(path))
+        .collect();
+    found.sort();
+    found.dedup();
+    found
+}
+
+/// The Terraform and OpenTofu files of each component directory that a
+/// kind reading module sources holds, read once: a module is the files
+/// of one directory, never those below it.
+struct Sources {
+    by_dir: BTreeMap<String, Vec<String>>,
+}
+
+impl Sources {
+    fn new(catalog: &Catalog, tree: &Tree, classified: &Classification) -> Self {
+        let reads = classified.components().any(|(_, component)| {
+            component.kinds().any(|kind| {
+                catalog.kinds.get(kind).is_some_and(|decl| {
+                    decl.infers
+                        .iter()
+                        .any(|inference| inference.mode == InferMode::TerraformModules)
+                })
+            })
+        });
+        let mut by_dir: BTreeMap<String, Vec<String>> = BTreeMap::new();
+        if reads {
+            for file in tree.files() {
+                if file.ends_with(".tf") || file.ends_with(".tofu") {
+                    by_dir
+                        .entry(glob::parent(file).to_owned())
+                        .or_default()
+                        .push(file.to_owned());
+                }
+            }
+        }
+        Self { by_dir }
+    }
+
+    /// The module sources each file of the directory `at` writes, by
+    /// file; a file that cannot be read yields none here.
+    fn modules_by_file(&self, at: &str, tree: &Tree) -> Vec<(String, Vec<String>)> {
+        self.by_dir
+            .get(at)
+            .into_iter()
+            .flatten()
+            .filter_map(|file| Some((file.clone(), module_sources(&tree.text(file).ok()?))))
+            .collect()
+    }
+
+    /// Every module source the files of the directory `at` write; a file
+    /// that cannot be read is reported.
+    fn modules(&self, at: &str, tree: &Tree, findings: &mut Vec<Finding>) -> Vec<String> {
+        let mut found = Vec::new();
+        for file in self.by_dir.get(at).into_iter().flatten() {
+            match tree.text(file) {
+                Ok(text) => found.extend(module_sources(&text)),
+                Err(error) => findings.push(Finding::new(
+                    &diagnostics::UNREADABLE_MANIFEST,
+                    format!("{file} cannot be read for its module sources: {error}"),
+                    Site::new(file.clone(), None),
+                )),
+            }
+        }
+        found
+    }
+}
+
+/// The literal `source` of each top-level `module "NAME" { … }` block
+/// of a Terraform or OpenTofu file, outside its comments. A source an
+/// expression computes is not read; Terraform takes none.
+fn module_sources(text: &str) -> Vec<String> {
+    // The file's lines without their comments, each with the depth of
+    // brackets it starts at.
+    let mut lines: Vec<(usize, String)> = Vec::new();
+    let mut line = String::new();
+    let mut depth = 0usize;
+    let mut start = 0usize;
+    for (_, c, quoted) in code(text) {
+        if c == '\n' && !quoted {
+            lines.push((start, std::mem::take(&mut line)));
+            start = depth;
+            continue;
+        }
+        if !quoted {
+            match c {
+                '{' | '[' => depth += 1,
+                '}' | ']' => depth = depth.saturating_sub(1),
+                _ => {}
+            }
+        }
+        line.push(c);
+    }
+    lines.push((start, line));
+    let mut found = Vec::new();
+    let mut in_module = false;
+    for (depth, line) in lines {
+        let line = line.trim();
+        if depth == 0 {
+            in_module = false;
+            let mut words = line.split_whitespace();
+            if words.next() == Some("module")
+                && words.next().is_some_and(|label| label.starts_with('"'))
+                && let Some((_, body)) = line.split_once('{')
+            {
+                in_module = true;
+                // A block written on one line: `module "a" { source = "./a" }`.
+                let body = body.trim().strip_suffix('}').unwrap_or(body);
+                found.extend(attributes(body).remove("source"));
+            }
+        } else if depth == 1
+            && in_module
+            && let Some((key, value)) = line.split_once('=')
+            && key.trim() == "source"
+            && let Some(value) = literal(value)
+        {
+            found.push(value);
         }
     }
     found
@@ -537,11 +827,13 @@ fn hcl_bindings(text: &str) -> Vec<Binding> {
 }
 
 /// Each character of an HCL expression outside its comments, with
-/// whether it sits inside a quoted string.
+/// whether it sits inside a quoted string. A block comment that spans
+/// lines leaves one line break behind.
 fn code(text: &str) -> impl Iterator<Item = (usize, char, bool)> + '_ {
     let mut chars = text.char_indices().peekable();
     let mut quoted = false;
     let mut escaped = false;
+    let mut pending: Option<usize> = None;
     std::iter::from_fn(move || {
         loop {
             let (at, c) = chars.next()?;
@@ -559,6 +851,24 @@ fn code(text: &str) -> impl Iterator<Item = (usize, char, bool)> + '_ {
             let comment = c == '#' || (c == '/' && chars.peek().is_some_and(|&(_, n)| n == '/'));
             if comment {
                 while chars.next_if(|&(_, n)| n != '\n').is_some() {}
+                continue;
+            }
+            // A block comment is skipped but for its line breaks, so the
+            // lines around it stay where they are.
+            if c == '/' && chars.next_if(|&(_, n)| n == '*').is_some() {
+                let mut star = false;
+                for (at, n) in chars.by_ref() {
+                    if star && n == '/' {
+                        break;
+                    }
+                    star = n == '*';
+                    if n == '\n' {
+                        pending = Some(at);
+                    }
+                }
+                if let Some(at) = pending.take() {
+                    return Some((at, '\n', false));
+                }
                 continue;
             }
             if c == '"' {

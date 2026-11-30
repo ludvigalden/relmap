@@ -17,13 +17,15 @@ use crate::vet::{self, Surveyed};
 /// and each file named as a marker, by path. A file of an area
 /// declared as fixture data is already looked at, as data.
 fn wanted(survey: &Surveyed) -> BTreeSet<&str> {
-    let markers = survey.catalog.marker_names();
     survey
         .classified
         .files()
         .filter(|(path, _)| !survey.whole.fixture(path))
         .filter(|(path, placed)| {
-            placed.class.is_some() || markers.contains(path.rsplit('/').next().unwrap_or(path))
+            placed.class.is_some()
+                || survey
+                    .catalog
+                    .is_marker_name(path.rsplit('/').next().unwrap_or(path))
         })
         .map(|(path, _)| path)
         .collect()

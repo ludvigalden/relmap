@@ -23,6 +23,8 @@ enum_type! {
         "manifest" => Manifest,
         "imports" => Imports,
         "terraform-bindings" => TerraformBindings,
+        "paths" => Paths,
+        "terraform-modules" => TerraformModules,
     }
 }
 
@@ -112,6 +114,7 @@ object_type! {
         "operands" => operands: ::std::vec::Vec<String>,
         "kind" => kind: ::core::option::Option<EdgeKind>,
         "lang" => lang: ::core::option::Option<Language>,
+        "prefix" => prefix: ::core::option::Option<String>,
     }
 }
 

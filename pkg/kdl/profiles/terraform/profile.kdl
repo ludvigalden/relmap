@@ -1,11 +1,12 @@
-// The terraform profile: stacks and the bindings relmap reads from them.
-// Only literal bindings are read, never evaluated HCL: service bindings
-// become runtime edges, and d1, kv, and queue bindings become resource
-// edges the delivery order reads. A binding is a nested `*_binding`
+// The terraform profile: stacks, the modules they call, and the
+// bindings relmap reads from them. Only literals are read, never
+// evaluated HCL: a module's local source becomes a build edge, service
+// bindings become runtime edges, and d1, kv, and queue bindings become
+// resource edges the delivery order reads. A binding is a nested `*_binding`
 // block or an entry of a `bindings` attribute, and names the worker it
 // binds in `service`, as the provider writes it.
 profile terraform layer=ecosystem {
-    about "Terraform stacks and their worker bindings"
+    about "Terraform stacks, their modules and their worker bindings"
     import "../core/profile.kdl" repeated=coalesce
 
     facet ecosystem {
@@ -16,11 +17,23 @@ profile terraform layer=ecosystem {
         tags terraform code source
         glob "*.tf"
     }
+    // OpenTofu's own sources: tofu reads them beside the .tf files and
+    // prefers x.tofu over x.tf; terraform ignores them, and its fmt
+    // refuses them.
+    class tofu-source {
+        tags terraform code source
+        glob "*.tofu"
+    }
     // Variable files and the test files of `terraform test`, formatted
     // as the sources are.
     class tf-vars {
         tags terraform config
         glob "*.tfvars" "*.tftest.hcl"
+    }
+    // The test files only `tofu test` reads, formatted by tofu fmt.
+    class tofu-test {
+        tags terraform config
+        glob "*.tofutest.hcl"
     }
     class terragrunt-config {
         tags terraform config
@@ -38,11 +51,24 @@ profile terraform layer=ecosystem {
         set linguist-generated #true
     }
 
+    // A stack calls modules, and a module may call others: each literal
+    // local `source` of a `module` block (`./…`, `../…`) is a build edge
+    // to the module directory it names.
     component tf-stack {
         tags terraform
         marker ".terraform.lock.hcl"
-        contains tf-source
+        contains tf-source tofu-source
         manifests tf-lock
+        infer terraform-modules kind=build
+    }
+    // Every other directory of Terraform or OpenTofu files is a module:
+    // a unit a change reaches, carried to the stacks that call it.
+    component tf-module {
+        tags terraform
+        marker "*.tf" unless=tf-stack
+        marker "*.tofu" unless=tf-stack
+        contains tf-source tofu-source
+        infer terraform-modules kind=build
     }
 
     infer terraform-bindings {
