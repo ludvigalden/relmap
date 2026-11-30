@@ -1,0 +1,15 @@
+change helm-deploy-settings {
+    summary "Take values files, context, chart version and timeout in helm-deploy"
+    category added
+    impact public
+    touches "@repo" "context" "input:library"
+    commit "65e9549185872d30f35d9e903e3edf00c3d75e9c"
+    detail """
+        kubernetes.helm-deploy reads optional settings: values (the environment's \
+        values files, comma-separated, before relmap's, which win), context (the kube \
+        context of probe and apply), chart-version (--version of a repository or \
+        oci:// chart), timeout (of --wait) and dependencies "build" (helm dependency \
+        build of a local chart before the upgrade). Unset, each leaves the command as \
+        it was.
+        """
+}

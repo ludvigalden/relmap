@@ -1,0 +1,16 @@
+change helm-release-status {
+    summary "Read a Helm release as live only when its latest revision is deployed"
+    category fixed
+    impact public
+    touches "@repo" "context" "input:library"
+    commit "65e9549185872d30f35d9e903e3edf00c3d75e9c"
+    detail """
+        kubernetes.helm-deploy's probe read the release's values alone, so a failed or \
+        pending revision carrying the target's stamp was live, and a release installed \
+        before relmap failed the probe (RELMAP-DEP001). It now reads info.status: \
+        deployed is live; failed or uninstalled is absent and deployed again; \
+        pending-*, uninstalling or unknown is unknown (RELMAP-DEP014), as helm refuses \
+        another operation then; a release with no relmap stamp is absent and adopted \
+        by the first deploy. The detail is helm's description of the revision.
+        """
+}

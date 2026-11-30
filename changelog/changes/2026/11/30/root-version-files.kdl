@@ -1,0 +1,16 @@
+change root-version-files {
+    summary "Write a root component's version files where map --check finds them"
+    category fixed
+    impact public
+    touches "@repo" "context" "pkg/rs/release-model" "tools/relmap"
+    commit "fcd9656fc4202cd672a4d977f92c3b01c929d264"
+    detail """
+        A component at the repository root with no declared key is keyed ., and its \
+        version files were derived as changelog/versions/./VERSION.json while the \
+        files on disk were listed only from component directories: relmap map rewrote \
+        every one on each run, map --check never passed, and a sealed release's file \
+        of that component was never read back as its pin. They now lie directly under \
+        changelog/versions/, where map writes them once, map --check finds them and \
+        the pins are read.
+        """
+}

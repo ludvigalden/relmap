@@ -1,0 +1,19 @@
+change kubeconform {
+    summary "Validate Kubernetes manifests and rendered output with kubeconform"
+    category added
+    impact public
+    touches "@repo" "context" "input:library"
+    commit "65e9549185872d30f35d9e903e3edf00c3d75e9c"
+    detail """
+        The kubernetes library declares kubeconform and three opt-in checks: \
+        kubeconform-check over k8s-manifest files (YAML with a top-level apiVersion \
+        and kind), kustomize-kubeconform over what kustomize build renders and \
+        helm-kubeconform over what helm template renders, against the Kubernetes \
+        version and custom resources' schema locations a map states with configure { \
+        env KUBECONFORM_KUBERNETES_VERSION … }, with no cluster. A kustomize Component \
+        is built and validated through its overlays, never alone, and kustomize-build \
+        skips it too; a library chart is validated through the charts that use it. A \
+        kustomization and a chart template are classes of their own (kustomization, \
+        helm-template-yaml).
+        """
+}
