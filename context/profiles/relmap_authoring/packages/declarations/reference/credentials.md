@@ -92,7 +92,13 @@ secret FORGE_API_TOKEN {
 With `OP_SERVICE_ACCOUNT_TOKEN` set (a 1Password service account that
 reads the vault), `op` signs in with it; without, it uses the account
 `op signin` keeps. Either way `op` is fetched by its recipe where the
-host has none.
+host has none. `op` keeps an encrypted cache of what it read, with its
+daemon, under `TMPDIR`, and the library gives it one per user (`cache
+daemon env=TMPDIR scope=user`) in place of the private one every other
+task gets: with a service account, whose reads count against the
+account's daily limit, a cold read costs two requests and a warm one
+none, so a run's second credential from a vault, and the next run's,
+costs nothing.
 
 | In `secret NAME { … }`             | Looks in                                                                                                                                                                              |
 | ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
