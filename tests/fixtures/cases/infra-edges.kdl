@@ -80,3 +80,35 @@ case infra-edges-resource-outside {
     errors
     stderr "warning[RELMAP-MAP014]: base/kustomization.yaml takes a dependency from ../shared/base, which leaves the repository"
 }
+
+// The files are parsed as HCL, not scanned by lines: a heredoc holding
+// an unbalanced brace before a module block hides nothing.
+case infra-edges-heredoc-before-module {
+    step "stub" "subst" "envs/prod/main.tf" "module \"app\" {" "locals {\n  policy = <<-EOT\n    { \"open\": [\n  EOT\n}\n\nmodule \"app\" {"
+    run "list" "edges"
+    exit 0
+    stdout "edge envs/prod modules/app kind build from [manifest:tf-stack]"
+    errors
+}
+
+// A source an expression gives is refused by terraform init: no edge,
+// and a warning where it is written.
+case infra-edges-module-source-not-literal {
+    step "stub" "subst" "modules/app/main.tf" "source = \"../net\"" "source = \"${path.module}/../net\""
+    run "vet" "map"
+    exit 0
+    errors
+    stderr "warning[RELMAP-MAP027]: module net in modules/app/main.tf takes its source from an expression, which terraform init refuses"
+    stderr "--> modules/app/main.tf:6:3"
+    stdout "edges=5"
+}
+
+// A file that does not parse yields no edge, and says where it stops.
+case infra-edges-unparsable-hcl {
+    step "stub" "subst" "modules/app/main.tf" "variable \"name\" {" "variable \"name\" {{"
+    run "vet" "map"
+    exit 0
+    errors
+    stderr "warning[RELMAP-MAP026]: modules/app/main.tf does not parse as HCL, so no edge is read from it"
+    stdout "edges=5"
+}

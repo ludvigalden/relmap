@@ -121,9 +121,13 @@ none. The kubernetes profile reads a kustomization's `resources`,
 (`infer paths yaml "Chart.yaml" "/dependencies/*/repository"
 prefix="file://"`). `infer terraform-modules kind=...` reads the
 literal `source` of each top-level `module` block in the component's
-own `.tf` and `.tofu` files, outside comments: a local one (`./…`,
-`../…`) is an edge to the module directory; a registry, git or URL
-source and an expression make none. A path either form reads that
+own `.tf` and `.tofu` files, parsed as HCL and never evaluated: a local
+one (`./…`, `../…`) is an edge to the module directory; a registry,
+git or URL source makes none. A source an expression gives, which
+`terraform init` refuses, makes none and is `RELMAP-MAP027`; a file that
+does not parse is `RELMAP-MAP026`, at the position where it stops, and
+yields no edge. The binding inference parses its stack files the same
+way. A path either form reads that
 leaves the repository is a dependency the map declares a checkout for
 (`RELMAP-MAP014`), as a manifest's path is. `infer imports lang=rust|ts|go kind=...` names the language a
 kind's source files import in; `check undeclared-import` reads them

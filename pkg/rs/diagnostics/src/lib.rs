@@ -172,6 +172,14 @@ codes! {
     /// A rule's allow lists `subpath` with no pattern.
     SUBPATH_EMPTY = "RELMAP-MAP025", "subpath-empty", Error,
         "rule <name>: its allow lists subpath with no pattern, so it allows no import; list the subpaths an import may name";
+    /// A Terraform or OpenTofu file relmap reads for edges does not
+    /// parse as HCL: no edge is read from it.
+    UNPARSABLE_HCL = "RELMAP-MAP026", "unparsable-hcl", Warning,
+        "<file> does not parse as HCL, so no edge is read from it: <why>";
+    /// A module block's source is not a literal string, which Terraform
+    /// and OpenTofu refuse: it makes no edge.
+    MODULE_SOURCE_NOT_LITERAL = "RELMAP-MAP027", "module-source-not-literal", Warning,
+        "module <name> in <file> takes its source from an expression, which terraform init refuses; write the source as a literal string";
     /// A unit reference names no component, or a part path no file.
     UNKNOWN_UNIT = "RELMAP-LINK001", "unknown-unit", Error,
         "<what> names unit \"<path>\", which the map does not hold";
