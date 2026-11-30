@@ -1,10 +1,13 @@
-// Two Helm charts and two kustomizations: one of each with findings,
-// one clean. The recorded tool outputs the cases replay are no part of
-// it.
+// Three Helm charts (one of them a library), three kustomizations (one
+// of them a component) and two plain manifests: one of each with
+// findings. The recorded tool outputs the cases replay are no part of
+// it. The schema validation the library makes opt-in is in effect.
 repo sample {
     import "$relmap/profiles/kubernetes/tools.kdl"
     area "."
     exclude "recorded tool outputs" {
         path "rec" "expect"
     }
+    enable kubernetes.kubeconform-check kubernetes.kustomize-kubeconform \
+            kubernetes.helm-kubeconform
 }

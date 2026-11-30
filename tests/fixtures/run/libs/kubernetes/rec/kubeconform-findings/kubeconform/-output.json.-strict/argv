@@ -1,0 +1,6 @@
+@ROOT@
+-output
+json
+-strict
+manifests/deployment.yaml
+manifests/service.yaml

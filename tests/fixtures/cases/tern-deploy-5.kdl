@@ -91,6 +91,76 @@ case libs-cloudflare-worker-probe-truncated {
     stdout "probe api-bundle@api-worker/staging unknown"
 }
 
+// A failed latest revision carrying the target's stamp is not live: it
+// reads as absent, its description the detail, and is deployed again.
+case libs-kubernetes-helm-probe-failed {
+    overlay "sealed-releases"
+    layer "run/libs/worker-helm-deploy"
+    layer "contract/deploy" at="expected/contract"
+    in-history
+    remote-tags "fixtures/deploy-tags.txt"
+    env "STUB_TOOLS" "%tree%/fixtures/rec/helm-failed:%tree%/fixtures/rec/wr-stamped:%tree%/fixtures/rec/versions"
+    env "CLOUDFLARE_API_TOKEN" "fixture-t0ken-value-123456"
+    step "stub" "link" "%case%/bin" "wrangler" "helm"
+    run "deploy" "probe" "--env" "staging" "--now" "2026-11-23T15:20:00Z"
+    exit 0
+    errors
+    stdout "probe api-image@api-run/staging absent"
+}
+
+// A revision still pending (or killed before it ended) is unknown:
+// helm refuses another operation on the release until someone looks.
+case libs-kubernetes-helm-probe-pending {
+    overlay "sealed-releases"
+    layer "run/libs/worker-helm-deploy"
+    layer "contract/deploy" at="expected/contract"
+    in-history
+    remote-tags "fixtures/deploy-tags.txt"
+    env "STUB_TOOLS" "%tree%/fixtures/rec/helm-pending:%tree%/fixtures/rec/wr-stamped:%tree%/fixtures/rec/versions"
+    env "CLOUDFLARE_API_TOKEN" "fixture-t0ken-value-123456"
+    step "stub" "link" "%case%/bin" "wrangler" "helm"
+    run "deploy" "probe" "--env" "staging" "--now" "2026-11-23T15:20:00Z"
+    exit 0
+    errors
+    stdout "probe api-image@api-run/staging unknown"
+}
+
+// A release installed before relmap, its values null, carries no stamp:
+// it reads as absent, so the first deploy adopts it, not as an error.
+case libs-kubernetes-helm-probe-unstamped {
+    overlay "sealed-releases"
+    layer "run/libs/worker-helm-deploy"
+    layer "contract/deploy" at="expected/contract"
+    in-history
+    remote-tags "fixtures/deploy-tags.txt"
+    env "STUB_TOOLS" "%tree%/fixtures/rec/helm-unstamped:%tree%/fixtures/rec/wr-stamped:%tree%/fixtures/rec/versions"
+    env "CLOUDFLARE_API_TOKEN" "fixture-t0ken-value-123456"
+    step "stub" "link" "%case%/bin" "wrangler" "helm"
+    run "deploy" "probe" "--env" "staging" "--now" "2026-11-23T15:20:00Z"
+    exit 0
+    errors
+    stdout "probe api-image@api-run/staging absent"
+}
+
+// The plan deploys the release whose latest revision failed again,
+// though its values carry the target's stamp.
+case libs-kubernetes-helm-plan-failed {
+    overlay "sealed-releases"
+    layer "run/libs/worker-helm-deploy"
+    layer "contract/deploy" at="expected/contract"
+    in-history
+    remote-tags "fixtures/deploy-tags.txt"
+    env "STUB_TOOLS" "%tree%/fixtures/rec/helm-failed:%tree%/fixtures/rec/wr-stamped:%tree%/fixtures/rec/versions"
+    env "CLOUDFLARE_API_TOKEN" "fixture-t0ken-value-123456"
+    step "stub" "link" "%case%/bin" "wrangler" "helm"
+    step "sh" "fixtures/cloud/relmap-into" "fixtures/live/live-staging.json" "deploy" "probe" "--env" "staging" "--now" "2026-11-22T11:58:02Z" "--json"
+    run "deploy" "plan" "--branch" "main" "--env" "staging" "--live" "fixtures/live" "--now" "2026-11-22T12:00:00Z"
+    exit 0
+    errors
+    file-holds "fixtures/live/live-staging.json" "failed: context deadline exceeded"
+    stdout "deployment api-image@api-run/staging deploy version 3.0.0 direction forward"
+}
+
 // helm: the release's namespace is created when it does not exist yet.
 case libs-kubernetes-helm-deploy-creates-namespace {
     overlay "sealed-releases"
@@ -110,6 +180,82 @@ case libs-kubernetes-helm-deploy-creates-namespace {
     errors
     stdout "deployment api-image@api-run/staging deployed version 3.0.0"
     file-holds "%case%/log" "helm upgrade tern-api-staging oci://ghcr.io/tern-dev/charts/api --install --create-namespace --rollback-on-failure --wait --namespace tern --values"
+}
+
+// helm: the optional settings reach probe and apply. The environment's
+// values files come before relmap's, which win; the context reaches
+// every helm command; the chart's version and the wait's timeout reach
+// the upgrade.
+case libs-kubernetes-helm-deploy-settings {
+    overlay "sealed-releases"
+    layer "run/libs/worker-helm-deploy"
+    layer "contract/deploy" at="expected/contract"
+    in-history
+    remote-tags "fixtures/deploy-tags.txt"
+    env "STUB_TOOLS" "%tree%/fixtures/rec/helm-apply:%tree%/fixtures/rec/wr-stamped:%tree%/fixtures/rec/versions"
+    env "STUB_STATE" "%case%/stub-applied"
+    env "STUB_LOG" "%case%/log"
+    env "CLOUDFLARE_API_TOKEN" "fixture-t0ken-value-123456"
+    step "stub" "subst" "map/artifacts.kdl" "setting namespace \"tern\"" "setting namespace \"tern\"\nsetting values \"deploy/values-staging.yaml,deploy/values-eu.yaml\"\nsetting context \"staging-cluster\"\nsetting chart-version \"1.4.2\"\nsetting timeout \"10m\""
+    step "stub" "link" "%case%/bin" "wrangler" "helm"
+    step "sh" "fixtures/cloud/relmap-into" "fixtures/live/live-staging.json" "deploy" "probe" "--env" "staging" "--now" "2026-11-22T11:58:02Z" "--json"
+    step "sh" "fixtures/cloud/relmap-into" "fixtures/plan.json" "deploy" "plan" "--branch" "main" "--env" "staging" "--live" "fixtures/live" "--now" "2026-11-22T12:00:00Z" "--json"
+    run "deploy" "apply" "--plan" "fixtures/plan.json" "--env" "staging" "--now" "2026-11-22T12:03:10Z"
+    exit 0
+    errors
+    stdout "deployment api-image@api-run/staging deployed version 3.0.0"
+    file-holds "%case%/log" "helm get values tern-api-staging --namespace tern --output json --kube-context staging-cluster"
+    file-holds "%case%/log" "helm status tern-api-staging --namespace tern --output json --kube-context staging-cluster"
+    file-holds "%case%/log" "helm upgrade tern-api-staging oci://ghcr.io/tern-dev/charts/api --install --create-namespace --rollback-on-failure --wait --namespace tern --values deploy/values-staging.yaml,deploy/values-eu.yaml --values "
+    file-holds "%case%/log" " --version 1.4.2 --kube-context staging-cluster --timeout 10m"
+    file-lacks "%case%/log" "dependency build"
+}
+
+// helm: `dependencies "build"` rebuilds a local chart's charts/ from its
+// lock before the upgrade.
+case libs-kubernetes-helm-deploy-dependencies-build {
+    overlay "sealed-releases"
+    layer "run/libs/worker-helm-deploy"
+    layer "contract/deploy" at="expected/contract"
+    in-history
+    remote-tags "fixtures/deploy-tags.txt"
+    env "STUB_TOOLS" "%tree%/fixtures/rec/helm-deps:%tree%/fixtures/rec/helm-apply:%tree%/fixtures/rec/wr-stamped:%tree%/fixtures/rec/versions"
+    env "STUB_STATE" "%case%/stub-applied"
+    env "STUB_LOG" "%case%/log"
+    env "CLOUDFLARE_API_TOKEN" "fixture-t0ken-value-123456"
+    step "stub" "subst" "map/artifacts.kdl" "setting namespace \"tern\"" "setting namespace \"tern\"\nsetting dependencies \"build\""
+    step "stub" "subst" "map/artifacts.kdl" "setting chart \"oci://ghcr.io/tern-dev/charts/api\"" "setting chart \"charts/api\""
+    step "stub" "cp" "fixtures/deploy-tags.txt" "charts/api/Chart.yaml"
+    step "stub" "link" "%case%/bin" "wrangler" "helm"
+    step "sh" "fixtures/cloud/relmap-into" "fixtures/live/live-staging.json" "deploy" "probe" "--env" "staging" "--now" "2026-11-22T11:58:02Z" "--json"
+    step "sh" "fixtures/cloud/relmap-into" "fixtures/plan.json" "deploy" "plan" "--branch" "main" "--env" "staging" "--live" "fixtures/live" "--now" "2026-11-22T12:00:00Z" "--json"
+    run "deploy" "apply" "--plan" "fixtures/plan.json" "--env" "staging" "--now" "2026-11-22T12:03:10Z"
+    exit 0
+    errors
+    stdout "deployment api-image@api-run/staging deployed version 3.0.0"
+    file-holds "%case%/log" "helm dependency build charts/api\nhelm upgrade tern-api-staging charts/api --install"
+}
+
+// helm: any other value of `dependencies` is refused before helm runs.
+case libs-kubernetes-helm-deploy-dependencies-unknown {
+    overlay "sealed-releases"
+    layer "run/libs/worker-helm-deploy"
+    layer "contract/deploy" at="expected/contract"
+    in-history
+    remote-tags "fixtures/deploy-tags.txt"
+    env "STUB_TOOLS" "%tree%/fixtures/rec/helm-apply:%tree%/fixtures/rec/wr-stamped:%tree%/fixtures/rec/versions"
+    env "STUB_STATE" "%case%/stub-applied"
+    env "STUB_LOG" "%case%/log"
+    env "CLOUDFLARE_API_TOKEN" "fixture-t0ken-value-123456"
+    step "stub" "subst" "map/artifacts.kdl" "setting namespace \"tern\"" "setting namespace \"tern\"\nsetting dependencies \"update\""
+    step "stub" "link" "%case%/bin" "wrangler" "helm"
+    step "sh" "fixtures/cloud/relmap-into" "fixtures/live/live-staging.json" "deploy" "probe" "--env" "staging" "--now" "2026-11-22T11:58:02Z" "--json"
+    step "sh" "fixtures/cloud/relmap-into" "fixtures/plan.json" "deploy" "plan" "--branch" "main" "--env" "staging" "--live" "fixtures/live" "--now" "2026-11-22T12:00:00Z" "--json"
+    run "deploy" "apply" "--plan" "fixtures/plan.json" "--env" "staging" "--now" "2026-11-22T12:03:10Z"
+    exit 3
+    stderr "helm-deploy: the dependencies setting is build or unset, not update"
+    stdout "deployment api-image@api-run/staging failed version 3.0.0"
+    file-lacks "%case%/log" "helm upgrade"
 }
 
 // What vet map refuses of the order of releases and of an image's name.

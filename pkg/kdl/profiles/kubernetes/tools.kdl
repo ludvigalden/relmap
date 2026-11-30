@@ -4,7 +4,9 @@
 // kubernetes.NAME, here too.
 //
 // Charts are linted and kustomizations built offline, from the files
-// alone; every other tool talks to a cluster and is runnable as it is
+// alone; manifests, and what charts and kustomizations render, are
+// validated against their schemas by kubeconform, opt-in; every other
+// tool talks to a cluster and is runnable as it is
 // (`relmap run kubernetes.TOOL-run -- ARGS`). The macOS and arm64
 // recipes follow the names upstream publishes; only the Linux x64 ones
 // were run here. Verified against kubectl 1.37.2, helm 4.3.2, kustomize
@@ -85,6 +87,28 @@ profile kubernetes layer=ecosystem {
             }
             unpack tar as="bin"
             bin kustomize "bin/kustomize"
+        }
+    }
+    // A schema validator of manifests: offline once its schemas are
+    // cached, never talking to a cluster.
+    tool kubeconform {
+        about """
+            kubeconform, the validation of Kubernetes manifests against their schemas
+            """
+        version "kubeconform" "-v" match=#"v?(?<version>\d+\.\d+\.\d+)"#
+        versions git "https://github.com/yannh/kubeconform" require-asset=#true
+        default-version "0.8.0"
+        cache schemas env=KUBECONFORM_CACHE scope=user
+        provide host
+        provide recipe {
+            size "7MB"
+            fetch "https://github.com/yannh/kubeconform/releases/download/v{version}/kubeconform-{os}-{arch}.tar.gz" {
+                os linux="linux" macos="darwin"
+                arch x64="amd64" arm64="arm64"
+                sha256-from "https://github.com/yannh/kubeconform/releases/download/v{version}/CHECKSUMS"
+            }
+            unpack tar as="bin"
+            bin kubeconform "bin/kubeconform"
         }
     }
     tool argo {
@@ -299,6 +323,43 @@ profile kubernetes layer=ecosystem {
         severity default=error
     }
 
+    // `kubeconform -output json`: each resource that is not valid, by
+    // its file; the rule is the resource's kind, the detail its name.
+    parser kubeconform format=json {
+        records "resources"
+        where "status" differs="statusValid"
+        path "filename"
+        rule "kind" default="kubeconform"
+        message "msg"
+        detail "name"
+        severity "status" default=error {
+            map statusInvalid error
+            map statusError error
+            map statusSkipped info
+        }
+    }
+    // The same of what a chart or a kustomization renders: no file of
+    // the repository holds the resource, so the finding is its unit's.
+    parser kubeconform-rendered format=json {
+        records "resources"
+        where "status" differs="statusValid"
+        rule "kind" default="kubeconform"
+        message "msg"
+        detail "name"
+        severity "status" default=error {
+            map statusInvalid error
+            map statusError error
+            map statusSkipped info
+        }
+    }
+    // What helm template or kustomize build printed where it could not
+    // render: one `Error:` line.
+    parser render format=lines {
+        match "^Error: (?<message>.+)$"
+        rule default="render"
+        severity default=error
+    }
+
     // ---- lint ---------------------------------------------------------------
 
     // Each chart as it stands, its dependencies as vendored: nothing is
@@ -317,13 +378,24 @@ profile kubernetes layer=ecosystem {
     }
     // Each kustomization built and the result thrown away: what does not
     // build is the finding. A remote base needs the network; every base
-    // here is a directory of the repository.
+    // here is a directory of the repository. A Component
+    // (`kind: Component`) is built through the overlays that include
+    // it, never alone.
     action kustomize-build kind=lint tool=kubernetes.kustomize {
         about "Builds kustomizations with kustomize build"
         on units {
             kinds kustomize-dir
         }
-        check "kustomize" "build" "." "-o" "/dev/null" {
+        check "sh" "-c" """
+            # A Component is a piece overlays include, never built alone:
+            # it is built, and checked, through them.
+            for file in kustomization.yaml kustomization.yml Kustomization; do
+              if [ -f "$file" ] && grep -Eq '^kind:[[:space:]]*Component[[:space:]]*$' "$file"; then
+                exit 0
+              fi
+            done
+            exec kustomize build . -o /dev/null
+            """ {
             ok 0
             findings 1
             stream stderr
@@ -331,48 +403,255 @@ profile kubernetes layer=ecosystem {
         }
     }
 
+    // ---- schemas --------------------------------------------------------------
+
+    // Each manifest validated against the schema of its kind, at the
+    // Kubernetes version the map states, with no cluster: `configure
+    // kubernetes.kubeconform-check { env KUBECONFORM_KUBERNETES_VERSION
+    // "1.33.0" }` (kubeconform's master schemas when unset). A custom
+    // resource's schema is declared by location, after the default:
+    // `env KUBECONFORM_SCHEMA_LOCATIONS "crds/{{{{.ResourceKind}}}}.json"`
+    // (the braces relmap would expand doubled), and a kind with none
+    // can be skipped (`env KUBECONFORM_SKIP "Kind,Other"`). The schemas
+    // are fetched once into the tool's cache. 1: a resource is invalid
+    // or has no schema.
+    action kubeconform-check kind=lint tool=kubernetes.kubeconform default=off {
+        about "Validates Kubernetes manifests against their schemas with kubeconform"
+        on files {
+            classes k8s-manifest
+            not-tags generated fixture
+        }
+        check "sh" "-c" """
+            files=$#
+            # The flags the map states through configure ... {{ env ... }}:
+            # the Kubernetes version, the extra schema locations (custom
+            # resources' schemas, whitespace-separated, after the
+            # default), the kinds to skip.
+            set -f
+            set -- "$@" -output json -strict ${{KUBECONFORM_CACHE:+-cache "$KUBECONFORM_CACHE"}}
+            if [ -n "${{KUBECONFORM_KUBERNETES_VERSION:-}}" ]; then
+              set -- "$@" -kubernetes-version "$KUBECONFORM_KUBERNETES_VERSION"
+            fi
+            if [ -n "${{KUBECONFORM_SCHEMA_LOCATIONS:-}}" ]; then
+              set -- "$@" -schema-location default
+              for location in $KUBECONFORM_SCHEMA_LOCATIONS; do
+                set -- "$@" -schema-location "$location"
+              done
+            fi
+            if [ -n "${{KUBECONFORM_SKIP:-}}" ]; then
+              set -- "$@" -skip "$KUBECONFORM_SKIP"
+            fi
+            # The flags come before the files: rotate the files behind them.
+            while [ "$files" -gt 0 ]; do
+              set -- "$@" "$1"
+              shift
+              files=$((files - 1))
+            done
+            exec kubeconform "$@"
+            """ "sh" "{files}" {
+            ok 0
+            findings 1
+            parse kubernetes.kubeconform
+        }
+        network #true
+    }
+    // What each kustomization builds, validated as kubeconform-check
+    // validates a manifest, and configured as it is. A Component is
+    // validated through the overlays that include it. What does not
+    // build is kustomize-build's finding, and this one's too.
+    action kustomize-kubeconform kind=lint tool=kubernetes.kubeconform default=off {
+        about "Validates what kustomizations build with kubeconform"
+        on units {
+            kinds kustomize-dir
+        }
+        check "sh" "-c" """
+            # A Component is a piece overlays include, never built alone:
+            # it is built, and checked, through them.
+            for file in kustomization.yaml kustomization.yml Kustomization; do
+              if [ -f "$file" ] && grep -Eq '^kind:[[:space:]]*Component[[:space:]]*$' "$file"; then
+                exit 0
+              fi
+            done
+            kustomize build . >"$TMPDIR/rendered.yaml" || exit 1
+            set --
+            # The flags the map states through configure ... {{ env ... }}:
+            # the Kubernetes version, the extra schema locations (custom
+            # resources' schemas, whitespace-separated, after the
+            # default), the kinds to skip.
+            set -f
+            set -- "$@" -output json -strict ${{KUBECONFORM_CACHE:+-cache "$KUBECONFORM_CACHE"}}
+            if [ -n "${{KUBECONFORM_KUBERNETES_VERSION:-}}" ]; then
+              set -- "$@" -kubernetes-version "$KUBECONFORM_KUBERNETES_VERSION"
+            fi
+            if [ -n "${{KUBECONFORM_SCHEMA_LOCATIONS:-}}" ]; then
+              set -- "$@" -schema-location default
+              for location in $KUBECONFORM_SCHEMA_LOCATIONS; do
+                set -- "$@" -schema-location "$location"
+              done
+            fi
+            if [ -n "${{KUBECONFORM_SKIP:-}}" ]; then
+              set -- "$@" -skip "$KUBECONFORM_SKIP"
+            fi
+            exec kubeconform "$@" "$TMPDIR/rendered.yaml"
+            """ {
+            ok 0
+            findings 1
+            parse kubernetes.kubeconform-rendered
+            parse kubernetes.render stream=stderr
+        }
+        network #true
+        needs-tool kubernetes.kustomize
+    }
+    // What each chart renders with its default values, its dependencies
+    // as vendored, validated as kubeconform-check validates a manifest.
+    // A library chart renders nothing of its own: it is validated
+    // through the charts that depend on it.
+    action helm-kubeconform kind=lint tool=kubernetes.kubeconform default=off {
+        about "Validates what Helm charts render with kubeconform"
+        on units {
+            kinds helm-chart
+        }
+        check "sh" "-c" """
+            if grep -Eq '^type:[[:space:]]*library[[:space:]]*$' Chart.yaml; then
+              exit 0
+            fi
+            helm template relmap . >"$TMPDIR/rendered.yaml" || exit 1
+            set --
+            # The flags the map states through configure ... {{ env ... }}:
+            # the Kubernetes version, the extra schema locations (custom
+            # resources' schemas, whitespace-separated, after the
+            # default), the kinds to skip.
+            set -f
+            set -- "$@" -output json -strict ${{KUBECONFORM_CACHE:+-cache "$KUBECONFORM_CACHE"}}
+            if [ -n "${{KUBECONFORM_KUBERNETES_VERSION:-}}" ]; then
+              set -- "$@" -kubernetes-version "$KUBECONFORM_KUBERNETES_VERSION"
+            fi
+            if [ -n "${{KUBECONFORM_SCHEMA_LOCATIONS:-}}" ]; then
+              set -- "$@" -schema-location default
+              for location in $KUBECONFORM_SCHEMA_LOCATIONS; do
+                set -- "$@" -schema-location "$location"
+              done
+            fi
+            if [ -n "${{KUBECONFORM_SKIP:-}}" ]; then
+              set -- "$@" -skip "$KUBECONFORM_SKIP"
+            fi
+            exec kubeconform "$@" "$TMPDIR/rendered.yaml"
+            """ {
+            ok 0
+            findings 1
+            parse kubernetes.kubeconform-rendered
+            parse kubernetes.render stream=stderr
+        }
+        network #true
+        needs-tool kubernetes.helm
+    }
+
     // ---- run ----------------------------------------------------------------
 
     // ---- deployments ---------------------------------------------------------
 
     // helm get values (the relmap values the release was installed
-    // with) and helm status (when it was deployed), read as one
-    // document.
+    // with) and helm status (the latest revision's status, and when it
+    // was deployed), read as one document. Both read the latest
+    // revision, whatever its status: it is live only when deployed. A
+    // failed revision, or a release uninstalled with its history kept,
+    // is deployed again. One pending (an install, upgrade or rollback
+    // still running, or killed before it ended) or being uninstalled
+    // is unknown: helm refuses another operation on it until someone
+    // looks. A release no relmap deploy stamped (installed before
+    // relmap, its values null or without relmap) is absent, so the
+    // first deploy adopts it. The detail is helm's description of the
+    // revision.
     parser helm-live format=json {
-        live "probe" {
+        live "probe" absent-when-unstamped=#true {
+            state "status.info.status" {
+                map deployed live
+                map failed absent
+                map uninstalled absent
+                map superseded unknown
+                map uninstalling unknown
+                map pending-install unknown
+                map pending-upgrade unknown
+                map pending-rollback unknown
+                map unknown unknown
+            }
             version "values.relmap.version"
             build "values.relmap.build"
             since "status.info.last_deployed"
+            detail "status.info.description"
         }
     }
     // A release per deployment, named after it, installed from the
     // chart the `chart` setting names with $RELMAP_DEPLOY_VARS as values
     // ({{ .Values.relmap.image }} is the digest), in the namespace the
     // `namespace` setting names, created when it does not exist yet;
-    // --rollback-on-failure (helm 4's name
-    // for --atomic) rolls a failed upgrade back. The kubeconfig of EKS,
-    // GKE and AKS authenticates through an exec plugin that reads the
-    // cloud login's credentials, so they are declared by name, with
-    // KUBECONFIG, where a login action writes the cluster's
-    // configuration. Region, project and ids are settings and reach the
-    // task unmasked.
+    // --rollback-on-failure (helm 4's name for --atomic) rolls a failed
+    // upgrade back. The optional settings arrive as
+    // RELMAP_DEPLOY_SETTING_*, unset when not given: `values`, the
+    // environment's own values files (comma-separated, from the
+    // repository root), applied before relmap's, which win; `context`,
+    // the kubeconfig context probe and apply both use, so environments
+    // in different clusters never read one another's release;
+    // `chart-version`, the version of a repository or oci:// chart, so
+    // a deploy, a rollback's included, applies the chart it names and
+    // not the newest; `timeout`, how long --wait waits (helm's 5m when
+    // unset, under the action's 30m); and `dependencies "build"`, which
+    // rebuilds a local chart's charts/ from its Chart.lock before the
+    // upgrade (without it, the dependencies are as vendored, and helm
+    // names the ones missing). The kubeconfig of EKS, GKE and AKS
+    // authenticates through an exec plugin that reads the cloud login's
+    // credentials, so they are declared by name, with KUBECONFIG, where
+    // a login action writes the cluster's configuration. Region,
+    // project and ids are settings and reach the task unmasked.
     action helm-deploy kind=deploy tool=kubernetes.helm {
         about """
             Installs or upgrades a Helm release per deployment, its values the deployment's
             """
         on repo
         timeout "30m"
-        probe "sh" "-c" """
-            values=$(helm get values "$RELMAP_DEPLOY_NAME" --namespace "$1" --output json) \
-            && status=$(helm status "$RELMAP_DEPLOY_NAME" --namespace "$1" --output json) \
+        probe "sh" "-c" #"""
+            # The optional context: unset, helm reads the kubeconfig's
+            # current one.
+            context=${{RELMAP_DEPLOY_SETTING_CONTEXT:-}}
+            values=$(helm get values "$RELMAP_DEPLOY_NAME" --namespace "$1" --output json ${{context:+--kube-context "$context"}}) \
+            && status=$(helm status "$RELMAP_DEPLOY_NAME" --namespace "$1" --output json ${{context:+--kube-context "$context"}}) \
             && printf '{{"probe":{{"values":%s,"status":%s}}}}' "$values" "$status"
-            """ "sh" "{deploy.setting.namespace}" {
+            """# "sh" "{deploy.setting.namespace}" {
             parse kubernetes.helm-live
             outcome absent exit=1 match="release: not found" stream=stderr
         }
-        apply "helm" "upgrade" "{deploy.deployment}" "{deploy.setting.chart}" \
-                "--install" "--create-namespace" "--rollback-on-failure" "--wait" "--namespace" \
-                "{deploy.setting.namespace}" "--values" "{deploy.vars}"
+        apply "sh" "-c" """
+            set -e
+            release=$1 chart=$2 namespace=$3 vars=$4
+            # The optional settings: a {{deploy.setting.NAME}} that is not
+            # set does not expand, and its variable is unset.
+            context=${{RELMAP_DEPLOY_SETTING_CONTEXT:-}}
+            case ${{RELMAP_DEPLOY_SETTING_DEPENDENCIES:-}} in
+              "") ;;
+              build)
+                [ -d "$chart" ] || {{ echo "helm-deploy: dependencies build needs a chart directory, and the chart setting names $chart" >&2; exit 2; }}
+                helm dependency build "$chart" >&2 ;;
+              *)
+                echo "helm-deploy: the dependencies setting is build or unset, not $RELMAP_DEPLOY_SETTING_DEPENDENCIES" >&2
+                exit 2 ;;
+            esac
+            set -- --install --create-namespace --rollback-on-failure --wait --namespace "$namespace"
+            if [ -n "${{RELMAP_DEPLOY_SETTING_VALUES:-}}" ]; then
+              set -- "$@" --values "$RELMAP_DEPLOY_SETTING_VALUES"
+            fi
+            set -- "$@" --values "$vars"
+            if [ -n "${{RELMAP_DEPLOY_SETTING_CHART_VERSION:-}}" ]; then
+              set -- "$@" --version "$RELMAP_DEPLOY_SETTING_CHART_VERSION"
+            fi
+            if [ -n "$context" ]; then
+              set -- "$@" --kube-context "$context"
+            fi
+            if [ -n "${{RELMAP_DEPLOY_SETTING_TIMEOUT:-}}" ]; then
+              set -- "$@" --timeout "$RELMAP_DEPLOY_SETTING_TIMEOUT"
+            fi
+            exec helm upgrade "$release" "$chart" "$@"
+            """ "sh" "{deploy.deployment}" "{deploy.setting.chart}" \
+                "{deploy.setting.namespace}" "{deploy.vars}"
         network #true
         secret KUBECONFIG {
             optional #true
@@ -508,6 +787,11 @@ profile kubernetes layer=ecosystem {
         about "Runs kustomize with the arguments given after --"
         on repo
         run "kustomize"
+    }
+    action kubeconform-run kind=run tool=kubernetes.kubeconform {
+        about "Runs kubeconform with the arguments given after --"
+        on repo
+        run "kubeconform"
     }
     action argo-run kind=run tool=kubernetes.argo {
         about "Runs argo with the arguments given after --"

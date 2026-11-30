@@ -14,6 +14,67 @@ table parsers {
     row helm-findings only=kubernetes.helm-lint target="charts/bad" rec=helm-findings tools=helm
     // kubernetes.kustomize-build: a resource that does not exist.
     row kustomize-findings only=kubernetes.kustomize-build target="deploy/broken" rec=kustomize-findings tools=kustomize
+    // kubernetes.kubeconform-check: a manifest that is not valid against its schema, by its file; the valid one is not reported.
+    row kubeconform-findings only=kubernetes.kubeconform-check target="manifests" rec=kubeconform-findings tools=kubeconform
+    // kubernetes.kustomize-kubeconform: what the kustomization builds is not valid, the finding its unit's.
+    row kustomize-kubeconform-findings only=kubernetes.kustomize-kubeconform target="deploy/base" rec=kustomize-kubeconform-findings tools="kustomize kubeconform"
+    // kubernetes.helm-kubeconform: what the chart renders is not valid, the finding its unit's.
+    row helm-kubeconform-findings only=kubernetes.helm-kubeconform target="charts/good" rec=helm-kubeconform-findings tools="helm kubeconform"
+}
+
+// A manifest is classified by its head, apiVersion and kind; a
+// kustomization is kustomize's own document, and a chart's template,
+// Go template text, is neither.
+case libs-kubernetes-manifest-classes {
+    run "classify" "manifests/deployment.yaml" "deploy/base/configmap.yaml" "deploy/base/kustomization.yaml" "charts/bad/templates/configmap.yaml" "charts/good/Chart.yaml" "charts/lib/templates/_helpers.tpl"
+    exit 0
+    stdout "file manifests/deployment.yaml class k8s-manifest"
+    stdout "file deploy/base/configmap.yaml class k8s-manifest"
+    stdout "file deploy/base/kustomization.yaml class kustomization"
+    stdout "file charts/bad/templates/configmap.yaml class helm-template-yaml"
+    stdout "file charts/good/Chart.yaml class yaml-config"
+    stdout "file charts/lib/templates/_helpers.tpl class helm-template"
+    errors
+}
+
+// A kustomize Component is built, and validated, through the overlays
+// that include it, never alone: neither tool runs for it.
+case libs-kubernetes-component-not-built {
+    env "STUB_TOOLS" "%tree%/rec/versions"
+    env "STUB_LOG" "%case%/log"
+    step "stub" "link" "%case%/bin" "kustomize" "kubeconform"
+    run "check" "--only" "kubernetes.kustomize-build" "--only" "kubernetes.kustomize-kubeconform" "deploy/component"
+    exit 0
+    stdout-lacks "findings"
+    stderr "kubernetes.kustomize-build@deploy/component"
+    stderr "kubernetes.kustomize-kubeconform@deploy/component"
+    file-lacks "%case%/log" "kustomize build"
+    file-lacks "%case%/log" "kubeconform -output"
+}
+
+// A library chart renders nothing of its own: it is validated through
+// the charts that depend on it.
+case libs-kubernetes-library-chart-not-rendered {
+    env "STUB_TOOLS" "%tree%/rec/versions"
+    env "STUB_LOG" "%case%/log"
+    step "stub" "link" "%case%/bin" "helm" "kubeconform"
+    run "check" "--only" "kubernetes.helm-kubeconform" "charts/lib"
+    exit 0
+    stderr "kubernetes.helm-kubeconform@charts/lib"
+    file-lacks "%case%/log" "helm template"
+    file-lacks "%case%/log" "kubeconform -output"
+}
+
+// The Kubernetes version the map states, the custom resources' schema
+// locations and the kinds to skip reach kubeconform, before the files.
+case libs-kubernetes-kubeconform-configured {
+    env "STUB_TOOLS" "%tree%/rec/kubeconform-findings:%tree%/rec/versions"
+    env "STUB_LOG" "%case%/log"
+    step "stub" "subst" "map/repo.kdl" "    enable kubernetes.kubeconform-check" "    configure kubernetes.kubeconform-check {\n        env KUBECONFORM_KUBERNETES_VERSION \"1.33.0\"\n        env KUBECONFORM_SCHEMA_LOCATIONS \"crds/{{{{.ResourceKind}}}}.json https://example.org/{{{{.Group}}}}.json\"\n        env KUBECONFORM_SKIP \"SealedSecret\"\n    }\n    enable kubernetes.kubeconform-check"
+    step "stub" "link" "%case%/bin" "kubeconform"
+    run "check" "--only" "kubernetes.kubeconform-check" "manifests"
+    exit 1
+    file-holds "%case%/log" " -kubernetes-version 1.33.0 -schema-location default -schema-location crds/{{.ResourceKind}}.json -schema-location https://example.org/{{.Group}}.json -skip SealedSecret manifests/deployment.yaml manifests/service.yaml"
 }
 
 // kubernetes.kubectl-run declares KUBECONFIG, optional: exported by
