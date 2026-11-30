@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.11.0 (2026-11-30)
+
+git lfs pre-push, op's cache kept between reads
+
+relmap's pre-push hook hands the push to git lfs where the root uses lfs, and
+1Password's op keeps one TMPDIR per user, so its cache serves a run's second
+credential, and the next run's, without another request.
+
+### Added
+
+- Hand the push to git lfs pre-push where the root names filter=lfs
+
+### Performance
+
+- Give 1Password's op one TMPDIR per user, so its cache outlives a read
+
 ## 0.10.1 (2026-11-29)
 
 Private release pins, built-tool shims, task PWD
@@ -34,16 +50,7 @@ digest differs between the head and the base.
 
 Exclusive batch claims; filter, pin, tool fixes
 
-A suite or a provider can claim its batches exclusive of their run, a whole-deny
-suite is judged by the cases its filters leave, a map whose relmap pin is unmet
-still reads, and the gofumpt and hadolint recipes install again.
-
-### Added
-
 - Let a suite or a provider claim its batches exclusive of their run
-
-### Fixed
-
 - Judge a whole-deny suite by the cases --tag and --covers leave it
 - Read a map whose pinned relmap cannot be had, saying how to meet the pin
 - End quietly when the reader of stdout closes it early
@@ -203,23 +210,9 @@ Deployments, commit policy, tools outside runs
 - Keep the built-in library when sources.kdl names no relmap source
 - Check workflow run: scripts with shellcheck on any machine
 
-## 0.3.0 (2026-11-22)
-
-Pattern scans, graph exports, quieter runs
-
-- Name the changelog exports' schemas
-- Export the graph and delivery documents
-- Send files over a size through git-lfs with an lfs rule
-- Scan tracked files and history for declared patterns
-- Let a map policy withhold a check that leaves files unchecked
-- Evaluate check undeclared-import in vet map
-- Accept changelog as a type under the conventional commit style
-- Say the scan's excuses for one target and reason in one line
-- Stop noting a dir source as unpinned before every verb
-- Install relmap from the releases of its own repository
-
 ## Older releases
 
+- 0.3.0 (2026-11-22): Pattern scans, graph exports, quieter runs
 - 0.2.0 (2026-11-20): Dependency rules, more test runners, faster runs
 - 0.1.1 (2026-11-17): First pinnable relmap release
 - 0.1.0 (2026-11-16): Baseline of the first relmap development line

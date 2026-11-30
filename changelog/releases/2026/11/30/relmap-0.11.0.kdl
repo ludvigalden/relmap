@@ -1,0 +1,18 @@
+release relmap version="0.11.0" channel=stable {
+    summary "git lfs pre-push, op's cache kept between reads"
+    paragraph """
+        relmap's pre-push hook hands the push to git lfs where the root uses lfs, and \
+        1Password's op keeps one TMPDIR per user, so its cache serves a run's second \
+        credential, and the next run's, without another request.
+        """
+    includes op-shared-tmpdir pre-push-git-lfs
+    section added {
+        item "Hand the push to git lfs pre-push where the root names filter=lfs" \
+                covers=pre-push-git-lfs
+    }
+    section performance {
+        item "Give 1Password's op one TMPDIR per user, so its cache outlives a read" \
+                covers=op-shared-tmpdir
+    }
+    sealed at="3f47b972e6ae7297c5ec9d76337a7df3f7d88135"
+}
