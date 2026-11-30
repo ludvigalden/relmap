@@ -1,0 +1,105 @@
+{
+  "artifacts": [
+    "relmap-archive"
+  ],
+  "bump": "minor",
+  "changes": [
+    {
+      "commits": [
+        "858f841463ace80dac4e2cd47b58e069c39c0cd8"
+      ],
+      "id": "hcl-parsed",
+      "via": [
+        "tools/relmap"
+      ]
+    },
+    {
+      "commits": [
+        "65e9549185872d30f35d9e903e3edf00c3d75e9c"
+      ],
+      "id": "helm-deploy-settings",
+      "via": [
+        "input:library",
+        "data",
+        "tools/relmap"
+      ]
+    },
+    {
+      "commits": [
+        "65e9549185872d30f35d9e903e3edf00c3d75e9c"
+      ],
+      "id": "helm-release-status",
+      "via": [
+        "input:library",
+        "data",
+        "tools/relmap"
+      ]
+    },
+    {
+      "commits": [
+        "be21dc5cf5c55a9fd8e30c2f9dc0af2348d6d056"
+      ],
+      "id": "infrastructure-edges",
+      "via": [
+        "tools/relmap"
+      ]
+    },
+    {
+      "commits": [
+        "65e9549185872d30f35d9e903e3edf00c3d75e9c"
+      ],
+      "id": "kubeconform",
+      "via": [
+        "input:library",
+        "data",
+        "tools/relmap"
+      ]
+    },
+    {
+      "commits": [
+        "be21dc5cf5c55a9fd8e30c2f9dc0af2348d6d056"
+      ],
+      "id": "opentofu-sources",
+      "via": [
+        "input:library",
+        "data",
+        "tools/relmap"
+      ]
+    },
+    {
+      "commits": [
+        "9cf4144fc853c2f178a0276936f0a08b0b1d86ae"
+      ],
+      "id": "recipe-env",
+      "via": [
+        "tools/relmap"
+      ]
+    },
+    {
+      "commits": [
+        "fcd9656fc4202cd672a4d977f92c3b01c929d264"
+      ],
+      "id": "root-version-files",
+      "via": [
+        "tools/relmap"
+      ]
+    }
+  ],
+  "channel": "stable",
+  "component": "tools-relmap",
+  "heads": [
+    "858f841463ace80dac4e2cd47b58e069c39c0cd8",
+    "9cf4144fc853c2f178a0276936f0a08b0b1d86ae"
+  ],
+  "id": "relmap",
+  "identity": "blake3:ce71953fd64803fca7631a2057cea8c335a0b6648d2bedbc3e673c0a45c56fef",
+  "line": "relmap",
+  "path": "tools/relmap",
+  "promotes": null,
+  "reason": "affected",
+  "rebuilt_at": null,
+  "rebuilt_at_reason": "divergent-heads",
+  "release": "changelog/releases/2026/11/30/relmap-0.12.0.kdl",
+  "schema": 1,
+  "version": "0.12.0"
+}

@@ -1,5 +1,31 @@
 # Changelog
 
+## 0.12.0 (2026-11-30)
+
+Infrastructure edges, helm status, kubeconform
+
+Terraform modules, kustomizations and charts make edges, so a change reaches
+what is built from it; Helm releases are judged by status, manifests checked by
+kubeconform; .tofu files are read; the store's Rust toolchain runs without the
+host's.
+
+### Added
+
+- Infer edges from Terraform module sources, kustomizations and chart deps
+- Classify OpenTofu's .tofu files and validate stacks with tofu
+- Take values files, context, chart version and timeout in helm-deploy
+- Validate Kubernetes manifests and rendered output with kubeconform
+
+### Changed
+
+- Parse Terraform and OpenTofu files as HCL for module edges and bindings
+
+### Fixed
+
+- Read a Helm release as live only when its latest revision is deployed
+- Run the pinned Rust toolchain from the store, not the host's proxies
+- Write a root component's version files where map --check finds them
+
 ## 0.11.0 (2026-11-30)
 
 git lfs pre-push, op's cache kept between reads
@@ -37,12 +63,6 @@ runs in.
 ## 0.10.0 (2026-11-29)
 
 Select cases by a uses dependency's digest
-
-A uses dependency of a relmap-cases listing can carry the digest of the part of
-a file a case depends on, and a changed file reaches the case only where that
-digest differs between the head and the base.
-
-### Added
 
 - Select cases below a file by the digest a uses dependency carries
 
@@ -181,37 +201,9 @@ Identities over history, test binds, work crates
 - Trust the checkout in a container job
 - Say saved plans only when the deploy probe saved one
 
-## 0.4.0 (2026-11-23)
-
-Deployments, commit policy, tools outside runs
-
-- Deploy published releases to environments with relmap deploy
-- Publish each sealed release at its release commit
-- Name each target's settings and object keys; answer published releases
-- Check a message and identities before committing, and state the policy
-- Subject forms, trailer rules and identity lists in the commit policy
-- A commit policy's floor, open types, and lowercase and period rules
-- Exempt one commit from coverage by its full hash
-- Fail check on comment blocks over declared limits
-- Map ctxmod context modules and vet them with ctxmod
-- Run the work tests of ctxmod work items by reference
-- Run govulncheck, gremlins and StrykerJS as opt-in heavy checks
-- Pass request options to actions: test filter, race, build tags, GOOS
-- Count Rust files under tests/ and cfg-gated test functions as tests
-- Read scan patterns in comments or prose, spared forms, marker comments
-- Give a secret source its main argument right after its name
-- Let tools doctor take tool names, as tools install does
-- Install and report the tools a map needs outside its runs
-- Judge a tool's findings exit by the findings relmap read
-- Install the hooks beside a shared core.hooksPath
-- Scan merge resolutions, and skip text files over 500 KiB
-- Read zone-less and unstamped answers in the cloud deploy probes
-- Read the worker probe's messages in full; create namespaces in helm deploys
-- Keep the built-in library when sources.kdl names no relmap source
-- Check workflow run: scripts with shellcheck on any machine
-
 ## Older releases
 
+- 0.4.0 (2026-11-23): Deployments, commit policy, tools outside runs
 - 0.3.0 (2026-11-22): Pattern scans, graph exports, quieter runs
 - 0.2.0 (2026-11-20): Dependency rules, more test runners, faster runs
 - 0.1.1 (2026-11-17): First pinnable relmap release
