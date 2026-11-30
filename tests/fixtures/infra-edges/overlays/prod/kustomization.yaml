@@ -1,0 +1,6 @@
+resources:
+  - ../../base
+  - https://github.com/example/manifests//base?ref=v1
+  - github.com/example/manifests/base?ref=v1
+components:
+  - ../../comps/probe

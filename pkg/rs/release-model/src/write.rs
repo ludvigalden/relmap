@@ -11,7 +11,7 @@ use crate::{PINS_DIR, Record, SCHEMA};
 impl Record {
     /// The record's version file, from the repository root.
     pub fn file(&self) -> String {
-        format!("{PINS_DIR}/{}/{}.json", self.component, self.version)
+        crate::pin::file_of(PINS_DIR, &self.component, &self.version)
     }
 
     /// The record's version file contents, or the value the encoding

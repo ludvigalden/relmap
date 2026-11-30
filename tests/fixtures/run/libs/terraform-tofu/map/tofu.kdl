@@ -1,5 +1,6 @@
-// OpenTofu's formatter in place of Terraform's.
+// OpenTofu in place of Terraform: its formatter and its validation,
+// which also read the stack's own .tofu files.
 repo sample {
-    disable terraform.terraform-fmt
-    enable terraform.tofu-fmt
+    disable terraform.terraform-fmt terraform.terraform-validate
+    enable terraform.tofu-fmt terraform.tofu-validate
 }

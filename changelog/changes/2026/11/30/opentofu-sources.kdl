@@ -1,0 +1,14 @@
+change opentofu-sources {
+    summary "Classify OpenTofu's .tofu files and validate stacks with tofu"
+    category added
+    impact public
+    touches "context" "input:library"
+    commit "be21dc5cf5c55a9fd8e30c2f9dc0af2348d6d056"
+    detail """
+        The terraform profile classifies .tofu files (tofu-source) as a stack's \
+        sources and .tofutest.hcl files (tofu-test); terraform.tofu-fmt formats them \
+        beside the .tf files, which terraform-fmt still formats alone, and the opt-in \
+        terraform.tofu-validate validates a stack with tofu, which reads its .tofu \
+        files, in terraform-validate's place.
+        """
+}

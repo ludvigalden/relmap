@@ -1,6 +1,9 @@
 # Dependency edges and non-code inputs
 
-Edges inference reads from manifests and imports carry a kind, and
+Edges inference reads from manifests, from the local paths a manifest
+or an infrastructure file names (a kustomization's resources, a chart's
+`file://` dependency, a Terraform module's source;
+`reference/profile_documents.md`) and from imports carry a kind, and
 every edge kind fixes how a change crosses the edge by default. The
 map declares the edges inference cannot see, and suppresses the ones it
 sees wrongly. Direction is consumer first, dependency second.

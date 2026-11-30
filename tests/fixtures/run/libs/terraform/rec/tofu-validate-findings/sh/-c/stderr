@@ -1,0 +1,5 @@
+Initializing provider plugins...
+- Reusing previous version of hashicorp/null from the dependency lock file
+- Using hashicorp/null v3.2.4 from the shared cache directory
+
+OpenTofu has been successfully initialized!

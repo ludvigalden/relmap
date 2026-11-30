@@ -48,10 +48,15 @@ Workspaces, components and parts share one kind vocabulary: `workspace
 KIND`, `component KIND` and `part KIND` each bind only the fields that
 apply to them.
 
-- `marker "FILE" toml=KEY | json=POINTER unless=WORKSPACE` — a file
-  whose presence selects the kind; with a key, the file must also
-  define it; with `unless`, a component marker selects no directory a
-  workspace of that kind is marked at. The node profile's
+- `marker "FILE" toml=KEY | json=POINTER unless=KIND` — a file whose
+  presence selects the kind; a name written with `*` is a pattern any
+  file of the directory may match (`marker "*.tf"`); with a key, the
+  file must also define it; with `unless`, a component marker selects
+  no directory a workspace of that kind is marked at, or, naming a
+  component kind, no directory a marker of that kind selects: the
+  terraform profile's `tf-module` markers `*.tf` and `*.tofu` are
+  `unless=tf-stack`, so a stack is a stack and every other directory
+  of Terraform files a module. The node profile's
   `node-package` marker is `unless=node-workspace`, so a pnpm
   workspace root's `package.json` is the workspace's manifest, not a
   package, as a virtual Cargo workspace is no crate. On a workspace,
@@ -68,8 +73,8 @@ apply to them.
 - `identity { ... }` — the extractors that yield it;
 - `envs METHOD OPERANDS` — a component's deploy environments, one per
   matched key;
-- `infer MODE OPERANDS kind=... lang=...` — the edge inference for the
-  kind.
+- `infer MODE OPERANDS kind=... lang=... prefix=...` — the edge
+  inference for the kind.
 
 Fixture data marks no unit. A marker file that a map input covers, or
 that a class carrying the `test` tag (directly or through a tag's
@@ -103,7 +108,24 @@ supplies a value when nothing matched.
 ## Import inference and named inferences
 
 `infer manifest METHOD OPERANDS kind=...` reads manifest entries as
-edges. `infer imports lang=rust|ts|go kind=...` names the language a
+edges. `infer paths METHOD "FILE" "POINTER" kind=... [prefix="TEXT"]`
+reads every string the pointer selects in the manifest as a path from
+the component's directory, a `*` segment standing for each item of a
+list or value of an object; with `prefix`, only a string that starts
+with it, read past it. A path to a file or directory of the
+repository is an edge to the component holding it (none to the
+component itself); a URL, a remote reference (`git::…`,
+`github.com/org/repo//dir`) or a path the tree does not hold makes
+none. The kubernetes profile reads a kustomization's `resources`,
+`components` and `bases` so, and a chart's `file://` dependencies
+(`infer paths yaml "Chart.yaml" "/dependencies/*/repository"
+prefix="file://"`). `infer terraform-modules kind=...` reads the
+literal `source` of each top-level `module` block in the component's
+own `.tf` and `.tofu` files, outside comments: a local one (`./…`,
+`../…`) is an edge to the module directory; a registry, git or URL
+source and an expression make none. A path either form reads that
+leaves the repository is a dependency the map declares a checkout for
+(`RELMAP-MAP014`), as a manifest's path is. `infer imports lang=rust|ts|go kind=...` names the language a
 kind's source files import in; `check undeclared-import` reads them
 (`reference/rules_checks.md`), and they add no edge.
 
@@ -215,8 +237,8 @@ repository's map documents lean on:
 | `node/profile.kdl`                                                     | `node-workspace`, `node-package`                                                                                                                                                                                                                                                                                                                                        |
 | `go/profile.kdl`                                                       | `go-workspace`, `go-module`, `go-package`, `go-binary`, and `go-generated` sources                                                                                                                                                                                                                                                                                      |
 | `python/profile.kdl`                                                   | `python-project` and its sources, tests, manifest and lock                                                                                                                                                                                                                                                                                                              |
-| `terraform/profile.kdl`                                                | `tf-stack`, `tf-vars`, `terragrunt-config`, `tf-tool-config` and the `terraform-bindings` inference                                                                                                                                                                                                                                                                     |
-| `kubernetes/profile.kdl`                                               | `helm-chart` and `kustomize-dir`                                                                                                                                                                                                                                                                                                                                        |
+| `terraform/profile.kdl`                                                | `tf-stack`, `tf-module` and their module edges, `tofu-source`, `tofu-test`, `tf-vars`, `terragrunt-config`, `tf-tool-config` and the `terraform-bindings` inference                                                                                                                                                                                                     |
+| `kubernetes/profile.kdl`                                               | `helm-chart` and `kustomize-dir` with the edges their local references make, `k8s-manifest`, `kustomization`, `helm-template` and `helm-template-yaml`                                                                                                                                                                                                                  |
 | `cloud/profile.kdl`                                                    | `packer-template` and `packer-template-json`                                                                                                                                                                                                                                                                                                                            |
 | `containers/profile.kdl`                                               | `earthfile` and `dagger-module`                                                                                                                                                                                                                                                                                                                                         |
 | `services/profile.kdl`                                                 | `caddyfile` and `air-config`                                                                                                                                                                                                                                                                                                                                            |

@@ -1,0 +1,22 @@
+{
+  "resources": [
+    {
+      "filename": "manifests/deployment.yaml",
+      "kind": "Deployment",
+      "name": "api",
+      "version": "apps/v1",
+      "status": "statusInvalid",
+      "msg": "problem validating schema. Check JSON formatting: jsonschema validation failed with 'https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/master-standalone-strict/deployment-apps-v1.json#' - at '/spec/template/spec': validation failed   - at '/spec/template/spec': missing property 'containers'   - at '/spec/template/spec': additional properties 'containerz' not allowed - at '/spec/replicas': got string, want null or integer",
+      "validationErrors": [
+        {
+          "path": "/spec/template/spec",
+          "msg": "validation failed"
+        },
+        {
+          "path": "/spec/replicas",
+          "msg": "got string, want null or integer"
+        }
+      ]
+    }
+  ]
+}

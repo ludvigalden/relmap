@@ -220,13 +220,43 @@ pub fn classify(model: &Model, catalog: &Catalog, tree: &Tree) -> Classification
     }
     // Workspaces first: a component marker's `unless` skips the
     // directories a workspace of the named kind is marked at.
+    let component_kind = |marker: &Marker| {
+        marker.unless.as_ref().is_some_and(|kind| {
+            catalog
+                .kinds
+                .get(kind.written())
+                .is_some_and(|decl| decl.role == Role::Component)
+        })
+    };
     for (name, kind) in enabled().filter(|(_, kind)| kind.role == Role::Component) {
         let unless = |marker: &Marker, file: &str| {
             fixture(file)
+                || component_kind(marker)
                 || marker.unless.as_ref().is_some_and(|workspace| {
                     workspaces
                         .get(glob::parent(file))
                         .is_some_and(|kinds| kinds.contains(workspace.written()))
+                })
+        };
+        for dir in marked_unless(kind, tree, &unless, &mut findings) {
+            components
+                .entry(dir)
+                .or_default()
+                .kinds
+                .insert(name.clone());
+        }
+    }
+    // One that names a component kind skips the directories a marker
+    // of that kind selected, so those markers are read last.
+    let marked = components.clone();
+    for (name, kind) in enabled().filter(|(_, kind)| kind.role == Role::Component) {
+        let unless = |marker: &Marker, file: &str| {
+            fixture(file)
+                || !component_kind(marker)
+                || marker.unless.as_ref().is_some_and(|other| {
+                    marked
+                        .get(glob::parent(file))
+                        .is_some_and(|component| component.kinds.contains(other.written()))
                 })
         };
         for dir in marked_unless(kind, tree, &unless, &mut findings) {
@@ -399,12 +429,23 @@ fn marker_matches<'k>(
     for marker in &kind.markers {
         for path in tree.markers() {
             let name = path.rsplit('/').next().unwrap_or(path);
-            if name == marker.file && holds_key(marker, tree, path, findings) {
+            if marks(marker, name) && holds_key(marker, tree, path, findings) {
                 found.push((marker, path.to_owned()));
             }
         }
     }
     found
+}
+
+/// Whether a file named `name` is one `marker` names: by its name, or,
+/// for a marker written with `*`, by a name the pattern matches
+/// (`*.tf`).
+pub(crate) fn marks(marker: &Marker, name: &str) -> bool {
+    if marker.file.contains('*') {
+        glob::matches(&marker.file, name)
+    } else {
+        name == marker.file
+    }
 }
 
 /// Whether the marker file at `path` holds the key its marker names; a
@@ -582,7 +623,7 @@ impl Placer<'_> {
             }
             for kind in kinds {
                 if self.catalog.kinds.get(kind).is_some_and(|decl| {
-                    decl.markers.iter().any(|marker| marker.file == name)
+                    decl.markers.iter().any(|marker| marks(marker, name))
                         || class
                             .as_ref()
                             .is_some_and(|class| self.names(&decl.manifests, class))
@@ -686,7 +727,7 @@ impl Placer<'_> {
                     *at == dir
                         && component.kinds.iter().any(|kind| {
                             self.catalog.kinds.get(kind).is_some_and(|decl| {
-                                decl.markers.iter().any(|marker| marker.file == name)
+                                decl.markers.iter().any(|marker| marks(marker, name))
                             })
                         })
                 })

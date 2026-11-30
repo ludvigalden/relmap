@@ -1,0 +1,82 @@
+defaults kind=relmap fixture="infra-edges"
+
+// Edges read from the paths infrastructure files write, none declared:
+// a stack's and a module's literal local module sources, a
+// kustomization's local resources and components, and a chart's
+// file:// dependency. A registry, git or URL source, a remote resource,
+// a chart repository and a commented-out call make none.
+case infra-edges-vet-map {
+    run "vet" "map"
+    exit 0
+    stdout "ok: vet map documents=1 files=19 components=10 parts=0 edges=6"
+    errors
+    stderr-lacks "is matched by no class"
+}
+
+case infra-edges-list-edges {
+    run "list" "edges"
+    exit 0
+    stdout "edge charts/api charts/common kind build from [manifest:helm-chart]"
+    stdout "edge envs/prod modules/app kind build from [manifest:tf-stack]"
+    stdout "edge envs/prod modules/edge kind build from [manifest:tf-stack]"
+    stdout "edge modules/app modules/net kind build from [manifest:tf-module]"
+    stdout "edge overlays/prod base kind build from [manifest:kustomize-dir]"
+    stdout "edge overlays/prod comps/probe kind build from [manifest:kustomize-dir]"
+    stdout-lacks "modules/older"
+    errors
+}
+
+// A directory of Terraform files without a lock file is a module, one
+// of .tofu files too; a stack is a stack only.
+case infra-edges-units {
+    run "list" "units"
+    exit 0
+    stdout "unit envs/prod kinds [tf-stack] id"
+    stdout "unit modules/app kinds [tf-module] id"
+    stdout "unit modules/edge kinds [tf-module] id"
+    stdout "unit modules/net kinds [tf-module] id"
+    errors
+}
+
+// A change to a module reaches every stack that calls it, through the
+// modules between; a base reaches its overlays, a library chart the
+// charts that depend on it.
+case infra-edges-reach {
+    run "reach" "modules/net/main.tf" "base/deployment.yaml" "comps/probe/probe.yaml" "charts/common/templates/_helpers.tpl"
+    exit 0
+    stdout "reach envs/prod impact public line - path [modules/net build modules/app build envs/prod]"
+    stdout "reach overlays/prod impact public line - path [base build overlays/prod]"
+    stdout "reach charts/api impact public line - path [charts/common build charts/api]"
+    errors
+}
+
+// With --dependents, a module's change validates the stacks calling
+// it, a base's builds the overlays, a library chart's lints the charts
+// that take it. The tools are absent: what matters is which units the
+// plan holds.
+case infra-edges-plan-dependents {
+    run "plan" "check" "--no-install" "--dependents" "modules/net" "base" "charts/common"
+    exit 0
+    stdout "terraform.terraform-validate@envs/prod"
+    stdout "kubernetes.kustomize-build@overlays/prod"
+    stdout "kubernetes.helm-lint@charts/api"
+}
+
+// A module source that leaves the repository is a dependency the map
+// must declare a checkout for, as a manifest's path is.
+case infra-edges-module-outside {
+    step "stub" "subst" "modules/net/main.tf" "output \"cidr\"" "module \"shared\" {\n  source = \"../../../shared/net\"\n}\n\noutput \"cidr\""
+    run "vet" "map"
+    exit 0
+    errors
+    stderr "warning[RELMAP-MAP014]: modules/net/main.tf takes a dependency from ../shared/net, which leaves the repository"
+}
+
+// So does a kustomization's resource.
+case infra-edges-resource-outside {
+    step "stub" "subst" "base/kustomization.yaml" "  - deployment.yaml" "  - deployment.yaml\n  - ../../shared/base"
+    run "vet" "map"
+    exit 0
+    errors
+    stderr "warning[RELMAP-MAP014]: base/kustomization.yaml takes a dependency from ../shared/base, which leaves the repository"
+}

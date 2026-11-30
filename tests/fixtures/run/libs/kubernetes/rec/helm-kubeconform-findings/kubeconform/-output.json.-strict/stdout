@@ -1,0 +1,18 @@
+{
+  "resources": [
+    {
+      "filename": "%CWD%/rendered.yaml",
+      "kind": "ConfigMap",
+      "name": "app",
+      "version": "v1",
+      "status": "statusInvalid",
+      "msg": "problem validating schema. Check JSON formatting: jsonschema validation failed with 'https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/master-standalone-strict/configmap-v1.json#' - at '/data/a': got number, want null or string",
+      "validationErrors": [
+        {
+          "path": "/data/a",
+          "msg": "got number, want null or string"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,12 @@
+// Infrastructure whose units reference each other by path: a Terraform
+// stack calling a module that calls another, an OpenTofu file calling a
+// module of .tofu files, a kustomize overlay built from a base and a
+// component, and a Helm chart taking a library chart from a directory
+// beside it. No edge is declared: each is read from the files.
+repo infra {
+    import "$relmap/profiles/core/profile.kdl"
+    import "$relmap/profiles/terraform/tools.kdl"
+    import "$relmap/profiles/kubernetes/tools.kdl"
+    area "."
+    enable terraform.terraform-validate
+}

@@ -1,6 +1,7 @@
 // The kubernetes profile: Helm charts, each marked by its Chart.yaml,
-// and kustomize directories, each marked by its kustomization. Their
-// YAML stays YAML: the classes the core profile gives it still hold.
+// and kustomize directories, each marked by its kustomization, with the
+// edges their local references make. Their YAML stays YAML: the
+// classes the core profile gives it still hold.
 profile kubernetes layer=ecosystem {
     about "Helm charts and kustomize directories"
     import "../core/profile.kdl" repeated=coalesce
@@ -9,14 +10,66 @@ profile kubernetes layer=ecosystem {
         tag kubernetes description="Kubernetes manifests, charts and overlays"
     }
 
+    // The named templates a chart's templates include, `_helpers.tpl`
+    // among them; Helm renders none of them on its own.
+    class helm-template {
+        tags kubernetes code source
+        glob "**/templates/**/*.tpl"
+    }
+
+    // A Kubernetes manifest: YAML whose head declares a top-level
+    // apiVersion and kind. It stays YAML where a declaration names
+    // yaml-config (a formatter, a linter); kubernetes.kubeconform-check
+    // validates it against its schema.
+    class k8s-manifest {
+        tags kubernetes config
+        glob "*.yaml" "*.yml"
+        overrides yaml-config
+        inherits yaml-config
+        content #"(?ms)^apiVersion:[ \t]*\S.*^kind:[ \t]*\S|^kind:[ \t]*\S.*^apiVersion:[ \t]*\S"#
+    }
+    // A kustomization: kustomize's own document, never a resource a
+    // cluster validates.
+    class kustomization {
+        tags kubernetes config
+        glob "kustomization.yaml" "kustomization.yml"
+        overrides k8s-manifest
+        inherits yaml-config
+    }
+    // A chart's template: Go template text that renders YAML, not YAML
+    // itself, so no YAML tool reads it; what it renders is validated
+    // (kubernetes.helm-kubeconform).
+    class helm-template-yaml {
+        tags kubernetes source
+        glob "**/templates/**/*.yaml" "**/templates/**/*.yml"
+        overrides k8s-manifest
+        content #"\{\{"#
+    }
+
+    // A dependency the chart takes from a directory of the repository
+    // (`repository: file://../common`) is a build edge to that chart.
     component helm-chart {
         tags kubernetes
         marker "Chart.yaml"
+        infer paths yaml "Chart.yaml" "/dependencies/*/repository" kind=build \
+                prefix="file://"
     }
+    // A local entry of resources, components or the older bases is a
+    // build edge to the directory, or the file's directory, it names: an
+    // overlay is built from its base. Remote entries are no edge.
     component kustomize-dir {
         tags kubernetes
         marker "kustomization.yaml"
         marker "kustomization.yml"
         marker "Kustomization"
+        infer paths yaml "kustomization.yaml" "/resources" kind=build
+        infer paths yaml "kustomization.yaml" "/components" kind=build
+        infer paths yaml "kustomization.yaml" "/bases" kind=build
+        infer paths yaml "kustomization.yml" "/resources" kind=build
+        infer paths yaml "kustomization.yml" "/components" kind=build
+        infer paths yaml "kustomization.yml" "/bases" kind=build
+        infer paths yaml "Kustomization" "/resources" kind=build
+        infer paths yaml "Kustomization" "/components" kind=build
+        infer paths yaml "Kustomization" "/bases" kind=build
     }
 }

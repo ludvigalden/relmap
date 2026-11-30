@@ -255,7 +255,14 @@ impl Catalog {
     pub fn anchor_names(&self) -> BTreeSet<String> {
         let mut names = BTreeSet::new();
         for kind in self.kinds.values() {
-            names.extend(kind.markers.iter().map(|marker| marker.file.clone()));
+            // A marker written as a pattern names no one file to look
+            // for above an area.
+            names.extend(
+                kind.markers
+                    .iter()
+                    .filter(|marker| !marker.file.contains('*'))
+                    .map(|marker| marker.file.clone()),
+            );
             let identity = kind.identity.iter().flat_map(|identity| {
                 [
                     &identity.id,
@@ -282,12 +289,15 @@ impl Catalog {
         names
     }
 
-    /// Every file name that marks a unit or a workspace of some kind.
-    pub fn marker_names(&self) -> BTreeSet<String> {
-        self.kinds
-            .values()
-            .flat_map(|kind| kind.markers.iter().map(|marker| marker.file.clone()))
-            .collect()
+    /// Whether a file named `name` marks a unit or a workspace of some
+    /// kind: the name a marker writes, or one a marker written as a
+    /// pattern matches.
+    pub fn is_marker_name(&self, name: &str) -> bool {
+        self.kinds.values().any(|kind| {
+            kind.markers
+                .iter()
+                .any(|marker| crate::classify::marks(marker, name))
+        })
     }
 
     /// The classes a kind names as its manifests.

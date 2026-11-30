@@ -15,6 +15,12 @@ schema map version="0" {
             member manifest
             member imports
             member terraform-bindings
+            // The strings a manifest's pointer selects, each a path from
+            // the component's directory.
+            member paths
+            // The literal local source of each `module` block in the
+            // component's own Terraform and OpenTofu files.
+            member terraform-modules
         }
         enum Language {
             member rust
@@ -80,6 +86,9 @@ schema map version="0" {
             field operands "list<String>"
             field kind "optional<EdgeKind>"
             field lang "optional<Language>"
+            // With `paths`: only a string that starts with it is a path,
+            // read past it (`file://`).
+            field prefix "optional<String>"
         }
         // A named inference a map input invokes.
         object InferenceDef {
@@ -343,6 +352,7 @@ schema map version="0" {
         }
         field kind property=kind
         field lang property=lang
+        field prefix property=prefix
     }
 
     node infer role=declaration type=InferenceDef parent=profile {

@@ -153,6 +153,37 @@ case map-moves-legacy-version-file kind=relmap {
     file-holds "changelog/versions/tools-tern/0.3.0.json" "\"version\": \"0.3.0\""
 }
 
+// A component at the repository root with no declared key is keyed
+// `.`: its version files lie directly under changelog/versions/, where
+// map writes them, map --check finds them, and a sealed release's
+// file is read back as its pin.
+case map-root-component-version-files kind=relmap {
+    in-history
+    step "stub" "subst" "map/units.kdl" "key go-sdk" ""
+    step "stub" "cp" "changelog/versions/go-sdk/0.9.0.json" "changelog/versions/0.9.0.json"
+    step "stub" "rm" "changelog/versions/go-sdk"
+    step "relmap" "map"
+    run "map" "--check"
+    exit 0
+    errors
+    stderr-lacks "versions/./"
+    file-holds "changelog/versions/0.9.0.json" "\"component\": \".\""
+    no-file "changelog/versions/go-sdk"
+}
+
+case map-root-component-version-files-unchanged kind=relmap {
+    in-history
+    step "stub" "subst" "map/units.kdl" "key go-sdk" ""
+    step "stub" "cp" "changelog/versions/go-sdk/0.9.0.json" "changelog/versions/0.9.0.json"
+    step "stub" "rm" "changelog/versions/go-sdk"
+    step "relmap" "map"
+    run "map"
+    exit 0
+    errors
+    stdout "map: records=19 written=0 deleted=0 unchanged=19"
+    stdout-lacks "wrote "
+}
+
 case suite-layer-leaves-version kind=relmap {
     layer "tern-tests"
     in-history

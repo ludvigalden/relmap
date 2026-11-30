@@ -1,0 +1,24 @@
+change infrastructure-edges {
+    summary """
+        Infer edges from Terraform module sources, kustomizations and chart deps
+        """
+    category added
+    impact public
+    touches "context" "input:library" "pkg/rs/map-kdl" "pkg/rs/map-model" \
+            "tools/relmap"
+    commit "be21dc5cf5c55a9fd8e30c2f9dc0af2348d6d056"
+    detail """
+        A stack's or module's literal local module source, a kustomization's local \
+        resources, components and bases, and a chart's file:// dependency are build \
+        edges, read without evaluating HCL or rendering: a change to a module, a base, \
+        a component or a library chart reaches what is built from it, and --dependents \
+        validates, builds or lints it. Every directory of .tf or .tofu files that \
+        holds no lock file is a tf-module unit, so findings in a module are that \
+        unit's. Profiles declare such edges with infer paths METHOD FILE POINTER (a * \
+        segment for each item, prefix= for file://) and infer terraform-modules; a \
+        marker may be a pattern (marker "*.tf"), and its unless= may name a component \
+        kind. A path that leaves the repository is a checkout to declare \
+        (RELMAP-MAP014), as a manifest's is. A chart's _helpers.tpl and other .tpl \
+        templates are classified (helm-template).
+        """
+}
