@@ -1,0 +1,34 @@
+release relmap version="0.12.0" channel=stable {
+    summary "Infrastructure edges, helm status, kubeconform"
+    paragraph """
+        Terraform modules, kustomizations and charts make edges, so a change reaches \
+        what is built from it; Helm releases are judged by status, manifests checked \
+        by kubeconform; .tofu files are read; the store's Rust toolchain runs without \
+        the host's.
+        """
+    includes infrastructure-edges opentofu-sources helm-deploy-settings kubeconform \
+            hcl-parsed helm-release-status recipe-env root-version-files
+    section added {
+        item "Infer edges from Terraform module sources, kustomizations and chart deps" \
+                covers=infrastructure-edges
+        item "Classify OpenTofu's .tofu files and validate stacks with tofu" \
+                covers=opentofu-sources
+        item "Take values files, context, chart version and timeout in helm-deploy" \
+                covers=helm-deploy-settings
+        item "Validate Kubernetes manifests and rendered output with kubeconform" \
+                covers=kubeconform
+    }
+    section changed {
+        item "Parse Terraform and OpenTofu files as HCL for module edges and bindings" \
+                covers=hcl-parsed
+    }
+    section fixed {
+        item "Read a Helm release as live only when its latest revision is deployed" \
+                covers=helm-release-status
+        item "Run the pinned Rust toolchain from the store, not the host's proxies" \
+                covers=recipe-env
+        item "Write a root component's version files where map --check finds them" \
+                covers=root-version-files
+    }
+    sealed at="d300b2bcaf056540ff0c7d389f756089fbd5e5a3"
+}
