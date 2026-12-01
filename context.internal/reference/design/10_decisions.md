@@ -111,6 +111,28 @@ memory for three at once, a number no `slots` value divides out of
   than the smallest count any holder, or it, gives. Declarations that
   disagree therefore never let more run at once than any of them says.
 
+## The longest ready batches first
+
+Drafted for the run engine's queue (`context/`'s `suite_runs.md`, The
+longest batches first, and `run_verdicts.md`, Order, state the built
+form), on the ask of a consumer whose batches range from 10 s to 250 s:
+planned last, the longest one set the run's end.
+
+- **History, not a declaration.** The expectation is what the latest
+  finished green run of the same work measured, read from the evidence
+  directory; a map declares nothing. A run without history schedules
+  as before.
+- **The work, not the ordinal.** The key is the action, the suite and
+  the sorted units handed to the engine (`expect_key`); `#N` moves with
+  the selection and names other cases. Only a `clean` batch of a run
+  whose summary is `complete` with exit 0, for this repository
+  (`run.json`'s `repository`), counts; the twenty latest such runs are
+  read.
+- **Only the order.** Batches with an expectation are tried first,
+  longest first; the rest and ties keep plan order. What a task waits
+  for ahead of it, writers and exclusive batches, is still judged by
+  plan order, so nothing but the choice among ready tasks moves.
+
 ## Rules over the names an import takes
 
 Settled for `names` in a rule's `allow` (`context/`'s

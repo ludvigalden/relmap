@@ -317,6 +317,10 @@ pub struct TaskRecord {
     pub acceptances: Vec<crate::outcome::Acceptance>,
     /// For a batch claimed exclusive, what ran around it.
     pub alone: Option<Alone>,
+    /// For a batch, the key of the work it does across runs.
+    pub expect_key: Option<String>,
+    /// For a batch, what an earlier run of the same work took.
+    pub expected: Option<crate::expect::Expected>,
 }
 
 /// What ran around a batch claimed exclusive, from the windows the run
@@ -409,6 +413,8 @@ impl TaskRecord {
             said: crate::records::Said::default(),
             acceptances: Vec::new(),
             alone: None,
+            expect_key: crate::expect::key(task),
+            expected: task.expected.clone(),
         }
     }
 
@@ -470,6 +476,10 @@ impl TaskRecord {
             if !self.said.checks.is_empty() {
                 out.raw("checks", &self.said.checks_json());
             }
+            if let Some(key) = &self.expect_key {
+                out.str("expect_key", key);
+            }
+            out.raw("expected", &crate::expect::json(self.expected.as_ref()));
         }
         for (key, json) in self.env.iter().flat_map(|env| env.members()) {
             out.raw(key, &json);

@@ -325,6 +325,9 @@ pub struct Task {
     /// Keys of `exclusive` that more than one task may hold at once,
     /// with how many: a run lock written `count=N`.
     pub counted: Vec<(String, u32)>,
+    /// What an earlier finished green run of the same work took: the
+    /// queue starts the longest ready tasks first.
+    pub expected: Option<crate::expect::Expected>,
     /// The task writes tracked files: writers run one at a time, in plan
     /// order.
     pub writer: bool,
@@ -675,6 +678,7 @@ impl Cx<'_> {
             slots: action.slots.unwrap_or(1),
             exclusive: Vec::new(),
             counted: Vec::new(),
+            expected: None,
             writer: false,
             needs: Vec::new(),
             gated_by: Vec::new(),
@@ -1565,6 +1569,7 @@ impl Cx<'_> {
                     slots: action.slots.unwrap_or(1),
                     exclusive: Vec::new(),
                     counted: Vec::new(),
+                    expected: None,
                     writer,
                     needs: Vec::new(),
                     gated_by: Vec::new(),

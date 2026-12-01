@@ -497,6 +497,36 @@ and `cgroup_available` is null where no cgroup limits memory). With an evidence 
 output of each command is kept there and its record names the file
 (`log`).
 
+## The longest batches first
+
+A run tries the batches that are ready to start longest first, so a
+long batch the plan puts last is not the one that starts last and
+holds the run's end. What a batch is expected to take is the `seconds`
+of its `task` record in the latest finished green run that did the
+same work: a run kept under the evidence directory (`--evidence DIR`,
+else the default) whose `run.json` names this repository, whose
+summary is `complete` with exit 0, and whose journal holds a `clean`
+batch of the same work. The same work is the same action, the same
+suite and the same set of units handed to the engine, the case ids or
+group keys as sorted, never the batch's ordinal (`#7`), which moves with
+the selection; its key is the record's `expect_key`. A run that failed,
+was withheld, was interrupted or never finished, and a batch handed
+another set of cases, give no expectation. The twenty latest finished
+green runs of the repository are read, no older ones.
+
+Batches with an expectation are tried before the rest, the longest
+first; the others, and ties, keep plan order, so a run with no history
+schedules exactly as before. Nothing else changes: which tasks run,
+their slots, claims, memory admission, `--max-tools`, what each waits
+for, and the plan order that writers and an exclusive batch are held
+to (`reference/run_verdicts.md`, Order).
+
+A batch's `task` record carries `expect_key` and `expected`: `{"seconds",
+"run"}`, the seconds and the id of the run they are from, or `null`.
+`relmap plan test` prints under each batch `expected 12.3s, as run RUN
+measured the same work` or `expected none: no finished green run did
+the same work`, and its `--json` task record has the same two members.
+
 ## An earlier run, answered
 
 `relmap test --confirms RUN-ID` says that this run answers an earlier
@@ -596,7 +626,8 @@ it is not mistaken for a reconciled one.
 With `--json`, beside the records of any run:
 
 - a batch's `task` record gains `suite`, `cases` (counts: `dispatched`,
-  `widened`, `passed`, `failed`, `errored`, `skipped`, `not_run`) and, in
+  `widened`, `passed`, `failed`, `errored`, `skipped`, `not_run`),
+  `expect_key` and `expected` (The longest batches first) and, in
   `provenance`, `binaries`: each file a task it needs handed it through
   a capture, with its `blake3` digest; where its engine reported them,
   `providers` (each environment step: `name`, `phase`, `status`,
@@ -676,8 +707,8 @@ none, and the summary then says `"evidence":"none"`.
 
 ```text
 <run-id>/
-  run.json          the request, relmap's version, the commit and whether the tree was dirty,
-                    map_local, selection_id, and the summary (written last)
+  run.json          the request, relmap's version, the repository's root, the commit and whether
+                    the tree was dirty, map_local, selection_id, and the summary (written last)
   selection.ndjson  the selection's records
   journal.ndjson    every batch's task and case records as each batch ended, then the rest
   discover/<suite>/ stdout and stderr of the suite's discovery command, where it ran

@@ -245,6 +245,14 @@ once a task that needs it is about to run, the gates over that task
 having let it through. Records are reported in plan order, however the
 tasks ran.
 
+Among the tasks that could start, the longest expected starts first: a
+batch the latest finished green run of the same work measured
+(`reference/suite_runs.md`, The longest batches first) is tried before
+a shorter one and before every task with no such run; the rest, and
+ties, keep plan order. Only the order changes: which tasks run, their
+limits and what each waits for, the writers' plan order and what an
+exclusive batch holds back are as above, judged by plan order.
+
 ## Gates
 
 A member a gate withholds (a unit that does not compile is not linted)
