@@ -1,0 +1,28 @@
+// Counts where none belongs, or none that holds a task: only a lock of
+// scope=run is counted, and by 1 or more.
+repo demo {
+    provider stack {
+        kind capability
+        claim lock "ports" scope=host count=2
+        claim memory "64MiB" count=2
+    }
+
+    action second kind=test tool=demo.sh {
+        on repo
+        inputs "cases/**"
+        run "sh" "tools/held-engine.sh" "second" "{cases}" {
+            ok 0
+            findings 1
+            parse demo.results
+        }
+    }
+    suite second action=demo.second {
+        root "cases"
+        discover static files "*.txt"
+        select case
+        requires stack
+        claim lock "heavy" scope=run count=0
+        claim exclusive count=2
+        whole allow
+    }
+}

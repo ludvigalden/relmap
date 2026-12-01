@@ -220,6 +220,7 @@ object_type! {
         "value" => value: ::core::option::Option<String>,
         "mode" => mode: ::core::option::Option<String>,
         "scope" => scope: ::core::option::Option<LockScope>,
+        "count" => count: ::core::option::Option<i64>,
     }
 }
 

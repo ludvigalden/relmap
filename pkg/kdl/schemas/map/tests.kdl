@@ -186,15 +186,17 @@ schema map version="0" {
             field reason Text
             field cases "list<String>"
         }
-        // `claim memory "SIZE" [advisory]`, `claim lock "KEY" scope=…`,
-        // `claim exclusive`: the value is required of memory and lock,
-        // and refused of exclusive, by the test layer.
+        // `claim memory "SIZE" [advisory]`, `claim lock "KEY" scope=…
+        // [count=N]`, `claim exclusive`: the value is required of memory
+        // and lock, and refused of exclusive, by the test layer.
         object ResourceClaim {
             field kind ClaimKind
             field value "optional<String>"
             // memory: recorded and not checked.
             field mode "optional<String>"
             field scope "optional<LockScope>"
+            // A run lock: how many tasks of the run hold it at once.
+            field count "optional<Integer>"
         }
 
         object TestProvider {
@@ -520,6 +522,7 @@ schema map version="0" {
         field value arg=1
         field mode arg=2
         field scope property=scope
+        field count property=count
     }
 
     node provider role=declaration type=TestProvider {

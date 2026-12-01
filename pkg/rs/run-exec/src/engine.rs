@@ -84,6 +84,9 @@ struct Live {
     cancel: Arc<Cancel>,
     weight: u32,
     keys: Vec<String>,
+    /// The keys of `keys` more than one task may hold at once, with how
+    /// many.
+    counted: Vec<(String, u32)>,
     writer: bool,
     solo: bool,
     /// The memory the task claims, in bytes; `None` when it claims none.
@@ -357,15 +360,37 @@ impl Pass<'_, '_> {
             && !running.values().any(|live| live.solo)
             && (!solo || running.is_empty())
             && !earlier.iter().any(|other| self.solo(*other))
-            && !task
+            && task
                 .exclusive
                 .iter()
-                .any(|key| running.values().any(|live| live.keys.contains(key)))
+                .all(|key| Self::holds_room(task, key, running))
             // Writers run one at a time, in plan order.
             && !(task.writer
                 && (running.values().any(|live| live.writer)
                     || earlier.iter().any(|other| self.tasks[*other].writer)))
             && self.memory_fits(task, running)
+    }
+
+    /// Whether one more task may hold `key` beside those running that
+    /// hold it: fewer of them than the smallest count any of them, or
+    /// the task, gives the key; a key without a count has one holder.
+    fn holds_room(task: &Task, key: &str, running: &BTreeMap<usize, Live>) -> bool {
+        let count = |counted: &[(String, u32)]| {
+            counted
+                .iter()
+                .find(|(counted, _)| counted == key)
+                .map_or(1, |(_, count)| *count)
+        };
+        let mut holders = 0u32;
+        let mut room = count(&task.counted);
+        for live in running
+            .values()
+            .filter(|live| live.keys.iter().any(|held| held == key))
+        {
+            holders += 1;
+            room = room.min(count(&live.counted));
+        }
+        holders < room
     }
 
     /// Whether a task that claims memory may start beside those running:
@@ -414,6 +439,7 @@ impl Pass<'_, '_> {
             cancel: Arc::new(Cancel::default()),
             weight: self.weight(at),
             keys: task.exclusive.clone(),
+            counted: task.counted.clone(),
             writer: task.writer,
             solo: self.solo(at),
             memory: crate::providers::claimed(self.cx, &task),

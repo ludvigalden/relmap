@@ -196,12 +196,16 @@ pub(crate) fn plan_members(batch: &Batch) -> Vec<(&'static str, serde_json::Valu
             })
         });
         let locks = needs.locks.iter().map(|lock| {
-            json!({
+            let mut out = json!({
                 "kind": "lock",
                 "value": lock.key,
                 "scope": lock.scope.as_str(),
                 "by": lock.by,
-            })
+            });
+            if let Some(count) = lock.count {
+                out["count"] = count.into();
+            }
+            out
         });
         let exclusive = needs.exclusive_by.iter().map(|by| {
             json!({
@@ -262,12 +266,20 @@ pub(crate) fn plan_lines(batch: &Batch) -> Vec<String> {
         ));
     }
     for lock in &needs.locks {
-        out.push(format!(
-            "  claims lock {} scope={} ({})",
-            lock.key,
-            lock.scope.as_str(),
-            lock.by
-        ));
+        match lock.count {
+            Some(count) => out.push(format!(
+                "  claims lock {} scope={} count={count} ({}): at most {count} tasks of the run hold it at once; one waits for it before it starts",
+                lock.key,
+                lock.scope.as_str(),
+                lock.by
+            )),
+            None => out.push(format!(
+                "  claims lock {} scope={} ({})",
+                lock.key,
+                lock.scope.as_str(),
+                lock.by
+            )),
+        }
     }
     for by in &needs.exclusive_by {
         out.push(format!(

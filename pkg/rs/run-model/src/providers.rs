@@ -126,6 +126,9 @@ pub struct Lock {
     pub key: String,
     pub scope: LockScope,
     pub by: String,
+    /// A run lock written `count=N`: at most N tasks of the run hold it
+    /// at once. `None` is one holder.
+    pub count: Option<u32>,
 }
 
 /// Everything one batch needs of the host before it may start.
@@ -163,6 +166,18 @@ impl Needs {
         keys.sort();
         keys.dedup();
         keys
+    }
+
+    /// How many tasks of one invocation may hold `key` at once: the
+    /// smallest count of the locks of that key, and 1 where one of them
+    /// is written without a count.
+    pub fn holders(&self, key: &str) -> u32 {
+        self.locks
+            .iter()
+            .filter(|lock| lock.key == key)
+            .map(|lock| lock.count.unwrap_or(1))
+            .min()
+            .unwrap_or(1)
     }
 }
 
@@ -259,6 +274,8 @@ pub struct ClaimReport {
     pub value: String,
     /// A lock's scope.
     pub scope: Option<&'static str>,
+    /// A counted run lock's count.
+    pub count: Option<u32>,
     pub by: String,
     /// Whether the claim was held against the host: a memory claim
     /// compared with what is available, a lock taken.
@@ -284,6 +301,9 @@ impl ClaimReport {
         }
         if let Some(scope) = self.scope {
             out.insert("scope".into(), scope.into());
+        }
+        if let Some(count) = self.count {
+            out.insert("count".into(), count.into());
         }
         out.insert("by".into(), self.by.clone().into());
         out.insert("checked".into(), self.checked.into());

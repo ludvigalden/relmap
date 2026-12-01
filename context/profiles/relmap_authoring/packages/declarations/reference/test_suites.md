@@ -65,6 +65,7 @@ share the name of the action it binds.
 | `checks required`                                                | a passed case reports at least one executed check; needs `protocol 1`                                                                                          |
 | `claim memory "SIZE" [advisory]`                                 | what one invocation needs (`512MiB`, `2GiB`), held against what the host has available; `advisory`: unchecked where the host cannot say                        |
 | `claim lock "KEY" scope=run\|checkout\|host`                     | a lock one invocation holds: among the run's tasks, the runs in this checkout, or this user's runs on the host                                                 |
+| `claim lock "KEY" scope=run count=N`                             | a run lock at most N invocations of the run hold at once (N ≥ 1); one more waits for a holder to end before it starts; `scope=run` only                        |
 | `claim exclusive`                                                | no other task of the run runs beside one invocation: it starts once none runs, and none starts until it has ended; no key, no scope, once (`RELMAP-TST041`)    |
 
 ### Static enumerators
