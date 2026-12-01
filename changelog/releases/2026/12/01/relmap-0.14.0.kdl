@@ -1,0 +1,18 @@
+release relmap version="0.14.0" channel=stable {
+    summary "Sealed releases pinned by their version files"
+    paragraph """
+        A sealed release is judged by what its version files froze, never re-judged \
+        against a later map, configuration or library; decide publishes only vetted \
+        releases; and no tool resolves to a relmap shim any more.
+        """
+    includes sealed-release-pins shim-self-resolving
+    section breaking {
+        item "Judge sealed releases by the evidence their version files froze" \
+                covers=sealed-release-pins
+    }
+    section fixed {
+        item "Fail at once when a tool's only candidate is a relmap shim" \
+                covers=shim-self-resolving
+    }
+    sealed at="4c41975c2695f7f61c8b9b9ea0e6bbd12d86ecea"
+}

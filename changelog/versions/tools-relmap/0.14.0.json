@@ -1,0 +1,59 @@
+{
+  "artifacts": [
+    "relmap-archive"
+  ],
+  "bump": "minor",
+  "changes": [
+    {
+      "commits": [
+        "0acc40f01f250ed4c1b82513ae1cf4dba75b47de",
+        "1060598b0cdb51c3dc0edcb0930441a7c3abae99"
+      ],
+      "id": "sealed-release-pins",
+      "via": [
+        "tools/relmap"
+      ]
+    },
+    {
+      "commits": [
+        "b5158ed157894ecf01dd50720ed49a70cfd56196"
+      ],
+      "id": "shim-self-resolving",
+      "via": [
+        "tools/relmap"
+      ]
+    }
+  ],
+  "channel": "stable",
+  "component": "tools-relmap",
+  "evidence": "blake3:cc2431cc623f963e860827a18e67c7c5564073dbc7b5ade5fd81b5ce6396e36e",
+  "heads": [
+    "0acc40f01f250ed4c1b82513ae1cf4dba75b47de"
+  ],
+  "id": "relmap",
+  "identity": "blake3:800e059451688f83174d56bfd114cfbfe2b4e7cc127f86765da9fa7ce9dc8936",
+  "library": {
+    "core-changelog": "blake3:b8f525bac9ed09c5809b979d6596a7ab6c14240eb1acdfbd3a2ab4d2d8956f22"
+  },
+  "limits": {
+    "change-summary": {
+      "max": 72
+    },
+    "release-paragraph": {
+      "max": 249
+    },
+    "release-summary": {
+      "max": 49
+    },
+    "unit": "graphemes"
+  },
+  "line": "relmap",
+  "notes": null,
+  "path": "tools/relmap",
+  "promotes": null,
+  "reason": "affected",
+  "rebuilt_at": "0acc40f01f250ed4c1b82513ae1cf4dba75b47de",
+  "release": "changelog/releases/2026/12/01/relmap-0.14.0.kdl",
+  "schema": 2,
+  "version": "0.14.0"
+}
