@@ -403,11 +403,18 @@ check's finding is reported beside it.
 
 **Memory.** The claims of the suite and of every provider the batch
 depends on add up: that is what one invocation needs. What is
-available is `MemAvailable` of `/proc/meminfo`, read when the batch is
-about to start; where the host has no such figure a claim cannot be
-held, and only a batch whose claims are all `advisory` runs, recorded
-as unchecked. Where the host does say, an advisory claim is held like
-any other.
+available is `MemAvailable` of `/proc/meminfo`, lowered to what the
+memory cgroups relmap runs in leave it, read when the batch is about to
+start: a container past its cgroup's limit is reclaimed or killed
+whatever the host still has. A cgroup leaves its limit less its usage,
+`memory.max` less `memory.current` in v2 and `memory.limit_in_bytes`
+less `memory.usage_in_bytes` in v1, and relmap takes the least over its
+own cgroup and every one above it; one that sets no limit (`max`, or
+v1's largest number) or cannot be read lowers nothing, and a host with
+no memory cgroup is held to `MemAvailable` alone. Where the host has no
+`MemAvailable` a claim cannot be held, and only a batch whose claims
+are all `advisory` runs, recorded as unchecked. Where the host does
+say, an advisory claim is held like any other.
 
 Tasks that claim memory, batches and the tasks of an action with a
 `memory` line alike, run side by side only while the host has room for
@@ -483,8 +490,10 @@ the `precondition` runs `before` and `after`, and `clean`), `claims`
 (each `kind`, `value`, `by`; a memory claim's `checked` and
 `available` in bytes; a lock's `scope`, its `count` where it is
 counted, and, when it is held elsewhere, `holder`), and, for a batch that claims memory or depends on a
-precondition, `host` (`mem_available`, `swap_free`, `load1`, `cpus`; a
-member the host cannot give is null). With an evidence tree, the whole
+precondition, `host` (`mem_available`, the figure claims are held
+against, the lesser of `meminfo_available` and `cgroup_available`;
+`swap_free`, `load1`, `cpus`; a member the host cannot give is null,
+and `cgroup_available` is null where no cgroup limits memory). With an evidence tree, the whole
 output of each command is kept there and its record names the file
 (`log`).
 

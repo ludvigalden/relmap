@@ -321,8 +321,14 @@ impl ClaimReport {
 /// depends on a precondition; a member the host cannot give is absent.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Host {
-    /// Bytes.
+    /// Bytes: the lesser of `meminfo_available` and `cgroup_available`
+    /// where both are known, else `meminfo_available`.
     pub mem_available: Option<u64>,
+    /// Bytes: `MemAvailable` of the host's memory table.
+    pub meminfo_available: Option<u64>,
+    /// Bytes: what the cgroups the process runs in leave it, the least
+    /// of each limit less its usage; `None` where none limits memory.
+    pub cgroup_available: Option<u64>,
     /// Bytes.
     pub swap_free: Option<u64>,
     /// The one-minute load average, as the host writes it.
@@ -338,6 +344,8 @@ impl Host {
             .and_then(|load| load.parse::<f64>().ok());
         serde_json::json!({
             "mem_available": self.mem_available,
+            "meminfo_available": self.meminfo_available,
+            "cgroup_available": self.cgroup_available,
             "swap_free": self.swap_free,
             "load1": load,
             "cpus": self.cpus,
