@@ -206,3 +206,13 @@ case decide-refuses-unvetted-release {
     stdout "decision tern rc error release-records-fail version 0.4.0-rc.3 tag tern-v0.4.0-rc.3 findings [RELMAP-LEN001]"
     stdout-lacks "decision tern rc release"
 }
+
+// A tag made before tags carried an identity has nothing to compare:
+// it is never taken for a changed release.
+case pinned-tag-without-identity {
+    layer "valid/legacy-tag-message"
+    remote-tags "fixtures/tags-legacy.txt"
+    run "decide" "--branch" "main"
+    exit 1
+    stderr-lacks "RELMAP-DEP018"
+}

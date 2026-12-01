@@ -480,6 +480,11 @@ fn published_unchanged(
             .map(str::trim)
             .find(|line| !line.is_empty())
             .unwrap_or_default();
+        // A tag made before tags carried an identity names nothing to
+        // compare.
+        if !identity.starts_with("blake3:") {
+            continue;
+        }
         if !identities.contains(identity) {
             report(
                 &diagnostics::PUBLISHED_VERSION_CHANGED,
