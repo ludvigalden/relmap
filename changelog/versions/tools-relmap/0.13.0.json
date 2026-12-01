@@ -1,0 +1,117 @@
+{
+  "artifacts": [
+    "relmap-archive"
+  ],
+  "bump": "minor",
+  "changes": [
+    {
+      "commits": [
+        "be8e18195aafe18d6dda71258256961ad09782b8",
+        "c58943c94703088f44245cd9cf11139ba693c201"
+      ],
+      "id": "actions-bound-to-platforms",
+      "via": [
+        "tools/relmap"
+      ]
+    },
+    {
+      "commits": [
+        "6b5a0eb104bb4bcff20a9d2265aa0e7563511e5c"
+      ],
+      "id": "apple-library",
+      "via": [
+        "tools/relmap"
+      ]
+    },
+    {
+      "commits": [
+        "106a0be887fddfda7313b393c82a891aeb112ecb"
+      ],
+      "id": "cgroup-memory",
+      "via": [
+        "pkg/rs/run-exec",
+        "build",
+        "tools/relmap"
+      ]
+    },
+    {
+      "commits": [
+        "6a178224242390a1f97699f32eaf8f8b1cd34c2c"
+      ],
+      "id": "counted-run-lock",
+      "via": [
+        "tools/relmap"
+      ]
+    },
+    {
+      "commits": [
+        "0333aeec892a676b17aaeb2a38a4862278fb95c9",
+        "3654f54c11859d5184b2ce68507e556de138bf18"
+      ],
+      "id": "deploy-probe-pending",
+      "via": [
+        "tools/relmap"
+      ]
+    },
+    {
+      "commits": [
+        "b3b41a2debe9e1d71dfa00d1dc5397a46851097d"
+      ],
+      "id": "deploy-release-notes",
+      "via": [
+        "tools/relmap"
+      ]
+    },
+    {
+      "commits": [
+        "ad8480dd6eab261aef1631940d42d2ed2400ade4"
+      ],
+      "id": "longest-first",
+      "via": [
+        "tools/relmap"
+      ]
+    },
+    {
+      "commits": [
+        "5448e9dc08e1f92444ff86b39b3b5a9d6a8a23e1"
+      ],
+      "id": "package-artifact-kind",
+      "via": [
+        "tools/relmap"
+      ]
+    },
+    {
+      "commits": [
+        "97a54c202b7d30d4ac518088dcd8de566b3022f2"
+      ],
+      "id": "version-files-plist-assign",
+      "via": [
+        "tools/relmap"
+      ]
+    },
+    {
+      "commits": [
+        "a5a1c1eadb3c5d7dbb878e1016a96c59946c544b"
+      ],
+      "id": "yaml-version-files-as-yaml",
+      "via": [
+        "tools/relmap"
+      ]
+    }
+  ],
+  "channel": "stable",
+  "component": "tools-relmap",
+  "heads": [
+    "ad8480dd6eab261aef1631940d42d2ed2400ade4"
+  ],
+  "id": "relmap",
+  "identity": "blake3:0f28aadc496a74d294938ff52e33f1062c685192a796faeb309cf1de38d5f485",
+  "line": "relmap",
+  "path": "tools/relmap",
+  "promotes": null,
+  "reason": "affected",
+  "rebuilt_at": "ad8480dd6eab261aef1631940d42d2ed2400ade4",
+  "release": "changelog/releases/2026/12/01/relmap-0.13.0.kdl",
+  "schema": 1,
+  "version": "0.13.0"
+}

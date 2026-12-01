@@ -1,5 +1,29 @@
 # Changelog
 
+## 0.13.0 (2026-12-01)
+
+Counted run locks, cgroup memory, longest first
+
+A run lock can be held by N tasks at once, memory claims are held to what the
+cgroups leave, and ready batches start longest first; actions bind to platforms,
+with an apple profile, package artifacts and deploy notes.
+
+### Added
+
+- Let a run lock written count=N be held by N tasks of the run at once
+- Start the longest ready batches first, as green runs measured them
+- Bind an action to the platforms it runs on, and plan for another one
+- Add the apple profile and run library
+- Let a deploy probe answer pending for a build handed over, not yet live
+- Hand the release notes of the deployed version to the deploy forms
+- Declare a package artifact: a platform package file to deliver
+- Read versions from property lists and assignment files, or their core
+
+### Fixed
+
+- Hold memory claims to the lesser of MemAvailable and the cgroup's room
+- Read yaml version files as YAML, not as JSON
+
 ## 0.12.0 (2026-11-30)
 
 Infrastructure edges, helm status, kubeconform
@@ -46,18 +70,8 @@ credential, and the next run's, without another request.
 
 Private release pins, built-tool shims, task PWD
 
-A pin of a private repository's GitHub release installs through the API with a
-token, a shim of a tool built from the repository's files answers from a stamp
-instead of keying the recipe each call, and a task's PWD names the directory it
-runs in.
-
-### Fixed
-
 - Fetch a private repository's GitHub release through the API with a token
 - Give each task a PWD naming the directory it runs in
-
-### Performance
-
 - Keep the tools exec answer of a tool built from the repository's files
 
 ## 0.10.0 (2026-11-29)
@@ -173,36 +187,9 @@ Identities bounded by history, KDL formatting
 - Read a wrapped scan pattern line as its declaration's own
 - Send only the given token's header past a persisted one
 
-## 0.5.0 (2026-11-24)
-
-Identities over history, test binds, work crates
-
-- Judge commit identities in merges, pushes and the whole history
-- Bind a test case to a unit, held against what its engine derives
-- Run a work-test directory's standalone crates as crates
-- Type-check rust.check for another target triple
-- Find more test shapes, links and unread test files in committed-tests
-- Say what an uncommitted owned write changes; leave them with a flag
-- Read worker bindings written as a bindings attribute
-- Let a class inherit the classes it is read as
-- Refuse a homebrew-tap delivery with no formula in vet map
-- Create the GitHub App from a headless host
-- Describe selecting work tests by owner through the work resolver
-- Refuse a token the local setup-relmap action cannot use
-- Document the immutable OIDC subject form for deploy identities
-- Count a file its kind's judge cannot place as unchecked
-- Take no cfg(not(test)) item for committed test code
-- Lint an OpenAPI document when a file it references is asked for
-- Read a YAML pin from the document of the file that holds it
-- Install the first release of a go.mod go line without a patch
-- Refuse an empty artifact download directory
-- Request npm provenance only from public repositories
-- Name the refused release call; document private Homebrew assets
-- Trust the checkout in a container job
-- Say saved plans only when the deploy probe saved one
-
 ## Older releases
 
+- 0.5.0 (2026-11-24): Identities over history, test binds, work crates
 - 0.4.0 (2026-11-23): Deployments, commit policy, tools outside runs
 - 0.3.0 (2026-11-22): Pattern scans, graph exports, quieter runs
 - 0.2.0 (2026-11-20): Dependency rules, more test runners, faster runs
