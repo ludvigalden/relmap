@@ -1,0 +1,14 @@
+release relmap version="0.13.2" channel=stable {
+    summary "Every sealed record's names judged by history"
+    paragraph """
+        vet changelog judges every name a sealed change or release uses with one \
+        resolver, at the work tree and then at the commits the record stands on, \
+        reading the map there whole; pending records are judged at the work tree.
+        """
+    includes sealed-record-history
+    section fixed {
+        item "Judge every name a sealed record uses at the commits it stands on" \
+                covers=sealed-record-history
+    }
+    sealed at="0a2df4bc882e850c59a6f17e127da6427f479903"
+}

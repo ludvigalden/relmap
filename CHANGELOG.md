@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.13.2 (2026-12-01)
+
+Every sealed record's names judged by history
+
+vet changelog judges every name a sealed change or release uses with one
+resolver, at the work tree and then at the commits the record stands on, reading
+the map there whole; pending records are judged at the work tree.
+
+### Fixed
+
+- Judge every name a sealed record uses at the commits it stands on
+
 ## 0.13.1 (2026-12-01)
 
 Sealed changes judged by their own commits
@@ -40,24 +52,11 @@ with an apple profile, package artifacts and deploy notes.
 
 Infrastructure edges, helm status, kubeconform
 
-Terraform modules, kustomizations and charts make edges, so a change reaches
-what is built from it; Helm releases are judged by status, manifests checked by
-kubeconform; .tofu files are read; the store's Rust toolchain runs without the
-host's.
-
-### Added
-
 - Infer edges from Terraform module sources, kustomizations and chart deps
 - Classify OpenTofu's .tofu files and validate stacks with tofu
 - Take values files, context, chart version and timeout in helm-deploy
 - Validate Kubernetes manifests and rendered output with kubeconform
-
-### Changed
-
 - Parse Terraform and OpenTofu files as HCL for module edges and bindings
-
-### Fixed
-
 - Read a Helm release as live only when its latest revision is deployed
 - Run the pinned Rust toolchain from the store, not the host's proxies
 - Write a root component's version files where map --check finds them
@@ -112,76 +111,9 @@ Rules by entry point and name, case ids by stem
 - Name a files suite's cases by their file stems
 - Run the next tool on PATH from a shim when the map does not read
 
-## 0.7.0 (2026-11-26)
-
-Served and built tools, accepts, newest pins
-
-- Accept an action's findings in a file bound to its SHA-256
-- benches/, __tests__/ and Deno's test.ts are committed test code
-- Key a recipe by a unit's closure and check what its build read
-- Let a rule forbid the dependencies outside the map
-- Provide a tool built fresh in the checkout by a build action
-- Reach a program's carried library from a map with carries-library
-- Read a lines test's output section, and stop a lines parser at a line
-- Resolve a stack's bindings by the aliases a unit declares
-- Serve a program the checked tools its carried library declares
-- Take webprobe's browsers from the store with the webprobe library
-- A shim keeps the caller's cache variables, build flags and module paths
-- Check served files by their inode and times, and verify whole copies
-- Fail a tool whose map-written pin sources yield no version
-- Move every library tool's default and pin to its newest release
-- Resolve a map's range pin to the newest version the store holds
-- Run every format check fresh unless --remember-format asks
-- Share a map's download-only tool entries by their downloads' digests
-- A fn after a gated use or under not(all(test, ...)) is no test code
-- Build each work project in a cache directory of its own
-- Cloud Run deploy no longer refuses its own arguments
-- Count each task's exit failure as a finding of its own
-- Deploy actions declare their logins' credentials by name
-- End a deploy form's processes and release its secrets on an interrupt
-- Every kubernetes cluster client receives an exported KUBECONFIG
-- Fail a broken ref in a record no commit has added yet
-- Filter a widened test task's findings other than failed tests
-- gcloud runs receive a key-file login
-- Guard the tree of a map below the top of its git work tree
-- Hold betterleaks' ignore file when a few files are checked
-- Keep a release published when a merge brings its record in unchanged
-- Keep a tool's own executables to its root when shims run them
-- Keep action secrets from output adapters, and mask what redaction missed
-- Keep an owned file's permissions when relmap writes it again
-- Keep large whole floats floats, and pair only real surrogates
-- Keep the entries the local lock records when store gc collects by age
-- kubectl and helm runs receive an exported KUBECONFIG
-- Leave a probe's program to the tool a probing tool needs
-- Let a repository's first commit through pre-commit
-- Own the outputs a generator's variable names, however they are spelled
-- Place a failed libtest test where it panicked, with its output
-- plan run takes the action's arguments after --, as run does
-- Point an acceptance's diagnostics at the line that writes it
-- Read a path or subject that is not UTF-8 in coverage
-- Read a release reached through both base and promotes as no cycle
-- Read every value of a JSON stream, and a failed test build as no tests
-- Read JSONC manifests with block comments and trailing commas
-- Read no cargo error from what a test binary or its children write
-- Read test --changed paths whole and unmerged paths as changed
-- Read the history scan's diffs the same under any git configuration
-- Read the lockfile forms pnpm 12 writes in node.install's probe
-- Refuse a bin run through its own tool, and a lock that does not read
-- Refuse an archive link that leaves its store entry through another link
-- Report a release record filed above any day directory
-- Resolve whole-version range pins, and keep pre-releases out of wildcards
-- Run a secret source once for each secret it is asked for by name
-- Say why an install's probe still fails after the install
-- Scope a nested .gitattributes to its directory, read braces as git does
-- Spell and continue pre-release versions part by part
-- Split an action's {dirs} into batches as its {files} are
-- Stage tool downloads and version listings under a name of each writer
-- Store no more of a spilled stream than is read back
-- Take a merged head's commits as ancestors in the pre-commit hook
-- Take an absolute request path that lies inside the repository
-
 ## Older releases
 
+- 0.7.0 (2026-11-26): Served and built tools, accepts, newest pins
 - 0.6.0 (2026-11-24): Identities bounded by history, KDL formatting
 - 0.5.0 (2026-11-24): Identities over history, test binds, work crates
 - 0.4.0 (2026-11-23): Deployments, commit policy, tools outside runs
