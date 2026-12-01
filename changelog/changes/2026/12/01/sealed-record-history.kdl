@@ -1,0 +1,20 @@
+change sealed-record-history {
+    summary "Judge every name a sealed record uses at the commits it stands on"
+    category fixed
+    impact public
+    touches "context" "pkg/rs/changelog-model" "tools/relmap"
+    commit "4da62118e239c5f7cdb087a14dce318a40699a5d"
+    detail """
+        vet changelog judged a sealed record against the work tree for most of the \
+        names it uses, so dropping a category, channel or line, or moving a unit to \
+        another line, failed records no one may edit (RELMAP-LINK003 to \
+        RELMAP-LINK007, RELMAP-LINK010, RELMAP-LINK011), and an input:NAME a released \
+        change touched passed only where map/ itself declared it. Every such name now \
+        goes through one resolver, asked of the work tree and then of what the record \
+        stands on: a released change's commits and their first parents, or a sealed \
+        release's seal commit and its first parent. There the map and the \
+        configuration are read as the work tree's are, imports outside map/ included, \
+        with $relmap/ resolved as that commit's sources manifest says. A name no such \
+        commit held still fails, as does a pending record.
+        """
+}
