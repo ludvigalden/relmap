@@ -41,25 +41,5 @@ repo relmap {
                 "tests/fixtures/run/libs/python/rec/ruffcheck-findings/ruff/check.--no-fix/stdout" \
                 "tests/fixtures/run/libs/python/expect/ruffcheck-findings.jsonl" \
                 reason="recorded ruff output names its rule codes, a letter and three digits"
-        accept work-ref.work-id commit="17bc34fd826cc40a261d181421f0be87a0305fdc" \
-                reason="""
-                    the commit planted the shape in a scan case file, which the cut of the suite \
-                    removed
-                    """
-        accept work-ref.work-entry commit="17bc34fd826cc40a261d181421f0be87a0305fdc" \
-                reason="""
-                    the commit planted the shape in a scan case file, which the cut of the suite \
-                    removed
-                    """
-        accept work-ref.store-id commit="17bc34fd826cc40a261d181421f0be87a0305fdc" \
-                reason="""
-                    the commit planted the shape in a scan case file, which the cut of the suite \
-                    removed
-                    """
-        accept work-ref.work-state commit="17bc34fd826cc40a261d181421f0be87a0305fdc" \
-                reason="""
-                    the commit planted the shape in a scan case file, which the cut of the suite \
-                    removed
-                    """
     }
 }
