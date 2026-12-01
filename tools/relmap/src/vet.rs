@@ -10,8 +10,8 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use changelog_model::{
-    ChangeFacts, ConfigProblem, Families, History, Index, IndexError, MapNames, Problem,
-    ReadingError, Releases, Rewrites, Settled,
+    Anchor, ChangeFacts, ConfigProblem, Declares, Families, History, Index, IndexError, MapNames,
+    Problem, ReadingError, Releases, Rewrites, Settled,
 };
 use diagnostics::{ExitClass, Failure};
 use kdlith_diagnostic::{DiagnosticRecord, ExitStatus};
@@ -514,10 +514,7 @@ impl Mapped {
 /// The map's names as the changelog's link checks ask for them.
 impl MapNames for Mapped {
     fn line_channels(&self, line: &str) -> Option<Vec<&str>> {
-        self.model
-            .lines()
-            .find(|declared| declared.name.as_str() == line)
-            .map(|declared| declared.channels.iter().map(|c| c.as_str()).collect())
+        line_channels(&self.model, line)
     }
 
     fn line_holds(&self, line: &str, unit: &str) -> bool {
@@ -535,25 +532,36 @@ impl MapNames for Mapped {
     }
 
     fn required_compat(&self, line: &str) -> Option<&str> {
-        self.model
-            .lines()
-            .find(|declared| declared.name.as_str() == line)
-            .and_then(|declared| declared.compat.as_ref())
-            .filter(|compat| compat.required)
-            .map(|compat| compat.with.written())
+        required_compat(&self.model, line)
     }
 }
 
-/// The files and map inputs past commits held, read only for a released
-/// change's name the map no longer claims; each commit is followed
-/// through the rewrite records, and each revision read once.
+/// The channels `model`'s line `line` lists; `None` for no such line.
+fn line_channels<'m>(model: &'m Model, line: &str) -> Option<Vec<&'m str>> {
+    model
+        .lines()
+        .find(|declared| declared.name.as_str() == line)
+        .map(|declared| declared.channels.iter().map(|c| c.as_str()).collect())
+}
+
+/// The line `model`'s line `line` requires every release to declare a
+/// compat range for.
+fn required_compat<'m>(model: &'m Model, line: &str) -> Option<&'m str> {
+    model
+        .lines()
+        .find(|declared| declared.name.as_str() == line)
+        .and_then(|declared| declared.compat.as_ref())
+        .filter(|compat| compat.required)
+        .map(|compat| compat.with.written())
+}
+
+/// The revisions sealed records stand on, read only for a name the work
+/// tree no longer declares; each commit is followed through the rewrite
+/// records, and each revision read once.
 struct Trees<'a> {
     root: &'a Path,
     rewrites: &'a Rewrites,
-    /// Each revision's files; `None` for one git cannot list.
-    listed: RefCell<BTreeMap<String, Option<Rc<Vec<String>>>>>,
-    /// The inputs each revision's map declared.
-    inputs: RefCell<BTreeMap<String, Rc<BTreeSet<String>>>>,
+    read: RefCell<BTreeMap<String, Rc<Past>>>,
 }
 
 impl<'a> Trees<'a> {
@@ -561,117 +569,195 @@ impl<'a> Trees<'a> {
         Self {
             root,
             rewrites,
-            listed: RefCell::new(BTreeMap::new()),
-            inputs: RefCell::new(BTreeMap::new()),
+            read: RefCell::new(BTreeMap::new()),
         }
     }
 
-    fn files(&self, rev: &str) -> Option<Rc<Vec<String>>> {
-        self.listed
-            .borrow_mut()
-            .entry(rev.to_owned())
-            .or_insert_with(|| {
-                changelog_model::tree_files(self.root, rev)
-                    .ok()
-                    .map(Rc::new)
-            })
-            .clone()
-    }
-
-    /// The inputs the map documents of `rev` declared, `input NAME`
-    /// under `repo`; none where git cannot show them.
-    fn inputs(&self, rev: &str) -> Rc<BTreeSet<String>> {
-        if let Some(found) = self.inputs.borrow().get(rev) {
-            return Rc::clone(found);
-        }
-        let prefix = format!("{}/", Family::Map.dir());
-        let mut found = BTreeSet::new();
-        for file in self.files(rev).iter().flat_map(|files| files.iter()) {
-            if file.starts_with(&prefix)
-                && file.ends_with(".kdl")
-                && let Ok(text) = changelog_model::tree_text(self.root, rev, file)
-            {
-                found.extend(declared_inputs(&text));
-            }
-        }
-        let found = Rc::new(found);
-        self.inputs
-            .borrow_mut()
-            .insert(rev.to_owned(), Rc::clone(&found));
-        found
-    }
-
-    /// Whether `name` stood in the tree of `rev`.
-    fn stood(&self, rev: &str, name: &str) -> bool {
-        if let Some(input) = name.strip_prefix(map_model::INPUT_PREFIX) {
-            return self.inputs(rev).contains(input);
-        }
-        let Some(path) = past_path(name) else {
-            return false;
-        };
-        self.files(rev).is_some_and(|files| {
-            if path.contains('*') {
-                files.iter().any(|file| map_model::selects(path, file))
-            } else {
-                let below = format!("{path}/");
-                files
-                    .iter()
-                    .any(|file| file == path || file.starts_with(&below))
-            }
+    fn past(&self, rev: &str) -> Rc<Past> {
+        let found = self.read.borrow().get(rev).cloned();
+        found.unwrap_or_else(|| {
+            let past = Rc::new(Past::new(self.root, rev));
+            self.read
+                .borrow_mut()
+                .insert(rev.to_owned(), Rc::clone(&past));
+            past
         })
     }
 }
 
 impl History for Trees<'_> {
-    fn held(&self, change: &str, commits: &[&str], name: &str) -> bool {
-        commits.iter().any(|raw| {
-            let (commit, _) = self.rewrites.declared(Some(change), raw);
+    fn any(&self, anchor: &Anchor<'_>, held: &mut dyn FnMut(&dyn Declares) -> bool) -> bool {
+        let commits: Vec<String> = match anchor {
+            Anchor::Change { slug, commits } => commits
+                .iter()
+                .map(|raw| self.rewrites.declared(Some(slug), raw).0)
+                .collect(),
+            Anchor::Release { at } => vec![self.rewrites.declared(None, at).0],
+        };
+        commits.iter().any(|commit| {
             // The parent holds what the commit itself deleted.
-            self.stood(&commit, name) || self.stood(&format!("{commit}^"), name)
+            [commit.clone(), format!("{commit}^")]
+                .iter()
+                .any(|rev| held(&*self.past(rev)))
         })
     }
 }
 
-/// The repository path a name gives, without a trailing `/`; `None`
-/// for a unit key that is no path (`@repo`, a `KIND:NAME` key) or one
-/// naming nothing below the root.
-fn past_path(name: &str) -> Option<&str> {
-    let path = name.trim_end_matches('/');
-    let unit_key = path.starts_with('@') || path.contains(':');
-    (!unit_key && !path.is_empty() && path != ".").then_some(path)
+/// What one past revision declared, as `vet changelog` reads the work
+/// tree: its files, and its map and configuration read by this relmap.
+struct Past {
+    root: PathBuf,
+    rev: String,
+    /// The revision's files; `None` where git cannot list them.
+    files: Option<Vec<String>>,
+    read: std::cell::OnceCell<(Option<Model>, Option<Settled>)>,
 }
 
-/// The name of every `input` a map document declares under `repo`. A
-/// document that does not parse declares what was read before the
-/// error.
-fn declared_inputs(text: &str) -> Vec<String> {
-    let mut parser = kdlith_parse::Parser::new(text);
-    let mut open: Vec<(String, usize)> = Vec::new();
-    let mut found = Vec::new();
-    while let Ok(Some(event)) = parser.next_event() {
-        match event.item {
-            kdlith_parse::Event::Node { name, .. } => open.push((name.into_owned(), 0)),
-            kdlith_parse::Event::Entry(entry) if entry.name.is_none() => {
-                let in_repo = matches!(open.as_slice(), [(root, _), (node, _)]
-                    if root == "repo" && node == "input");
-                if let Some((_, arguments)) = open.last_mut() {
-                    let first = *arguments == 0;
-                    *arguments += 1;
-                    if in_repo
-                        && first
-                        && let kdlith_parse::Value::String(name) = &entry.value
-                    {
-                        found.push(name.to_string());
-                    }
-                }
-            }
-            kdlith_parse::Event::End => {
-                open.pop();
-            }
-            _ => {}
+impl Past {
+    fn new(root: &Path, rev: &str) -> Self {
+        Self {
+            root: root.to_path_buf(),
+            rev: rev.to_owned(),
+            files: changelog_model::tree_files(root, rev).ok(),
+            read: std::cell::OnceCell::new(),
         }
     }
-    found
+
+    /// Whether a file at `name`, a directory of files, or a file the
+    /// pattern selects stood in the revision.
+    fn stood(&self, name: &str) -> bool {
+        let path = name.trim_end_matches('/');
+        if path.is_empty() || path == "." || path.starts_with('@') || path.contains(':') {
+            return false;
+        }
+        self.files.iter().flatten().any(|file| {
+            if path.contains('*') {
+                map_model::selects(path, file)
+            } else {
+                file == path
+                    || file
+                        .strip_prefix(path)
+                        .is_some_and(|rest| rest.starts_with('/'))
+            }
+        })
+    }
+
+    fn model(&self) -> Option<&Model> {
+        self.declared().0.as_ref()
+    }
+
+    fn settled(&self) -> Option<&Settled> {
+        self.declared().1.as_ref()
+    }
+
+    /// The map and configuration the revision held, read as the work
+    /// tree's are: its KDL documents written to a scratch root, where
+    /// `$relmap/` resolves as its sources manifest says.
+    fn declared(&self) -> &(Option<Model>, Option<Settled>) {
+        self.read.get_or_init(|| {
+            let kdl: Vec<String> = self
+                .files
+                .iter()
+                .flatten()
+                .filter(|file| file.ends_with(".kdl"))
+                .cloned()
+                .collect();
+            let Ok(blobs) = changelog_model::tree_blobs(&self.root, &self.rev, &kdl) else {
+                return (None, None);
+            };
+            let name: String = self
+                .rev
+                .chars()
+                .map(|c| if c.is_ascii_alphanumeric() { c } else { '-' })
+                .collect();
+            let scratch =
+                std::env::temp_dir().join(format!("relmap-past-{}-{name}", std::process::id()));
+            let written = blobs.iter().try_for_each(|(path, bytes)| {
+                let file = scratch.join(path);
+                if let Some(parent) = file.parent() {
+                    std::fs::create_dir_all(parent)?;
+                }
+                std::fs::write(file, bytes)
+            });
+            let read = match written.and_then(|()| scratch.canonicalize()) {
+                Ok(root) => (past_model(&root), past_settled(&root)),
+                Err(_) => (None, None),
+            };
+            let _ = std::fs::remove_dir_all(&scratch);
+            read
+        })
+    }
+}
+
+/// The model of the map at `root`, read without a word; `None` where it
+/// does not read.
+fn past_model(root: &Path) -> Option<Model> {
+    let mut set = DocumentSet::open(Family::Map, root.to_path_buf(), &[], Shown::default()).ok()?;
+    set.quiet = true;
+    set.read_map().ok().map(|(_, model, _)| model)
+}
+
+/// The changelog configuration at `root`, settled without a word.
+fn past_settled(root: &Path) -> Option<Settled> {
+    DocumentSet {
+        dir: root.join(Family::Changelog.dir()),
+        root: root.to_path_buf(),
+        entries: Vec::new(),
+        draft: None,
+        local: Vec::new(),
+        shown: Shown::default(),
+        quiet: true,
+    }
+    .settled()
+    .ok()
+}
+
+impl Declares for Past {
+    fn map(&self) -> Option<&dyn MapNames> {
+        Some(self)
+    }
+
+    fn category(&self, name: &str) -> bool {
+        self.settled()
+            .is_some_and(|settled| settled.category_names().contains(&name))
+    }
+
+    fn channel(&self, name: &str) -> bool {
+        self.settled()
+            .is_some_and(|settled| settled.channel_names().contains(&name))
+    }
+}
+
+/// A past revision's names: its map's lines and inputs, and, for a
+/// path, the files that stood there, whichever map claimed them.
+impl MapNames for Past {
+    fn line_channels(&self, line: &str) -> Option<Vec<&str>> {
+        line_channels(self.model()?, line)
+    }
+
+    fn line_holds(&self, line: &str, unit: &str) -> bool {
+        self.stood(unit)
+            && self
+                .model()
+                .is_some_and(|model| map_model::line_of(model, unit) == Some(line))
+    }
+
+    fn holds_unit(&self, path: &str) -> bool {
+        self.stood(path)
+    }
+
+    fn claims(&self, touch: &str) -> bool {
+        match touch.strip_prefix(map_model::INPUT_PREFIX) {
+            Some(input) => self
+                .model()
+                .is_some_and(|model| model.input(input).is_some()),
+            None => touch == map_model::REPOSITORY_UNIT || self.stood(touch),
+        }
+    }
+
+    fn required_compat(&self, line: &str) -> Option<&str> {
+        required_compat(self.model()?, line)
+    }
 }
 
 /// Every document of one family under a repository root.

@@ -1,0 +1,4 @@
+// Inputs declared outside map/, in a document the map imports.
+repo tern {
+    import "../design/inputs.kdl"
+}
