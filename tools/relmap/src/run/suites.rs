@@ -1409,6 +1409,10 @@ pub(super) fn evidence_tree(
         }),
     );
     tree.set("relmap", env!("CARGO_PKG_VERSION").into());
+    tree.set(
+        "repository",
+        world.root.to_string_lossy().into_owned().into(),
+    );
     tree.set("map_local", world.decls.map_local.clone().into());
     tree.set("revision", revision(world));
     let _ = tree.begin();

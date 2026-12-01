@@ -1,0 +1,52 @@
+// Three suites over the same cases whose engines take different times:
+// first 0.1 s, second 0.3 s, third 0.6 s. Planned in that order, the
+// longest last.
+repo demo {
+    action first kind=test tool=demo.sh {
+        on repo
+        inputs "cases/**"
+        run "sh" "tools/timed-engine.sh" "first" "0.1" "{cases}" {
+            ok 0
+            findings 1
+            parse demo.results
+        }
+    }
+    suite first action=demo.first {
+        root "cases"
+        discover static files "*.txt"
+        select case
+        whole allow
+    }
+
+    action second kind=test tool=demo.sh {
+        on repo
+        inputs "cases/**"
+        run "sh" "tools/timed-engine.sh" "second" "0.3" "{cases}" {
+            ok 0
+            findings 1
+            parse demo.results
+        }
+    }
+    suite second action=demo.second {
+        root "cases"
+        discover static files "*.txt"
+        select case
+        whole allow
+    }
+
+    action third kind=test tool=demo.sh {
+        on repo
+        inputs "cases/**"
+        run "sh" "tools/timed-engine.sh" "third" "0.6" "{cases}" {
+            ok 0
+            findings 1
+            parse demo.results
+        }
+    }
+    suite third action=demo.third {
+        root "cases"
+        discover static files "*.txt"
+        select case
+        whole allow
+    }
+}

@@ -333,6 +333,108 @@ case suite-env-counted-lock-shapes-refused kind=relmap {
     stderr "demo.second claims exclusive with a count"
 }
 
+// ---- the longest ready batches first ------------------------------------
+//
+// Three suites over the same cases take 0.1 s, 0.3 s and 0.6 s and are
+// planned in that order. One tool at a time, a run with no history
+// starts them in plan order; once a finished green run of this
+// repository did the same work, the longest starts first. Runs are kept
+// under the case's own home, so each case starts with none.
+case suite-env-longest-first-without-history-keeps-plan-order kind=relmap {
+    step "stub" "cp" "variants/timed.kdl" "map/env.kdl"
+    run "test" "--json" "--only" "demo.first" "--only" "demo.second" "--only" "demo.third" \
+            "--max-tools" "1"
+    exit 0
+    errors
+    file-holds "order.log" "start first\nend first\nstart second\nend second\nstart third\nend third"
+    stdout #""expected":null"#
+}
+
+case suite-env-longest-first-from-a-green-run kind=relmap {
+    step "stub" "cp" "variants/timed.kdl" "map/env.kdl"
+    step "relmap" "test" "--only" "demo.first" "--only" "demo.second" "--only" "demo.third" \
+            "--max-tools" "3"
+    step "stub" "rm" "order.log"
+    run "test" "--json" "--only" "demo.first" "--only" "demo.second" "--only" "demo.third" \
+            "--max-tools" "1"
+    exit 0
+    errors
+    file-holds "order.log" "start third\nend third\nstart second\nend second\nstart first\nend first"
+    stdout #""expect_key":"sha256:"#
+    stdout #""expected":{"seconds":"#
+    stdout-lacks #""expected":null"#
+}
+
+// The same suites handed another set of cases are other work: what the
+// earlier run measured is not theirs.
+case suite-env-longest-first-ignores-another-case-set kind=relmap {
+    step "stub" "cp" "variants/timed.kdl" "map/env.kdl"
+    step "relmap" "test" "--only" "demo.first" "--only" "demo.second" "--only" "demo.third" \
+            "--max-tools" "3"
+    step "stub" "rm" "order.log"
+    step "stub" "write" "cases/four.txt" "four"
+    run "test" "--json" "--only" "demo.first" "--only" "demo.second" "--only" "demo.third" \
+            "--max-tools" "1"
+    exit 0
+    errors
+    file-holds "order.log" "start first\nend first\nstart second\nend second\nstart third\nend third"
+    stdout-lacks #""expected":{"#
+}
+
+// A run that failed is no measure of the work.
+case suite-env-longest-first-ignores-a-failed-run kind=relmap {
+    step "stub" "cp" "variants/timed.kdl" "map/env.kdl"
+    step "stub" "write" "failing" "one.txt"
+    try "relmap" "test" "--only" "demo.first" "--only" "demo.second" "--only" "demo.third" \
+            "--max-tools" "3"
+    step "stub" "rm" "failing"
+    step "stub" "rm" "order.log"
+    run "test" "--json" "--only" "demo.first" "--only" "demo.second" "--only" "demo.third" \
+            "--max-tools" "1"
+    exit 0
+    errors
+    file-holds "order.log" "start first\nend first\nstart second\nend second\nstart third\nend third"
+    stdout-lacks #""expected":{"#
+}
+
+// Nor is one that was interrupted.
+case suite-env-longest-first-ignores-an-interrupted-run kind=relmap {
+    step "stub" "cp" "variants/timed.kdl" "map/env.kdl"
+    step "sh" "tools/interrupted.sh"
+    step "stub" "rm" "order.log"
+    run "test" "--json" "--only" "demo.first" "--only" "demo.second" "--only" "demo.third" \
+            "--max-tools" "1"
+    exit 0
+    errors
+    file-holds "order.log" "start first\nend first\nstart second\nend second\nstart third\nend third"
+    file-holds "interrupted.exit" "interrupted exit 3"
+    stdout-lacks #""expected":{"#
+}
+
+// The plan shows each batch's expectation and the run it is from, or
+// that there is none.
+case suite-env-longest-first-plan kind=relmap {
+    step "stub" "cp" "variants/timed.kdl" "map/env.kdl"
+    step "relmap" "test" "--only" "demo.third"
+    step "stub" "rm" "order.log"
+    run "plan" "test" "--only" "demo.first" "--only" "demo.third"
+    exit 0
+    errors
+    stdout "expected none: no finished green run did the same work"
+    stdout "s, as run 2"
+    no-file "order.log"
+}
+
+case suite-env-longest-first-plan-json kind=relmap {
+    step "stub" "cp" "variants/timed.kdl" "map/env.kdl"
+    step "relmap" "test" "--only" "demo.third"
+    run "plan" "test" "--json" "--only" "demo.first" "--only" "demo.third"
+    exit 0
+    errors
+    stdout #""expected":null"#
+    stdout #""expected":{"seconds":0.6"#
+}
+
 // A memory claim needs its size and a lock its key.
 case suite-env-claim-without-value-refused kind=relmap {
     step "stub" "cp" "variants/claim-unvalued.kdl" "map/env.kdl"

@@ -9,6 +9,7 @@ mod commits;
 mod committed;
 mod discover;
 mod exec;
+mod expected;
 mod guard;
 mod plan;
 mod prerequisites;
@@ -893,6 +894,8 @@ fn files_task(
         said: Default::default(),
         acceptances: Vec::new(),
         alone: None,
+        expect_key: None,
+        expected: None,
     };
     (record, findings)
 }
@@ -1002,6 +1005,13 @@ fn execute_planned_to(
 ) -> Exit {
     let index = world.index();
     let mut plan = run_model::plan::plan(&world.decls, &index, planned);
+    // The longest ready batches start first, as earlier runs of the same
+    // work measured them.
+    let parent = match &options.evidence {
+        Some(tree) => tree.root().parent().map(std::path::Path::to_path_buf),
+        None => run_exec::evidence::default_parent(&options.env),
+    };
+    expected::expect(&mut plan.tasks, parent.as_deref(), &world.root);
     if options.prelude_only {
         // `--only` named built-in tasks alone: they are the run.
         plan.tasks.clear();

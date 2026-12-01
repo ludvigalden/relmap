@@ -12,6 +12,7 @@ pub mod committed;
 pub mod convert;
 mod declared;
 pub mod expand;
+pub mod expect;
 pub mod fix;
 pub mod gate;
 pub mod gitfiles;

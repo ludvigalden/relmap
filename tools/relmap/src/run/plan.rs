@@ -181,6 +181,14 @@ fn task_record(decls: &run_model::model::Decls, task: &Task) -> serde_json::Valu
         for (key, value) in super::batching::plan_members(batch) {
             object.insert(key.to_owned(), value);
         }
+        if let Some(key) = run_model::expect::key(task) {
+            object.insert("expect_key".to_owned(), key.into());
+        }
+        object.insert(
+            "expected".to_owned(),
+            serde_json::from_str(&run_model::expect::json(task.expected.as_ref()))
+                .unwrap_or_default(),
+        );
     }
     // Only a task that places work tests says how.
     if task.work.is_some()
@@ -429,6 +437,17 @@ fn table(
             for line in super::batching::plan_lines(batch) {
                 let _ = writeln!(out, "{line}");
             }
+            let _ = match &task.expected {
+                Some(expected) => writeln!(
+                    out,
+                    "  expected {:.1}s, as run {} measured the same work",
+                    expected.seconds, expected.run
+                ),
+                None => writeln!(
+                    out,
+                    "  expected none: no finished green run did the same work"
+                ),
+            };
         }
         work_lines(task, out);
     }
@@ -611,6 +630,10 @@ pub(crate) fn plan(flags: &RunFlags, request: Request, batch: Option<u32>, expla
         }
         plan = run_model::plan::plan(&world.decls, &index, &planned);
         probed(&world.decls, &planned, &unavailable, caller, &mut plan);
+    }
+    if request.verb == super::Verb::Test {
+        let parent = super::batching::evidence_parent(&request.suites, &options);
+        super::expected::expect(&mut plan.tasks, parent.as_deref(), &world.root);
     }
     if options.prelude_only {
         plan.tasks.clear();

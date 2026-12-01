@@ -124,6 +124,9 @@ struct Pass<'a, 'c> {
     /// When each task that was started ran, in the order they ended; a
     /// task started again after its gate failed has one per run.
     windows: Vec<Window>,
+    /// Each task's place in the queue: the longest expected first, plan
+    /// order for the rest and for ties.
+    rank: Vec<usize>,
 }
 
 /// From when to when one task ran, measured from the pass's start in
@@ -288,7 +291,7 @@ impl Pass<'_, '_> {
                     }
                 }
                 self.started[at] = true;
-                Self::enqueue(queue, at);
+                self.enqueue(queue, at);
             }
             if !moved {
                 break;
@@ -352,7 +355,11 @@ impl Pass<'_, '_> {
             .clamp(1, self.cx.options.max_tools.max(1))
     }
 
-    fn fits(&self, at: usize, earlier: &[usize], running: &BTreeMap<usize, Live>) -> bool {
+    /// Whether the task may start now. What waits ahead of it is judged
+    /// by plan order, whatever the queue's: a solo task or a writer the
+    /// plan puts first holds it back.
+    fn fits(&self, at: usize, queue: &[usize], running: &BTreeMap<usize, Live>) -> bool {
+        let earlier: Vec<usize> = queue.iter().copied().filter(|other| *other < at).collect();
         let task = &self.tasks[at];
         let used: u32 = running.values().map(|live| live.weight).sum();
         let solo = self.solo(at);
@@ -483,8 +490,9 @@ impl Pass<'_, '_> {
         live
     }
 
-    fn enqueue(queue: &mut Vec<usize>, at: usize) {
-        if let Err(place) = queue.binary_search(&at) {
+    fn enqueue(&self, queue: &mut Vec<usize>, at: usize) {
+        if let Err(place) = queue.binary_search_by_key(&self.rank[at], |queued| self.rank[*queued])
+        {
             queue.insert(place, at);
         }
     }
@@ -504,7 +512,7 @@ impl Pass<'_, '_> {
             // Its gate failed while it ran. What the gate leaves of it
             // runs again; the gate's verdict is known now.
             if self.admit(at) {
-                Self::enqueue(queue, at);
+                self.enqueue(queue, at);
             }
             return;
         }
@@ -530,7 +538,7 @@ impl Pass<'_, '_> {
                 // It ran ahead of its gate: what it found is discarded.
                 self.done[other] = None;
                 if self.admit(other) {
-                    Self::enqueue(queue, other);
+                    self.enqueue(queue, other);
                 }
             }
         }
@@ -553,7 +561,7 @@ impl Pass<'_, '_> {
                         // admitted.
                         if self.tasks[at].speculative && !self.admit(at) {
                             queue.remove(at_queue);
-                        } else if self.fits(at, &queue[..at_queue], &running) {
+                        } else if self.fits(at, &queue, &running) {
                             queue.remove(at_queue);
                             let live = self.start(scope, at, &report);
                             if live.memory.is_some()
@@ -614,7 +622,9 @@ pub(crate) fn run_pass(cx: &Cx<'_>, tasks: Vec<Task>) -> PassOutput {
         memory_base: None,
         origin: Instant::now(),
         windows: Vec::new(),
+        rank: Vec::new(),
     };
+    pass.rank = run_model::expect::ranks(&pass.tasks);
     let positions = |ids: &[String]| -> Vec<usize> {
         ids.iter()
             .filter_map(|id| pass.by_id.get(id).copied())

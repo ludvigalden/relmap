@@ -999,6 +999,8 @@ pub(crate) fn task(
         said: Default::default(),
         acceptances: Vec::new(),
         alone: None,
+        expect_key: None,
+        expected: None,
     };
     Some((record, findings))
 }
