@@ -1,0 +1,72 @@
+// Version sequences. A line is the set of components that share one
+// version; a component in no line has a line of its own. Each line names
+// the channels (declared in the changelog configuration,
+// changelog/config.kdl) it releases on.
+// A line's first release takes its declared initial version, and no bump
+// kind applies to it. A line that declares none starts at 0.1.0. Every
+// line here adopted the changelog with an existing version, so each
+// declares it.
+repo tern {
+    // Workspace-shared: the Cargo workspace version, the npm wrapper, and
+    // its carriers move together, because the carriers hold the binary.
+    line tern {
+        components "tools/tern" "pkg/rs/*" "pkg/es/cli" "pkg/es/carrier-*"
+        version-file "Cargo.toml" toml="workspace.package.version"
+        version-file "pkg/es/cli/package.json" json="/version"
+        version-file "pkg/es/carrier-*/package.json" json="/version"
+        // A property list's top-level key, and a key of a dictionary
+        // in it. The bundle version cannot carry a prerelease, so it
+        // holds the core of 0.4.0-rc.2.
+        version-file "tools/tern/apple/Info.plist" plist="CFBundleShortVersionString" spell=core
+        version-file "tools/tern/apple/Info.plist" plist="TernRelease/Version"
+        // Assignment files: an xcconfig and a Java properties file.
+        version-file "tools/tern/apple/Version.xcconfig" assign="MARKETING_VERSION" spell=core
+        version-file "tools/tern/gradle.properties" assign="version"
+        // Block-style YAML, read as YAML: an XcodeGen spec's setting.
+        version-file "tools/tern/apple/project.yml" yaml="/settings/base/MARKETING_VERSION" spell=core
+        initial-version "0.3.0"
+        tag "tern-v{version}"
+        channels stable rc preview
+    }
+    // Independent with a compatibility map: every release must declare
+    // the tern range it supports.
+    line es-runtime {
+        components "pkg/es/runtime"
+        version-file "pkg/es/runtime/package.json" json="/version"
+        // The first record is the beta 1.2.0-beta.1: a prerelease of the
+        // initial version on the beta channel.
+        initial-version "1.2.0"
+        tag "runtime-v{version}"
+        channels stable beta
+        compat with=tern required=#true
+    }
+    line api {
+        components "services/api"
+        initial-version "2.7.0"
+        tag "api-v{version}"
+        channels stable rc
+    }
+    line notify {
+        components "services/notify"
+        initial-version "1.0.0"
+        tag "notify-v{version}"
+        channels stable rc
+    }
+    // Content-gated: release.toml carries the version the site deploys.
+    line site-docs {
+        components "content/docs"
+        version-file "content/docs/release.toml" toml="version"
+        initial-version "1.5.0"
+        tag "docs-v{version}"
+        channels stable
+    }
+    // The Go toolchain resolves a root module's versions
+    // from bare vX.Y.Z tags, so this line owns them and tern's tags are
+    // prefixed.
+    line go-sdk {
+        components "."
+        initial-version "0.9.0"
+        tag "v{version}"
+        channels stable
+    }
+}

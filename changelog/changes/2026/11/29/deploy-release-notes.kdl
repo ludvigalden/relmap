@@ -1,0 +1,14 @@
+change deploy-release-notes {
+    summary "Hand the release notes of the deployed version to the deploy forms"
+    category added
+    impact public
+    touches "context" "pkg/rs/run-model" "tools/relmap"
+    commit "b3b41a2debe9e1d71dfa00d1dc5397a46851097d"
+    detail """
+        The deploy input holds the notes of the release being deployed, as the \
+        changelog renders them, structured and as markdown and plain text; \
+        RELMAP_DEPLOY_NOTES and RELMAP_DEPLOY_NOTES_TEXT name files holding the two \
+        forms, also as the placeholders {deploy.notes} and {deploy.notes-text}, and \
+        the vars file carries the text.
+        """
+}

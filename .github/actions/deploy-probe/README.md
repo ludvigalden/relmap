@@ -92,14 +92,15 @@ answers for another environment, and when the tags cannot be fetched.
 | `now`               |                              | the time relmap probes at (RFC 3339), for tests                 |
 | `working-directory` | `.`                          | the repository root holding `map/`                              |
 
-| Output     | What it holds                                                          |
-| ---------- | ---------------------------------------------------------------------- |
-| `live`     | the path of `live-<environment>.json` (`relmap.deploy-probe/1.0`)      |
-| `out`      | the directory to upload as the environment's artifact                  |
-| `prepared` | the directory of the saved plans; empty when none were saved           |
-| `complete` | `true` when every deployment is live at its target build without drift |
-| `missing`  | a JSON array of the ids not live at their target build                 |
-| `drifted`  | a JSON array of the ids whose drift form found drift                   |
+| Output     | What it holds                                                                                                           |
+| ---------- | ----------------------------------------------------------------------------------------------------------------------- |
+| `live`     | the path of `live-<environment>.json` (`relmap.deploy-probe/1.0`)                                                       |
+| `out`      | the directory to upload as the environment's artifact                                                                   |
+| `prepared` | the directory of the saved plans; empty when none were saved                                                            |
+| `complete` | `true` when every deployment is live at its target build without drift                                                  |
+| `missing`  | a JSON array of the ids not live at their target build                                                                  |
+| `drifted`  | a JSON array of the ids whose drift form found drift                                                                    |
+| `pending`  | a JSON array of the ids handed their target build and waiting (the probe answered `pending`); each is also in `missing` |
 
 The job's cloud identity is the caller's: the read-only one of the
 `<environment>-observe` GitHub environment, through the clouds' own

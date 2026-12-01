@@ -1,0 +1,8 @@
+name: App
+options:
+  bundleIdPrefix: com.example
+targets:
+  App:
+    type: application
+    platform: iOS
+    sources: [.]

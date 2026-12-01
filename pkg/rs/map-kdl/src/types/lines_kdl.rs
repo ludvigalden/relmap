@@ -2,7 +2,7 @@
 
 //! Logical types contributed by `lines.kdl`.
 
-use kdlith_engine::{object_type, reference_type, string_type};
+use kdlith_engine::{enum_type, object_type, reference_type, string_type};
 
 use super::{Name, Template};
 
@@ -28,6 +28,14 @@ impl Line {
     pub const DOMAIN: &str = "lines";
 }
 
+enum_type! {
+    exhaustive;
+    pub enum VersionSpelling {
+        "full" => Full,
+        "core" => Core,
+    }
+}
+
 object_type! {
     exhaustive;
     pub struct VersionFile {
@@ -35,6 +43,9 @@ object_type! {
         "toml" => toml: ::core::option::Option<String>,
         "json" => json: ::core::option::Option<String>,
         "yaml" => yaml: ::core::option::Option<String>,
+        "plist" => plist: ::core::option::Option<String>,
+        "assign" => assign: ::core::option::Option<String>,
+        "spell" => spell: VersionSpelling,
     }
 }
 
@@ -57,6 +68,7 @@ reference_type! {
 pub(crate) const TYPES: &[::kdlith_engine::TypeShape] = &[
     <SemVer as ::kdlith_engine::Shaped>::SHAPE,
     <Line as ::kdlith_engine::Shaped>::SHAPE,
+    <VersionSpelling as ::kdlith_engine::Shaped>::SHAPE,
     <VersionFile as ::kdlith_engine::Shaped>::SHAPE,
     <Compat as ::kdlith_engine::Shaped>::SHAPE,
     <LineRef as ::kdlith_engine::Shaped>::SHAPE,

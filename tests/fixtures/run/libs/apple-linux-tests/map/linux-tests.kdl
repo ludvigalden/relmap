@@ -1,0 +1,12 @@
+// The tests a Linux host runs, passing, in place of the package's: what
+// a Linux run has a verdict of while the app's tests wait for a Mac.
+repo sample {
+    disable swift.swift-test
+    action linux-tests kind=test {
+        on repo
+        run "sh" "-c" #"printf '%s\n' '<testsuite name="Kit" tests="1"><testcase classname="Kit" name="greets"/></testsuite>'"# {
+            ok 0
+            parse core.junit
+        }
+    }
+}

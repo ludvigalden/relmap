@@ -1,0 +1,67 @@
+defaults kind=relmap fixture="run/base"
+
+// ---- run: actions bound to a platform ----
+// On linux, the action bound to macos is an other-platform skip, which
+// withholds the verdict: the run says the macos half is undone.
+case run-platform-other-withholds {
+    layer "run/platform"
+    env "RELMAP_PLATFORM" "linux"
+    run "check" "src"
+    exit 3
+    errors "RELMAP-EXE093"
+    stderr "other-platform: its tasks run on macos only, and this run is for linux"
+    stderr "withheld (other-platform)"
+}
+
+// --allow-skip other-platform lists the skip and lets the verdict stand:
+// the linux half's own verdict.
+case run-platform-other-allowed {
+    layer "run/platform"
+    env "RELMAP_PLATFORM" "linux"
+    run "check" "src" "--allow-skip" "other-platform"
+    exit 0
+    stderr "other-platform: its tasks run on macos only"
+    stderr "complete; exit 0"
+}
+
+// On macos both actions run.
+case run-platform-own-runs {
+    layer "run/platform"
+    env "RELMAP_PLATFORM" "macos"
+    run "check" "src" "--json"
+    exit 0
+    stdout "\"id\":\"demo.mac-only@.\",\"action\":\"demo.mac-only\",\"form\":\"check\",\"status\":\"clean\""
+    stdout "\"id\":\"demo.anywhere@.\",\"action\":\"demo.anywhere\",\"form\":\"check\",\"status\":\"clean\""
+}
+
+// --platform on a run verb runs only the actions bound to it; the
+// unbound one is listed as unbound and does not withhold.
+case run-platform-only-bound {
+    layer "run/platform"
+    env "RELMAP_PLATFORM" "macos"
+    run "check" "src" "--platform" "macos" "--json"
+    exit 0
+    stdout "\"id\":\"demo.mac-only@.\",\"action\":\"demo.mac-only\",\"form\":\"check\",\"status\":\"clean\""
+    stdout "\"reason\":\"unbound\""
+}
+
+// A run verb cannot run another platform's actions.
+case run-platform-not-host {
+    layer "run/platform"
+    env "RELMAP_PLATFORM" "linux"
+    run "check" "src" "--platform" "macos"
+    exit 2
+    errors "RELMAP-REQ039"
+}
+
+// plan plans for another platform: from linux, the task a macos host
+// would run, its tool unresolved; a plan with no task says no macos host
+// is needed.
+case run-platform-plan-other {
+    layer "run/platform"
+    env "RELMAP_PLATFORM" "linux"
+    run "plan" "check" "src" "--platform" "macos" "--json"
+    exit 0
+    stdout "\"id\":\"demo.mac-only@.\""
+    stdout "\"type\":\"plan\",\"verb\":\"check\",\"tasks\":1"
+}

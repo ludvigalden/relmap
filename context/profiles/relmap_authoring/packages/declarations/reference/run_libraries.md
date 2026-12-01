@@ -32,7 +32,7 @@ is still formatted, save in dotnet, whose `dotnet format` builds the
 project. The libraries with fixers or generators order them
 `fix-order generate lint format`, core `fix-order lint format`; build,
 bun, ctxmod, docs, git, github, interactive, jvm, relmap, security,
-utilities and webprobe declare neither a gate nor an order, and cloud, containers,
+utilities and webprobe declare neither a gate nor an order, and apple, cloud, containers,
 kubernetes, services, sql and terraform an order alone.
 
 A tool that reads credentials names them (`secret-name`) and the login
@@ -680,6 +680,80 @@ by its `Package.swift` (`swift-package`).
 | -------------------- | ------ | --------------------- | ------- | ------ | -------------------------------------- |
 | `swift.swift-test`   | test   | `swift-package` units | on      | -      | the xUnit report, read as JUnit        |
 | `swift.swift-format` | format | `swift-source`        | off     | -      | `swift format lint --strict`; fix form |
+
+## apple
+
+`apple/tools.kdl` imports the swift library, so a map that imports it
+has the Swift package actions in effect too; one that also imports
+`swift/tools.kdl` writes `repeated=coalesce` on the later import. The
+profile classes what an app holds beside its Swift sources: Xcode
+projects, workspaces and shared schemes (`xcode-project`), an XcodeGen
+`project.yml` whose head reads as a spec (`xcodegen-spec`), Tuist's
+manifests (`tuist-manifest`, over `swift-source`), property lists
+(`apple-plist`, `.stringsdict` too), `apple-entitlements`,
+`privacy-manifest`, `asset-catalog` (each `Contents.json` of an
+`.xcassets`, over `json-config`; the images beside them binary for
+git), `string-catalog`, `strings-file`, `xcconfig`, `interface-file`
+(storyboards and xibs), `test-plan`, `fastlane-config` and
+`.xcode-version`.
+
+No marker selects an app: an `.xcodeproj` is a directory, and a marker
+names a file. A map names each app as a unit of the kind `ios-app`,
+`watchos-app`, `macos-app` or `app-extension` (built by its app's
+scheme), at the directory its project lies in, with its bundle
+identifier as `id` where that is to be its public identity:
+
+```kdl
+unit "apps/ios" {
+    component kind=ios-app
+    id "com.example.app"
+}
+```
+
+The ignore set `artifacts` ignores archives, `.ipa` files, symbols,
+result bundles and fastlane's reports; `xcodegen-project` and
+`tuist-project`, off by default, ignore the projects those tools
+generate where the repository keeps only the spec.
+
+What runs where: SwiftLint, the property list, String Catalog and asset
+catalog checks and XcodeGen run on Linux and macOS. Every xcodebuild
+action is `platform macos`: on Linux its tasks are the prominent skip
+`other-platform`, which withholds the verdict unless `--allow-skip
+other-platform` asks for the Linux half's own, and `relmap plan test
+--platform macos` lists what a Mac would run. Compiling an app's
+targets needs macOS: SwiftUI, UIKit and WatchKit need the Darwin SDK,
+which Xcode's licence keeps on Apple hardware.
+
+Tools: `apple.xcode` (xcodebuild and xcrun from the host alone, pinned
+by `.xcode-version`, hint `xcodes install`; a runner with several
+Xcodes selects one with `DEVELOPER_DIR`), `apple.swiftlint` (0.65.1,
+pinned by `swiftlint_version` in `.swiftlint.yml`; SwiftLint's artifact
+bundle for Linux and macOS, checked against the checksum SwiftLint's
+`Package.swift` publishes at the release's tag; on Linux it loads
+SourceKit from the `swift.swift` toolchain through
+`LINUX_SOURCEKIT_LIB_PATH`), `apple.xcodegen` (2.49.0, the macOS
+release; on Linux the host's), `apple.xcbeautify` (3.2.1, macOS and
+Linux x64) and `apple.python3` (the host's, for the file checks). The
+providers `apple.simulator` (an installed simulator runtime) and
+`apple.device` (what `xcrun devicectl list devices` reaches) are
+`platform macos`, for suites whose cases require one; a repository that
+needs a given runtime or device declares a probe of its own.
+
+| Action                       | Kind     | Selects                                                      | Default | Labels    | Notes                                                                                                                                                                                                                                                                                                                 |
+| ---------------------------- | -------- | ------------------------------------------------------------ | ------- | --------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `apple.swiftlint-lint`       | lint     | `swift-source`, not generated, one task per `.swiftlint.yml` | on      | -         | Linux and macOS; `.swiftlint.yml` required; `swiftlint lint --reporter json --force-exclude` from its directory; exit 2 for an error, warnings at `warn`; needs `swift.swift` for SourceKit; the `analyze` rules (an xcodebuild log) are not run; fix form `--fix`                                                    |
+| `apple.plist-check`          | lint     | `apple-plist`, `apple-entitlements`, `privacy-manifest`      | on      | -         | Linux and macOS; each parses as a property list, XML or binary (a finding at the line the parser stopped at), and holds a dictionary; old-style text plists are not read                                                                                                                                              |
+| `apple.string-catalog-check` | lint     | `string-catalog`                                             | on      | -         | Linux and macOS; valid JSON; each key to translate has a translated value in every language the catalog holds beside its source language (variations included), none `new` or empty; a stale key or translation is an error, `needs_review` a warning; a catalog is as current as the last Mac build                  |
+| `apple.asset-catalog-check`  | lint     | `asset-catalog`                                              | on      | -         | Linux and macOS; each `Contents.json` parses and names files beside it; an iOS or watchOS app icon has a 1024x1024 image without alpha; compiling a catalog (actool) is the Mac's                                                                                                                                     |
+| `apple.xcodegen-generate`    | generate | `xcodegen-spec`, one task per `project.yml`                  | off     | -         | the project beside each spec (`NAME.xcodeproj`); on Linux XcodeGen is the host's, built from source, and generating there is unverified                                                                                                                                                                               |
+| `apple.xcodebuild-build`     | build    | `ios-app`, `watchos-app`, `macos-app` units                  | on      | -         | macOS only; options `scheme`, `destination`, `configuration`; without `scheme` the first `xcodebuild -list` names; unsigned (`CODE_SIGNING_ALLOWED=NO`); the compiler's errors and warnings are its findings                                                                                                          |
+| `apple.xcodebuild-test`      | test     | `ios-app`, `watchos-app`, `macos-app` units                  | on      | -         | macOS only; options `scheme`, `destination`, `filter` (`-only-testing:`); without `destination` the first simulator `-showdestinations` offers (unsigned), else this Mac; the log read as JUnit through xcbeautify, the compiler's errors beside the failed cases                                                     |
+| `apple.xcodebuild-archive`   | build    | `ios-app`, `watchos-app`, `macos-app` units                  | on      | `release` | macOS only; network; `.build/xcode/App.xcarchive` in the app's directory, by automatic signing with `-allowProvisioningUpdates`; with the App Store Connect API key (`APP_STORE_CONNECT_API_KEY`, an optional secret as a file) and the identifiers `APP_STORE_CONNECT_API_KEY_ID` and `_ISSUER_ID` (the map's `env`) |
+| `apple.xcodebuild-export`    | build    | `ios-app`, `watchos-app`, `macos-app` units                  | on      | `release` | macOS only; network; needs `apple.xcodebuild-archive`; `.build/xcode/export/` by the app's `ExportOptions.plist`, else for App Store Connect; signed as the archive is                                                                                                                                                |
+| `apple.xcode-run`            | run      | the repository                                               | on      | -         | macOS only; `relmap run apple.xcode-run -- ARGS` runs xcodebuild                                                                                                                                                                                                                                                      |
+| `apple.swiftlint-run`        | run      | the repository                                               | on      | -         | `relmap run apple.swiftlint-run -- ARGS`, with SourceKit as for the lint                                                                                                                                                                                                                                              |
+| `apple.xcodegen-run`         | run      | the repository                                               | on      | -         | `relmap run apple.xcodegen-run -- ARGS`                                                                                                                                                                                                                                                                               |
+| `apple.xcbeautify-run`       | run      | the repository                                               | on      | -         | `relmap run apple.xcbeautify-run -- ARGS`                                                                                                                                                                                                                                                                             |
 
 ## github
 

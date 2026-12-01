@@ -1,0 +1,184 @@
+defaults kind=relmap fixture="tern" {
+    layer "valid/deploy"
+}
+
+// ---- pending -----------------------------------------------------------
+// staging's worker has 3.0.0 handed over and pending: it waits, and
+// production's promotion waits for it to go live rather than for a soak
+// counted from when it was handed over.
+case deploy-plan-pending {
+    overlay "sealed-releases"
+    layer "contract/deploy" at="expected/contract"
+    in-history
+    remote-tags "fixtures/deploy-tags.txt"
+    step "sh" "fixtures/cloud/seed-plan"
+    step "sh" "fixtures/cloud/fake-tf" "pend" "worker/staging"
+    run "deploy" "plan" "--branch" "main" "--now" "2026-11-22T12:00:00Z"
+    exit 0
+    errors
+    stdout "deployment api-bundle@api-worker/staging waiting version 3.0.0 reason probe-pending\n"
+    stdout "deployment api-bundle@api-worker/production waiting version 3.0.0 direction forward reason promotion waits-on [api-bundle@api-worker/staging]\n"
+}
+
+// The pending answer contract: apply does not apply the pending target
+// again, and says it is pending; the run is not complete and exits 0.
+case deploy-apply-pending-held {
+    overlay "sealed-releases"
+    layer "contract/deploy" at="expected/contract"
+    in-history
+    remote-tags "fixtures/deploy-tags.txt"
+    step "sh" "fixtures/cloud/seed-plan"
+    env "FAKE_CLOUD_ANSWER" "expected/contract/answer-pending.json"
+    step "sh" "fixtures/cloud/relmap-into" "fixtures/plan.json" "deploy" "plan" "--branch" "main" "--env" "staging" "--now" "2026-11-22T12:00:00Z" "--json"
+    run "deploy" "apply" "--plan" "fixtures/plan.json" "--env" "staging" "--now" "2026-11-22T12:03:10Z"
+    exit 0
+    errors
+    stdout "deployment api-bundle@api-worker/staging pending version 3.0.0\n"
+    stdout "deployment api-image@api-run/staging deployed version 3.0.0\n"
+    stdout "complete=false"
+    file-lacks "fixtures/cloud/state/calls" "worker/staging deploy"
+}
+
+// An apply the target answers pending after: handed over, outcome
+// pending with probe-pending, not unverified; exit 0.
+case deploy-apply-hands-over {
+    overlay "sealed-releases"
+    layer "contract/deploy" at="expected/contract"
+    in-history
+    remote-tags "fixtures/deploy-tags.txt"
+    step "sh" "fixtures/cloud/fake-tf" "seed" "run/staging" "3.0.0" "blake3:aa4d609a9b24c7e5b915b4b83d53d15ea2d9f32a0c669c4bf8f74783ebad35c2" "2026-11-22T09:00:00Z" "42" "tern-api-staging"
+    step "sh" "fixtures/cloud/fake-tf" "seed" "worker/staging" "2.7.0" "blake3:5ccee6ca2564d2f36493e4c2075983fe9fb5fb52ad47cc53d208db97f910c9cf" "2026-11-20T09:14:00Z" "6" "tern-api-staging"
+    step "sh" "fixtures/cloud/relmap-into" "fixtures/plan.json" "deploy" "plan" "--branch" "main" "--env" "staging" "--now" "2026-11-22T12:00:00Z" "--json"
+    env "FAKE_CLOUD_PENDING" "1"
+    run "deploy" "apply" "--plan" "fixtures/plan.json" "--env" "staging" "--now" "2026-11-22T12:03:10Z" "--json"
+    exit 0
+    errors
+    stdout "\"outcome\": \"pending\""
+    stdout "\"reason\": \"probe-pending\""
+    stdout "\"state\": \"pending\""
+    stdout "\"complete\": false"
+    file-holds "fixtures/cloud/state/calls" "worker/staging deploy"
+}
+
+// A review service's status mapped to pending by the probe's json
+// parser, its stamp read from the build's tags.
+case deploy-probe-pending-mapped {
+    overlay "sealed-releases"
+    layer "valid/deploy-pending"
+    layer "contract/deploy" at="expected/contract"
+    in-history
+    remote-tags "fixtures/deploy-tags.txt"
+    env "FAKE_CLOUD_ANSWER" "fixtures/cloud/in-review.json"
+    run "deploy" "probe" "--env" "staging" "--now" "2026-11-22T11:58:02Z" "--json"
+    exit 0
+    errors
+    stdout "\"state\": \"pending\""
+    stdout "\"since\": \"2026-11-22T11:40:00Z\""
+    stdout "\"detail\": \"WAITING_FOR_REVIEW\""
+}
+
+// A pending answer that names no version or build: DEP001, exit 3.
+case deploy-probe-pending-unstamped {
+    overlay "sealed-releases"
+    layer "contract/deploy" at="expected/contract"
+    in-history
+    remote-tags "fixtures/deploy-tags.txt"
+    env "FAKE_CLOUD_ANSWER" "fixtures/cloud/pending-unstamped.json"
+    run "deploy" "probe" "--env" "staging" "--now" "2026-11-22T11:58:02Z"
+    exit 3
+    errors "RELMAP-DEP001"
+    stderr "api-bundle@api-worker/staging: the probe answered pending without its version and build"
+}
+
+// 3.1.0 pending in staging, 3.2.0 published since: the stack, which
+// takes every release in turn, waits for 3.1.0 to go live; the worker,
+// which moves to the newest, replaces the pending 3.1.0 with 3.2.0.
+case deploy-steps-pending {
+    overlay "sealed-releases"
+    layer "valid/deploy-steps"
+    layer "contract/deploy" at="expected/contract"
+    in-history
+    remote-tags "fixtures/deploy-tags-steps.txt"
+    step "sh" "fixtures/cloud/fake-tf" "seed" "run/staging" "3.1.0" "blake3:39a37792716f15bb58977642b7a391a9493b44078432fe0628cadf6abcee0412" "2026-11-22T09:14:00Z" "41" "tern-api-staging"
+    step "sh" "fixtures/cloud/fake-tf" "pend" "run/staging"
+    step "sh" "fixtures/cloud/fake-tf" "seed" "worker/staging" "3.1.0" "blake3:39a37792716f15bb58977642b7a391a9493b44078432fe0628cadf6abcee0412" "2026-11-22T09:15:00Z" "7" "tern-api-staging"
+    step "sh" "fixtures/cloud/fake-tf" "pend" "worker/staging"
+    run "deploy" "plan" "--branch" "main" "--env" "staging" "--now" "2026-11-22T12:00:00Z"
+    exit 0
+    errors
+    stdout "deployment api-image@api-run/staging waiting version 3.1.0 reason probe-pending\n"
+    stdout "deployment api-bundle@api-worker/staging deploy version 3.2.0 direction forward\n"
+}
+
+// ---- release notes -----------------------------------------------------
+// The notes of the release deployed reach each form: in the input and
+// vars files, and as a markdown and a text file by RELMAP_DEPLOY_NOTES,
+// RELMAP_DEPLOY_NOTES_TEXT and {deploy.notes}, {deploy.notes-text}.
+case deploy-apply-notes {
+    overlay "sealed-releases"
+    layer "valid/deploy-notes"
+    layer "contract/deploy" at="expected/contract"
+    in-history
+    remote-tags "fixtures/deploy-tags.txt"
+    step "sh" "fixtures/cloud/fake-tf" "seed" "run/staging" "3.0.0" "blake3:aa4d609a9b24c7e5b915b4b83d53d15ea2d9f32a0c669c4bf8f74783ebad35c2" "2026-11-22T09:00:00Z" "42" "tern-api-staging"
+    step "sh" "fixtures/cloud/fake-tf" "seed" "worker/staging" "2.7.0" "blake3:5ccee6ca2564d2f36493e4c2075983fe9fb5fb52ad47cc53d208db97f910c9cf" "2026-11-20T09:14:00Z" "6" "tern-api-staging"
+    step "sh" "fixtures/cloud/relmap-into" "fixtures/plan.json" "deploy" "plan" "--branch" "main" "--env" "staging" "--now" "2026-11-22T12:00:00Z" "--json"
+    run "deploy" "apply" "--plan" "fixtures/plan.json" "--env" "staging" "--now" "2026-11-22T12:03:10Z"
+    exit 0
+    errors
+    stdout "deployment api-bundle@api-worker/staging deployed version 3.0.0\n"
+    written "fixtures/cloud/notes-arg.md" "expected/contract/notes.md"
+    written "fixtures/cloud/notes-arg.txt" "expected/contract/notes.txt"
+    written "fixtures/cloud/state/worker/staging/notes.md" "expected/contract/notes.md"
+    written "fixtures/cloud/state/worker/staging/notes.txt" "expected/contract/notes.txt"
+    file-holds "fixtures/cloud/state/worker/staging/input.json" "\"label\": \"Breaking\""
+    file-holds "fixtures/cloud/state/worker/staging/vars.json" "\"notes\": \"Paginated ledger listings"
+}
+
+// Handed no release (nothing is published), a form gets notes null and
+// empty notes files.
+case deploy-probe-no-notes {
+    overlay "sealed-releases"
+    layer "valid/deploy-notes"
+    layer "contract/deploy" at="expected/contract"
+    in-history
+    remote-tags "fixtures/deploy-tags-none.txt"
+    run "deploy" "probe" "--env" "staging" "--now" "2026-11-22T11:58:02Z"
+    exit 0
+    errors
+    written "fixtures/cloud/probe-notes.md" "expected/empty.md"
+}
+
+// ---- package artifacts -------------------------------------------------
+// A package delivered to a generic deployment target and a GitHub
+// release: vet map accepts it, and the delivery export and the plan
+// carry its kind and its file.
+case deploy-package-planned {
+    overlay "sealed-releases"
+    layer "valid/deploy-package"
+    layer "contract/deploy" at="expected/contract"
+    in-history
+    remote-tags "fixtures/deploy-tags.txt"
+    step "sh" "fixtures/cloud/seed-plan"
+    step "relmap" "vet" "map"
+    step "relmap" "export" "--out" "out" "--target" "delivery"
+    run "deploy" "plan" "--branch" "main" "--env" "staging" "--now" "2026-11-22T12:00:00Z" "--json"
+    exit 0
+    errors
+    stdout "\"kind\": \"package\""
+    stdout "\"name\": \"api-bundle-3.0.0.js\""
+    file-holds "out/delivery.json" "\"kind\": \"package\""
+}
+
+// What vet map refuses of a package: no name, and a delivery to an npm
+// registry, an OCI registry or a worker. MAP028 each.
+case invalid-package-declarations {
+    layer "invalid/package-declarations"
+    run "vet" "map"
+    exit 1
+    errors "RELMAP-MAP028" "RELMAP-MAP028" "RELMAP-MAP028" "RELMAP-MAP028"
+    stderr "artifact api-bundle is a package with no name, so a release names no file to upload"
+    stderr "artifact api-bundle is a package delivered to npm-registry target npm, which takes no package file"
+    stderr "artifact api-bundle is a package delivered to oci-registry target ghcr"
+    stderr "artifact api-bundle is a package delivered to cloudflare-worker target api-worker"
+}

@@ -62,6 +62,7 @@ pub fn of_skip(reason: &SkipReason, evidence: &str) -> Option<&'static Code> {
         SkipReason::ToolPinMismatch => Some(&diagnostics::TOOL_PIN_MISMATCH),
         SkipReason::NetworkDenied => Some(&diagnostics::NETWORK_DENIED),
         SkipReason::CredentialsMissing => Some(&diagnostics::CREDENTIALS_MISSING),
+        SkipReason::OtherPlatform => Some(&diagnostics::OTHER_PLATFORM),
         SkipReason::ProviderUnavailable => Some(&diagnostics::PROVIDER_UNAVAILABLE),
         SkipReason::PreconditionUnsupported => Some(&diagnostics::PRECONDITION_UNSUPPORTED),
         SkipReason::ResourceUnavailable => Some(&diagnostics::RESOURCE_UNAVAILABLE),

@@ -4,6 +4,7 @@
 repo sample {
     area "."
     import "$relmap/profiles/api/tools.kdl"
+    import "$relmap/profiles/apple/tools.kdl"
     import "$relmap/profiles/build/tools.kdl"
     import "$relmap/profiles/bun/tools.kdl"
     import "$relmap/profiles/cloud/tools.kdl"
@@ -34,7 +35,7 @@ repo sample {
     import "$relmap/profiles/security/tools.kdl"
     import "$relmap/profiles/services/tools.kdl"
     import "$relmap/profiles/sql/tools.kdl"
-    import "$relmap/profiles/swift/tools.kdl"
+    import "$relmap/profiles/swift/tools.kdl" repeated=coalesce
     import "$relmap/profiles/terraform/tools.kdl"
     import "$relmap/profiles/utilities/tools.kdl"
     import "$relmap/profiles/wasm/tools.kdl"

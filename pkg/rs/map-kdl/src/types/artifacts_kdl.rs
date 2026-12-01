@@ -31,6 +31,7 @@ enum_type! {
         "source-tag" => SourceTag,
         "binary" => Binary,
         "oci-image" => OciImage,
+        "package" => Package,
     }
 }
 

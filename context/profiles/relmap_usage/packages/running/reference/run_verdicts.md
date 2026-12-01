@@ -98,10 +98,13 @@ path; asked for by its label or by name there, the request is refused,
 `RELMAP-REQ038`), a reason an
 `outcome skip` rule declares, or one of the prominent reasons:
 `prerequisite-failed`, `needs-install`, `tool-missing`,
-`tool-unusable`, `tool-pin-mismatch`, `network-denied` and
+`tool-unusable`, `tool-pin-mismatch`, `network-denied`,
 `credentials-missing` (a secret the task requires is yielded by no
 source and its tool keeps no login: `RELMAP-EXE030` names the secret,
-each source tried and the tool's login hint). A prominent
+each source tried and the tool's login hint) and `other-platform` (the
+action is bound to platforms this host is not one of:
+`RELMAP-EXE093`). Under `--platform`, an action bound to no platform is
+the listed skip `unbound`. A prominent
 skip withholds the verdict (exit 3), except a `prerequisite-failed`
 whose prerequisite's findings fail the run by themselves (Gates, below);
 the others are listed and do not.
@@ -376,8 +379,10 @@ next location is used, with a note.
 `--allow-skip REASON` lists a prominent skip of that reason without
 letting it withhold the verdict. It accepts `network-denied` (an
 `--offline` run that leaves out the tasks needing the network, by
-choice) and `credentials-missing` (a run that knowingly leaves out the
-tasks whose credentials this machine does not have). A skip that leaves what was asked unverifiable, such as
+choice), `credentials-missing` (a run that knowingly leaves out the
+tasks whose credentials this machine does not have) and
+`other-platform` (a run that leaves the actions bound to another
+platform to a host of it). A skip that leaves what was asked unverifiable, such as
 `tool-missing`, `tool-unusable`, `tool-pin-mismatch`, `needs-install`
 or `prerequisite-failed`, is never allowed: naming one is a usage
 error, and such a skip always withholds the verdict.

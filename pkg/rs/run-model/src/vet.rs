@@ -175,6 +175,8 @@ pub const DEPLOY_PLACEHOLDERS: &[&str] = &[
     "deploy.previous-version",
     "deploy.input",
     "deploy.vars",
+    "deploy.notes",
+    "deploy.notes-text",
     "deploy.plan",
 ];
 

@@ -1,0 +1,13 @@
+change package-artifact-kind {
+    summary "Declare a package artifact: a platform package file to deliver"
+    category added
+    impact public
+    touches "context" "input:library" "pkg/rs/diagnostics" "pkg/rs/map-kdl" \
+            "pkg/rs/map-model" "tools/relmap"
+    commit "5448e9dc08e1f92444ff86b39b3b5a9d6a8a23e1"
+    detail """
+        kind=package names one file such as an .ipa, .apk, .msix or .deb, delivered to \
+        a deployment, a GitHub release or an object store; vet map refuses one with no \
+        name or delivered elsewhere (RELMAP-MAP028).
+        """
+}

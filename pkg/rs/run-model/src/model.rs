@@ -816,6 +816,10 @@ pub struct Action {
     pub outputs: Vec<String>,
     /// Opt-in labels: the action runs only with `--with LABEL` or when named.
     pub labels: Vec<String>,
+    /// `platform linux|macos…`: the platforms its tasks run on, sorted;
+    /// empty, every platform. On another, its tasks are an
+    /// `other-platform` skip.
+    pub platforms: Vec<String>,
     /// The options of the request the action takes.
     pub options: Vec<OptionDecl>,
     /// `scoped #true`: its tasks run only on a request that names paths.
@@ -879,6 +883,7 @@ impl Action {
             references: Vec::new(),
             outputs: Vec::new(),
             labels: Vec::new(),
+            platforms: Vec::new(),
             options: Vec::new(),
             scoped: false,
             default_on: true,
@@ -893,6 +898,11 @@ impl Action {
             secrets: Vec::new(),
             work: None,
         }
+    }
+
+    /// Whether the action's tasks run on `platform` (`linux`, `macos`).
+    pub fn runs_on(&self, platform: &str) -> bool {
+        self.platforms.is_empty() || self.platforms.iter().any(|p| p == platform)
     }
 
     /// Whether running `form` needs the network.

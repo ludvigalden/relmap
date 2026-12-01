@@ -96,6 +96,7 @@ fi
 complete="$(jq '[.deployments[] | .live.state == "live" and .live.build == .build and .live.drift != true] | all' "$live")"
 missing="$(jq -c '[.deployments[] | select(.live.state != "live" or .live.build != .build) | .id]' "$live")"
 drifted="$(jq -c '[.deployments[] | select(.live.drift == true) | .id]' "$live")"
+pending="$(jq -c '[.deployments[] | select(.live.state == "pending" and .live.build == .build) | .id]' "$live")"
 
 out live "$live"
 out out "$out"
@@ -103,6 +104,7 @@ out prepared "$prepared"
 out complete "$complete"
 out missing "$missing"
 out drifted "$drifted"
+out pending "$pending"
 
 # fenced FILE: FILE's first PLAN_TEXT_MAX bytes in a code fence longer
 # than any run of backticks in them, so no line of the tool's text ends
@@ -171,7 +173,7 @@ if [ -n "$prepared" ]; then
 fi
 
 if [ "$mode" = verify ]; then
-  say "$environment complete: $complete; missing: $missing; drifted: $drifted"
+  say "$environment complete: $complete; missing: $missing; drifted: $drifted; pending: $pending"
 else
   saved=""
   if [ -n "$prepared" ]; then

@@ -24,9 +24,9 @@ use crate::vet::Mapped;
 
 pub(crate) const PLAN_SCHEMA: &str = "relmap.deploy-plan/1.0";
 pub(crate) const PROBE_SCHEMA: &str = "relmap.deploy-probe/1.0";
-pub(crate) const INPUT_SCHEMA: &str = "relmap.deploy-input/1.0";
+pub(crate) const INPUT_SCHEMA: &str = "relmap.deploy-input/1.1";
 pub(crate) const RESULT_SCHEMA: &str = "relmap.deploy-result/1.0";
-pub(crate) const LIVE_SCHEMA: &str = "relmap.deploy-live/1.0";
+pub(crate) const LIVE_SCHEMA: &str = "relmap.deploy-live/1.1";
 
 /// `relmap deploy` and its verbs.
 #[derive(Debug, clap::Subcommand)]
@@ -177,6 +177,9 @@ pub(crate) struct Deployment {
     pub(crate) known: Vec<Known>,
     /// The artifact's files and sources at each candidate version.
     pub(crate) shipped: BTreeMap<String, Shipped>,
+    /// The release notes of each candidate version, as the input
+    /// document carries them.
+    pub(crate) notes: BTreeMap<String, Value>,
 }
 
 #[derive(Clone, Debug)]
@@ -498,7 +501,29 @@ pub(crate) fn world<'s>(
             any_yanked,
             known,
             shipped,
+            notes: BTreeMap::new(),
         });
+    }
+    // The notes of every release a form may be handed.
+    let wanted: BTreeSet<(String, String)> = deployments
+        .iter()
+        .flat_map(|deployment| {
+            deployment
+                .candidates
+                .iter()
+                .map(|candidate| (deployment.line.clone(), candidate.version.clone()))
+        })
+        .collect();
+    let notes =
+        crate::export::release_notes(session, &branch, &wanted).map_err(|_| Exit::Withheld)?;
+    for deployment in &mut deployments {
+        for candidate in &deployment.candidates {
+            if let Some(found) = notes.get(&(deployment.line.clone(), candidate.version.clone())) {
+                deployment
+                    .notes
+                    .insert(candidate.version.clone(), found.clone());
+            }
+        }
     }
     let decls = crate::run::decls_of(mapped, root);
     let mut unresolved = false;
@@ -1263,18 +1288,23 @@ pub(crate) fn say(deployment: &Deployment, verdict: &Judged, items: &[Item]) {
         .unwrap_or_default();
     let id = deployment.id.as_str();
     let source = || verdict.waits_on.join(" ");
+    // What the deployment holds is live, or handed over and pending.
+    let held = live.map_or("live", |live| match live.state {
+        LiveState::Pending => "pending",
+        _ => "live",
+    });
     match (verdict.state, verdict.reason) {
         (State::Blocked, Some(judge::LIVE_AHEAD)) => report(
             &diagnostics::LIVE_AHEAD,
             &format!(
-                "{id}: {live_version} is live, newer than the target {target}; yank it or roll back with --to"
+                "{id}: {live_version} is {held}, newer than the target {target}; yank it or roll back with --to"
             ),
             id,
         ),
         (State::Blocked, Some(judge::LIVE_UNKNOWN)) => report(
             &diagnostics::LIVE_UNKNOWN,
             &format!(
-                "{id}: the live build {} is no release of line {}",
+                "{id}: the {held} build {} is no release of line {}",
                 live.and_then(|live| live.build.clone()).unwrap_or_default(),
                 deployment.line
             ),
@@ -1669,6 +1699,7 @@ fn probe(session: &Session<'_>, args: &ProbeArgs) -> Exit {
         let mut prepared = Value::Null;
         if let (Some(dir), Some(candidate)) = (&args.prepare, candidate)
             && matches!(verdict.state, State::Deploy | State::Waiting)
+            && verdict.reason != Some(judge::PROBE_PENDING)
             && form::has_plan(&world, deployment)
         {
             match form::prepare(&world, deployment, candidate, live, verdict.direction, dir) {

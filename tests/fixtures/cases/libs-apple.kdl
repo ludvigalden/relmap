@@ -1,0 +1,111 @@
+defaults kind=relmap fixture="run/libs/apple"
+
+// ---- apple library ----
+
+// The profile: the files Xcode reads are classed, and the app is the
+// unit the map names.
+case libs-apple-structure {
+    check vet-map {
+        run "vet" "map"
+        exit 0
+        errors
+        stdout "ok: vet map documents=1"
+        stdout "components=2"
+    }
+    check classify {
+        run "classify" "App/project.yml" "App/Settings.plist" "App/Localizable.xcstrings" \
+                "App/Assets.xcassets/Logo.imageset/Contents.json"
+        exit 0
+        errors
+        stdout "file App/project.yml class xcodegen-spec"
+        stdout "file App/Settings.plist class apple-plist"
+        stdout "file App/Localizable.xcstrings class string-catalog"
+        stdout "file App/Assets.xcassets/Logo.imageset/Contents.json class asset-catalog"
+        stdout "units [ios-app:App]"
+    }
+}
+
+// apple.plist-check: the property list that does not parse, at the
+// line the XML parser stopped at; the others parse.
+case libs-apple-plist-findings {
+    run "check" "--only" "apple.plist-check" "--json"
+    exit 1
+    records "expect/plist-findings.jsonl"
+}
+
+// apple.string-catalog-check: a key with no German translation and a
+// stale key, each at its line.
+case libs-apple-string-catalog-findings {
+    run "check" "--only" "apple.string-catalog-check" "--json"
+    exit 1
+    records "expect/string-catalog-findings.jsonl"
+}
+
+// apple.asset-catalog-check: an image set that names a file it does
+// not hold.
+case libs-apple-asset-catalog-findings {
+    run "check" "--only" "apple.asset-catalog-check" "--json"
+    exit 1
+    records "expect/asset-catalog-findings.jsonl"
+}
+
+// apple.swiftlint-lint: SwiftLint's JSON report, its absolute paths
+// read from the root, an error and a warning.
+case libs-apple-swiftlint-findings {
+    env "STUB_TOOLS" "%tree%/rec/lint-findings:%tree%/rec/versions"
+    env "STUB_ROOT" "%tree%"
+    step "stub" "link" "%case%/bin" "swift" "swiftlint"
+    run "check" "--only" "apple.swiftlint-lint" "--json"
+    exit 1
+    records "expect/swiftlint-findings.jsonl"
+}
+
+// On Linux the app's tests are an other-platform skip, which withholds
+// the verdict: the Mac's half of the run is undone.
+case libs-apple-test-other-platform {
+    layer "run/libs/apple-linux-tests"
+    env "RELMAP_PLATFORM" "linux"
+    run "test"
+    exit 3
+    errors "RELMAP-EXE093"
+    stderr "other-platform: its tasks run on macos only, and this run is for linux"
+    stderr "withheld (other-platform)"
+}
+
+// --allow-skip other-platform: the Linux half's own verdict.
+case libs-apple-test-other-platform-allowed {
+    layer "run/libs/apple-linux-tests"
+    env "RELMAP_PLATFORM" "linux"
+    run "test" "--allow-skip" "other-platform"
+    exit 0
+    errors
+    stderr "other-platform: its tasks run on macos only"
+    stderr "complete; exit 0"
+}
+
+// Building the app is the Mac's too, its tool not looked for on Linux.
+case libs-apple-build-other-platform {
+    env "RELMAP_PLATFORM" "linux"
+    run "run" "apple.xcodebuild-build"
+    exit 3
+    errors "RELMAP-EXE093"
+    stderr-lacks "tool-missing"
+}
+
+// From Linux, the plan a Mac would make: the app's tests, the package's
+// tests left to any host; a check needs no Mac at all.
+case libs-apple-plan-macos {
+    env "RELMAP_PLATFORM" "linux"
+    check plan-test {
+        run "plan" "test" "--platform" "macos" "--json"
+        exit 0
+        stdout "\"id\":\"apple.xcodebuild-test@App\""
+        stdout "\"reason\":\"unbound\""
+        stdout "\"type\":\"plan\",\"verb\":\"test\",\"tasks\":1"
+    }
+    check plan-check {
+        run "plan" "check" "--platform" "macos" "--json"
+        exit 0
+        stdout "\"type\":\"plan\",\"verb\":\"check\",\"tasks\":0"
+    }
+}

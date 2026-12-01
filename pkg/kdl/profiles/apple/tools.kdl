@@ -1,0 +1,705 @@
+// The Apple run library: Xcode (xcodebuild and xcrun, macOS only),
+// SwiftLint, XcodeGen and xcbeautify, the checks of the files Xcode
+// reads that run on any host, and the simulators and devices a test
+// suite may require. It imports the swift library, so a map that
+// imports this document has the Swift package actions in effect too;
+// each is named apple.NAME, here too.
+//
+// What runs on Linux: SwiftLint (it loads SourceKit from the Swift
+// toolchain the swift library installs), the property list, String
+// Catalog and asset catalog checks (Python's standard library), and
+// XcodeGen where the host has built it. What is bound to macOS
+// (`platform macos`): every xcodebuild action. Compiling an app's
+// targets needs the Darwin SDK, which Xcode's licence keeps on Apple
+// hardware, so a Linux run lists those tasks as `other-platform`.
+//
+// Verified against SwiftLint 0.65.1 (its JSON reporter; exit 2 for a
+// violation of severity error), the release assets of SwiftLint
+// 0.65.1, XcodeGen 2.49.0 and xcbeautify 3.2.1 and their options, and
+// Python 3's plistlib and json. No Mac was at hand: the xcodebuild
+// actions follow Xcode 27's documented options (`-list -json`,
+// `-showdestinations`, `-allowProvisioningUpdates` with an App Store
+// Connect API key) and were planned, not run.
+profile apple layer=ecosystem {
+    import "profile.kdl" repeated=coalesce
+    import "../swift/tools.kdl" repeated=coalesce
+    import "../core/parsers.kdl" repeated=coalesce
+
+    // ---- tools --------------------------------------------------------------
+
+    // Xcode is installed by xcodes (swift.xcodes) or the App Store and
+    // never by relmap: its licence, an Apple ID and its size. The host's
+    // /usr/bin/xcodebuild and xcrun follow DEVELOPER_DIR, so a runner
+    // that keeps several Xcodes selects one with it (pass it with
+    // --env-allow DEVELOPER_DIR under --env clean); it names a
+    // directory, not an executable, so it is no `provide env`.
+    tool xcode {
+        about "Xcode's command line: xcodebuild and xcrun (macOS)"
+        version "xcodebuild" "-version" match=#"Xcode (?<version>\d+\.\d+(?:\.\d+)?)"#
+        // `.xcode-version` as xcodes reads it; a trailing `.0` is not
+        // what xcodebuild prints.
+        pin line ".xcode-version" #"^\s*(?<version>\d+\.\d+(?:\.[1-9]\d*)?)"#
+        provide host "xcodebuild" "xcrun"
+        hint "xcodes install {version} && xcodes select {version}" when="os macos"
+    }
+    // SwiftLint's artifact bundle holds the macOS binary and both Linux
+    // ones; its digest is the checksum SwiftLint's Package.swift gives
+    // the bundle at the release's tag, so every version is fetched
+    // against a digest SwiftLint publishes. The Linux binary links
+    // libcurl and libxml2 from the host, as the Swift toolchain does, and
+    // loads SourceKit at run time: its actions put swift.swift on the
+    // PATH and point LINUX_SOURCEKIT_LIB_PATH at its library directory.
+    tool swiftlint {
+        about "SwiftLint, the Swift linter"
+        version "swiftlint" "version" match=#"^(?<version>\d+\.\d+\.\d+)"#
+        versions git "https://github.com/realm/SwiftLint" require-asset=#true
+        default-version "0.65.1"
+        pin yaml ".swiftlint.yml" "/swiftlint_version"
+        provide host
+        provide recipe when="os linux and arch x64" {
+            size "76MB"
+            resolve text \
+                    "https://raw.githubusercontent.com/realm/SwiftLint/{version}/Package.swift" \
+                    match=#"SwiftLintBinary\.artifactbundle\.zip",\s*checksum: "(?<checksum>[0-9a-f]{64})""#
+            fetch "https://github.com/realm/SwiftLint/releases/download/{version}/SwiftLintBinary.artifactbundle.zip" {
+                sha256 "{resolved.checksum}"
+            }
+            unpack unzip
+            bin swiftlint "SwiftLintBinary.artifactbundle/linux/amd64/swiftlint"
+        }
+        provide recipe when="os linux and arch arm64" {
+            size "76MB"
+            resolve text \
+                    "https://raw.githubusercontent.com/realm/SwiftLint/{version}/Package.swift" \
+                    match=#"SwiftLintBinary\.artifactbundle\.zip",\s*checksum: "(?<checksum>[0-9a-f]{64})""#
+            fetch "https://github.com/realm/SwiftLint/releases/download/{version}/SwiftLintBinary.artifactbundle.zip" {
+                sha256 "{resolved.checksum}"
+            }
+            unpack unzip
+            bin swiftlint "SwiftLintBinary.artifactbundle/linux/arm64/swiftlint"
+        }
+        provide recipe when="os macos" {
+            size "76MB"
+            resolve text \
+                    "https://raw.githubusercontent.com/realm/SwiftLint/{version}/Package.swift" \
+                    match=#"SwiftLintBinary\.artifactbundle\.zip",\s*checksum: "(?<checksum>[0-9a-f]{64})""#
+            fetch "https://github.com/realm/SwiftLint/releases/download/{version}/SwiftLintBinary.artifactbundle.zip" {
+                sha256 "{resolved.checksum}"
+            }
+            unpack unzip
+            bin swiftlint "SwiftLintBinary.artifactbundle/macos/swiftlint"
+        }
+    }
+    // XcodeGen publishes a universal macOS build and no checksum: the
+    // digest of the default version was taken from its downloaded
+    // archive, and any other version's first download is recorded in the
+    // local lock. It builds and runs on Linux, built from source.
+    tool xcodegen {
+        about "XcodeGen, which generates an Xcode project from a YAML spec"
+        version "xcodegen" "--version" match=#"(?<version>\d+\.\d+\.\d+)"#
+        versions git "https://github.com/yonaskolb/XcodeGen" require-asset=#true
+        default-version "2.49.0"
+        provide host
+        provide recipe when="os macos and version = 2.49.0" {
+            fetch "https://github.com/yonaskolb/XcodeGen/releases/download/{version}/xcodegen.zip" {
+                sha256 macos-x64="ae5598b33a19ad1e23e775d6648f97375c3529c970905f489358a21055b65e53" \
+                        macos-arm64="ae5598b33a19ad1e23e775d6648f97375c3529c970905f489358a21055b65e53"
+            }
+            unpack unzip
+            bin xcodegen "xcodegen/bin/xcodegen"
+        }
+        provide recipe when="os macos" {
+            fetch "https://github.com/yonaskolb/XcodeGen/releases/download/{version}/xcodegen.zip"
+            unpack unzip
+            bin xcodegen "xcodegen/bin/xcodegen"
+        }
+        hint "mint install yonaskolb/XcodeGen@{version}" when="os linux"
+    }
+    // xcbeautify reads xcodebuild's log and writes the JUnit report the
+    // test action reads. Its releases carry a universal macOS build and
+    // a Linux x64 one and no checksum: the digests of the default version
+    // were taken from the downloaded archives.
+    tool xcbeautify {
+        about "xcbeautify, which formats xcodebuild's output and writes JUnit reports"
+        version "xcbeautify" "--version" match=#"^(?<version>\d+\.\d+\.\d+)"#
+        versions git "https://github.com/cpisciotta/xcbeautify" require-asset=#true
+        default-version "3.2.1"
+        provide host
+        provide recipe when="os macos and version = 3.2.1" {
+            fetch "https://github.com/cpisciotta/xcbeautify/releases/download/{version}/xcbeautify-{version}-universal-apple-macosx.zip" {
+                sha256 macos-x64="87fdbe786f71d7b2ee28c5c1ca97087587292f2c5c6f9e721cf02db8b2a3c241" \
+                        macos-arm64="87fdbe786f71d7b2ee28c5c1ca97087587292f2c5c6f9e721cf02db8b2a3c241"
+            }
+            unpack unzip
+            bin xcbeautify "release/xcbeautify"
+        }
+        provide recipe when="os linux and arch x64 and version = 3.2.1" {
+            fetch "https://github.com/cpisciotta/xcbeautify/releases/download/{version}/xcbeautify-{version}-x86_64-unknown-linux-gnu.tar.xz" {
+                sha256 linux-x64="5302e480b01910fcda9071fcc5a64f0a7fce904965834a1e9ed065bc9638bfe9"
+            }
+            unpack tar
+            bin xcbeautify "xcbeautify"
+        }
+        hint "brew install xcbeautify" when="os macos"
+        hint "mint install cpisciotta/xcbeautify@{version}" when="os linux"
+    }
+    // The host's Python 3, whose standard library reads property lists
+    // and JSON for the file checks. It provides no executable name
+    // outside a run, so it never stands beside core.python3.
+    tool python3 {
+        about "CPython, from the host: the file checks' interpreter"
+        version "python3" "--version" match=#"Python (?<version>\d+\.\d+\.\d+)"#
+        env-drop PYTHONHOME
+        task-env-drop PYTHONPATH VIRTUAL_ENV
+        provide host names=#false
+        hint "apt-get install -y python3" when="distro ubuntu"
+        hint "apt-get install -y python3" when="distro debian"
+        hint "xcode-select --install" when="os macos"
+    }
+
+    fix-order generate lint format
+
+    // ---- parsers ------------------------------------------------------------
+
+    // SwiftLint's JSON reporter: one array of violations, each with an
+    // absolute path.
+    parser swiftlint-json format=json {
+        path "file" strip-prefix="{repo}/"
+        line "line"
+        column "character"
+        rule "rule_id"
+        message "reason"
+        severity "severity" default=warn {
+            map Error error
+            map Warning warn
+        }
+    }
+    // What the file checks below print: `PATH[:LINE]: SEVERITY: [RULE]
+    // MESSAGE`.
+    parser file-checks format=lines {
+        match #"^(?<path>[^:\s][^:]*):(?:(?<line>\d+):)? (?<severity>error|warning): \[(?<rule>[a-z0-9-]+)\] (?<message>.*)$"#
+        severity {
+            map error error
+            map warning warn
+        }
+    }
+
+    // ---- Linux and macOS: SwiftLint -----------------------------------------
+
+    // Where a .swiftlint.yml is, one task per configuration, run from its
+    // directory so SwiftLint reads it (and the nested ones) itself;
+    // `--force-exclude` keeps its `excluded` paths out of the files
+    // handed to it. The `analyze` rules need an xcodebuild log and are
+    // not run.
+    action swiftlint-lint kind=lint tool=apple.swiftlint {
+        about "Lints Swift sources with SwiftLint where a .swiftlint.yml configures it"
+        on files {
+            classes swift-source
+            not-tags generated fixture
+        }
+        group config
+        config ".swiftlint.yml" required=#true
+        concern lint
+        check "sh" "-c" """
+            export LINUX_SOURCEKIT_LIB_PATH="${{LINUX_SOURCEKIT_LIB_PATH:-$(dirname \
+            "$(dirname "$(readlink -f "$0")")")/lib}}"; exec swiftlint "$@"
+            """ "{tool.swift}" "lint" "--quiet" "--reporter" "json" "--force-exclude" \
+                "{files}" {
+            ok 0
+            findings 2
+            parse apple.swiftlint-json
+        }
+        fix "sh" "-c" """
+            export LINUX_SOURCEKIT_LIB_PATH="${{LINUX_SOURCEKIT_LIB_PATH:-$(dirname \
+            "$(dirname "$(readlink -f "$0")")")/lib}}"; exec swiftlint "$@"
+            """ "{tool.swift}" "lint" "--fix" "--quiet" "--force-exclude" "{files}"
+        needs-tool swift.swift
+    }
+
+    // ---- Linux and macOS: the files Xcode reads -----------------------------
+
+    // Every property list parses, XML or binary, and holds a dictionary
+    // at its top level, as Info.plist, entitlements and privacy
+    // manifests do. Old-style (NeXTSTEP) text plists are not read.
+    action plist-check kind=lint tool=apple.python3 {
+        about """
+            Checks that every property list, entitlements file and privacy manifest parses
+            """
+        on files {
+            classes apple-plist apple-entitlements privacy-manifest
+            not-tags generated fixture
+        }
+        check "python3" "-I" "-c" """
+            import plistlib, sys
+            found = False
+            for path in sys.argv[1:]:
+                try:
+                    with open(path, "rb") as f:
+                        value = plistlib.load(f)
+                except Exception as e:
+                    found = True
+                    line = getattr(e, "lineno", None)
+                    text = (str(e).splitlines() or [type(e).__name__])[0]
+                    print("%s:%s error: [plist-syntax] %s" % (path, "%d:" % line if line else "", text))
+                    continue
+                if not isinstance(value, dict):
+                    found = True
+                    print("%s: error: [plist-root] the top level is a %s, not a dictionary" % (path, type(value).__name__))
+            sys.exit(3 if found else 0)
+            """ "{files}" {
+            ok 0
+            findings 3
+            parse apple.file-checks
+        }
+    }
+    // Every String Catalog is JSON; every key that is to be translated
+    // has a translated value in each language the catalog holds beside
+    // its source language (plural and device variations included), and
+    // none is stale. Xcode adds keys when it builds, so a catalog is only
+    // as current as the last build on a Mac.
+    action string-catalog-check kind=lint tool=apple.python3 {
+        about """
+            Checks that every String Catalog key is translated into each of its languages
+            """
+        on files {
+            classes string-catalog
+            not-tags generated fixture
+        }
+        check "python3" "-I" "-c" #"""
+            import json, re, sys
+            found = False
+            def report(path, text, key, severity, rule, message):
+                global found
+                found = True
+                line = ""
+                if key is not None:
+                    m = re.search(re.escape(json.dumps(key, ensure_ascii=False)) + r"\s*:", text)
+                    if m:
+                        line = "%d:" % (text.count("\n", 0, m.start()) + 1)
+                print("%s:%s %s: [%s] %s" % (path, line, severity, rule, message))
+            def units(value):
+                if isinstance(value, dict):
+                    if isinstance(value.get("stringUnit"), dict):
+                        yield value["stringUnit"]
+                    for name, inner in value.items():
+                        if name != "stringUnit":
+                            yield from units(inner)
+            for path in sys.argv[1:]:
+                with open(path, encoding="utf-8") as f:
+                    text = f.read()
+                try:
+                    doc = json.loads(text)
+                except ValueError as e:
+                    found = True
+                    print("%s:%d: error: [catalog-syntax] %s" % (path, getattr(e, "lineno", 1), getattr(e, "msg", str(e))))
+                    continue
+                strings = doc.get("strings") if isinstance(doc, dict) else None
+                if not isinstance(strings, dict):
+                    report(path, text, None, "error", "catalog-shape", "holds no strings object")
+                    continue
+                source = doc.get("sourceLanguage")
+                languages = set()
+                for entry in strings.values():
+                    if isinstance(entry, dict) and isinstance(entry.get("localizations"), dict):
+                        languages.update(entry["localizations"])
+                languages.discard(source)
+                for key in sorted(strings):
+                    entry = strings[key] if isinstance(strings[key], dict) else dict()
+                    if entry.get("extractionState") == "stale":
+                        report(path, text, key, "error", "string-stale", "%s is stale: no source uses it" % json.dumps(key, ensure_ascii=False))
+                        continue
+                    if entry.get("shouldTranslate") is False:
+                        continue
+                    localizations = entry.get("localizations") if isinstance(entry.get("localizations"), dict) else dict()
+                    for language in sorted(languages):
+                        found_units = list(units(localizations.get(language)))
+                        name = json.dumps(key, ensure_ascii=False)
+                        if not found_units:
+                            report(path, text, key, "error", "string-missing", "%s has no %s translation" % (name, language))
+                        elif any(u.get("state") == "stale" for u in found_units):
+                            report(path, text, key, "error", "string-stale", "%s has a stale %s translation" % (name, language))
+                        elif any(u.get("state") == "new" or not u.get("value") for u in found_units):
+                            report(path, text, key, "error", "string-untranslated", "%s is not translated into %s" % (name, language))
+                        elif any(u.get("state") == "needs_review" for u in found_units):
+                            report(path, text, key, "warning", "string-needs-review", "%s needs review in %s" % (name, language))
+            sys.exit(3 if found else 0)
+            """# "{files}" {
+            ok 0
+            findings 3
+            parse apple.file-checks
+        }
+    }
+    // Every Contents.json of an asset catalog parses and names files
+    // that lie beside it; an iOS or watchOS app icon has its 1024 pt
+    // image, which holds no alpha channel. Compiling a catalog (actool)
+    // is the Mac's.
+    action asset-catalog-check kind=lint tool=apple.python3 {
+        about "Checks that every asset catalog entry parses and names files that exist"
+        on files {
+            classes asset-catalog
+            not-tags generated fixture
+        }
+        check "python3" "-I" "-c" #"""
+            import json, os, sys
+            found = False
+            def report(path, severity, rule, message, line=None):
+                global found
+                found = True
+                print("%s:%s %s: [%s] %s" % (path, "%d:" % line if line else "", severity, rule, message))
+            def alpha(path):
+                with open(path, "rb") as f:
+                    head = f.read(26)
+                if len(head) < 26 or head[:8] != b"\x89PNG\r\n\x1a\n":
+                    return False
+                return head[25] in (4, 6)
+            mobile = ("iphone", "ipad", "ios-marketing", "watch", "watch-marketing")
+            for path in sys.argv[1:]:
+                try:
+                    with open(path, encoding="utf-8") as f:
+                        doc = json.load(f)
+                except ValueError as e:
+                    report(path, "error", "contents-syntax", getattr(e, "msg", str(e)), getattr(e, "lineno", None))
+                    continue
+                if not isinstance(doc, dict):
+                    report(path, "error", "contents-shape", "the top level is not an object")
+                    continue
+                here = os.path.dirname(path)
+                named = []
+                for field in ("images", "data", "symbols"):
+                    for entry in doc.get(field) or []:
+                        if isinstance(entry, dict) and entry.get("filename"):
+                            if os.path.isfile(os.path.join(here, entry["filename"])):
+                                named.append(entry)
+                            else:
+                                report(path, "error", "asset-missing", "names %s, which is not beside it" % entry["filename"])
+                if os.path.basename(here).endswith(".appiconset"):
+                    images = [e for e in doc.get("images") or [] if isinstance(e, dict)]
+                    if any(e.get("idiom") in mobile or e.get("platform") in ("ios", "watchos") for e in images):
+                        store = [e for e in named if e.get("size") == "1024x1024" and e.get("idiom") in ("universal", "ios-marketing", "watch-marketing")]
+                        if not store:
+                            report(path, "error", "icon-store", "the app icon has no 1024x1024 image")
+                        for e in store:
+                            if alpha(os.path.join(here, e["filename"])):
+                                report(path, "error", "icon-alpha", "%s has an alpha channel, which App Store Connect refuses" % e["filename"])
+            sys.exit(3 if found else 0)
+            """# "{files}" {
+            ok 0
+            findings 3
+            parse apple.file-checks
+        }
+    }
+
+    // ---- Linux and macOS: XcodeGen ------------------------------------------
+
+    // The project each spec generates, `NAME.xcodeproj` beside it. Off
+    // unless enabled: on Linux XcodeGen is the host's, built from source,
+    // and generating there was not verified.
+    action xcodegen-generate kind=generate tool=apple.xcodegen default=off {
+        about "Generates the Xcode project of each XcodeGen spec"
+        on files {
+            classes xcodegen-spec
+        }
+        group config
+        narrow widen
+        config "project.yml" required=#true
+        var name {
+            read yaml "project.yml" "/name"
+        }
+        outputs "./{var.name}.xcodeproj/**"
+        run "xcodegen" "generate" "--quiet" "--spec" "project.yml" {
+            ok 0
+            parse core.exit
+        }
+    }
+
+    // ---- macOS: xcodebuild --------------------------------------------------
+
+    // The apps a map names (`component kind=ios-app` …), each built from
+    // its directory. Without --option scheme the first scheme
+    // `xcodebuild -list` names is built (a workspace's before a
+    // project's); without --option destination the scheme's own, unsigned
+    // (CODE_SIGNING_ALLOWED=NO). The compiler's errors and warnings are
+    // the findings.
+    action xcodebuild-build kind=build tool=apple.xcode {
+        about "Builds each app with xcodebuild, unsigned"
+        on units {
+            kinds ios-app watchos-app macos-app
+        }
+        exclusive "xcodebuild:{group.root}"
+        platform macos
+        option scheme about="The scheme to build: xcodebuild -scheme" value=#true
+        option destination about="Where to build for: xcodebuild -destination" \
+                value=#true
+        option configuration about="The build configuration: xcodebuild -configuration" \
+                value=#true
+        args scheme "-scheme" "{option.scheme}" when="option scheme"
+        args destination "-destination" "{option.destination}" when="option destination"
+        args configuration "-configuration" "{option.configuration}" \
+                when="option configuration"
+        run "sh" "-c" """
+            scratch=$1
+            shift
+            case " $* " in
+              *" -scheme "*) ;;
+              *)
+                xcodebuild -list -json > "$scratch/list.json" 2> "$scratch/list.log" || {{ cat "$scratch/list.log" >&2; exit 1; }}
+                scheme=$(plutil -extract workspace.schemes.0 raw -o - "$scratch/list.json" 2>/dev/null || plutil -extract project.schemes.0 raw -o - "$scratch/list.json" 2>/dev/null)
+                [ -n "$scheme" ] || {{ echo "xcodebuild -list names no scheme here; give one with --option scheme=NAME" >&2; exit 1; }}
+                set -- -scheme "$scheme" "$@" ;;
+            esac
+            xcodebuild build "$@" CODE_SIGNING_ALLOWED=NO > "$scratch/build.log" 2>&1
+            status=$?
+            grep -E '^[^ ].*:[0-9]+:[0-9]+: (error|warning): ' "$scratch/build.log" | sort -u
+            case $status in 0|65) ;; *) tail -n 30 "$scratch/build.log" >&2 ;; esac
+            exit "$status"
+            """ "sh" "{scratch}" "{scheme}" "{destination}" "{configuration}" {
+            ok 0
+            findings 65
+            parse core.positions
+        }
+        cwd unit
+    }
+    // Each app's tests, the scheme as the build chooses it, on the
+    // first simulator `-showdestinations` offers for it (unsigned), else
+    // on this Mac, unless --option destination names one. The log is
+    // read by xcbeautify into JUnit; the compiler's errors are findings
+    // beside the failed cases.
+    action xcodebuild-test kind=test tool=apple.xcode {
+        about "Runs each app's tests with xcodebuild, read as JUnit"
+        on units {
+            kinds ios-app watchos-app macos-app
+        }
+        exclusive "xcodebuild:{group.root}"
+        platform macos
+        option scheme about="The scheme to test: xcodebuild -scheme" value=#true
+        option destination about="Where to test: xcodebuild -destination" value=#true
+        option filter \
+                about="The tests to run: xcodebuild -only-testing:TARGET[/CLASS[/METHOD]]" \
+                value=#true
+        args scheme "-scheme" "{option.scheme}" when="option scheme"
+        args destination "-destination" "{option.destination}" when="option destination"
+        args filter "-only-testing:{option.filter}" when="option filter"
+        run "sh" "-c" #"""
+            scratch=$1
+            shift
+            case " $* " in
+              *" -scheme "*) ;;
+              *)
+                xcodebuild -list -json > "$scratch/list.json" 2> "$scratch/list.log" || {{ cat "$scratch/list.log" >&2; exit 1; }}
+                scheme=$(plutil -extract workspace.schemes.0 raw -o - "$scratch/list.json" 2>/dev/null || plutil -extract project.schemes.0 raw -o - "$scratch/list.json" 2>/dev/null)
+                [ -n "$scheme" ] || {{ echo "xcodebuild -list names no scheme here; give one with --option scheme=NAME" >&2; exit 1; }}
+                set -- -scheme "$scheme" "$@" ;;
+            esac
+            unsigned=
+            case " $* " in
+              *" -destination "*Simulator*) unsigned=1 ;;
+              *" -destination "*) ;;
+              *)
+                id=$(xcodebuild -showdestinations "$@" 2>/dev/null | grep ' Simulator,' | grep -v -i placeholder | sed -n 's/.* id:\([^,}} ]*\).*/\1/p' | head -n 1)
+                if [ -n "$id" ]; then
+                  set -- "$@" -destination "id=$id"
+                  unsigned=1
+                else
+                  set -- "$@" -destination "platform=macOS"
+                fi ;;
+            esac
+            [ -z "$unsigned" ] || set -- "$@" CODE_SIGNING_ALLOWED=NO
+            xcodebuild test "$@" -resultBundlePath "$scratch/test.xcresult" > "$scratch/test.log" 2>&1
+            status=$?
+            xcbeautify --quiet --is-ci --disable-colored-output --disable-logging \
+              --report junit --report-path "$scratch" --junit-report-filename junit.xml \
+              < "$scratch/test.log" > /dev/null 2>&1
+            grep -E '^[^ ].*:[0-9]+:[0-9]+: error: ' "$scratch/test.log" | sort -u >&2
+            case $status in 0|65) ;; *) tail -n 30 "$scratch/test.log" >&2 ;; esac
+            cat "$scratch/junit.xml" 2>/dev/null
+            exit "$status"
+            """# "sh" "{scratch}" "{scheme}" "{destination}" "{filter}" {
+            ok 0
+            findings 65
+            parse core.junit
+            parse core.positions stream=stderr
+        }
+        cwd unit
+        needs-tool apple.xcbeautify
+    }
+    // The archive App Store Connect takes, `.build/xcode/App.xcarchive`
+    // in the app's directory, signed by Xcode's automatic signing. With
+    // the App Store Connect API key (a team key's .p8, given as a file)
+    // and its id and issuer id (APP_STORE_CONNECT_API_KEY_ID and
+    // APP_STORE_CONNECT_API_ISSUER_ID, identifiers the map sets with
+    // `env`), xcodebuild provisions what it needs itself
+    // (-allowProvisioningUpdates); without the key, the account Xcode
+    // keeps signs.
+    action xcodebuild-archive kind=build tool=apple.xcode {
+        about "Archives each app with xcodebuild, signed for distribution"
+        on units {
+            kinds ios-app watchos-app macos-app
+        }
+        timeout "1h"
+        exclusive "xcodebuild:{group.root}"
+        label release
+        platform macos
+        option scheme about="The scheme to archive: xcodebuild -scheme" value=#true
+        option destination about="What to archive for: xcodebuild -destination" \
+                value=#true
+        option configuration about="The build configuration: xcodebuild -configuration" \
+                value=#true
+        args scheme "-scheme" "{option.scheme}" when="option scheme"
+        args destination "-destination" "{option.destination}" when="option destination"
+        args configuration "-configuration" "{option.configuration}" \
+                when="option configuration"
+        run "sh" "-c" #"""
+            scratch=$1
+            shift
+            case " $* " in
+              *" -scheme "*) ;;
+              *)
+                xcodebuild -list -json > "$scratch/list.json" 2> "$scratch/list.log" || {{ cat "$scratch/list.log" >&2; exit 1; }}
+                scheme=$(plutil -extract workspace.schemes.0 raw -o - "$scratch/list.json" 2>/dev/null || plutil -extract project.schemes.0 raw -o - "$scratch/list.json" 2>/dev/null)
+                [ -n "$scheme" ] || {{ echo "xcodebuild -list names no scheme here; give one with --option scheme=NAME" >&2; exit 1; }}
+                set -- -scheme "$scheme" "$@" ;;
+            esac
+            if [ -n "${{APP_STORE_CONNECT_API_KEY:-}}" ]; then
+              [ -n "${{APP_STORE_CONNECT_API_KEY_ID:-}}" ] && [ -n "${{APP_STORE_CONNECT_API_ISSUER_ID:-}}" ] || {{
+                echo "the App Store Connect API key needs APP_STORE_CONNECT_API_KEY_ID and APP_STORE_CONNECT_API_ISSUER_ID (env in the map)" >&2; exit 1; }}
+              set -- "$@" -authenticationKeyPath "$APP_STORE_CONNECT_API_KEY" \
+                -authenticationKeyID "$APP_STORE_CONNECT_API_KEY_ID" \
+                -authenticationKeyIssuerID "$APP_STORE_CONNECT_API_ISSUER_ID"
+            fi
+            rm -rf .build/xcode/App.xcarchive
+            mkdir -p .build/xcode
+            xcodebuild archive "$@" -archivePath .build/xcode/App.xcarchive -allowProvisioningUpdates > "$scratch/archive.log" 2>&1
+            status=$?
+            grep -E '^[^ ].*:[0-9]+:[0-9]+: (error|warning): ' "$scratch/archive.log" | sort -u
+            case $status in 0|65) ;; *) tail -n 30 "$scratch/archive.log" >&2 ;; esac
+            exit "$status"
+            """# "sh" "{scratch}" "{scheme}" "{destination}" "{configuration}" {
+            ok 0
+            findings 65
+            parse core.positions
+        }
+        network #true
+        cwd unit
+        secret APP_STORE_CONNECT_API_KEY {
+            optional #true
+            as file
+        }
+    }
+    // The archive exported to `.build/xcode/export/` (the .ipa for an
+    // iOS app), by the app's ExportOptions.plist where it has one, else
+    // for App Store Connect; signed as the archive is.
+    action xcodebuild-export kind=build tool=apple.xcode {
+        about "Exports each app's archive with xcodebuild for distribution"
+        on units {
+            kinds ios-app watchos-app macos-app
+        }
+        config "ExportOptions.plist"
+        timeout "30m"
+        exclusive "xcodebuild:{group.root}"
+        label release
+        platform macos
+        args options "-exportOptionsPlist" "{config}" when="config"
+        run "sh" "-c" #"""
+            scratch=$1
+            shift
+            case " $* " in
+              *" -exportOptionsPlist "*) ;;
+              *)
+                printf '%s\n' '<?xml version="1.0" encoding="UTF-8"?>' \
+                  '<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">' \
+                  '<plist version="1.0"><dict><key>method</key><string>app-store-connect</string>' \
+                  '<key>destination</key><string>export</string></dict></plist>' > "$scratch/ExportOptions.plist"
+                set -- "$@" -exportOptionsPlist "$scratch/ExportOptions.plist" ;;
+            esac
+            if [ -n "${{APP_STORE_CONNECT_API_KEY:-}}" ]; then
+              [ -n "${{APP_STORE_CONNECT_API_KEY_ID:-}}" ] && [ -n "${{APP_STORE_CONNECT_API_ISSUER_ID:-}}" ] || {{
+                echo "the App Store Connect API key needs APP_STORE_CONNECT_API_KEY_ID and APP_STORE_CONNECT_API_ISSUER_ID (env in the map)" >&2; exit 1; }}
+              set -- "$@" -authenticationKeyPath "$APP_STORE_CONNECT_API_KEY" \
+                -authenticationKeyID "$APP_STORE_CONNECT_API_KEY_ID" \
+                -authenticationKeyIssuerID "$APP_STORE_CONNECT_API_ISSUER_ID"
+            fi
+            rm -rf .build/xcode/export
+            exec xcodebuild -exportArchive -archivePath .build/xcode/App.xcarchive \
+              -exportPath .build/xcode/export -allowProvisioningUpdates "$@" >&2
+            """# "sh" "{scratch}" "{options}" {
+            ok 0
+            parse core.exit
+        }
+        network #true
+        cwd unit
+        needs apple.xcodebuild-archive
+        secret APP_STORE_CONNECT_API_KEY {
+            optional #true
+            as file
+        }
+    }
+
+    // ---- the simulators and devices a suite may require ----------------------
+
+    // A case that needs a simulator or a device requires `apple.simulator`
+    // or `apple.device`; on Linux such a batch is not started. A probe
+    // takes no placeholder, so a repository that needs a given runtime or
+    // device declares its own probe beside these.
+    provider simulator {
+        kind capability
+        about "A simulator runtime Xcode has installed"
+        platform macos
+        probe "sh" "-c" "xcrun simctl list runtimes available | grep -q SimRuntime" {
+            ok 0
+        }
+    }
+    provider device {
+        kind capability
+        about "The devices this Mac reaches, as devicectl lists them"
+        platform macos
+        probe "xcrun" "devicectl" "list" "devices" {
+            ok 0
+        }
+    }
+
+    // ---- runnable tools -------------------------------------------------------
+
+    // Each tool with the arguments given after `--`, from the repository
+    // root: `relmap run apple.xcode-run -- -list`.
+    action xcode-run kind=run tool=apple.xcode {
+        about "Runs xcodebuild with the arguments given after --"
+        on repo
+        platform macos
+        run "xcodebuild" {
+            ok 0
+            parse core.exit
+        }
+        secret APP_STORE_CONNECT_API_KEY {
+            optional #true
+            as file
+        }
+    }
+    action swiftlint-run kind=run tool=apple.swiftlint {
+        about "Runs SwiftLint with the arguments given after --"
+        on repo
+        run "sh" "-c" """
+            export LINUX_SOURCEKIT_LIB_PATH="${{LINUX_SOURCEKIT_LIB_PATH:-$(dirname \
+            "$(dirname "$(readlink -f "$0")")")/lib}}"; exec swiftlint "$@"
+            """ "{tool.swift}" {
+            ok 0
+            parse core.exit
+        }
+        needs-tool swift.swift
+    }
+    action xcodegen-run kind=run tool=apple.xcodegen {
+        about "Runs XcodeGen with the arguments given after --"
+        on repo
+        run "xcodegen" {
+            ok 0
+            parse core.exit
+        }
+    }
+    action xcbeautify-run kind=run tool=apple.xcbeautify {
+        about "Runs xcbeautify with the arguments given after --"
+        on repo
+        run "xcbeautify" {
+            ok 0
+            parse core.exit
+        }
+    }
+}

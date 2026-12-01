@@ -180,6 +180,10 @@ codes! {
     /// and OpenTofu refuse: it makes no edge.
     MODULE_SOURCE_NOT_LITERAL = "RELMAP-MAP027", "module-source-not-literal", Warning,
         "module <name> in <file> takes its source from an expression, which terraform init refuses; write the source as a literal string";
+    /// A `package` artifact names no file, or is delivered to a target
+    /// that takes no package file.
+    PACKAGE_DECLARATION = "RELMAP-MAP028", "package-declaration", Error,
+        "artifact <name> is a package <reason>";
     /// A unit reference names no component, or a part path no file.
     UNKNOWN_UNIT = "RELMAP-LINK001", "unknown-unit", Error,
         "<what> names unit \"<path>\", which the map does not hold";
@@ -750,6 +754,9 @@ codes! {
     /// A scoped action is asked for on a request that names no path.
     UNSCOPED = "RELMAP-REQ038", "unscoped", Error,
         "<action> runs only on a request that names its paths (scoped)";
+    /// A run verb is asked to run another platform's actions.
+    PLATFORM_NOT_HOST = "RELMAP-REQ039", "platform-not-host", Error,
+        "--platform <platform> runs the actions bound to <platform>, and this host is <host>; relmap plan plans for another platform";
     /// A tool ended with an exit code its action lists neither as ok
     /// nor as findings.
     UNEXPECTED_EXIT = "RELMAP-EXE001", "unexpected-exit", Error,
@@ -1298,6 +1305,11 @@ codes! {
     /// engine derives from the case's definition.
     BINDING_DRIFT = "RELMAP-EXE092", "binding-drift", Error,
         "<case> is bound by <site> to <declared>, and <engine> derives <derived> from its definition at <path>";
+
+    // ---- where a task runs (RELMAP-EXE093) ---------------------------------
+    /// An action's tasks run on other platforms than this host's.
+    OTHER_PLATFORM = "RELMAP-EXE093", "other-platform", Error,
+        "<task>: <detail>";
 
     // ---- the test layer's declarations (RELMAP-TST0xx) ---------------------
     /// A suite binds an action no document declares.
