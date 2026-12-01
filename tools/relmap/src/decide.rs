@@ -407,8 +407,7 @@ pub(crate) fn evaluate<'s>(session: &'s Session<'_>, args: &Args) -> Result<Eval
     unvetted(
         root,
         index,
-        settled,
-        mapped,
+        &vet::unpinned_findings(root, index, rewrites, settled, mapped),
         &derived.records,
         &mut decisions,
     );
@@ -500,20 +499,15 @@ fn published_unchanged(
 }
 
 /// Turn each release to publish whose records (its record, notes and
-/// changes) fail `vet changelog` at the work tree, nothing pinned and
-/// no history read, into an error: every published release was vetted
-/// when it was cut.
+/// changes) fail `vet changelog` with nothing pinned into an error:
+/// every published release was vetted as at its seal.
 fn unvetted(
     root: &Path,
     index: &changelog_model::Index,
-    settled: &changelog_model::Settled,
-    mapped: &vet::Mapped,
+    found: &[changelog_model::Problem],
     records: &[Record],
     decisions: &mut [release_model::decide::Decision],
 ) {
-    let none = changelog_model::Pinned::default();
-    let mut found = changelog_model::links(index, settled, Some(mapped), None, &none);
-    found.extend(changelog_model::limits(index, settled, &none));
     if found.is_empty() {
         return;
     }
@@ -573,7 +567,7 @@ fn unvetted(
         if codes.is_empty() {
             continue;
         }
-        for problem in &found {
+        for problem in found {
             let at = problem.path();
             if at == record || dir.is_some_and(|dir| at.starts_with(dir)) || paths.contains(at) {
                 vet::render_problems(root, std::slice::from_ref(problem));

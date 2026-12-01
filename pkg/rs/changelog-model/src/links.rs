@@ -331,7 +331,7 @@ pub fn links(
     let head = Head { settled, map };
     let channels = settled.channel_names();
     let categories = settled.category_names();
-    let released = released(index);
+    let released = crate::releases(index).0.sealed_changes();
     let seals = seals(index);
     let mut problems = Vec::new();
     let mut judge = |entry: &Entry,
@@ -603,60 +603,6 @@ pub fn limits(index: &Index, settled: &Settled, pinned: &Pinned) -> Vec<Problem>
 
 fn problem(entry: &Entry, code: &'static diagnostics::Code, message: String) -> Problem {
     Problem::new(entry.path().to_path_buf(), code, message)
-}
-
-/// Every change a sealed release carries: the ones it includes, and
-/// those of each release of its line it builds on or promotes, which it
-/// carries by reference.
-fn released(index: &Index) -> BTreeSet<&str> {
-    struct Record<'a> {
-        sealed: bool,
-        includes: Vec<&'a str>,
-        carried: Vec<&'a str>,
-    }
-    let mut records: BTreeMap<(&str, &str), Record<'_>> = BTreeMap::new();
-    for entry in index.family(Family::Releases) {
-        for value in entry.values() {
-            let ItemKind::Release(release) = value else {
-                continue;
-            };
-            records.insert(
-                (release.line.as_str(), release.version.as_str()),
-                Record {
-                    sealed: release.sealed.is_some(),
-                    includes: release
-                        .includes
-                        .iter()
-                        .map(|change| change.written())
-                        .collect(),
-                    carried: release
-                        .base
-                        .iter()
-                        .chain(&release.promotes)
-                        .map(|version| version.as_str())
-                        .collect(),
-                },
-            );
-        }
-    }
-    let mut released = BTreeSet::new();
-    let mut seen = BTreeSet::new();
-    let mut pending: Vec<(&str, &str)> = records
-        .iter()
-        .filter(|(_, record)| record.sealed)
-        .map(|(key, _)| *key)
-        .collect();
-    while let Some(key) = pending.pop() {
-        if !seen.insert(key) {
-            continue;
-        }
-        let Some(record) = records.get(&key) else {
-            continue;
-        };
-        released.extend(record.includes.iter().copied());
-        pending.extend(record.carried.iter().map(|version| (key.0, *version)));
-    }
-    released
 }
 
 /// Each name once, in first-written order: a name repeated in one
