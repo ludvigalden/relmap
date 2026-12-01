@@ -674,6 +674,9 @@ fn run_checks(
             command.env_remove("RELMAP_STORE");
             command.env_remove("RELMAP_STORE_FAULT");
             command.env_remove("RELMAP_MEMINFO");
+            // No case reads the cgroup the harness runs in: one names
+            // a cgroup of its own tree where it needs one.
+            command.env("RELMAP_CGROUP", "");
             command.env_remove("RELMAP_PLATFORM");
             command.env_remove("STUB_VERSION");
             for (name, value) in [

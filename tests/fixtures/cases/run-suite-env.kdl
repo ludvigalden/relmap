@@ -55,6 +55,84 @@ case suite-env-memory-claims-that-do-not-fit-wait kind=relmap {
     overlap "overlap.log" 1
 }
 
+// ---- the memory a cgroup leaves -------------------------------------------
+//
+// What is available is the lesser of the host's MemAvailable and what
+// the cgroup the run lies in leaves of its limit: a container past its
+// limit is reclaimed or killed whatever the host still has. The host
+// says 8 GiB in each of these; RELMAP_CGROUP names the cgroup's
+// directory. 96 MiB left of a 1 GiB limit has room for one 64 MiB
+// claim and not for two, in v2 and in v1 alike.
+case suite-env-cgroup-v2-leaves-room-for-one kind=relmap {
+    step "stub" "cp" "variants/held-memory.kdl" "map/env.kdl"
+    env "RELMAP_MEMINFO" "%tree%/meminfo/plenty"
+    env "RELMAP_CGROUP" "%tree%/cgroup/v2-room-for-one"
+    run "test" "--json" "--no-evidence" "--only" "demo.first" "--only" "demo.second" \
+            "--max-tools" "2"
+    exit 0
+    errors
+    overlap "overlap.log" 1
+    stdout #""host":{"mem_available":100663296,"meminfo_available":8589934592,"cgroup_available":100663296,"#
+}
+
+case suite-env-cgroup-v1-leaves-room-for-one kind=relmap {
+    step "stub" "cp" "variants/held-memory.kdl" "map/env.kdl"
+    env "RELMAP_MEMINFO" "%tree%/meminfo/plenty"
+    env "RELMAP_CGROUP" "%tree%/cgroup/v1-room-for-one"
+    run "test" "--no-evidence" "--only" "demo.first" "--only" "demo.second" "--max-tools" "2"
+    exit 0
+    errors
+    overlap "overlap.log" 1
+}
+
+// A cgroup with no limit, max in v2 and the kernel's largest number in
+// v1, leaves the host's figure as it is: both run at once.
+case suite-env-cgroup-v2-max-holds-nothing-back kind=relmap {
+    step "stub" "cp" "variants/held-memory.kdl" "map/env.kdl"
+    env "RELMAP_MEMINFO" "%tree%/meminfo/plenty"
+    env "RELMAP_CGROUP" "%tree%/cgroup/v2-unlimited"
+    run "test" "--json" "--no-evidence" "--only" "demo.first" "--only" "demo.second" \
+            "--max-tools" "2"
+    exit 0
+    errors
+    overlap "overlap.log" 2
+    stdout #""host":{"mem_available":8589934592,"meminfo_available":8589934592,"cgroup_available":null,"#
+}
+
+case suite-env-cgroup-v1-unlimited-holds-nothing-back kind=relmap {
+    step "stub" "cp" "variants/held-memory.kdl" "map/env.kdl"
+    env "RELMAP_MEMINFO" "%tree%/meminfo/plenty"
+    env "RELMAP_CGROUP" "%tree%/cgroup/v1-unlimited"
+    run "test" "--no-evidence" "--only" "demo.first" "--only" "demo.second" "--max-tools" "2"
+    exit 0
+    errors
+    overlap "overlap.log" 2
+}
+
+// A cgroup that cannot be read says nothing: the host's figure holds.
+case suite-env-cgroup-missing-holds-nothing-back kind=relmap {
+    step "stub" "cp" "variants/held-memory.kdl" "map/env.kdl"
+    env "RELMAP_MEMINFO" "%tree%/meminfo/plenty"
+    env "RELMAP_CGROUP" "%tree%/cgroup/absent"
+    run "test" "--no-evidence" "--only" "demo.first" "--only" "demo.second" "--max-tools" "2"
+    exit 0
+    errors
+    overlap "overlap.log" 2
+}
+
+// A claim above what the cgroup leaves is refused though the host has
+// room, and the refusal names both figures.
+case suite-env-cgroup-below-the-claim-refuses-it kind=relmap {
+    step "stub" "cp" "variants/held-memory.kdl" "map/env.kdl"
+    env "RELMAP_MEMINFO" "%tree%/meminfo/plenty"
+    env "RELMAP_CGROUP" "%tree%/cgroup/v2-tight"
+    run "test" "--no-evidence" "--only" "demo.first"
+    exit 3
+    errors "RELMAP-EXE056"
+    stderr "claims 64MiB of memory (suite demo.first 64MiB) and the host has 32MiB available (the lesser of MemAvailable 8.0GiB and its cgroup's free 32MiB)"
+    no-file "overlap.log"
+}
+
 // An action bound to no suite counts as a batch does: its claim and a
 // batch's are held together.
 case suite-env-action-and-batch-memory-claims-wait kind=relmap {

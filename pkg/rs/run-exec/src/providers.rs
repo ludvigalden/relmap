@@ -5,7 +5,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs::{self, File};
 use std::io::{Read as _, Seek as _, Write as _};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, PoisonError};
 use std::time::Duration;
@@ -36,6 +36,14 @@ const TAIL_CHARS: usize = 400;
 /// The file read for the memory the host has available, in place of
 /// `/proc/meminfo`: how a fixture states the host's memory.
 const MEMINFO: &str = "RELMAP_MEMINFO";
+
+/// The directory of the cgroup memory is read from, in place of the one
+/// `/proc/self/cgroup` names; empty: none. How a fixture states it.
+const CGROUP: &str = "RELMAP_CGROUP";
+
+/// A cgroup v1 limit at or above this is no limit: the kernel writes
+/// the largest page-aligned signed 64-bit number for "unlimited".
+const CGROUP_V1_UNLIMITED: u64 = 1 << 62;
 
 /// What a lock does not do, said wherever one is reported.
 const LOCK_LIMIT: &str = "a relmap lock keeps out other relmap runs of this user, nothing else";
@@ -279,6 +287,108 @@ fn meminfo_field(text: &str, name: &str) -> Option<u64> {
     }
 }
 
+/// What one cgroup directory leaves of its memory limit, in bytes:
+/// v2's `memory.max` less `memory.current`, else v1's
+/// `memory.limit_in_bytes` less `memory.usage_in_bytes`. `None` where
+/// it sets no limit or does not say.
+fn cgroup_free(dir: &Path) -> Option<u64> {
+    let read = |name: &str| fs::read_to_string(dir.join(name)).ok();
+    let number = |text: String| text.trim().parse::<u64>().ok();
+    if let Some(max) = read("memory.max") {
+        let max = max.trim();
+        if max == "max" {
+            return None;
+        }
+        let limit = max.parse::<u64>().ok()?;
+        let usage = number(read("memory.current")?)?;
+        return Some(limit.saturating_sub(usage));
+    }
+    let limit = number(read("memory.limit_in_bytes")?)?;
+    if limit >= CGROUP_V1_UNLIMITED {
+        return None;
+    }
+    let usage = number(read("memory.usage_in_bytes")?)?;
+    Some(limit.saturating_sub(usage))
+}
+
+/// The directory of the memory cgroup this process runs in, and the
+/// mount it lies under, from `/proc/self/cgroup` and
+/// `/proc/self/mountinfo`: v1's `memory` hierarchy where there is one,
+/// else the v2 hierarchy.
+fn own_cgroup() -> Option<(PathBuf, PathBuf)> {
+    let membership = fs::read_to_string("/proc/self/cgroup").ok()?;
+    let mounts = fs::read_to_string("/proc/self/mountinfo").ok()?;
+    let mut v1 = None;
+    let mut v2 = None;
+    for line in membership.lines() {
+        let mut parts = line.splitn(3, ':');
+        let (Some(_), Some(controllers), Some(path)) = (parts.next(), parts.next(), parts.next())
+        else {
+            continue;
+        };
+        if controllers.split(',').any(|name| name == "memory") {
+            v1 = Some(path.to_owned());
+        } else if controllers.is_empty() {
+            v2 = Some(path.to_owned());
+        }
+    }
+    let mount = |v1: bool| {
+        mounts.lines().find_map(|line| {
+            let (fields, rest) = line.split_once(" - ")?;
+            let fields: Vec<&str> = fields.split(' ').collect();
+            let rest: Vec<&str> = rest.split(' ').collect();
+            let fitting = if v1 {
+                rest.first() == Some(&"cgroup")
+                    && rest
+                        .get(2)
+                        .is_some_and(|options| options.split(',').any(|option| option == "memory"))
+            } else {
+                rest.first() == Some(&"cgroup2")
+            };
+            if !fitting {
+                return None;
+            }
+            Some((fields.get(3)?.to_string(), PathBuf::from(fields.get(4)?)))
+        })
+    };
+    let (path, (root, mountpoint)) = match (v1, v2) {
+        (Some(path), _) => (path, mount(true)?),
+        (None, Some(path)) => (path, mount(false)?),
+        (None, None) => return None,
+    };
+    // A mount of part of the hierarchy shows its own root; the path is
+    // read below it.
+    let below = path
+        .strip_prefix(root.as_str())
+        .filter(|_| root != "/")
+        .unwrap_or(&path)
+        .trim_start_matches('/');
+    let dir = mountpoint.join(below);
+    dir.is_dir().then_some((dir, mountpoint))
+}
+
+/// What the cgroups this process runs in leave it of their memory
+/// limits: the least over its own cgroup and each above it, since any
+/// of them may hold it back; `None` where none sets a limit.
+fn cgroup_available(cx: &Cx<'_>) -> Option<u64> {
+    if let Some(named) = cx.options.env.get(CGROUP) {
+        return (!named.is_empty())
+            .then(|| cgroup_free(Path::new(named)))
+            .flatten();
+    }
+    let (mut dir, mountpoint) = own_cgroup()?;
+    let mut least: Option<u64> = None;
+    loop {
+        if let Some(free) = cgroup_free(&dir) {
+            least = Some(least.map_or(free, |least| least.min(free)));
+        }
+        if dir == mountpoint || !dir.pop() || !dir.starts_with(&mountpoint) {
+            break;
+        }
+    }
+    least
+}
+
 /// What the host says of itself now, and where it cannot say how much
 /// memory is available, why.
 fn host(cx: &Cx<'_>) -> (Host, Option<String>) {
@@ -299,14 +409,24 @@ fn host(cx: &Cx<'_>) -> (Host, Option<String>) {
     };
     let unreadable = match fs::read_to_string(&source) {
         Ok(text) => {
-            host.mem_available = meminfo_field(&text, "MemAvailable");
+            host.meminfo_available = meminfo_field(&text, "MemAvailable");
             host.swap_free = meminfo_field(&text, "SwapFree");
-            host.mem_available
+            host.meminfo_available
                 .is_none()
                 .then(|| format!("{source} has no MemAvailable line"))
         }
         Err(error) => Some(format!("{source} does not read: {error}")),
     };
+    // The host's figure, lowered to what its cgroups leave: a process
+    // past its cgroup's limit is reclaimed or killed whatever the host
+    // still has.
+    if host.meminfo_available.is_some() {
+        host.cgroup_available = cgroup_available(cx);
+        host.mem_available = match (host.meminfo_available, host.cgroup_available) {
+            (Some(meminfo), Some(cgroup)) => Some(meminfo.min(cgroup)),
+            (meminfo, _) => meminfo,
+        };
+    }
     (host, unreadable)
 }
 
@@ -580,10 +700,23 @@ impl Held {
         }
         match available {
             Some(available) if total > available => {
+                let figures = match self
+                    .report
+                    .host
+                    .as_ref()
+                    .and_then(|host| Some((host.meminfo_available?, host.cgroup_available?)))
+                {
+                    Some((meminfo, cgroup)) => format!(
+                        " (the lesser of MemAvailable {} and its cgroup's free {})",
+                        rounded(meminfo),
+                        rounded(cgroup)
+                    ),
+                    None => String::new(),
+                };
                 self.refuse(
                     SkipReason::ResourceUnavailable,
                     &format!(
-                        "claims {} of memory ({}) and the host has {} available; nothing waits for memory",
+                        "claims {} of memory ({}) and the host has {} available{figures}; nothing waits for memory",
                         shown_size(total),
                         said.join(", "),
                         rounded(available)
