@@ -1,0 +1,17 @@
+change decide-sealed-touches {
+    summary "Let decide plan past a sealed change's path removed since"
+    category fixed
+    impact public
+    touches "pkg/rs/changelog-model" "tools/relmap"
+    commit "bda3cdd26f98dae36695087b5176b182ca410ac4"
+    detail """
+        decide, affected and version walked every change, released ones included, and \
+        stopped (exit 3) on a touch the map no longer claims, although vet changelog \
+        passed it: a repository that removed a path a sealed release's change touched \
+        could not plan any release. A change a sealed release carries now walks only \
+        the paths the map still claims, and its category is not judged again; a \
+        pending change's unclaimed path still stops them. decide's publish gate \
+        (RELMAP-DEP021) judges a release's records as vet changelog does with nothing \
+        pinned, history included, instead of at the work tree alone.
+        """
+}
