@@ -1,0 +1,49 @@
+{
+  "artifacts": [
+    "relmap-archive"
+  ],
+  "bump": "patch",
+  "changes": [
+    {
+      "commits": [
+        "bda3cdd26f98dae36695087b5176b182ca410ac4"
+      ],
+      "id": "decide-sealed-touches",
+      "via": [
+        "tools/relmap"
+      ]
+    }
+  ],
+  "channel": "stable",
+  "component": "tools-relmap",
+  "evidence": "blake3:9dc5ef8bc99603f0a6ea0dbe784f3bbb2521bb21886bc2021fd82ecc30d76b98",
+  "heads": [
+    "bda3cdd26f98dae36695087b5176b182ca410ac4"
+  ],
+  "id": "relmap",
+  "identity": "blake3:31fdfcaa1158a4e41f888bee0215be5d3481502b9c1a6afd2aad54df2a58be59",
+  "library": {
+    "core-changelog": "blake3:b8f525bac9ed09c5809b979d6596a7ab6c14240eb1acdfbd3a2ab4d2d8956f22"
+  },
+  "limits": {
+    "change-summary": {
+      "max": 72
+    },
+    "release-paragraph": {
+      "max": 249
+    },
+    "release-summary": {
+      "max": 49
+    },
+    "unit": "graphemes"
+  },
+  "line": "relmap",
+  "notes": null,
+  "path": "tools/relmap",
+  "promotes": null,
+  "reason": "affected",
+  "rebuilt_at": "bda3cdd26f98dae36695087b5176b182ca410ac4",
+  "release": "changelog/releases/2026/12/01/relmap-0.14.1.kdl",
+  "schema": 2,
+  "version": "0.14.1"
+}
