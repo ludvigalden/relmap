@@ -1,0 +1,11 @@
+// Pending in the open tern 0.4.0-rc.2, with a note for a directory its
+// commit held but the map holds no unit at: a pending change is judged
+// against the map alone.
+change report-csv-escape {
+    summary "Quote commas and newlines in CSV reports"
+    category fixed
+    impact public
+    touches "pkg/rs/report/src/csv.rs"
+    commit "c0ffee0000000000000000000000000000000021"
+    note "pkg/rs/report/src" "Fields with commas or newlines are quoted."
+}

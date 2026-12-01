@@ -305,6 +305,98 @@ case invalid-touch-pending-removed-path {
     stderr-lacks "no commit the change names held"
 }
 
+// The commit a released change names may be the one that deleted the
+// path: its first parent held it, so it passes.
+case touch-released-deleted-path {
+    layer "valid/released-history"
+    in-history
+    step "git" "reset" "-q"
+    step "git" "rm" "-qf" "pkg/rs/report/src/pdf.rs"
+    step "sh" "steps/record.sh" "pkg/rs/report/src/pdf.rs"
+    run "vet" "changelog"
+    exit 0
+    errors
+}
+
+// Neither that commit nor its parent held never.rs.
+case invalid-touch-released-deleted-never-held {
+    layer "valid/released-history"
+    in-history
+    step "git" "reset" "-q"
+    step "git" "rm" "-qf" "pkg/rs/report/src/pdf.rs"
+    step "sh" "steps/record.sh" "pkg/rs/report/src/never.rs"
+    run "vet" "changelog"
+    exit 1
+    errors "RELMAP-LINK008"
+    stderr "touches pkg/rs/report/src/never.rs, which no component, part, or input of the map claims, and which no commit the change names held"
+}
+
+// An input a released change touched passes once the map drops it, as
+// the map of the change's commit declared it.
+case touch-released-removed-input {
+    layer "valid/released-history"
+    in-history
+    step "git" "reset" "-q"
+    step "git" "add" "map"
+    step "sh" "steps/record.sh" "input:rates"
+    step "cp" "steps/inputs-without-rates.kdl" "map/inputs.kdl"
+    run "vet" "changelog"
+    exit 0
+    errors
+}
+
+// An input the map of the change's commit never declared still fails.
+case invalid-touch-released-input-never-declared {
+    layer "valid/released-history"
+    in-history
+    step "git" "reset" "-q"
+    step "git" "add" "map"
+    step "sh" "steps/record.sh" "input:never"
+    run "vet" "changelog"
+    exit 1
+    errors "RELMAP-LINK008"
+    stderr "touches input:never, which no component, part, or input of the map claims, and which no commit the change names held"
+}
+
+// A released change's note for a component removed since passes: the
+// change's commit held the component's files.
+case note-released-removed-unit {
+    layer "valid/released-history"
+    layer "valid/released-history-crate"
+    in-history
+    step "git" "reset" "-q"
+    step "git" "add" "pkg/rs/audit"
+    step "sh" "steps/record.sh" "pkg/rs/audit" "pkg/rs/audit"
+    step "rm" "-r" "pkg/rs/audit"
+    run "vet" "changelog"
+    exit 0
+    errors
+}
+
+// A note for a unit no commit of the change held still fails.
+case invalid-note-released-never-held {
+    layer "valid/released-history"
+    in-history
+    step "git" "reset" "-q"
+    step "sh" "steps/record.sh" "pkg/rs/report/src/pdf.rs" "pkg/rs/never"
+    run "vet" "changelog"
+    exit 1
+    errors "RELMAP-LINK009"
+    stderr "has a note for unit \"pkg/rs/never\", which the map does not hold, and which no commit the change names held"
+}
+
+// A pending change's note is judged against the map alone, although
+// its commit held the directory the note names.
+case invalid-note-pending-past-unit {
+    layer "invalid/note-pending-past-unit"
+    in-history
+    run "vet" "changelog"
+    exit 1
+    errors "RELMAP-LINK009"
+    stderr "error[RELMAP-LINK009]: change report-csv-escape has a note for unit \"pkg/rs/report/src\", which the map does not hold"
+    stderr-lacks "no commit the change names held"
+}
+
 // What the schema refuses, by the node that breaks it.
 case invalid-run-bind-action {
     layer "invalid/run-bind-action"

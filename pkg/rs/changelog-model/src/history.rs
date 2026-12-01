@@ -163,9 +163,9 @@ pub fn clean_merges(
     Ok((clean, Some(Probe::new(MERGE_TREE, merges.len()))))
 }
 
-/// Every file the tree of `commit` holds below `root`, relative to it,
-/// sorted: one `git ls-tree`. A released change is judged against these
-/// once the map at HEAD no longer claims a path it touches.
+/// Every file the tree of `commit` (any revision) holds below `root`,
+/// relative to it, sorted: one `git ls-tree`. A released change is
+/// judged against these once the map at HEAD no longer claims a path.
 pub fn tree_files(root: &Path, commit: &str) -> Result<Vec<String>, GitError> {
     const LS_TREE: &str = "ls-tree -r";
     let output = git(
@@ -184,4 +184,16 @@ pub fn tree_files(root: &Path, commit: &str) -> Result<Vec<String>, GitError> {
         .collect();
     files.sort();
     Ok(files)
+}
+
+/// The text of the file at `path`, relative to `root`, in the tree of
+/// `commit` (any revision): one `git cat-file`. Bytes that are not UTF-8
+/// are replaced.
+pub fn tree_text(root: &Path, commit: &str, path: &str) -> Result<String, GitError> {
+    let output = git(
+        root,
+        &["cat-file", "blob", &format!("{commit}:./{path}")],
+        &[],
+    )?;
+    Ok(String::from_utf8_lossy(&output).into_owned())
 }

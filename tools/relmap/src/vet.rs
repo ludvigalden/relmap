@@ -544,15 +544,16 @@ impl MapNames for Mapped {
     }
 }
 
-/// The files past commits held, read only for a released change's
-/// touch the map no longer claims; each commit is followed through the
-/// rewrite records first, and listed once.
+/// The files and map inputs past commits held, read only for a released
+/// change's name the map no longer claims; each commit is followed
+/// through the rewrite records, and each revision read once.
 struct Trees<'a> {
     root: &'a Path,
     rewrites: &'a Rewrites,
-    /// Each commit's files; `None` for one the repository cannot list,
-    /// which held nothing it can show.
+    /// Each revision's files; `None` for one git cannot list.
     listed: RefCell<BTreeMap<String, Option<Rc<Vec<String>>>>>,
+    /// The inputs each revision's map declared.
+    inputs: RefCell<BTreeMap<String, Rc<BTreeSet<String>>>>,
 }
 
 impl<'a> Trees<'a> {
@@ -561,50 +562,116 @@ impl<'a> Trees<'a> {
             root,
             rewrites,
             listed: RefCell::new(BTreeMap::new()),
+            inputs: RefCell::new(BTreeMap::new()),
         }
     }
 
-    fn files(&self, commit: &str) -> Option<Rc<Vec<String>>> {
+    fn files(&self, rev: &str) -> Option<Rc<Vec<String>>> {
         self.listed
             .borrow_mut()
-            .entry(commit.to_owned())
+            .entry(rev.to_owned())
             .or_insert_with(|| {
-                changelog_model::tree_files(self.root, commit)
+                changelog_model::tree_files(self.root, rev)
                     .ok()
                     .map(Rc::new)
             })
             .clone()
     }
-}
 
-impl History for Trees<'_> {
-    fn held(&self, change: &str, commits: &[&str], touch: &str) -> bool {
-        let Some(path) = past_path(touch) else {
+    /// The inputs the map documents of `rev` declared, `input NAME`
+    /// under `repo`; none where git cannot show them.
+    fn inputs(&self, rev: &str) -> Rc<BTreeSet<String>> {
+        if let Some(found) = self.inputs.borrow().get(rev) {
+            return Rc::clone(found);
+        }
+        let prefix = format!("{}/", Family::Map.dir());
+        let mut found = BTreeSet::new();
+        for file in self.files(rev).iter().flat_map(|files| files.iter()) {
+            if file.starts_with(&prefix)
+                && file.ends_with(".kdl")
+                && let Ok(text) = changelog_model::tree_text(self.root, rev, file)
+            {
+                found.extend(declared_inputs(&text));
+            }
+        }
+        let found = Rc::new(found);
+        self.inputs
+            .borrow_mut()
+            .insert(rev.to_owned(), Rc::clone(&found));
+        found
+    }
+
+    /// Whether `name` stood in the tree of `rev`.
+    fn stood(&self, rev: &str, name: &str) -> bool {
+        if let Some(input) = name.strip_prefix(map_model::INPUT_PREFIX) {
+            return self.inputs(rev).contains(input);
+        }
+        let Some(path) = past_path(name) else {
             return false;
         };
-        commits.iter().any(|raw| {
-            let (commit, _) = self.rewrites.declared(Some(change), raw);
-            self.files(&commit).is_some_and(|files| {
-                if path.contains('*') {
-                    files.iter().any(|file| map_model::selects(path, file))
-                } else {
-                    let below = format!("{path}/");
-                    files
-                        .iter()
-                        .any(|file| file == path || file.starts_with(&below))
-                }
-            })
+        self.files(rev).is_some_and(|files| {
+            if path.contains('*') {
+                files.iter().any(|file| map_model::selects(path, file))
+            } else {
+                let below = format!("{path}/");
+                files
+                    .iter()
+                    .any(|file| file == path || file.starts_with(&below))
+            }
         })
     }
 }
 
-/// The repository path a touch names, without a trailing `/`; `None`
-/// for a unit key that is no path (`input:NAME`, `@repo`) or names
-/// nothing below the root.
-fn past_path(touch: &str) -> Option<&str> {
-    let path = touch.trim_end_matches('/');
+impl History for Trees<'_> {
+    fn held(&self, change: &str, commits: &[&str], name: &str) -> bool {
+        commits.iter().any(|raw| {
+            let (commit, _) = self.rewrites.declared(Some(change), raw);
+            // The parent holds what the commit itself deleted.
+            self.stood(&commit, name) || self.stood(&format!("{commit}^"), name)
+        })
+    }
+}
+
+/// The repository path a name gives, without a trailing `/`; `None`
+/// for a unit key that is no path (`@repo`, a `KIND:NAME` key) or one
+/// naming nothing below the root.
+fn past_path(name: &str) -> Option<&str> {
+    let path = name.trim_end_matches('/');
     let unit_key = path.starts_with('@') || path.contains(':');
     (!unit_key && !path.is_empty() && path != ".").then_some(path)
+}
+
+/// The name of every `input` a map document declares under `repo`. A
+/// document that does not parse declares what was read before the
+/// error.
+fn declared_inputs(text: &str) -> Vec<String> {
+    let mut parser = kdlith_parse::Parser::new(text);
+    let mut open: Vec<(String, usize)> = Vec::new();
+    let mut found = Vec::new();
+    while let Ok(Some(event)) = parser.next_event() {
+        match event.item {
+            kdlith_parse::Event::Node { name, .. } => open.push((name.into_owned(), 0)),
+            kdlith_parse::Event::Entry(entry) if entry.name.is_none() => {
+                let in_repo = matches!(open.as_slice(), [(root, _), (node, _)]
+                    if root == "repo" && node == "input");
+                if let Some((_, arguments)) = open.last_mut() {
+                    let first = *arguments == 0;
+                    *arguments += 1;
+                    if in_repo
+                        && first
+                        && let kdlith_parse::Value::String(name) = &entry.value
+                    {
+                        found.push(name.to_string());
+                    }
+                }
+            }
+            kdlith_parse::Event::End => {
+                open.pop();
+            }
+            _ => {}
+        }
+    }
+    found
 }
 
 /// Every document of one family under a repository root.

@@ -52,26 +52,40 @@ change add-console-widget {
   path under when it belongs to no component or input; it and a
   workspace's own files reach no unit, so they release nothing by
   themselves. When a map stands, a path none of these claims fails
-  `relmap vet changelog` with `RELMAP-LINK008`. A change a sealed
-  release carries (it includes it, or carries it through the `base`
-  or `promotes` of a sealed release) describes the past: a path the
-  map no longer claims passes when the tree of one of the change's
-  own `commit`s, followed through the rewrite records, held it (a
-  file at the path, a directory holding files there, or a file the
-  pattern selects), so a component a released change touched can be
-  removed without editing the sealed record. This is the only git
-  `vet changelog` reads, and only for such a touch; a path none of
-  those commits held, or a history git cannot read, still fails. A
-  pending change is judged against the map alone, since its release
-  will be;
+  `relmap vet changelog` with `RELMAP-LINK008` (see "Released
+  changes" below);
 - `commit HASH...` — the commits that carried the change, always full
   hashes (SHA-1 or SHA-256) in quotes;
 - `detail`, `migration` — longer prose and the migration step a reader
   must run;
 - `note UNIT "TEXT"` — context for one unit, merged into its notes at
-  release time.
+  release time; a unit the map does not hold fails `relmap vet
+changelog` with `RELMAP-LINK009` (see "Released changes" below).
 
 A change with no `category` or `impact` takes the configuration's
 defaults. Every change is dated by its commits, included by release
 records, and never derived from git state: a commit no change record
 names is surfaced by `relmap coverage`, not silently counted.
+
+## Released changes
+
+A change a sealed release carries (it includes it, or carries it
+through the `base` or `promotes` of a sealed release) describes the
+past, and its record is never edited. What it names may since have
+left the map, so `vet changelog` judges a touch the map no longer
+claims, and a note's unit the map no longer holds, at the change's
+own `commit`s, each followed through the rewrite records, and at each
+commit's first parent, which holds what the commit itself deleted. It
+passes when one of those trees held it:
+
+- `input:NAME` — the map documents of that tree declared `input NAME`;
+- any other path — a file at the path, a directory holding files
+  there, or a file the pattern selects.
+
+So a component, file or input a released change touched can be
+removed without editing the sealed record. A name none of those trees
+held, or a history git cannot read (a shallow clone, a missing
+object), still fails, and the message says no commit the change names
+held it. This is the only git `vet changelog` reads, and only for such
+a name. A pending change is judged against the map alone, as its
+release will be.

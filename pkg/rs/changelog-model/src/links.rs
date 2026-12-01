@@ -34,23 +34,24 @@ pub trait MapNames {
 }
 
 /// The history a released change is judged against once the map no
-/// longer claims a path it touches: what it touched may be gone.
+/// longer claims what it names: a touch, or a note's unit.
 pub trait History {
-    /// Whether a tree of `commits`, as change `change` writes them,
-    /// held `touch`: a file there, a directory of files, or a file the
-    /// pattern selects. A unit key such as `input:NAME` never was.
-    fn held(&self, change: &str, commits: &[&str], touch: &str) -> bool;
+    /// Whether `name` stood at one of `commits`, as change `change`
+    /// writes them, or at its first parent: the map's `input NAME` for
+    /// `input:NAME`, else a file, directory, or pattern match there.
+    fn held(&self, change: &str, commits: &[&str], name: &str) -> bool;
 }
 
 /// Every name a changelog document uses that does not resolve, in path
 /// order. Configuration names are checked against `settled`; map names
 /// against `map`, which is `None` for a repository without a map.
 ///
-/// A touch the map does not claim fails, unless the change is released
-/// (a sealed release carries it) and `history` says one of its commits
-/// held that path: the record describes that commit, and records of a
-/// sealed release are never rewritten. A pending change is always
-/// judged against the map alone, which is what its release will read.
+/// A touch the map does not claim, or a note's unit it does not hold,
+/// fails, unless the change is released (a sealed release carries it)
+/// and `history` says one of its commits, or that commit's parent,
+/// held it: the record describes those commits, and is never edited.
+///
+/// A pending change is judged against the map alone, as its release.
 pub fn links(
     index: &Index,
     settled: &Settled,
@@ -105,12 +106,23 @@ pub fn links(
                 }
             }
             for unit in unique(change.notes.iter().map(|note| note.unit.as_str())) {
-                if !map.holds_unit(unit) {
+                if map.holds_unit(unit) {
+                    continue;
+                }
+                if !sealed {
                     problems.push(problem(
                         entry,
                         &diagnostics::UNKNOWN_NOTE_UNIT,
                         format!(
                             "change {slug} has a note for unit \"{unit}\", which the map does not hold"
+                        ),
+                    ));
+                } else if !history.is_some_and(|history| history.held(slug, &commits, unit)) {
+                    problems.push(problem(
+                        entry,
+                        &diagnostics::UNKNOWN_NOTE_UNIT,
+                        format!(
+                            "change {slug} has a note for unit \"{unit}\", which the map does not hold, and which no commit the change names held"
                         ),
                     ));
                 }

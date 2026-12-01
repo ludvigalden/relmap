@@ -36,7 +36,7 @@ pub use coverage::{
 pub use declared::{ConfigProblem, Declared, declared};
 pub use exempt::{CLEAN_MERGE, EXEMPT_COMMIT, Exemptions, clean_merge};
 pub use facts::ChangeFacts;
-pub use history::{Changed, Merge, changed, clean_merges, tree_files};
+pub use history::{Changed, Merge, changed, clean_merges, tree_files, tree_text};
 pub use index::{Entry, Families, Family, Identity, Index, IndexError, Phase, index, index_locked};
 pub use latest::{Fact, Target, Walk, scan, walk};
 pub use links::{History, MapNames, limits, links};

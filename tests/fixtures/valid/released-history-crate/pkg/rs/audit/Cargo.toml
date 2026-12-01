@@ -1,0 +1,7 @@
+[package]
+name = "tern-audit"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+tern-ledger = { path = "../ledger" }
