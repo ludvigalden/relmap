@@ -390,9 +390,16 @@ one executable file per executable name the tools of the roots provide
 (default: the nearest root):
 
     #!/bin/sh
+    RELMAP_SHIM_DEPTH=$((${RELMAP_SHIM_DEPTH:-0} + 1))
+    export RELMAP_SHIM_DEPTH
     exec '/usr/local/bin/relmap' tools exec --shim 'rt' -- "$@"
 
-with the absolute path of the relmap that wrote it. A name gets a
+with the absolute path of the relmap that wrote it. Each shim counts
+itself in `RELMAP_SHIM_DEPTH`. A tool may run itself through its shim,
+as recursive make does. But when more than 16 shims run inside each
+other, `tools exec --shim` refuses at once (exit 3), because only a
+tool that resolves back to a shim gets that deep. A shim written before
+shims counted their depth is still relmap's, and is rewritten. A name gets a
 shim only when a tool that provides it has a `provide recipe`, a
 `provide env` or a `provide build`: for a name only host tools provide (`sh`, `grep`),
 relmap could only hand back the host's own executable, and a shim
@@ -435,6 +442,20 @@ gives a recipe's installer, and a task's program is looked up past it.
 So `provide host` never resolves to a shim, `tools doctor` reports the
 host's own executable, and a `host:` provenance never names a shim
 directory.
+
+No tool resolves to a shim by any other route either. A shim is any
+file of a directory holding the marker, as written or as its links
+resolve. A `provide env` variable that names one fails the tool, with a
+message saying it is a relmap shim; so does a host executable linked
+to one. `tools exec` refuses (exit 3) to become an executable that is a
+shim. The only candidate being a shim is therefore an immediate error
+naming it, never relmap running relmap again.
+
+relmap opens its own lock files close-on-exec, so no tool it runs holds
+one. A lock a caller takes with `flock FILE COMMAND` is inherited by
+every process below, tools and shims included, for as long as any of
+them lives. Use `flock --close` (`-o`) so that the lock stays with
+`flock` alone.
 
 ### The answer file
 
