@@ -7,11 +7,11 @@ change op-shared-tmpdir {
     detail """
         Every task and secret source ran with a private TMPDIR, and 1Password's op \
         keeps its encrypted cache and its daemon under TMPDIR: each security.op read \
-        started cold, cost two requests of a service account's daily read limit \
-        (1,000 an account on an individual plan) where a warm read costs none, and \
-        left an op daemon behind. A tool whose cache sets TMPDIR (cache NAME \
-        env=TMPDIR) now keeps it for its tasks and sources, and the security \
-        library's op declares cache daemon env=TMPDIR scope=user, so a run's second \
-        credential from a vault, and the next run's, cost nothing.
+        started cold, cost two requests of a service account's daily read limit (1,000 \
+        an account on an individual plan) where a warm read costs none, and left an op \
+        daemon behind. A tool whose cache sets TMPDIR (cache NAME env=TMPDIR) now \
+        keeps it for its tasks and sources, and the security library's op declares \
+        cache daemon env=TMPDIR scope=user, so a run's second credential from a vault, \
+        and the next run's, cost nothing.
         """
 }

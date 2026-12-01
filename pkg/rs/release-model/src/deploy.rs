@@ -22,6 +22,10 @@ pub struct Live {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum LiveState {
     Live,
+    /// A build was handed over and waits on something outside the
+    /// pipeline (a review, an approval, processing): neither live nor
+    /// failed. `version` and `build` say what waits.
+    Pending,
     Absent,
     Unknown,
 }
@@ -30,6 +34,7 @@ impl LiveState {
     pub fn as_str(self) -> &'static str {
         match self {
             LiveState::Live => "live",
+            LiveState::Pending => "pending",
             LiveState::Absent => "absent",
             LiveState::Unknown => "unknown",
         }
@@ -38,6 +43,7 @@ impl LiveState {
     pub fn parse(text: &str) -> Option<LiveState> {
         match text {
             "live" => Some(LiveState::Live),
+            "pending" => Some(LiveState::Pending),
             "absent" => Some(LiveState::Absent),
             "unknown" => Some(LiveState::Unknown),
             _ => None,
@@ -62,6 +68,15 @@ impl Live {
         (self.state == LiveState::Live)
             .then_some(self.build.as_deref())
             .flatten()
+    }
+
+    /// The build the deployment holds, live or pending, with which: what
+    /// the deployment has moved to, whether or not it serves yet.
+    pub fn held(&self) -> Option<(LiveState, &str)> {
+        matches!(self.state, LiveState::Live | LiveState::Pending)
+            .then_some(self.build.as_deref())
+            .flatten()
+            .map(|build| (self.state, build))
     }
 }
 
@@ -246,6 +261,9 @@ pub const DRIFT: &str = "drift";
 pub const SINCE_UNKNOWN: &str = "since-unknown";
 pub const NO_RELEASE: &str = "no-release";
 pub const PROBE_UNKNOWN: &str = "probe-unknown";
+/// The probe answers the target build pending: handed over, waiting on
+/// something outside the pipeline. Nothing is applied again.
+pub const PROBE_PENDING: &str = "probe-pending";
 
 /// The code a failed tag's reason carries.
 pub fn tag_code(reason: &str) -> &'static str {
@@ -290,11 +308,12 @@ pub fn judge(
     Ok(judged)
 }
 
-/// The version of the release whose build is live, the newest when
-/// several share it; `None` when nothing is live or the build is no
-/// release of the line.
+/// The version of the release whose build is live, or pending, the
+/// newest when several share it: where the deployment stands in the
+/// line's order. `None` when nothing is held or the build is no release
+/// of the line.
 fn live_version(item: &Item) -> Option<Version> {
-    let build = item.live.as_ref()?.live_build()?;
+    let (_, build) = item.live.as_ref()?.held()?;
     item.known
         .iter()
         .filter(|known| known.build == build)
@@ -416,6 +435,23 @@ fn first_pass(item: &Item, to: Option<&str>) -> Result<Judged, Undeployable> {
             }
         }
     }
+    // An environment that takes every release in turn lets a pending
+    // release go live before it moves on: a published release pending
+    // there stays the target.
+    if to.is_none() && item.steps == Steps::All && judged.state == State::Waiting {
+        let pending = item
+            .live
+            .as_ref()
+            .filter(|live| live.state == LiveState::Pending)
+            .and_then(|live| live.build.as_deref());
+        if let Some(at) = pending.and_then(|build| {
+            item.candidates.iter().position(|candidate| {
+                candidate.build == build && matches!(candidate.tagged, Tagged::Published { .. })
+            })
+        }) {
+            judged.target = Some(at);
+        }
+    }
     let Some(target) = judged.target else {
         if item.candidates.is_empty() && item.any_yanked {
             judged.state = State::Blocked;
@@ -456,8 +492,14 @@ fn first_pass(item: &Item, to: Option<&str>) -> Result<Judged, Undeployable> {
             judged.code = Some("RELMAP-DEP014");
         }
         LiveState::Absent => deploy(&mut judged, Direction::Forward),
-        LiveState::Live => {
+        LiveState::Live | LiveState::Pending => {
             let build = live.build.as_deref().unwrap_or_default();
+            if build == candidate.build && live.state == LiveState::Pending {
+                // Handed over already: waiting outside, never applied
+                // again.
+                judged.reason = Some(PROBE_PENDING);
+                return Ok(judged);
+            }
             if build == candidate.build {
                 match (live.drift, item.reconcile) {
                     (Some(true), true) => deploy(&mut judged, Direction::Reconcile),

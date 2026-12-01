@@ -128,6 +128,68 @@ pub(crate) fn select<'r>(
     Ok(Selection { lines })
 }
 
+/// The release `version` of `line` as the selection shows it: the
+/// selection's own entry when it keeps the release, else one carrying
+/// what the release carries less what every kept release older than it
+/// carries. `None` when the line has no such release.
+pub(crate) fn kept_of<'r>(
+    selection: &Selection<'r>,
+    releases: &'r Releases,
+    config: &Settled,
+    branch: &Branch,
+    line: &str,
+    version: &str,
+) -> Result<Option<Kept<'r>>, String> {
+    let records = releases.line(line);
+    let Some(at) = records
+        .iter()
+        .position(|release| release.version() == version)
+    else {
+        return Ok(None);
+    };
+    let release = &records[at];
+    let kept = selection.lines.get(line).map(|line| line.kept.as_slice());
+    let own = kept
+        .into_iter()
+        .flatten()
+        .find(|entry| std::ptr::eq(entry.release, release));
+    if let Some(own) = own {
+        return Ok(Some(Kept {
+            release: own.release,
+            current: own.current,
+            stable: own.stable,
+            changes: own.changes.clone(),
+            carries: own.carries.clone(),
+        }));
+    }
+    let state = branch.state(releases, config);
+    let carries = state.carried(release)?;
+    // Records are newest first: a kept release after this one is older.
+    let older: BTreeSet<&String> = kept
+        .into_iter()
+        .flatten()
+        .filter(|entry| {
+            records
+                .iter()
+                .position(|record| std::ptr::eq(record, entry.release))
+                .is_some_and(|position| position > at)
+        })
+        .flat_map(|entry| &entry.carries)
+        .collect();
+    let changes = carries
+        .iter()
+        .filter(|slug| !older.contains(slug))
+        .cloned()
+        .collect();
+    Ok(Some(Kept {
+        release,
+        current: false,
+        stable: stable(release),
+        changes,
+        carries,
+    }))
+}
+
 /// What the records of a channel that is not ephemeral, newer than the
 /// line's last stable release and older than `current`, carry, less
 /// what `current` defers. `records` are newest first.

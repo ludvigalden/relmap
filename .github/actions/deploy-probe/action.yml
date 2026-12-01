@@ -69,6 +69,12 @@ outputs:
   drifted:
     description: A JSON array of the ids of the deployments whose drift form found drift.
     value: ${{ steps.probe.outputs.drifted }}
+  pending:
+    description: >-
+      A JSON array of the ids of the deployments handed their target build and
+      waiting on something outside the pipeline (a probe that answered pending);
+      each is also in missing.
+    value: ${{ steps.probe.outputs.pending }}
 
 runs:
   using: composite

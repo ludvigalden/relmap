@@ -18,6 +18,13 @@ schema map version="0" {
             field channels "list<Name>"
             field compat "optional<Compat>"
         }
+        // How a version file spells the release version: whole (`full`),
+        // or without its prerelease and build metadata (`core`), for a
+        // file whose version cannot carry a prerelease.
+        enum VersionSpelling {
+            member full
+            member core
+        }
         // A manifest holding a copy of the line's version. Release records
         // own the version; these files are checked against it.
         object VersionFile {
@@ -25,8 +32,13 @@ schema map version="0" {
             field toml "optional<String>"
             field json "optional<String>"
             field yaml "optional<String>"
+            field plist "optional<String>"
+            field assign "optional<String>"
+            field spell VersionSpelling {
+                fallback full
+            }
             constraints {
-                exactly-one-field toml json yaml
+                exactly-one-field toml json yaml plist assign
             }
         }
         // Every release of the line declares the range of the other line
@@ -91,6 +103,9 @@ schema map version="0" {
         field toml property=toml
         field json property=json
         field yaml property=yaml
+        field plist property=plist
+        field assign property=assign
+        field spell property=spell
     }
 
     node compat type=Compat parent=line {

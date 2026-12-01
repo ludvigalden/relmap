@@ -74,7 +74,7 @@ check "claims no saved plans" eval '! said "saved plans"'
 FAKE_RELMAP_SCENARIO=complete INPUT_ENVIRONMENT=production INPUT_MODE=verify \
   run "verify: everything live" 0 "production complete: true; missing: \[\]; drifted: \[\]" probe
 check "prepares nothing and outputs complete" eval \
-  'asked "probe --env production --branch main --remote origin" && is complete true && is missing "[]"'
+  'asked "probe --env production --branch main --remote origin" && is complete true && is missing "[]" && is pending "[]"'
 FAKE_RELMAP_SCENARIO=drifted INPUT_ENVIRONMENT=production INPUT_MODE=verify INPUT_DRIFT=true \
   run "verify: a deployment drifted" 0 "production complete: false" probe
 check "outputs it as drifted, nothing missing" eval \

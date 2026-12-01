@@ -1,0 +1,7 @@
+// The marketing version the bundle carries.
+// MARKETING_VERSION = 0.0.1
+#include "Base.xcconfig"
+MARKETING_VERSION_SUFFIX = -dev
+MARKETING_VERSION = 0.4.0
+MARKETING_VERSION = 9.9.9
+CURRENT_PROJECT_VERSION = 17

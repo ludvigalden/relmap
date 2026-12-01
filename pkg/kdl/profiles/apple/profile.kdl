@@ -1,0 +1,156 @@
+// The apple profile: the files an app for Apple's platforms holds beside
+// its Swift sources, and the kinds of the apps a map names. It extends
+// the swift profile, whose packages an app's project usually depends on.
+//
+// No marker selects an app: an Xcode project is a directory
+// (`App.xcodeproj/`), a marker is a file's name, and nothing here reads
+// `project.pbxproj`. A map names each app as a unit of one of the kinds
+// below, at the directory its project lies in:
+//
+//     unit "apps/ios" {
+//         component kind=ios-app
+//     }
+profile apple layer=ecosystem {
+    about "Apps for Apple's platforms: Xcode projects and the files Xcode reads"
+    import "../core/profile.kdl" repeated=coalesce
+    import "../swift/profile.kdl" repeated=coalesce
+
+    facet ecosystem {
+        tag apple description="Apps for Apple's platforms"
+    }
+
+    // An Xcode project or workspace and its shared schemes; Xcode 27.2
+    // may keep a project as `project.xcproj` (JSON) in place of
+    // `project.pbxproj`.
+    class xcode-project {
+        tags apple manifest
+        glob "**/*.xcodeproj/project.pbxproj" "**/*.xcodeproj/project.xcproj" \
+                "**/*.xcworkspace/contents.xcworkspacedata" "*.xcscheme" "*.xcsettings"
+    }
+    // An XcodeGen spec: `project.yml` where its head names what a spec
+    // starts with. A spec of another name, or one that opens otherwise,
+    // is a class of the map's own.
+    class xcodegen-spec {
+        tags apple manifest
+        glob "project.yml"
+        overrides yaml-config
+        content "(?m)^(?:name|targets|include|options):"
+    }
+    // Tuist's manifests are Swift that Tuist evaluates, not sources of
+    // the app.
+    class tuist-manifest {
+        tags apple manifest
+        glob "Project.swift" "Workspace.swift" "Tuist.swift" "Tuist/**/*.swift"
+        overrides swift-source
+    }
+    // Property lists: Info.plist and every other `.plist`, and a
+    // `.stringsdict` (a plist of plural rules).
+    class apple-plist {
+        tags apple config
+        glob "*.plist" "*.stringsdict"
+    }
+    class apple-entitlements {
+        tags apple config
+        glob "*.entitlements"
+    }
+    class privacy-manifest {
+        tags apple config
+        glob "*.xcprivacy"
+    }
+    // An asset catalog's descriptions; the images beside them are
+    // binary for git.
+    class asset-catalog {
+        tags apple config
+        glob "**/*.xcassets/**/Contents.json"
+        overrides json-config
+    }
+    class asset-catalog-image {
+        tags apple asset
+        glob "**/*.xcassets/**/*.png" "**/*.xcassets/**/*.jpg" "**/*.xcassets/**/*.jpeg" \
+                "**/*.xcassets/**/*.heic" "**/*.xcassets/**/*.pdf"
+        overrides media
+        set binary #true
+    }
+    // String Catalogs are JSON; Xcode adds their keys when it builds.
+    class string-catalog {
+        tags apple source
+        glob "*.xcstrings"
+    }
+    // The older localized strings, `"key" = "value";`.
+    class strings-file {
+        tags apple source
+        glob "*.strings"
+    }
+    class xcconfig {
+        tags apple config
+        glob "*.xcconfig"
+    }
+    class interface-file {
+        tags apple code source
+        glob "*.storyboard" "*.xib"
+    }
+    class test-plan {
+        tags apple config
+        glob "*.xctestplan"
+    }
+    class fastlane-config {
+        tags apple config
+        glob "fastlane/*file"
+    }
+    // The Xcode a project builds with, as xcodes reads it.
+    class xcode-version {
+        tags apple manifest
+        glob ".xcode-version"
+    }
+
+    // ---- the apps a map names -------------------------------------------
+    // Their identity is the map's: `unit … { id "com.example.app" }`
+    // where the bundle identifier is to be the public one.
+    component ios-app {
+        tags apple
+        contains swift-source interface-file asset-catalog string-catalog strings-file \
+                apple-plist apple-entitlements privacy-manifest xcconfig test-plan
+        manifests xcode-project xcodegen-spec tuist-manifest xcode-version
+    }
+    component watchos-app {
+        tags apple
+        contains swift-source interface-file asset-catalog string-catalog strings-file \
+                apple-plist apple-entitlements privacy-manifest xcconfig test-plan
+        manifests xcode-project xcodegen-spec tuist-manifest xcode-version
+    }
+    component macos-app {
+        tags apple
+        contains swift-source interface-file asset-catalog string-catalog strings-file \
+                apple-plist apple-entitlements privacy-manifest xcconfig test-plan
+        manifests xcode-project xcodegen-spec tuist-manifest xcode-version
+    }
+    // An extension (a widget, a share extension, an App Intents
+    // extension) is built by its app's scheme.
+    component app-extension {
+        tags apple
+        contains swift-source interface-file asset-catalog string-catalog strings-file \
+                apple-plist apple-entitlements privacy-manifest xcconfig
+    }
+
+    // ---- git: what the ecosystem never commits ----------------------------
+    // An ignore set names only what the ecosystem never commits; a
+    // directory a tool merely does not walk is no ignore line.
+    ignore-set artifacts {
+        about "archives, exported apps, symbols, result bundles and fastlane's reports"
+        ignore "*.xcarchive/" "*.ipa" "*.dSYM/" "*.dSYM.zip" "*.xcresult/"
+        ignore "fastlane/report.xml" "fastlane/Preview.html" "fastlane/test_output/"
+    }
+    // A project XcodeGen or Tuist generates is build output where the
+    // repository keeps the spec alone: `enable apple.xcodegen-project`
+    // or `enable apple.tuist-project`.
+    ignore-set xcodegen-project default=off {
+        about "the Xcode project XcodeGen generates from project.yml"
+        when "file project.yml"
+        ignore "*.xcodeproj/"
+    }
+    ignore-set tuist-project default=off {
+        about "the projects and workspaces Tuist generates, and its derived sources"
+        when "file Tuist.swift"
+        ignore "*.xcodeproj/" "*.xcworkspace/" "Derived/"
+    }
+}

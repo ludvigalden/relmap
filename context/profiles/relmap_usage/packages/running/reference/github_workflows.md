@@ -39,6 +39,33 @@ file lists each one commented out with its default. The common ones:
   need no dependencies or whose install cannot run on a runner.
 - `tests: false`: `relmap check` alone.
 
+## Actions bound to macOS
+
+An action with `platform macos` runs only on a Mac; on the Linux
+runner its tasks skip as `other-platform`. A repository that has such
+actions names a runner for them, and the workflow runs them in a
+`macos` job of their own:
+
+- `macos-runs-on`: a GitHub-hosted label such as `macos-15`, or a
+  self-hosted Mac's labels as a JSON array
+  (`'["self-hosted", "macOS", "ARM64"]'`). Empty, the default, is no
+  `macos` job.
+- `macos`: `auto` (the default) starts the job only when the run's
+  change plans a task bound to macOS, which the Linux job asks with
+  `relmap plan check|test --platform macos --json`; `always` starts it
+  on every run; `never` leaves those tasks unrun, with a warning.
+
+The decision is what a Mac minute is worth. GitHub bills a hosted
+macOS runner at about ten times a Linux minute against a private
+repository's included minutes, so `auto` is the choice unless a check
+must run on every commit; a self-hosted Mac bills no minutes. Without a
+runner and with `macos: auto`, a change that plans a macOS task
+withholds the Linux job's verdict: give a runner, or say `never` to
+accept that nothing runs them. A repository with no action bound to a
+platform sets neither and never starts the job. The release jobs wait
+for `macos` when it runs; building release files on a Mac is
+`release-build-runs-on`'s.
+
 ## Triggers and minutes
 
 Every run bills Actions minutes, rounded up per job, against the

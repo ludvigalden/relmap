@@ -2,7 +2,7 @@
 //! own settings, an OCI registry's host, an object store's bucket and
 //! per-file key, and promotions between a target's own environments.
 
-use map_kdl::types::{Target, TargetKind};
+use map_kdl::types::{ArtifactKind, Target, TargetKind};
 
 use crate::{Finding, Model, Site};
 
@@ -120,6 +120,49 @@ pub fn formulas(model: &Model) -> Vec<Finding> {
                         artifact.name.as_str()
                     ),
                     site.clone(),
+                ));
+            }
+        }
+    }
+    findings
+}
+
+/// Each `package` artifact that names no file, and each delivery of one
+/// to a target that takes no package file: a package is a file uploaded
+/// somewhere to be installed, so it goes to a `deployment` target, a
+/// `github-release` or an `object-store`, never to a registry of another
+/// format, a tap or a worker.
+pub fn packages(model: &Model) -> Vec<Finding> {
+    let mut findings = Vec::new();
+    for (artifact, site) in model.artifact_sites() {
+        if artifact.kind != ArtifactKind::Package {
+            continue;
+        }
+        let name = artifact.name.as_str();
+        let mut problem = |reason: String| {
+            findings.push(Finding::new(
+                &diagnostics::PACKAGE_DECLARATION,
+                format!("artifact {name} is a package {reason}"),
+                site.clone(),
+            ));
+        };
+        if artifact.file_name.is_none() {
+            problem(
+                "with no name, so a release names no file to upload; write name \"TEMPLATE\", such as name \"app-{version}.pkg\"".to_owned(),
+            );
+        }
+        for delivery in &artifact.deliveries {
+            let target = delivery.target.written();
+            let Some(bound) = model.target(target) else {
+                continue;
+            };
+            if !matches!(
+                bound.kind,
+                TargetKind::Deployment | TargetKind::GithubRelease | TargetKind::ObjectStore
+            ) {
+                problem(format!(
+                    "delivered to {} target {target}, which takes no package file; deliver it to a deployment, github-release or object-store target",
+                    bound.kind.member()
                 ));
             }
         }

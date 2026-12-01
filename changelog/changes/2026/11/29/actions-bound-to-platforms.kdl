@@ -1,0 +1,19 @@
+change actions-bound-to-platforms {
+    summary "Bind an action to the platforms it runs on, and plan for another one"
+    category added
+    impact public
+    touches "context" "input:library" "pkg/rs/diagnostics" "pkg/rs/map-kdl" \
+            "pkg/rs/run-exec" "pkg/rs/run-model" "tools/relmap"
+    commit "c58943c94703088f44245cd9cf11139ba693c201"
+    commit "be8e18195aafe18d6dda71258256961ad09782b8"
+    detail """
+        An action may say platform linux or macos. On a host of another platform its \
+        tasks are not started and are the prominent skip other-platform \
+        (RELMAP-EXE093), which withholds the verdict unless --allow-skip \
+        other-platform lists it; the skipped task's tool is not resolved. --platform \
+        NAME narrows the run verbs and plan to the actions bound to NAME, the others \
+        listed as unbound. A run verb refuses another platform than the host's \
+        (RELMAP-REQ039); plan plans for one, its tools unresolved, so a Linux host can \
+        ask whether a change needs a macOS one.
+        """
+}

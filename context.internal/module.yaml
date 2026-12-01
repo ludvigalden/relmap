@@ -3,8 +3,9 @@ description: >-
   Development-only context for work on the relmap repository itself:
   the architecture and standing decisions a maintainer works within,
   the developer-environments plan and what was built of it, the
-  proposal for release state, desired state and delivery, and the
-  design for serving checked tools to the programs that need them.
+  proposal for release state, desired state and delivery, the
+  design for serving checked tools to the programs that need them,
+  and the discovery for iOS and watchOS apps developed from Linux.
 path: github.com/ludvigalden/relmap/context.internal
 private: true
 requires:

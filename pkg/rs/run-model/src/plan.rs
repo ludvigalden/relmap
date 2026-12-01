@@ -130,6 +130,13 @@ pub struct PlanRequest {
     pub cases_only: bool,
     /// `--offline`: an action that needs the network is skipped.
     pub offline: bool,
+    /// The platform the request plans for (`linux`, `macos`): the
+    /// host's, or `plan --platform`'s. An action bound to others is an
+    /// `other-platform` skip. Empty: every platform, nothing skipped.
+    pub platform: String,
+    /// `--platform NAME`: only the actions bound to the platform are
+    /// candidates; an unbound one is left to a host of any platform.
+    pub platform_only: bool,
     /// The request comes from the pre-commit hook: actions on commits
     /// are not planned.
     pub hook: bool,
@@ -205,6 +212,8 @@ impl PlanRequest {
             attributed: BTreeSet::new(),
             cases_only: false,
             offline: false,
+            platform: String::new(),
+            platform_only: false,
             hook: false,
             base: None,
             commits: BTreeMap::new(),
@@ -1342,6 +1351,18 @@ impl Cx<'_> {
                 evidence,
             });
         };
+        if !self.req.platform.is_empty() && !action.runs_on(&self.req.platform) {
+            skip(
+                action.name.clone(),
+                SkipReason::OtherPlatform,
+                format!(
+                    "its tasks run on {} only, and this run is for {}",
+                    action.platforms.join(" and "),
+                    self.req.platform
+                ),
+            );
+            return Vec::new();
+        }
         if self.req.offline && action.needs_network(form) {
             skip(
                 action.name.clone(),
@@ -1842,6 +1863,19 @@ pub fn plan(decls: &Decls, index: &dyn Index, req: &PlanRequest) -> Plan {
             skip(
                 SkipReason::OptIn,
                 format!("runs with --with {}", action.labels.join(" or --with ")),
+            );
+            continue;
+        }
+        // `--platform NAME` plans what only a host of that platform can
+        // run: an action bound to no platform runs on any host, and is
+        // left to the run that has the others.
+        if req.platform_only && action.platforms.is_empty() && !named {
+            skip(
+                SkipReason::Unbound,
+                format!(
+                    "bound to no platform: --platform {} plans only the actions bound to it",
+                    req.platform
+                ),
             );
             continue;
         }

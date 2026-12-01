@@ -24,6 +24,10 @@ schema map version="0" {
             member source-tag
             member binary
             member oci-image
+            // A platform package file uploaded somewhere to be installed:
+            // an app bundle, an installer, a system package. Delivered
+            // to a deployment target, a github-release or an object-store.
+            member package
         }
         enum Checksum {
             member sha256

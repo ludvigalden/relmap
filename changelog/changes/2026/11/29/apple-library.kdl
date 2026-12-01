@@ -1,0 +1,15 @@
+change apple-library {
+    summary "Add the apple profile and run library"
+    category added
+    impact public
+    touches "context" "input:library" "tools/relmap"
+    commit "6b5a0eb104bb4bcff20a9d2265aa0e7563511e5c"
+    detail """
+        The profile classes Xcode projects, XcodeGen specs, Tuist manifests, property \
+        lists, entitlements, privacy manifests, asset and String Catalogs and \
+        xcconfigs, and ignores build output. The library checks property lists, String \
+        Catalogs and asset catalogs and lints with SwiftLint on any host, generates \
+        projects with XcodeGen, and builds, tests, archives and exports with \
+        xcodebuild on macOS only, with simulator and device providers.
+        """
+}

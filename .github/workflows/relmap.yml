@@ -3,8 +3,10 @@
 # a few lines (.github/caller/relmap.yml is that file) and gets
 # what its own map declares. See README.md beside this file.
 #
-# `check` runs `relmap check` and `relmap test`. On a push to the
-# default branch, `plan` asks `relmap decide` what to release (the
+# `check` runs `relmap check` and `relmap test`, and plans what a macOS
+# host would run of them for the same change; `macos` runs that on a
+# Mac, and starts only when the plan is not empty (or always, or
+# never). On a push to the default branch, once both passed, `plan` asks `relmap decide` what to release (the
 # release-plan action); `build` runs the repository's release-build
 # action once per planned release and runner; `publish` stages the
 # GitHub draft, mints each release's tag and publishes the draft, one
@@ -78,6 +80,20 @@ on:
         description: The runner of every job, a label or a JSON array of labels.
         type: string
         default: ubuntu-latest
+      macos-runs-on:
+        description: >-
+          The runner of the macos job, a label or a JSON array of labels
+          (GitHub's macos-15, say, or a self-hosted Mac's labels). Empty:
+          no macos job.
+        type: string
+        default: ""
+      macos:
+        description: >-
+          When the macos job runs, given macos-runs-on: `auto` when the
+          change plans a task bound to macOS (`platform macos` on an
+          action), `always`, or `never`, which leaves those tasks unrun.
+        type: string
+        default: auto
       working-directory:
         description: The repository root holding map/, from the checkout's root.
         type: string
@@ -168,6 +184,8 @@ jobs:
     timeout-minutes: 60
     permissions:
       contents: read
+    outputs:
+      macos: ${{ steps.platforms.outputs.macos }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -206,6 +224,76 @@ jobs:
           # nothing of their own.
           save-cache: ${{ github.event_name == 'push' }}
           working-directory: ${{ inputs.working-directory }}
+      # Whether this change needs the macos job: what `relmap check` and
+      # `relmap test` would run on a macOS host, planned here with the
+      # scope of the runs below (a plan for another platform resolves no
+      # tool). The runs here then leave the tasks bound to macOS to that
+      # job (--allow-skip other-platform), or to nobody with macos:
+      # never; where the change plans some and no macos job runs them,
+      # they withhold this job's verdict.
+      - id: platforms
+        name: Plan the macos job
+        working-directory: ${{ inputs.working-directory }}
+        env:
+          MODE: ${{ inputs.macos }}
+          MACOS_RUNS_ON: ${{ inputs.macos-runs-on }}
+          CHECKS: ${{ inputs.checks }}
+          TESTS: ${{ inputs.tests }}
+          CHECK_ARGS: ${{ inputs.check-args }}
+          TEST_ARGS: ${{ inputs.test-args }}
+          BASE: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || '' }}
+        run: |
+          case "$MODE" in
+            auto | always | never) ;;
+            *) echo "::error title=relmap::macos is '$MODE'; give auto, always or never" && exit 1 ;;
+          esac
+          if [ "$MODE" = always ] && [ -z "$MACOS_RUNS_ON" ]; then
+            echo "::error title=relmap macos::macos is always, and no macos-runs-on names its runner"
+            exit 1
+          fi
+          # A relmap from before --platform binds no action to a platform.
+          help="$(relmap plan check --help 2>&1 || true)"
+          if [[ "$help" != *--platform* ]]; then
+            if [ "$MODE" = always ]; then
+              echo "::error title=relmap macos::this relmap has no --platform, which the macos job runs with"
+              exit 1
+            fi
+            if [ -n "$MACOS_RUNS_ON" ] && [ "$MODE" = auto ]; then
+              echo "::notice title=relmap macos::this relmap has no --platform: no macos job"
+            fi
+            echo "macos=false" >>"$GITHUB_OUTPUT"
+            exit 0
+          fi
+          count() { jq -s 'map(select(.type == "plan"))[0].tasks // 0'; }
+          tasks=0
+          if [ "$CHECKS" = true ]; then
+            # shellcheck disable=SC2086 # the arguments are split on white space
+            n="$(relmap plan check --platform macos --json ${BASE:+--base "$BASE"} $CHECK_ARGS | count)"
+            tasks=$((tasks + n))
+          fi
+          if [ "$TESTS" = true ]; then
+            # shellcheck disable=SC2086
+            n="$(relmap plan test --platform macos --json $TEST_ARGS | count)"
+            tasks=$((tasks + n))
+          fi
+          job=false
+          if [ "$MODE" = always ] || { [ "$MODE" = auto ] && [ -n "$MACOS_RUNS_ON" ] && [ "$tasks" -gt 0 ]; }; then
+            job=true
+          fi
+          allow=other-platform
+          if [ "$job" = false ] && [ "$tasks" -gt 0 ]; then
+            if [ "$MODE" = never ]; then
+              echo "::warning title=relmap macos::this change plans $tasks task(s) bound to macOS, and macos is never: they are not run"
+            else
+              echo "::error title=relmap macos::this change plans $tasks task(s) bound to macOS, and no macos-runs-on names a runner for them: give one, or macos: never to leave them unrun"
+              allow=""
+            fi
+          fi
+          echo "macOS: $tasks task(s) planned; macos job: $job"
+          {
+            echo "macos=$job"
+            echo "allow-skip=$allow"
+          } >>"$GITHUB_OUTPUT"
       - name: relmap install
         if: inputs.install && (inputs.checks || inputs.tests)
         working-directory: ${{ inputs.working-directory }}
@@ -215,16 +303,18 @@ jobs:
         working-directory: ${{ inputs.working-directory }}
         env:
           CHECK_ARGS: ${{ inputs.check-args }}
+          ALLOW_SKIP: ${{ steps.platforms.outputs.allow-skip }}
           # A pull request's change starts at its base branch.
           BASE: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || '' }}
         run: |
           # shellcheck disable=SC2086 # the arguments are split on white space
-          relmap check ${BASE:+--base "$BASE"} $CHECK_ARGS
+          relmap check ${BASE:+--base "$BASE"} ${ALLOW_SKIP:+--allow-skip "$ALLOW_SKIP"} $CHECK_ARGS
       - name: relmap test
         if: inputs.tests
         working-directory: ${{ inputs.working-directory }}
         env:
           TEST_ARGS: ${{ inputs.test-args }}
+          ALLOW_SKIP: ${{ steps.platforms.outputs.allow-skip }}
         run: |
           # A map that declares no test would make `relmap test` withhold
           # its verdict (exit 3, no tasks): say so and pass instead.
@@ -236,16 +326,104 @@ jobs:
             exit 0
           fi
           # shellcheck disable=SC2086
-          relmap test $TEST_ARGS
+          relmap test ${ALLOW_SKIP:+--allow-skip "$ALLOW_SKIP"} $TEST_ARGS
+
+  # The tasks bound to macOS, on a Mac, once check passed, and only where
+  # it planned some for this change (macos: auto) or always: `relmap
+  # check` and `relmap test` with --platform macos run those alone and
+  # leave the others to check. A macOS runner's minute bills at about
+  # ten times a Linux one's, so the job never starts when not needed.
+  macos:
+    needs: check
+    if: needs.check.outputs.macos == 'true'
+    runs-on: ${{ startsWith(inputs.macos-runs-on, '[') && fromJSON(inputs.macos-runs-on) || inputs.macos-runs-on }}
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - id: relmap-token
+        if: (inputs.app-id || vars.RELMAP_APP_ID) != ''
+        # Where the App is not installed on relmap, the step says so and
+        # the job reads relmap with RELMAP_READ_TOKEN or its own token.
+        continue-on-error: true
+        uses: actions/create-github-app-token@v3
+        with:
+          app-id: ${{ inputs.app-id || vars.RELMAP_APP_ID }}
+          private-key: ${{ secrets.RELMAP_APP_KEY }}
+          owner: ludvigalden
+          repositories: relmap
+          permission-contents: read
+      - uses: actions/checkout@v7
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          token: ${{ steps.relmap-token.outputs.token || secrets.RELMAP_READ_TOKEN || github.token }}
+          path: .relmap-workflow
+          sparse-checkout: .github/actions
+          persist-credentials: false
+      - name: Keep relmap's actions out of the repository's status
+        run: echo /.relmap-workflow/ >>"$(git rev-parse --git-path info/exclude)"
+      - uses: ./.relmap-workflow/.github/actions/setup-relmap
+        with:
+          repository: ${{ job.workflow_repository }}
+          version: ${{ inputs.version }}
+          ref: ${{ inputs.version == '' && (inputs.relmap-ref || job.workflow_sha) || '' }}
+          token: ${{ steps.relmap-token.outputs.token || secrets.RELMAP_READ_TOKEN || github.token }}
+          save-cache: ${{ github.event_name == 'push' }}
+          working-directory: ${{ inputs.working-directory }}
+      - name: relmap install
+        if: inputs.install
+        working-directory: ${{ inputs.working-directory }}
+        run: relmap install
+      # Each verb only where this host plans a task for it: a run of none
+      # withholds its verdict (exit 3). An action bound to Linux alone is
+      # check's, and skips here as other-platform.
+      - name: relmap check --platform macos
+        if: inputs.checks
+        working-directory: ${{ inputs.working-directory }}
+        env:
+          CHECK_ARGS: ${{ inputs.check-args }}
+          BASE: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || '' }}
+        run: |
+          # shellcheck disable=SC2086 # the arguments are split on white space
+          planned="$(relmap plan check --platform macos --json ${BASE:+--base "$BASE"} $CHECK_ARGS)"
+          tasks="$(jq -s 'map(select(.type == "plan"))[0].tasks // 0' <<<"$planned")"
+          if [ "$tasks" = 0 ]; then
+            echo "::notice title=relmap check::this change plans no check bound to macOS"
+            exit 0
+          fi
+          # shellcheck disable=SC2086
+          relmap check --platform macos --allow-skip other-platform ${BASE:+--base "$BASE"} $CHECK_ARGS
+      - name: relmap test --platform macos
+        if: inputs.tests
+        working-directory: ${{ inputs.working-directory }}
+        env:
+          TEST_ARGS: ${{ inputs.test-args }}
+        run: |
+          # shellcheck disable=SC2086 # the arguments are split on white space
+          planned="$(relmap plan test --platform macos --json $TEST_ARGS)"
+          tasks="$(jq -s 'map(select(.type == "plan"))[0].tasks // 0' <<<"$planned")"
+          if [ "$tasks" = 0 ]; then
+            echo "::notice title=relmap test::this change plans no test bound to macOS"
+            exit 0
+          fi
+          # shellcheck disable=SC2086
+          relmap test --platform macos --allow-skip other-platform $TEST_ARGS
 
   # What this push releases, once the checks passed: release-plan's
   # decisions, and whether this repository can publish them (`enabled`).
+  # It waits for the macos job where that runs, and goes on where it was
+  # skipped (not needed, or check turned off).
   plan:
-    needs: check
+    needs: [check, macos]
     if: >-
       !cancelled() && inputs.releases != 'false' && github.event_name == 'push'
       && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
       && (needs.check.result == 'success' || needs.check.result == 'skipped')
+      && (needs.macos.result == 'success' || needs.macos.result == 'skipped')
     runs-on: ${{ startsWith(inputs.runs-on, '[') && fromJSON(inputs.runs-on) || inputs.runs-on }}
     timeout-minutes: 30
     permissions:

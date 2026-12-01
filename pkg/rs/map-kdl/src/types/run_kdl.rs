@@ -5,8 +5,9 @@
 use kdlith_engine::{enum_type, object_type, reference_type, string_type, union_type};
 
 use super::{
-    Claim, ClassRef, Concern, ConfigKey, ContentSha256, Extractor, FileEdit, FileUnit, JsonPath,
-    KindRef, Login, Name, Parser, RepoPath, SecretUse, TagRef, Text, Where, WorkSpec,
+    Claim, ClassRef, Concern, ConfigKey, ContentSha256, Extractor, FileEdit, FileUnit,
+    HostPlatform, JsonPath, KindRef, Login, Name, Parser, RepoPath, SecretUse, TagRef, Text, Where,
+    WorkSpec,
 };
 
 enum_type! {
@@ -633,6 +634,7 @@ object_type! {
         "references" => references: ::std::vec::Vec<String>,
         "outputs" => outputs: ::std::vec::Vec<String>,
         "labels" => labels: ::std::vec::Vec<Name>,
+        "platforms" => platforms: ::std::vec::Vec<HostPlatform>,
         "options" => options: ::std::vec::Vec<OptionDecl>,
         "scoped" => scoped: ::core::option::Option<bool>,
         "args" => args: ::std::vec::Vec<ArgGroup>,

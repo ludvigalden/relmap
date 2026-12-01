@@ -51,11 +51,32 @@
   "form": "apply",
   "id": "api-image@api-run/staging",
   "line": "api",
+  "notes": {
+    "markdown": "Paginated ledger listings\n\nLedger listings return a cursor instead of the full set; clients follow the next\ncursor.\n\n## Breaking\n\n- Ledger listings are paginated\n\n## Migration\n\n- Clients must follow the next cursor.\n",
+    "migrations": [
+      "Clients must follow the next cursor."
+    ],
+    "paragraphs": [
+      "Ledger listings return a cursor instead of the full set; clients follow the next cursor."
+    ],
+    "sections": [
+      {
+        "category": "breaking",
+        "items": [
+          "Ledger listings are paginated"
+        ],
+        "label": "Breaking"
+      }
+    ],
+    "summary": "Paginated ledger listings",
+    "text": "Paginated ledger listings\n\nLedger listings return a cursor instead of the full set; clients follow the next cursor.\n\nBreaking:\n- Ledger listings are paginated\n\nMigration:\n- Clients must follow the next cursor.\n"
+  },
+  "pending": null,
   "previous": {
     "build": "blake3:5ccee6ca2564d2f36493e4c2075983fe9fb5fb52ad47cc53d208db97f910c9cf",
     "version": "2.7.0"
   },
-  "schema": "relmap.deploy-input/1.0",
+  "schema": "relmap.deploy-input/1.1",
   "tag": "api-v3.0.0",
   "target": {
     "kind": "deployment",

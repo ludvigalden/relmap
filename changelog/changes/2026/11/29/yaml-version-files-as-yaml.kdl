@@ -1,0 +1,12 @@
+change yaml-version-files-as-yaml {
+    summary "Read yaml version files as YAML, not as JSON"
+    category fixed
+    impact public
+    touches "context" "tools/relmap"
+    commit "a5a1c1eadb3c5d7dbb878e1016a96c59946c544b"
+    detail """
+        A version-file declared yaml= was parsed as JSON, so only YAML that is also \
+        JSON could be read and a block-style file was reported as not JSON. It is read \
+        as YAML, its first document, and a scalar left unquoted is the text it spells.
+        """
+}

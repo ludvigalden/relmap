@@ -1,0 +1,53 @@
+defaults kind=relmap fixture="tern"
+
+// Version files in a property list and in assignment files agree with
+// the line's release, 0.4.0-rc.2: a top-level key and a key of a nested
+// dictionary, the first assignment of a key past comments and a longer
+// key, a quoted value, and the core spelling where the file cannot carry
+// a prerelease.
+case versions-plist-assign-agree {
+    layer "valid/version-file-formats"
+    run "versions"
+    exit 0
+    errors
+    stdout "line tern 0.4.0-rc.2"
+    stdout "manifest tools/tern/apple/Info.plist 0.4.0 agrees"
+    stdout "manifest tools/tern/apple/Info.plist 0.4.0-rc.2 agrees"
+    stdout "manifest tools/tern/apple/Version.xcconfig 0.4.0 agrees"
+    stdout "manifest tools/tern/apple/project.yml 0.4.0 agrees"
+    stdout "manifest tools/tern/gradle.properties 0.4.0-rc.2 agrees"
+}
+
+// A core-spelled file holding the prerelease drifts; a binary property
+// list is refused for its two keys, and a file that assigns no version
+// cannot be read for one.
+case versions-plist-assign-drift {
+    layer "valid/version-file-formats"
+    layer "invalid/version-file-formats-drift"
+    run "versions"
+    exit 1
+    errors "RELMAP-VER001" "RELMAP-VER002" "RELMAP-VER002" "RELMAP-VER002"
+    stderr "error[RELMAP-VER001]: version file tools/tern/apple/Version.xcconfig of line tern says 0.4.0-rc.2, but the changelog's latest release of that line is 0.4.0-rc.2, whose core version is 0.4.0"
+    stderr "error[RELMAP-VER002]: version file tools/tern/apple/Info.plist of line tern cannot be read for its version: tools/tern/apple/Info.plist is a binary property list; relmap reads XML property lists (plutil -convert xml1 FILE)"
+    stderr "error[RELMAP-VER002]: version file tools/tern/gradle.properties of line tern cannot be read for its version: tools/tern/gradle.properties assigns nothing to version"
+    stdout "line tern 0.4.0-rc.2"
+}
+
+// A version file names its field in exactly one format.
+case vet-map-version-file-two-formats {
+    layer "invalid/version-file-two-formats"
+    run "vet" "map"
+    exit 1
+    errors "KDLITH-BND013"
+    stderr "error[KDLITH-BND013]: version-file violates exactly-one-field toml json yaml plist assign of VersionFile: fields holding a value: json plist"
+    stderr "--> map/formats.kdl:5:9"
+}
+
+// The property list and assignment forms, and the core spelling, vet.
+case vet-map-version-file-formats {
+    layer "valid/version-file-formats"
+    run "vet" "map"
+    exit 0
+    errors
+    stdout "ok: vet map"
+}

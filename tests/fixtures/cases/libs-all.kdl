@@ -15,6 +15,7 @@ case library-structure kind=relmap fixture="run/libs/all" {
         exit 0
         errors
         stdout "action api.buf-breaking kind lint"
+        stdout "action apple.asset-catalog-check kind lint"
         stdout "action build.bazel-build kind build"
         stdout "action bun.bun-install kind install"
         stdout "action cloud.awscli-run kind run"
@@ -55,6 +56,7 @@ case library-structure kind=relmap fixture="run/libs/all" {
         exit 0
         errors
         stdout "tool api.buf provide"
+        stdout "tool apple.swiftlint provide"
         stdout "tool build.bazel provide"
         stdout "tool bun.bun provide"
         stdout "tool cloud.awscli provide"

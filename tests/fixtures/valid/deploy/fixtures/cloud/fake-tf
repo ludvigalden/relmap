@@ -9,6 +9,7 @@
 #   drift KEY                                  its live state drifted
 #   partial KEY                                its next apply stops half way
 #   noop KEY                                   its next apply or deploy changes nothing
+#   pend KEY                                   its build is handed over, pending
 #   output -json                               the relmap output, or {}
 #   plan [-detailed-exitcode] -var-file=F [-out=P]
 #   apply PLAN                                 refuses a stale plan
@@ -24,8 +25,10 @@
 # FAKE_CLOUD_LEAK=1 the stack's plan and output print the AWS secret
 # they were given; with FAKE_CLOUD_HANG=FILE `output` writes FILE, waits
 # three seconds and then writes survived.marker beside it, so a case
-# can interrupt it and see whether it was ended; since comes from
-# FAKE_CLOUD_NOW. Every call is logged to $FAKE_CLOUD/calls.
+# can interrupt it and see whether it was ended; with
+# FAKE_CLOUD_PENDING=1 a deploy leaves its build pending, as a store's
+# review keeps it; since comes from FAKE_CLOUD_NOW. Every call is
+# logged to $FAKE_CLOUD/calls.
 set -eu
 cloud=${FAKE_CLOUD:-fixtures/cloud/state}
 mkdir -p "$cloud"
@@ -46,17 +49,22 @@ write() {
     printf '%s' "$4" > "$cloud/$key/serial"
     printf '%s' "$5" > "$cloud/$key/name"
     printf 'no' > "$cloud/$key/drifted"
+    printf 'no' > "$cloud/$key/pending"
 }
 keep_files() {
     mkdir -p "$cloud/$key"
     if [ -n "${RELMAP_DEPLOY_FILE:-}" ]; then cp "$RELMAP_DEPLOY_FILE" "$cloud/$key/input.json"; fi
     if [ -n "${RELMAP_DEPLOY_VARS:-}" ]; then cp "$RELMAP_DEPLOY_VARS" "$cloud/$key/vars.json"; fi
+    if [ -n "${RELMAP_DEPLOY_NOTES:-}" ]; then cp "$RELMAP_DEPLOY_NOTES" "$cloud/$key/notes.md"; fi
+    if [ -n "${RELMAP_DEPLOY_NOTES_TEXT:-}" ]; then cp "$RELMAP_DEPLOY_NOTES_TEXT" "$cloud/$key/notes.txt"; fi
 }
 live_doc() {
     detail=$(printf 'revision %s-%05d' "$(state name)" "$(state serial 0)")
     if [ "${FAKE_CLOUD_LEAK:-}" = 1 ]; then detail="$detail key ${AWS_SECRET_ACCESS_KEY:-}"; fi
-    printf '{"schema":"relmap.deploy-live/1.0","state":"live","version":"%s","build":"%s","since":"%s","detail":"%s"}' \
-        "$(state version)" "$(state build)" "$(state since)" "$detail"
+    held=live
+    if [ "$(state pending no)" = yes ]; then held=pending; fi
+    printf '{"schema":"relmap.deploy-live/1.0","state":"%s","version":"%s","build":"%s","since":"%s","detail":"%s"}' \
+        "$held" "$(state version)" "$(state build)" "$(state since)" "$detail"
 }
 
 command=$1
@@ -78,6 +86,10 @@ drift)
 partial)
     key=$1
     printf 'yes' > "$cloud/$key/partial"
+    ;;
+pend)
+    key=$1
+    printf 'yes' > "$cloud/$key/pending"
     ;;
 noop)
     key=$1
@@ -179,6 +191,7 @@ deploy)
     build=$(printf '%s' "$message" | cut -d' ' -f3)
     serial=$(( $(state serial 0) + 1 ))
     write "$version" "$build" "$now" "$serial" "$RELMAP_DEPLOY_NAME"
+    if [ "${FAKE_CLOUD_PENDING:-}" = 1 ]; then printf 'yes' > "$cloud/$key/pending"; fi
     echo "Deployed $RELMAP_DEPLOY_NAME version $version"
     ;;
 *)

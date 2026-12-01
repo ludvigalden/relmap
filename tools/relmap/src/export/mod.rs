@@ -249,6 +249,55 @@ pub(crate) fn committed(session: &Session<'_>, path: &str) -> Result<String, Exi
     Ok(markdown::render(&model, false))
 }
 
+/// The notes of each release `wanted` names, by line and version, as
+/// `relmap deploy` hands them to a deploy form: what the markdown
+/// renders of the release in full, from the default selection as the
+/// branch reads it, unfiltered, as data and as text. A release the
+/// changelog does not hold is left out. Nothing spawns git.
+pub(crate) fn release_notes(
+    session: &Session<'_>,
+    branch: &str,
+    wanted: &BTreeSet<(String, String)>,
+) -> Result<BTreeMap<(String, String), Value>, Exit> {
+    let mut found = BTreeMap::new();
+    if wanted.is_empty() {
+        return Ok(found);
+    }
+    let plan = plan::plan(&[Target::Markdown.name().to_owned()], &[]).map_err(|error| {
+        eprintln!("relmap: {error}");
+        Exit::Findings
+    })?;
+    let read = read(session, plan.changes)?;
+    let filter = ndjson::Filter {
+        components: BTreeSet::new(),
+        direct_only: false,
+    };
+    let branch = select::branch(&read.changelog().index, read.config, Some(branch));
+    let model = model_traced(session, &read, &plan, false, filter, branch, false)?;
+    let documents = ndjson::documents(model.index);
+    for (line, version) in wanted {
+        let kept = select::kept_of(
+            &model.selection,
+            model.releases,
+            model.config,
+            &model.branch,
+            line,
+            version,
+        )
+        .map_err(|message| {
+            eprintln!("relmap: {message}");
+            Exit::Findings
+        })?;
+        if let Some(kept) = kept {
+            found.insert(
+                (line.clone(), version.clone()),
+                markdown::notes(&model, &documents, &kept),
+            );
+        }
+    }
+    Ok(found)
+}
+
 /// Whether `path` names a file under the root: relative, with no `..`.
 fn inside(path: &str) -> bool {
     let path = Path::new(path);

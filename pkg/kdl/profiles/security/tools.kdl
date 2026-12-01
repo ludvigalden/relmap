@@ -154,6 +154,12 @@ profile security layer=ecosystem {
         versions json "https://app-updates.agilebits.com/check/1/0/CLI2/en/2.0.0/N" \
                 path="version"
         default-version "2.42.0"
+        // op keeps its cache of vaults and items, encrypted, and its
+        // daemon under TMPDIR: one per user, so that a read after the
+        // first costs no request. A service account's reads count against
+        // the account's daily limit (1,000 on an individual plan), and a
+        // cold read costs two; a warm one costs none.
+        cache daemon env=TMPDIR scope=user
         provide host
         provide recipe {
             size "30MB"
@@ -164,12 +170,6 @@ profile security layer=ecosystem {
             unpack unzip as="bin"
             bin op "bin/op"
         }
-        // op keeps its cache of vaults and items, encrypted, and its
-        // daemon under TMPDIR: one per user, so that a read after the
-        // first costs no request. A service account's reads count against
-        // the account's daily limit (1,000 on an individual plan), and a
-        // cold read costs two; a warm one costs none.
-        cache daemon env=TMPDIR scope=user
         // Credentials: a service account token, or the login op signin
         // keeps, with the desktop app or under the configuration directory.
         secret-name OP_SERVICE_ACCOUNT_TOKEN OP_CONNECT_TOKEN OP_SESSION

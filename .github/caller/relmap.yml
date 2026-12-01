@@ -56,6 +56,11 @@ jobs:
       # check-args: ""
       # test-args: ""
       # runs-on: ubuntu-latest
+      # A Mac for the actions bound to macOS (macos-15, say, or a
+      # self-hosted runner's labels), started only when a change plans
+      # one of them (macos: auto), always, or never.
+      # macos-runs-on: ""
+      # macos: auto
       # working-directory: "."
       # release-build: ""
       # release-build-runs-on: ""

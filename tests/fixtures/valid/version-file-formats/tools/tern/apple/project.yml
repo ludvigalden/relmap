@@ -1,0 +1,9 @@
+# An XcodeGen spec: block-style YAML, the version unquoted.
+name: Tern
+settings:
+  base:
+    MARKETING_VERSION: 0.4.0
+targets:
+  Tern:
+    type: application
+    platform: iOS

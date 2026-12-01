@@ -59,21 +59,28 @@ wanted.
 
 ## What runs when
 
-| Event                           | Jobs                                                                                                    |
-| ------------------------------- | ------------------------------------------------------------------------------------------------------- |
-| pull request                    | `check`: `relmap check` (from the pull request's base) and `relmap test`; caches restored, none saved   |
-| push to another branch it names | `check`, saving the caches                                                                              |
-| push to the default branch      | `check`, then `plan`; with releases planned: `build`, `publish`, then `npm`, `oci`, `store`, `homebrew` |
-|                                 | `verify` beside them, whenever a line has a current release                                             |
+| Event                           | Jobs                                                                                                                |
+| ------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| pull request                    | `check`: `relmap check` (from the pull request's base) and `relmap test`; caches restored, none saved               |
+|                                 | then `macos`, where `check` planned a task bound to macOS (see [The platform job](#the-platform-job))               |
+| push to another branch it names | `check` and `macos`, saving the caches                                                                              |
+| push to the default branch      | `check` and `macos`, then `plan`; with releases planned: `build`, `publish`, then `npm`, `oci`, `store`, `homebrew` |
+|                                 | `verify` beside them, whenever a line has a current release                                                         |
 
 - **check** sets up relmap (setup-relmap, with its caches), runs
   `relmap install` (the map's install actions, such as `pnpm install`,
   where their probes say they are needed), then `relmap check` and
   `relmap test`, each with `check-args` and
   `test-args`. A map that declares no test makes `relmap test` withhold
-  its verdict; the job says so in a notice and passes instead.
+  its verdict; the job says so in a notice and passes instead. Before
+  them it plans what a macOS host would run of the same change, which
+  decides whether `macos` starts, and its own runs leave the actions
+  bound to macOS to that job.
+- **macos** runs, on `macos-runs-on`, the checks and tests bound to
+  macOS (`platform macos` on an action), once `check` passed and only
+  when it planned some ([The platform job](#the-platform-job)).
 - **plan** runs [release-plan](../actions/release-plan/README.md) once
-  `check` passed (or was turned off), then
+  `check` and `macos` passed (or were turned off or not needed), then
   [release-targets](../actions/release-targets/README.md) over what it
   planned, which says what needs building and which publishers run.
 - **build** runs `release-build` for each planned release that ships
@@ -108,7 +115,9 @@ wanted.
 | `relmap-ref`                     |                              | build relmap from this branch, tag or commit instead                                                           |
 | `check-args`                     |                              | more arguments for `relmap check`, split on white space                                                        |
 | `test-args`                      |                              | more arguments for `relmap test`, split on white space                                                         |
-| `runs-on`                        | `ubuntu-latest`              | every job's runner: a label, or a JSON array of labels                                                         |
+| `runs-on`                        | `ubuntu-latest`              | every job's runner but `macos`: a label, or a JSON array of labels                                             |
+| `macos-runs-on`                  |                              | the `macos` job's runner, a label or a JSON array of labels; empty, no `macos` job                             |
+| `macos`                          | `auto`                       | `auto`, `always` or `never`; see [The platform job](#the-platform-job)                                         |
 | `working-directory`              | `.`                          | the directory holding `map/`, from the checkout's root                                                         |
 | `release-build`                  |                              | the `relmap run` action, `NS.NAME`, that writes a release's files; see [Releases](#releases)                   |
 | `release-build-runs-on`          | `[runs-on]`                  | a JSON array of the runners `release-build` runs on, once each per release                                     |
@@ -123,6 +132,60 @@ Which checks and tests run is the map's to say: `relmap check` runs what
 the map declares and enables. The inputs only turn the jobs off, add
 arguments, and give the release jobs what no map can hold: a runner,
 credentials, a template.
+
+## The platform job
+
+An action a map binds to a platform (`platform macos`) runs only on a
+host of it: on Linux its tasks skip as `other-platform`, a skip that
+withholds the verdict. Such actions get a job of their own, `macos`,
+on a runner the repository names, and the Linux job's verdict is its
+own: its runs pass `--allow-skip other-platform` and leave those tasks
+to `macos`. macOS is the one platform with a job today.
+
+`check` plans, before its own runs, what a macOS host would run of the
+same change: `relmap plan check --platform macos --json` (from the
+pull request's base, with `check-args`, as its `relmap check` is
+scoped) and `relmap plan test --platform macos --json` (with
+`test-args`). A plan for another platform resolves no tool, so this
+costs the Linux job a few seconds. Only the actions bound to macOS
+count; one bound to no platform runs on Linux and is not repeated.
+
+| `macos`  | With `macos-runs-on`                                          | Without                                                     |
+| -------- | ------------------------------------------------------------- | ----------------------------------------------------------- |
+| `auto`   | `macos` starts when the change plans a task bound to macOS    | no job; a change that plans one withholds `check`'s verdict |
+| `always` | `macos` starts on every run that has `check`                  | `check` fails: always needs a runner                        |
+| `never`  | no job; a change that plans one passes `check` with a warning | the same                                                    |
+
+`macos` starts after `check` passed, so a change that fails on Linux
+spends no Mac minutes. It sets up relmap as `check` does (setup-relmap
+installs the release's macOS archive, or builds relmap from source for
+a commit that is no release), runs `relmap install` where `install` is
+on, then `relmap check --platform macos` and
+`relmap test --platform macos` with the same arguments, each only where
+the Mac's own plan has a task for it. Those run the actions bound to
+macOS alone; an action bound to Linux alone skips there as
+`other-platform`, allowed, since `check` ran it. The run fails when
+either job fails, and `plan`, and so every release job, waits for
+`macos` where it runs and goes on where it was skipped. A branch
+protection rule that requires `check` should require `macos` too: a
+skipped job counts as passed.
+
+**What it costs.** GitHub bills a macOS runner by the minute, rounded
+up per job, at about ten times a Linux runner's rate against a private
+repository's included minutes (public repositories' standard runners
+are free), and the job pays for its own checkout, relmap set-up and
+`relmap install` before it checks anything. That is why `auto` starts
+it only on a change that plans a task for it, and why a repository
+with no action bound to macOS never starts it. A self-hosted Mac costs
+no Actions minutes: give its labels, as a JSON array such as
+`'["self-hosted", "macOS", "ARM64"]'`. A release whose files a Mac must
+build is `release-build-runs-on`'s, not this job's.
+
+```yaml
+with:
+  macos-runs-on: macos-15
+  # macos: auto
+```
 
 ## Tokens
 
@@ -168,7 +231,8 @@ together, and each job asks for its own part:
 
 | Job          | Asks for                                                              |
 | ------------ | --------------------------------------------------------------------- |
-| check, build | `contents: read`                                                      |
+| check, macos | `contents: read`                                                      |
+| build        | `contents: read`                                                      |
 | plan         | `contents: read`, `actions: read` (whether a commit's run passed)     |
 | publish      | `contents: write` (the workflow's own token, when no other is set up) |
 | npm, store   | `contents: read`, `id-token: write` (provenance, the clouds' OIDC)    |

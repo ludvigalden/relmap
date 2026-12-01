@@ -24,6 +24,9 @@ use crate::session::Session;
 enum Done {
     Deployed,
     Live,
+    /// The target build is handed over and waits outside the pipeline:
+    /// by this apply, or by an earlier one.
+    Pending,
     Waiting,
     Refused,
     Failed,
@@ -35,6 +38,7 @@ impl Done {
         match self {
             Done::Deployed => "deployed",
             Done::Live => "live",
+            Done::Pending => "pending",
             Done::Waiting => "waiting",
             Done::Refused => "refused",
             Done::Failed => "failed",
@@ -320,6 +324,9 @@ pub(super) fn run(session: &Session<'_>, args: &ApplyArgs) -> Exit {
                 outcome.outcome = Done::Live;
                 outcome.reason = None;
             }
+            State::Waiting if verdict.reason == Some(judge::PROBE_PENDING) => {
+                outcome.outcome = Done::Pending;
+            }
             State::Waiting | State::Unprobed => {}
             State::Deploy if failed => {
                 outcome.reason = Some(judge::AFTER);
@@ -559,19 +566,23 @@ fn deploy(
         outcome.refused(TARGET_CHANGED, "RELMAP-DEP013");
         return Ok(());
     }
-    // Someone deployed between the plan and now.
+    // Someone deployed, or handed a build over, between the plan and
+    // now.
     let seen = planned.and_then(|item| live_of(&item["live"]));
-    let seen_build = seen
-        .as_ref()
-        .and_then(|seen| seen.live_build().map(str::to_owned));
-    if seen.is_some() && seen_build.as_deref() != live.live_build() {
+    let seen_held = seen.as_ref().and_then(Live::held);
+    if seen.is_some() && seen_held != live.held() {
+        let said = |held: Option<(LiveState, &str)>| match held {
+            Some((LiveState::Pending, build)) => format!("{build} pending"),
+            Some((_, build)) => build.to_owned(),
+            None => "nothing".to_owned(),
+        };
         report(
             &diagnostics::LIVE_CHANGED,
             &format!(
                 "{}: {} is live now, but the plan saw {}; plan again",
                 deployment.id,
-                live.live_build().unwrap_or("nothing"),
-                seen_build.as_deref().unwrap_or("nothing")
+                said(live.held()),
+                said(seen_held)
             ),
             &deployment.id,
         );
@@ -656,6 +667,12 @@ fn deploy(
     if after.live_build() == Some(candidate.build.as_str()) && after.drift != Some(true) {
         outcome.outcome = Done::Deployed;
         outcome.reason = None;
+        outcome.code = None;
+    } else if after.held() == Some((LiveState::Pending, candidate.build.as_str())) {
+        // Handed over: the target waits outside the pipeline, as a
+        // review or an approval keeps it, and is not live yet.
+        outcome.outcome = Done::Pending;
+        outcome.reason = Some(judge::PROBE_PENDING);
         outcome.code = None;
     } else {
         report(
