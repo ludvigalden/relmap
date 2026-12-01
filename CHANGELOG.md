@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.14.1 (2026-12-01)
+
+decide plans past removed sealed paths
+
+decide no longer stops on a path the map dropped after a sealed release's change
+touched it, and its publish gate judges a release's records as vet changelog
+does.
+
+### Fixed
+
+- Let decide plan past a sealed change's path removed since
+
 ## 0.14.0 (2026-12-01)
 
 Sealed releases pinned by their version files
@@ -36,12 +48,6 @@ the map there whole; pending records are judged at the work tree.
 ## 0.13.1 (2026-12-01)
 
 Sealed changes judged by their own commits
-
-vet changelog no longer refuses a released change's touch or note unit that has
-since left the map, as long as one of the change's commits, or its first parent,
-held it; pending changes are still judged against the map alone.
-
-### Fixed
 
 - Judge what a sealed change names by its own commits once gone
 
@@ -106,16 +112,9 @@ Exclusive batch claims; filter, pin, tool fixes
 - Check gofumpt 0.12.0 against digests the Go library writes
 - Read the hadolint digest from the release's combined checksum file
 
-## 0.8.1 (2026-11-27)
-
-Memory claims side by side; faster shims, plans
-
-- Run tasks that claim memory side by side while the host has room
-- Keep a tools exec answer file for each PATH a checkout is run under
-- Compile each path pattern once and ask the tree about a path once
-
 ## Older releases
 
+- 0.8.1 (2026-11-27): Memory claims side by side; faster shims, plans
 - 0.8.0 (2026-11-26): Rules by entry point and name, case ids by stem
 - 0.7.0 (2026-11-26): Served and built tools, accepts, newest pins
 - 0.6.0 (2026-11-24): Identities bounded by history, KDL formatting

@@ -1,0 +1,14 @@
+release relmap version="0.14.1" channel=stable {
+    summary "decide plans past removed sealed paths"
+    paragraph """
+        decide no longer stops on a path the map dropped after a sealed release's \
+        change touched it, and its publish gate judges a release's records as vet \
+        changelog does.
+        """
+    includes decide-sealed-touches
+    section fixed {
+        item "Let decide plan past a sealed change's path removed since" \
+                covers=decide-sealed-touches
+    }
+    sealed at="06804f688b29461d7eaf15db5ac6fa0336744351"
+}
