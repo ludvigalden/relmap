@@ -1,0 +1,25 @@
+// The digests sealed version files freeze, computed again from fixed
+// inputs and held to committed values: any change to what the identity
+// (v1), the evidence (v1), the notes digest (v1) or the library digest
+// hashes fails here, as it would fail every pin with RELMAP-GEN010.
+// The expected identities are the ones tern's schema 1 pins and its
+// tags were written with. The library digest is of the core changelog
+// layer itself: an edit to that layer updates it, and every pending
+// version file, in the same change.
+defaults kind=relmap fixture="tern" {
+    in-history
+    remove "changelog/versions/services-notify/1.0.0.json" \
+            "changelog/versions/services-api/2.7.0.json"
+}
+
+case golden-digests {
+    run "map"
+    exit 0
+    file-holds "changelog/versions/services-notify/1.0.0.json" "\"identity\": \"blake3:fb9b58a947eae2db6afca23c0f3942b4c8cc27cd12f8f8363a6045e9d65e6d6b\""
+    file-holds "changelog/versions/services-notify/1.0.0.json" "\"evidence\": \"blake3:cb99117dcbb17ab6dc3576b10b6c1df2e66615dcb11bd52512f95c1216ce17d2\""
+    file-holds "changelog/versions/services-notify/1.0.0.json" "\"core-changelog\": \"blake3:b8f525bac9ed09c5809b979d6596a7ab6c14240eb1acdfbd3a2ab4d2d8956f22\""
+    file-holds "changelog/versions/services-notify/1.0.0.json" "\"notes\": null"
+    file-holds "changelog/versions/services-api/2.7.0.json" "\"identity\": \"blake3:5ccee6ca2564d2f36493e4c2075983fe9fb5fb52ad47cc53d208db97f910c9cf\""
+    file-holds "changelog/versions/services-api/2.7.0.json" "\"evidence\": \"blake3:a89912b583497846b8ab5434dba6d9ddfbf71083a3f74bdb241e723600093732\""
+    file-holds "changelog/versions/services-api/2.7.0.json" "\"notes\": \"blake3:f5a82ebc4f982a46f01497b07da9f24d74d99b5271f39bf2e553787e5b2a4bfb\""
+}
