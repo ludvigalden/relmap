@@ -87,6 +87,30 @@ has not ruled on it yet.
   fixtures prove the window check on a planted overlap instead, in the
   harness's `alone` and `beside` expectations.
 
+## A run lock counted to more than one holder
+
+Drafted for `claim lock "KEY" scope=run count=N` (`context/`'s
+`test_suites.md` and `suite_runs.md` state the built form), on the ask
+of a consumer whose engine boots a stack per batch and whose host has
+memory for three at once, a number no `slots` value divides out of
+`--max-tools`.
+
+- **A count on the lock, not a new claim.** A run lock already queues
+  its holders before they start; a count only says how many hold it at
+  once, so the queue, the time limit and the window keep their meaning:
+  a task waiting for the key is not started, and its `seconds` never
+  hold the wait.
+- **The run only.** A checkout or host lock is one file another run
+  takes whole; counting it would need N files and a choice among them.
+  `count` on those, on memory or on `exclusive`, and a count below 1
+  are refused where the map is read (`RELMAP-TST006`, `RELMAP-TST010`,
+  `RELMAP-TST041`).
+- **The smaller count holds.** Two claims of one batch that name one
+  key merge to the smaller count, and one without a count to a single
+  holder; between tasks, one more starts only while fewer hold the key
+  than the smallest count any holder, or it, gives. Declarations that
+  disagree therefore never let more run at once than any of them says.
+
 ## Rules over the names an import takes
 
 Settled for `names` in a rule's `allow` (`context/`'s

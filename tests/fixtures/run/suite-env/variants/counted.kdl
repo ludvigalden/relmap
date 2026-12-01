@@ -1,0 +1,61 @@
+// Three suites whose engines take a while, each requiring a stack that
+// claims a lock inside the run counted to two: at most two of the
+// three batches hold it at once, whatever --max-tools allows.
+repo demo {
+    provider stack {
+        kind capability
+        about "The stack one engine invocation boots"
+        claim lock "heavy" scope=run count=2
+    }
+
+    action first kind=test tool=demo.sh {
+        on repo
+        inputs "cases/**"
+        run "sh" "tools/held-engine.sh" "first" "{cases}" {
+            ok 0
+            findings 1
+            parse demo.results
+        }
+    }
+    suite first action=demo.first {
+        root "cases"
+        discover static files "*.txt"
+        select case
+        requires stack
+        whole allow
+    }
+
+    action second kind=test tool=demo.sh {
+        on repo
+        inputs "cases/**"
+        run "sh" "tools/held-engine.sh" "second" "{cases}" {
+            ok 0
+            findings 1
+            parse demo.results
+        }
+    }
+    suite second action=demo.second {
+        root "cases"
+        discover static files "*.txt"
+        select case
+        requires stack
+        whole allow
+    }
+
+    action third kind=test tool=demo.sh {
+        on repo
+        inputs "cases/**"
+        run "sh" "tools/held-engine.sh" "third" "{cases}" {
+            ok 0
+            findings 1
+            parse demo.results
+        }
+    }
+    suite third action=demo.third {
+        root "cases"
+        discover static files "*.txt"
+        select case
+        requires stack
+        whole allow
+    }
+}

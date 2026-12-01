@@ -108,6 +108,11 @@ impl Reader<'_> {
                             "{what} claims exclusive with a scope; it holds the tasks of its own \
                              run, and only a lock keeps out other runs"
                         ))
+                    } else if claim.count.is_some() {
+                        Some(format!(
+                            "{what} claims exclusive with a count; it holds every other task of \
+                             the run, and only a run lock is counted"
+                        ))
                     } else if exclusive {
                         Some(format!("{what} claims exclusive twice"))
                     } else {
@@ -141,6 +146,13 @@ impl Reader<'_> {
                             of,
                             site,
                             format!("{what} gives a memory claim a scope; only a lock has one"),
+                        );
+                    }
+                    if claim.count.is_some() {
+                        self.shape(
+                            of,
+                            site,
+                            format!("{what} gives a memory claim a count; only a run lock has one"),
                         );
                     }
                     match parse_size(value) {
@@ -198,9 +210,40 @@ impl Reader<'_> {
                             continue;
                         }
                     };
+                    let count = match claim.count {
+                        None => None,
+                        Some(count) if scope != LockScope::Run => {
+                            self.shape(
+                                of,
+                                site,
+                                format!(
+                                    "{what} claims lock \"{value}\" scope={} count={count}; only a \
+                                     lock of scope=run is counted, since another run holds a lock \
+                                     whole",
+                                    scope.as_str()
+                                ),
+                            );
+                            continue;
+                        }
+                        Some(count) => match u32::try_from(count) {
+                            Ok(count) if count >= 1 => Some(count),
+                            _ => {
+                                self.shape(
+                                    of,
+                                    site,
+                                    format!(
+                                        "{what} claims lock \"{value}\" count={count}; a count is \
+                                         how many tasks hold the lock at once, 1 or more"
+                                    ),
+                                );
+                                continue;
+                            }
+                        },
+                    };
                     out.push(Claim::Lock {
                         key: value.to_owned(),
                         scope,
+                        count,
                     });
                 }
             }

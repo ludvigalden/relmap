@@ -456,7 +456,18 @@ keep alone. Its `claims` hold `{"kind": "exclusive", "by": …,
 "checked": true}`.
 
 **Locks.** `scope=run` is a key one task of the run holds at a time, as
-an action's `exclusive` key is. `scope=checkout` and `scope=host` are
+an action's `exclusive` key is. Written `count=N`, a run lock is held
+by at most N tasks of the run at once: a capacity, such as the stacks
+a host can boot side by side, and not a size. A task that would be one
+holder too many waits in the run's queue for a holder to end, as for
+any lock of its run; it is not started meanwhile, so its window, its
+`seconds` and its time limit begin when it starts and never hold the
+wait. The claims of one batch that name the same key hold it with the
+smallest count among them, and one written without a count holds it
+alone; between tasks, one more starts only while fewer hold the key
+than the smallest count any of them, or it, gives the key. `count` is
+for `scope=run` only: a lock of another run is one file, held whole.
+`scope=checkout` and `scope=host` are
 also lock files beside the run's scratch roots, the first named from
 the repository's path and the key, the second from the key alone, each
 holding who has it (process, task, repository). A lock is held for the
@@ -470,8 +481,8 @@ A batch's `task` record says what was asked and found: `providers`
 `probe` with its `argv`, `exit`, `held` and the end of its `output`,
 the `precondition` runs `before` and `after`, and `clean`), `claims`
 (each `kind`, `value`, `by`; a memory claim's `checked` and
-`available` in bytes; a lock's `scope` and, when it is held elsewhere,
-`holder`), and, for a batch that claims memory or depends on a
+`available` in bytes; a lock's `scope`, its `count` where it is
+counted, and, when it is held elsewhere, `holder`), and, for a batch that claims memory or depends on a
 precondition, `host` (`mem_available`, `swap_free`, `load1`, `cpus`; a
 member the host cannot give is null). With an evidence tree, the whole
 output of each command is kept there and its record names the file
@@ -639,7 +650,9 @@ record `plan_id` and `selection_id`. A plan asks nothing of the host:
 under each batch it lists the providers the batch depends on with
 their probes pending, and its claims, an exclusive one as `claims
 exclusive (BY): starts once no other task of the run runs; none starts
-beside it until it ends`; with `--json` the batch's `task`
+beside it until it ends` and a counted lock as `claims lock KEY
+scope=run count=N (BY): at most N tasks of the run hold it at once;
+one waits for it before it starts`; with `--json` the batch's `task`
 record carries them as `providers` and `claims`, and `impossible` for
 a split the engine cannot be handed.
 

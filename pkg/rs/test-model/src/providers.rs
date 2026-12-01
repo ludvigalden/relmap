@@ -183,23 +183,32 @@ pub fn needs<'a>(
                     advisory: *advisory,
                     by: by.clone(),
                 }),
-                Claim::Lock { key, scope } => {
+                Claim::Lock { key, scope, count } => {
                     let scope = match scope {
                         model::LockScope::Run => LockScope::Run,
                         model::LockScope::Checkout => LockScope::Checkout,
                         model::LockScope::Host => LockScope::Host,
                     };
-                    // One lock is held once, whoever else names it.
-                    if !out
+                    // One lock is held once, whoever else names it; of
+                    // two counts the smaller holds, and a lock written
+                    // without one has one holder.
+                    match out
                         .locks
-                        .iter()
-                        .any(|held| held.key == *key && held.scope == scope)
+                        .iter_mut()
+                        .find(|held| held.key == *key && held.scope == scope)
                     {
-                        out.locks.push(Lock {
+                        Some(held) => {
+                            held.count = match (held.count, count) {
+                                (Some(one), Some(other)) => Some(one.min(*other)),
+                                _ => None,
+                            };
+                        }
+                        None => out.locks.push(Lock {
                             key: key.clone(),
                             scope,
                             by: by.clone(),
-                        });
+                            count: *count,
+                        }),
                     }
                 }
                 Claim::Exclusive => out.exclusive_by.push(by.clone()),

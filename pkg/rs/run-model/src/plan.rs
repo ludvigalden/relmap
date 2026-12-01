@@ -319,8 +319,12 @@ pub struct Task {
     pub timeout_secs: Option<u64>,
     /// Concurrency weight.
     pub slots: u32,
-    /// Keys of which one holder runs at a time.
+    /// Keys of which one holder runs at a time, unless `counted` says
+    /// more.
     pub exclusive: Vec<String>,
+    /// Keys of `exclusive` that more than one task may hold at once,
+    /// with how many: a run lock written `count=N`.
+    pub counted: Vec<(String, u32)>,
     /// The task writes tracked files: writers run one at a time, in plan
     /// order.
     pub writer: bool,
@@ -670,6 +674,7 @@ impl Cx<'_> {
             timeout_secs: action.timeout_secs,
             slots: action.slots.unwrap_or(1),
             exclusive: Vec::new(),
+            counted: Vec::new(),
             writer: false,
             needs: Vec::new(),
             gated_by: Vec::new(),
@@ -1559,6 +1564,7 @@ impl Cx<'_> {
                     timeout_secs: action.timeout_secs,
                     slots: action.slots.unwrap_or(1),
                     exclusive: Vec::new(),
+                    counted: Vec::new(),
                     writer,
                     needs: Vec::new(),
                     gated_by: Vec::new(),
@@ -3726,9 +3732,19 @@ fn expand_task(decls: &Decls, index: &dyn Index, req: &PlanRequest, task: &mut T
     task.probe_argv = probe_argv;
     task.env = env;
     task.exclusive = exclusive;
-    // Inside one run a batch queues for the locks it claims.
-    for key in task.batch.iter().flat_map(|batch| batch.needs.exclusive()) {
-        if !task.exclusive.contains(&key) {
+    task.counted = Vec::new();
+    // Inside one run a batch queues for the locks it claims, as many
+    // holders at once as a counted one allows.
+    if let Some(batch) = &task.batch {
+        for key in batch.needs.exclusive() {
+            let holders = batch.needs.holders(&key);
+            if task.exclusive.contains(&key) {
+                // The action's own key holds it to one.
+                continue;
+            }
+            if holders > 1 {
+                task.counted.push((key.clone(), holders));
+            }
             task.exclusive.push(key);
         }
     }

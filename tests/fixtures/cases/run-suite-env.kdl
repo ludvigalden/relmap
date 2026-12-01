@@ -180,6 +180,81 @@ case suite-env-exclusive-shape-stops-the-run kind=relmap {
     no-file "overlap.log"
 }
 
+// ---- a run lock counted to more than one holder ------------------------
+//
+// The stack the three suites require claims a lock inside the run
+// counted to two: two of the three batches run at once under
+// --max-tools 3, and the third waits for one of them to end. It waits
+// before it starts: its seconds are its own engine's, never the wait.
+case suite-env-counted-lock-holds-at-most-its-count kind=relmap {
+    step "stub" "cp" "variants/counted.kdl" "map/env.kdl"
+    run "test" "--json" "--no-evidence" "--only" "demo.first" "--only" "demo.second" \
+            "--only" "demo.third" "--max-tools" "3"
+    exit 0
+    errors
+    overlap "overlap.log" 2
+    stdout #"{"kind":"lock","value":"heavy","scope":"run","count":2,"by":"provider demo.stack","checked":true}"#
+    stdout-lacks #""seconds":1."#
+    stdout-lacks #""seconds":2."#
+}
+
+// Counted to three, the same three batches all run at once: the count,
+// not the lock, is what holds them back.
+case suite-env-counted-lock-at-three-holds-none-back kind=relmap {
+    step "stub" "cp" "variants/counted.kdl" "map/env.kdl"
+    step "stub" "subst" "map/env.kdl" "count=2" "count=3"
+    run "test" "--no-evidence" "--only" "demo.first" "--only" "demo.second" "--only" \
+            "demo.third" "--max-tools" "3"
+    exit 0
+    errors
+    overlap "overlap.log" 3
+}
+
+// A suite that names the same key without a count holds its batch to
+// one holder: of two counts the smaller holds, and none is one. Counted
+// to three, the other two still run beside each other, and the third
+// runs alone.
+case suite-env-counted-lock-uncounted-twin-holds-one kind=relmap {
+    step "stub" "cp" "variants/counted.kdl" "map/env.kdl"
+    step "stub" "subst" "map/env.kdl" "count=2" "count=3"
+    step "stub" "subst" "map/env.kdl" "requires stack\n        whole allow\n    }\n}" \
+            "requires stack\n        claim lock \"heavy\" scope=run\n        whole allow\n    }\n}"
+    run "test" "--no-evidence" "--only" "demo.first" "--only" "demo.second" "--only" \
+            "demo.third" "--max-tools" "3"
+    exit 0
+    errors
+    overlap "overlap.log" 2
+}
+
+case suite-env-counted-lock-plan kind=relmap {
+    step "stub" "cp" "variants/counted.kdl" "map/env.kdl"
+    run "plan" "test" "--only" "demo.first"
+    exit 0
+    errors
+    stdout "claims lock heavy scope=run count=2 (provider demo.stack): at most 2 tasks of the run hold it at once; one waits for it before it starts"
+    no-file "overlap.log"
+}
+
+case suite-env-counted-lock-plan-json kind=relmap {
+    step "stub" "cp" "variants/counted.kdl" "map/env.kdl"
+    run "plan" "test" "--json" "--only" "demo.first"
+    exit 0
+    errors
+    stdout #""claims":[{"kind":"lock","value":"heavy","scope":"run","by":"provider demo.stack","count":2}]"#
+}
+
+// Only a lock of scope=run is counted, by 1 or more.
+case suite-env-counted-lock-shapes-refused kind=relmap {
+    step "stub" "cp" "variants/counted-shapes.kdl" "map/env.kdl"
+    run "vet" "map"
+    exit 1
+    errors "RELMAP-TST010" "RELMAP-TST010" "RELMAP-TST006" "RELMAP-TST041"
+    stderr #"demo.stack claims lock "ports" scope=host count=2; only a lock of scope=run is counted"#
+    stderr "demo.stack gives a memory claim a count; only a run lock has one"
+    stderr #"demo.second claims lock "heavy" count=0; a count is how many tasks hold the lock at once, 1 or more"#
+    stderr "demo.second claims exclusive with a count"
+}
+
 // A memory claim needs its size and a lock its key.
 case suite-env-claim-without-value-refused kind=relmap {
     step "stub" "cp" "variants/claim-unvalued.kdl" "map/env.kdl"

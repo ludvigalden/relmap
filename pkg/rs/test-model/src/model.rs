@@ -159,13 +159,13 @@ impl LockScope {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Claim {
     /// Bytes of memory; `advisory` is recorded and not checked.
-    Memory {
-        bytes: u64,
-        advisory: bool,
-    },
+    Memory { bytes: u64, advisory: bool },
     Lock {
         key: String,
         scope: LockScope,
+        /// A run lock written `count=N`: at most N tasks of the run hold
+        /// it at once. `None` for a lock of one holder.
+        count: Option<u32>,
     },
     /// No other task of the run runs beside the task: it starts once
     /// none runs, and none starts until it has ended.
@@ -184,7 +184,16 @@ impl Claim {
                     format!("memory:{size}")
                 }
             }
-            Claim::Lock { key, scope } => format!("lock:{key}:{}", scope.as_str()),
+            Claim::Lock {
+                key,
+                scope,
+                count: None,
+            } => format!("lock:{key}:{}", scope.as_str()),
+            Claim::Lock {
+                key,
+                scope,
+                count: Some(count),
+            } => format!("lock:{key}:{}:count={count}", scope.as_str()),
             Claim::Exclusive => "exclusive".to_owned(),
         }
     }
