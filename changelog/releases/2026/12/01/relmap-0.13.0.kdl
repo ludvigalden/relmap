@@ -1,0 +1,35 @@
+release relmap version="0.13.0" channel=stable {
+    summary "Counted run locks, cgroup memory, longest first"
+    paragraph """
+        A run lock can be held by N tasks at once, memory claims are held to what the \
+        cgroups leave, and ready batches start longest first; actions bind to \
+        platforms, with an apple profile, package artifacts and deploy notes.
+        """
+    includes counted-run-lock cgroup-memory longest-first actions-bound-to-platforms \
+            apple-library deploy-probe-pending deploy-release-notes package-artifact-kind \
+            version-files-plist-assign yaml-version-files-as-yaml
+    section added {
+        item "Let a run lock written count=N be held by N tasks of the run at once" \
+                covers=counted-run-lock
+        item "Start the longest ready batches first, as green runs measured them" \
+                covers=longest-first
+        item "Bind an action to the platforms it runs on, and plan for another one" \
+                covers=actions-bound-to-platforms
+        item "Add the apple profile and run library" covers=apple-library
+        item "Let a deploy probe answer pending for a build handed over, not yet live" \
+                covers=deploy-probe-pending
+        item "Hand the release notes of the deployed version to the deploy forms" \
+                covers=deploy-release-notes
+        item "Declare a package artifact: a platform package file to deliver" \
+                covers=package-artifact-kind
+        item "Read versions from property lists and assignment files, or their core" \
+                covers=version-files-plist-assign
+    }
+    section fixed {
+        item "Hold memory claims to the lesser of MemAvailable and the cgroup's room" \
+                covers=cgroup-memory
+        item "Read yaml version files as YAML, not as JSON" \
+                covers=yaml-version-files-as-yaml
+    }
+    sealed at="2606d3f2896edae58b13fef4f0bf53e3985d6433"
+}
