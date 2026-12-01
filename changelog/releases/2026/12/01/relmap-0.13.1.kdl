@@ -1,0 +1,14 @@
+release relmap version="0.13.1" channel=stable {
+    summary "Sealed changes judged by their own commits"
+    paragraph """
+        vet changelog no longer refuses a released change's touch or note unit that \
+        has since left the map, as long as one of the change's commits, or its first \
+        parent, held it; pending changes are still judged against the map alone.
+        """
+    includes released-removed-path
+    section fixed {
+        item "Judge what a sealed change names by its own commits once gone" \
+                covers=released-removed-path
+    }
+    sealed at="8616713ca990bd022e825ff528a459af45a9dfc2"
+}

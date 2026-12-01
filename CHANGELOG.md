@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.13.1 (2026-12-01)
+
+Sealed changes judged by their own commits
+
+vet changelog no longer refuses a released change's touch or note unit that has
+since left the map, as long as one of the change's commits, or its first parent,
+held it; pending changes are still judged against the map alone.
+
+### Fixed
+
+- Judge what a sealed change names by its own commits once gone
+
 ## 0.13.0 (2026-12-01)
 
 Counted run locks, cgroup memory, longest first
@@ -54,16 +66,7 @@ host's.
 
 git lfs pre-push, op's cache kept between reads
 
-relmap's pre-push hook hands the push to git lfs where the root uses lfs, and
-1Password's op keeps one TMPDIR per user, so its cache serves a run's second
-credential, and the next run's, without another request.
-
-### Added
-
 - Hand the push to git lfs pre-push where the root names filter=lfs
-
-### Performance
-
 - Give 1Password's op one TMPDIR per user, so its cache outlives a read
 
 ## 0.10.1 (2026-11-29)
@@ -177,18 +180,9 @@ Served and built tools, accepts, newest pins
 - Take a merged head's commits as ancestors in the pre-commit hook
 - Take an absolute request path that lies inside the repository
 
-## 0.6.0 (2026-11-24)
-
-Identities bounded by history, KDL formatting
-
-- Bound an old commit identity to the history it made
-- Format every KDL document under the schema its class names
-- Probe a pnpm install by what its lockfiles say, never by their times
-- Read a wrapped scan pattern line as its declaration's own
-- Send only the given token's header past a persisted one
-
 ## Older releases
 
+- 0.6.0 (2026-11-24): Identities bounded by history, KDL formatting
 - 0.5.0 (2026-11-24): Identities over history, test binds, work crates
 - 0.4.0 (2026-11-23): Deployments, commit policy, tools outside runs
 - 0.3.0 (2026-11-22): Pattern scans, graph exports, quieter runs
