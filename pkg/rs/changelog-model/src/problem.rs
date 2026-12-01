@@ -14,7 +14,7 @@ pub struct Problem {
 }
 
 impl Problem {
-    pub(crate) fn new(path: PathBuf, code: &'static Code, message: String) -> Self {
+    pub fn new(path: PathBuf, code: &'static Code, message: String) -> Self {
         Self {
             path,
             code,

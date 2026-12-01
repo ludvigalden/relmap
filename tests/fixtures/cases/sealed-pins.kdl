@@ -1,0 +1,208 @@
+// A pinned release is a sealed release whose version files froze an
+// identity its records still match. It is judged by what the files
+// froze: no rule that reads present state judges it, so no later map,
+// configuration, library or map format can fail it, and the integrity
+// rules catch any edit. The harness requires a case pinned-RULE for
+// every rule that reads a sealed record: one that passes for a rule
+// skipped for pins, one that fails for an integrity rule.
+defaults kind=relmap fixture="tern" {
+    layer "valid/released-history"
+    in-history
+}
+
+// category: the library's core layer drops the category docs-pricing-
+// page uses; site-docs 1.5.0 pins it, and no history is read.
+case pinned-category {
+    path-without "git"
+    step "stub" "subst" "../../../pkg/kdl/profiles/core/changelog.kdl" "    category docs label=\"Documentation\" bump=patch\n" ""
+    run "vet" "changelog"
+    exit 0
+    errors
+}
+
+// touch-path: a file a pinned change touched is gone, and no history
+// can show it.
+case pinned-touch-path {
+    remove "content/docs/pages/pricing.md"
+    path-without "git"
+    run "vet" "changelog"
+    exit 0
+    errors
+}
+
+// touch-input: the input a pinned change touched leaves the map.
+case pinned-touch-input {
+    step "sh" "steps/edit.sh" "changelog/changes/2026/09/30/ledger-multi-currency.kdl" "s#\"data/rates/eur.csv\"#\"input:rates\"#"
+    step "rm" "changelog/versions/tools-tern/0.3.0.json"
+    step "relmap" "map"
+    step "cp" "steps/inputs-without-rates.kdl" "map/inputs.kdl"
+    run "vet" "changelog"
+    exit 0
+    errors
+}
+
+// note-unit: the unit a pinned change's note names is removed.
+case pinned-note-unit {
+    layer "valid/released-history-crate"
+    step "sh" "steps/edit.sh" "changelog/changes/2026/10/05/notify-digest.kdl" "s#^    touches .*#&; note \"pkg/rs/audit\" \"Digests are audited.\"#"
+    step "rm" "changelog/versions/services-notify/1.0.0.json"
+    step "relmap" "map"
+    step "rm" "-r" "pkg/rs/audit"
+    run "vet" "changelog"
+    exit 0
+    errors
+}
+
+// release-line: the line of pinned notify 1.0.0 leaves the map.
+case pinned-release-line {
+    step "sh" "steps/edit.sh" "map/lines.kdl" "/^    line notify {/,/^    }/d"
+    run "vet" "changelog"
+    exit 0
+    errors
+}
+
+// release-channel: pinned es-runtime 1.2.0-beta.1's channel leaves the
+// configuration and its line.
+case pinned-release-channel {
+    step "sh" "steps/edit.sh" "changelog/config.kdl" "/^    channel beta /d"
+    step "sh" "steps/edit.sh" "map/lines.kdl" "s/channels stable beta/channels stable/"
+    run "vet" "changelog"
+    exit 0
+    errors
+}
+
+// line-channel: the channel leaves the line alone.
+case pinned-line-channel {
+    step "sh" "steps/edit.sh" "map/lines.kdl" "s/channels stable beta/channels stable/"
+    run "vet" "changelog"
+    exit 0
+    errors
+}
+
+// compat-line: the line a pinned release's compat range is against
+// leaves the map.
+case pinned-compat-line {
+    step "sh" "steps/edit.sh" "changelog/releases/2026/10/08/es-runtime-1.2.0-beta.1.kdl" "s/^    compat tern .*/&; compat notify \">=1.0.0\"/"
+    step "rm" "changelog/versions/pkg-es-runtime/1.2.0-beta.1.json"
+    step "relmap" "map"
+    step "sh" "steps/edit.sh" "map/lines.kdl" "/^    line notify {/,/^    }/d"
+    run "vet" "changelog"
+    exit 0
+    errors
+}
+
+// notes-unit: the unit of a pinned release's notes moves to another
+// line; its schema 2 file froze the notes.
+case pinned-notes-unit {
+    step "rm" "changelog/versions/services-api/2.7.0.json"
+    step "relmap" "map"
+    step "sh" "steps/edit.sh" "map/lines.kdl" "s#\"services/api\"#\"services/swap\"#; s#\"services/notify\"#\"services/api\"#; s#\"services/swap\"#\"services/notify\"#"
+    run "vet" "changelog"
+    exit 0
+    errors
+}
+
+// required-compat: the line requires a compat range only after the
+// release was pinned without one.
+case pinned-required-compat {
+    step "sh" "steps/edit.sh" "map/lines.kdl" "s/compat with=tern required=#true/compat with=tern required=#false/"
+    step "sh" "steps/edit.sh" "changelog/releases/2026/10/08/es-runtime-1.2.0-beta.1.kdl" "/^    compat tern /d"
+    step "rm" "changelog/versions/pkg-es-runtime/1.2.0-beta.1.json"
+    step "relmap" "map"
+    step "sh" "steps/edit.sh" "map/lines.kdl" "s/compat with=tern required=#false/compat with=tern required=#true/"
+    run "vet" "changelog"
+    exit 0
+    errors
+}
+
+// limits: a limit is lowered after a release was pinned under a higher
+// one, which its file records.
+case pinned-limits {
+    step "sh" "steps/edit.sh" "changelog/config.kdl" "s/^    category dependencies .*/&; limits unit=graphemes { release-summary max=80; }/"
+    step "sh" "steps/edit.sh" "changelog/releases/2026/10/05/notify-1.0.0.kdl" "s/summary \"Daily digest emails\"/summary \"Daily digest emails of ledger activity for every workspace\"/"
+    step "rm" "changelog/versions/services-notify/1.0.0.json"
+    step "relmap" "map"
+    step "sh" "steps/edit.sh" "changelog/config.kdl" "s/; limits unit=graphemes { release-summary max=80; }//"
+    run "vet" "changelog"
+    exit 0
+    errors
+}
+
+// The map a pinned release was sealed on no longer reads: it is never
+// read for it.
+case pinned-unreadable-old-map {
+    step "git" "reset" "-q"
+    step "cp" "map/lines.kdl" "steps/lines.kdl"
+    step "sh" "steps/edit.sh" "map/lines.kdl" "s/^repo tern {/repo tern { line {/"
+    step "git" "add" "map"
+    step "sh" "steps/seal.sh" "changelog/releases/2026/10/05/notify-1.0.0.kdl"
+    step "cp" "steps/lines.kdl" "map/lines.kdl"
+    step "sh" "steps/edit.sh" "map/lines.kdl" "/^    line notify {/,/^    }/d"
+    run "vet" "changelog"
+    exit 0
+    errors
+}
+
+// identity: a pinned release's record is edited; its file is not
+// rewritten.
+case pinned-identity {
+    step "sh" "steps/edit.sh" "changelog/releases/2026/10/05/notify-1.0.0.kdl" "s/summary \"Daily digest emails\"/summary \"Daily digest e-mails\"/"
+    run "vet" "changelog"
+    exit 1
+    errors "RELMAP-GEN010"
+    stderr "error[RELMAP-GEN010]: version file changelog/versions/services-notify/1.0.0.json of sealed release changelog/releases/2026/10/05/notify-1.0.0.kdl froze blake3:fb9b58a947eae2db6afca23c0f3942b4c8cc27cd12f8f8363a6045e9d65e6d6b, and its records now hash to"
+}
+
+// relmap map reports the edit and writes nothing.
+case map-keeps-edited-pin {
+    step "sh" "steps/edit.sh" "changelog/releases/2026/10/05/notify-1.0.0.kdl" "s/summary \"Daily digest emails\"/summary \"Daily digest e-mails\"/"
+    run "map"
+    exit 1
+    errors "RELMAP-GEN010"
+    file-holds "changelog/versions/services-notify/1.0.0.json" "blake3:fb9b58a947eae2db6afca23c0f3942b4c8cc27cd12f8f8363a6045e9d65e6d6b"
+}
+
+// A schema 1 pin is history: relmap map never upgrades it.
+case map-keeps-schema-1 {
+    run "map"
+    exit 0
+    file-holds "changelog/versions/services-notify/1.0.0.json" "\"schema\": 1,"
+}
+
+// evidence: a pinned schema 2 file is edited by hand.
+case pinned-evidence {
+    step "rm" "changelog/versions/services-api/2.7.0.json"
+    step "relmap" "map"
+    step "sh" "steps/edit.sh" "changelog/versions/services-api/2.7.0.json" "s/\"max\": 49/\"max\": 99/"
+    run "vet" "changelog"
+    exit 1
+    errors "RELMAP-GEN011"
+    stderr "error[RELMAP-GEN011]: version file changelog/versions/services-api/2.7.0.json of sealed release changelog/releases/2026/10/05/api-2.7.0/release.kdl fails its evidence digest"
+}
+
+// Two-sided tampering: es-runtime 1.2.0-beta.1's record is edited and
+// its file written again, so they agree; the published tag still
+// carries the identity it was published with.
+case pinned-tampered-published {
+    remote-tags "fixtures/tags.txt"
+    step "sh" "steps/edit.sh" "changelog/releases/2026/10/08/es-runtime-1.2.0-beta.1.kdl" "s/summary \"Streaming results API (beta)\"/summary \"Streaming results API, beta\"/"
+    step "rm" "changelog/versions/pkg-es-runtime/1.2.0-beta.1.json"
+    step "relmap" "map"
+    run "decide" "--branch" "main"
+    exit 3
+    errors "RELMAP-DEP018"
+    stderr "tag runtime-v1.2.0-beta.1 carries identity blake3:310d6bc2b7aa8a03441041176a24947fcd6dae09d23c3918605fb3337af5fda3, which no version file of 1.2.0-beta.1 holds: the published release changed"
+}
+
+// decide publishes no release whose records fail vet changelog: rc.2
+// and rc.3 would be released, but a lowered limit fails their changes.
+case decide-refuses-unvetted-release {
+    overlay "sealed-releases"
+    remote-tags "fixtures/tags.txt"
+    step "sh" "steps/edit.sh" "changelog/config.kdl" "s/^    category dependencies .*/&; limits unit=graphemes { change-summary max=10; }/"
+    run "decide" "--branch" "main"
+    exit 1
+    stderr "error[RELMAP-DEP021]: release tern 0.4.0-rc.3 is not published: its records fail vet changelog (RELMAP-LEN001)"
+    stdout "decision tern rc error release-records-fail version 0.4.0-rc.3 tag tern-v0.4.0-rc.3 findings [RELMAP-LEN001]"
+    stdout-lacks "decision tern rc release"
+}

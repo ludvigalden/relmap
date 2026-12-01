@@ -644,6 +644,15 @@ fn become_tool(
     plain: bool,
     owner: Option<(&Path, &str)>,
 ) -> Exit {
+    // A shim runs relmap again for the same name: a tool that resolves
+    // to one would loop, so it fails here at once.
+    if tool_store::is_shim(exe) {
+        eprintln!(
+            "relmap: {name}: resolves to {}, a relmap shim, which would run relmap again; the tool's own executable is needed",
+            exe.display()
+        );
+        return Exit::Withheld;
+    }
     let mut command = Command::new(exe);
     command.args(args);
     // What the tool runs of itself, through a shim from another
@@ -738,6 +747,14 @@ fn fall_through(name: &str, args: &[OsString], here: &Path) -> Exit {
 /// relmap's own is one line and exit 3; 1 and 2 are the tool's.
 pub(super) fn exec(args: ToolsExecArgs) -> Exit {
     let name = args.exe.as_str();
+    if args.shim
+        && let Some(depth) = shim_depth().filter(|depth| *depth > MAX_SHIM_DEPTH)
+    {
+        eprintln!(
+            "relmap: {name}: {depth} shims run inside each other ({SHIM_DEPTH}), more than {MAX_SHIM_DEPTH}: a tool resolves back to a shim"
+        );
+        return Exit::Withheld;
+    }
     let here = match std::env::current_dir().and_then(|dir| dir.canonicalize()) {
         Ok(here) => here,
         Err(error) => {
@@ -1016,9 +1033,26 @@ fn own_unmet(error: &tool_store::Unresolved, args: &[OsString]) -> Exit {
     }
 }
 
-/// The first two lines of a shim, before the path of the relmap that
-/// wrote it.
-const SHIM_HEAD: &str = "#!/bin/sh\nexec '";
+/// The first lines of a shim, before the path of the relmap that wrote
+/// it: each shim counts itself in `RELMAP_SHIM_DEPTH`.
+const SHIM_HEAD: &str = "#!/bin/sh\nRELMAP_SHIM_DEPTH=$((${RELMAP_SHIM_DEPTH:-0} + 1))\nexport RELMAP_SHIM_DEPTH\nexec '";
+
+/// The first two lines of a shim as relmap wrote them before shims
+/// counted their depth: still a shim of relmap's, rewritten.
+const SHIM_HEAD_UNCOUNTED: &str = "#!/bin/sh\nexec '";
+
+/// How many shims run inside each other, as each one counts itself.
+const SHIM_DEPTH: &str = "RELMAP_SHIM_DEPTH";
+
+/// The most shims that may run inside each other: a tool may run itself
+/// through its shim, as recursive make does, but a chain this deep is a
+/// shim that resolves back to a shim.
+const MAX_SHIM_DEPTH: u32 = 16;
+
+/// The depth the shims that led here set; `None` outside a shim.
+fn shim_depth() -> Option<u32> {
+    std::env::var(SHIM_DEPTH).ok()?.trim().parse().ok()
+}
 
 /// `text` as it stands between single quotes in a shell script.
 fn quoted(text: &str) -> String {
@@ -1036,12 +1070,12 @@ fn shim(relmap: &str, name: &str) -> String {
 
 /// Whether `text` is the shim of `name` as some relmap wrote it.
 fn is_shim(text: &str, name: &str) -> bool {
-    text.starts_with(SHIM_HEAD)
-        && text.ends_with(&format!(
-            "' tools exec --shim '{}' -- \"$@\"\n",
-            quoted(name)
-        ))
-        && text.lines().count() == 2
+    let tail = text.ends_with(&format!(
+        "' tools exec --shim '{}' -- \"$@\"\n",
+        quoted(name)
+    ));
+    tail && ((text.starts_with(SHIM_HEAD) && text.lines().count() == 4)
+        || (text.starts_with(SHIM_HEAD_UNCOUNTED) && text.lines().count() == 2))
 }
 
 /// Whether an executable name can be a file of the shim directory.

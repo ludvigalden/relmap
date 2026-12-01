@@ -55,17 +55,34 @@
   ],
   "channel": "rc",
   "component": "pkg-es-carrier-linux-x64",
+  "evidence": "blake3:6cd90647d2bfb1295f93897c845e3686030e6e815cc5185082acf208c3869579",
   "heads": [
     "c0ffee0000000000000000000000000000000021"
   ],
   "id": "@tern/cli-linux-x64",
   "identity": "blake3:fb3d65189a7d0735bc380f5cebd299637f15d3d0a8f99c892e3a4f1219449896",
+  "library": {
+    "core-changelog": "blake3:b8f525bac9ed09c5809b979d6596a7ab6c14240eb1acdfbd3a2ab4d2d8956f22"
+  },
+  "limits": {
+    "change-summary": {
+      "max": 72
+    },
+    "release-paragraph": {
+      "max": 249
+    },
+    "release-summary": {
+      "max": 49
+    },
+    "unit": "graphemes"
+  },
   "line": "tern",
+  "notes": null,
   "path": "pkg/es/carrier-linux-x64",
   "promotes": null,
   "reason": "affected",
   "rebuilt_at": "c0ffee0000000000000000000000000000000021",
   "release": "changelog/releases/2026/10/18/tern-0.4.0-rc.2.kdl",
-  "schema": 1,
+  "schema": 2,
   "version": "0.4.0-rc.2"
 }

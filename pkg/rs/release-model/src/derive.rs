@@ -9,11 +9,13 @@ use changelog_kdl::ItemKind;
 use changelog_kdl::types::{Change, Release};
 use changelog_model::{Family, Index, Owner, Resolution, Settled, Version};
 use map_model::{Classification, Graph, Identities, Impact, Model, Reach, Seed};
+use serde_json::Value;
 
 use crate::DIVERGENT_HEADS;
 use crate::ancestry::Ancestry;
 use crate::basis::Basis;
-use crate::pin::Pins;
+use crate::pin::{Evidence, Pins, Stamp};
+use crate::seal::Breach;
 
 /// Why a version file exists.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -81,13 +83,31 @@ pub struct Record {
     /// Whether `changes`, `artifacts`, `bump` and `reason` were carried
     /// from the committed file of a sealed release.
     pub pinned: bool,
+    /// The schema and evidence the file is written with: a sealed
+    /// release's committed file keeps its own, never rewritten.
+    pub stamp: Stamp,
+    /// The component key the file names: `component`, but a pin's own
+    /// where the map renamed the key since.
+    pub written: String,
 }
 
-/// A release whose records cannot be derived, and why.
-#[derive(Clone, Debug, PartialEq, Eq)]
+/// A release whose records cannot be derived, or whose sealed version
+/// file no longer stands for them, and why.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Problem {
     pub release: String,
     pub message: String,
+    pub kind: ProblemKind,
+}
+
+/// What kind of problem a [`Problem`] is.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum ProblemKind {
+    /// The records cannot be derived.
+    Underivable,
+    /// A sealed release's file no longer stands for its records: the
+    /// file, and the breach. It is reported, never rewritten.
+    Sealed { file: String, breach: Breach },
 }
 
 /// Every record that could be derived, and every problem found.
@@ -112,6 +132,8 @@ pub struct Inputs<'a> {
     pub resolution: &'a Resolution,
     pub ancestry: &'a Ancestry,
     pub pins: &'a Pins,
+    /// The library layer a new file records as evidence.
+    pub library: &'a Value,
 }
 
 /// The declarations the derivation looks up by name.
@@ -170,6 +192,7 @@ pub fn derive(inputs: &Inputs) -> Derived {
                     derived.problems.push(Problem {
                         release: shown.clone(),
                         message,
+                        kind: ProblemKind::Underivable,
                     });
                     continue;
                 }
@@ -212,6 +235,7 @@ pub fn derive(inputs: &Inputs) -> Derived {
                                     release.version.as_str(),
                                     pin.reason
                                 ),
+                                kind: ProblemKind::Underivable,
                             });
                             continue;
                         };
@@ -272,6 +296,7 @@ pub fn derive(inputs: &Inputs) -> Derived {
                     derived.problems.push(Problem {
                         release: shown.clone(),
                         message,
+                        kind: ProblemKind::Underivable,
                     });
                     continue;
                 }
@@ -298,8 +323,67 @@ pub fn derive(inputs: &Inputs) -> Derived {
                         )
                     })
                     .collect();
-                let identity =
-                    crate::identity::identity(&key, release, &carried_changes, &artifacts, &bump);
+                // A pin's identity was taken over the key it was written
+                // with, which it keeps.
+                let written = pin.map_or_else(|| key.clone(), |pin| pin.component.clone());
+                let identity = crate::identity::identity(
+                    &written,
+                    release,
+                    &carried_changes,
+                    &artifacts,
+                    &bump,
+                );
+                // A sealed release's file keeps the identity and evidence
+                // it froze; records that no longer match are reported.
+                let (identity, stamp) = match pin {
+                    Some(pin) => {
+                        if let Some(breach) = crate::seal::breach(
+                            inputs.index,
+                            pin,
+                            line,
+                            release.version.as_str(),
+                            &identity,
+                        ) {
+                            derived.problems.push(Problem {
+                                release: shown.clone(),
+                                message: String::new(),
+                                kind: ProblemKind::Sealed {
+                                    file: pin.file.clone(),
+                                    breach,
+                                },
+                            });
+                        }
+                        (pin.identity.clone(), pin.stamp.clone())
+                    }
+                    None => {
+                        let limits = crate::seal::limits_of(inputs.config);
+                        let notes = crate::seal::notes_digest(
+                            inputs.index,
+                            line,
+                            release.version.as_str(),
+                            component,
+                        );
+                        let digest = crate::seal::evidence_digest(
+                            &identity,
+                            &limits,
+                            inputs.library,
+                            notes.as_deref(),
+                        );
+                        let evidence = Evidence {
+                            limits,
+                            library: inputs.library.clone(),
+                            notes,
+                            digest,
+                        };
+                        (
+                            identity,
+                            Stamp::V2 {
+                                evidence,
+                                intact: true,
+                            },
+                        )
+                    }
+                };
                 let id = inputs
                     .identities
                     .unit(component)
@@ -323,6 +407,8 @@ pub fn derive(inputs: &Inputs) -> Derived {
                     artifacts,
                     identity,
                     pinned,
+                    stamp,
+                    written,
                 });
             }
         }
@@ -333,9 +419,7 @@ pub fn derive(inputs: &Inputs) -> Derived {
             .then_with(|| Version::parse(&a.version).cmp(&Version::parse(&b.version)))
             .then_with(|| a.version.cmp(&b.version))
     });
-    derived
-        .problems
-        .sort_by(|a, b| (&a.release, &a.message).cmp(&(&b.release, &b.message)));
+    derived.problems.sort();
     derived.problems.dedup();
     derived
 }

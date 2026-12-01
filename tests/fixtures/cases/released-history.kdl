@@ -1,4 +1,11 @@
-defaults kind=relmap fixture="tern"
+// Without their version files, these sealed releases are not pinned,
+// so the history rule judges their records.
+defaults kind=relmap fixture="tern" {
+    remove "changelog/versions/tools-tern/0.3.0.json" \
+            "changelog/versions/services-notify/1.0.0.json" \
+            "changelog/versions/pkg-es-runtime/1.2.0-beta.1.json" \
+            "changelog/versions/services-api/2.7.0.json"
+}
 
 // A sealed record is never edited, so each name it uses that the work
 // tree no longer declares is judged against what the record stands on:
@@ -220,7 +227,7 @@ case compat-line-never-held {
     step "git" "add" "map"
     step "sh" "steps/seal.sh" "changelog/releases/2026/10/08/es-runtime-1.2.0-beta.1.kdl"
     step "sh" "steps/edit.sh" "changelog/releases/2026/10/08/es-runtime-1.2.0-beta.1.kdl" "s/^    compat tern .*/&; compat notify \">=1.0.0\"/"
-    remove "changelog/releases/2026/10/05/notify-1.0.0.kdl" "changelog/versions/services-notify/1.0.0.json"
+    remove "changelog/releases/2026/10/05/notify-1.0.0.kdl"
     run "vet" "changelog"
     exit 1
     errors "RELMAP-LINK004"

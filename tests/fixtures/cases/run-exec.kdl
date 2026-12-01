@@ -271,6 +271,32 @@ case env-tools-shims-foreign-name kind=relmap {
     file-holds "shims/rt" "mine"
 }
 
+// A tool whose only candidate is a relmap shim fails at once, named,
+// however the shim is reached: it never runs relmap again in a loop.
+case env-tools-shims-self-resolving kind=program {
+    run "sh" "shim-self.sh"
+    exit 0
+    stdout "exec: exit 3"
+    stdout "shim: exit 3"
+    stdout "link: exit 3"
+    stdout "a relmap shim"
+    stdout "which would run relmap again"
+}
+
+// Each shim counts itself; past the limit, a shim refuses to run.
+case env-tools-shims-depth-limit kind=relmap {
+    env "RELMAP_SHIM_DEPTH" "17"
+    run "tools" "exec" "--shim" "stub" "--" "--version"
+    exit 3
+    stderr "17 shims run inside each other (RELMAP_SHIM_DEPTH), more than 16: a tool resolves back to a shim"
+}
+
+case env-tools-shims-count-depth kind=relmap {
+    run "tools" "shims" "--out" "%tree%/shims"
+    exit 0
+    file-holds "shims/rt" "RELMAP_SHIM_DEPTH=$((${RELMAP_SHIM_DEPTH:-0} + 1))"
+}
+
 // A directory that is not empty and holds no marker is not one of
 // shims: nothing is written into it.
 case env-tools-shims-refuses-unmarked kind=relmap {

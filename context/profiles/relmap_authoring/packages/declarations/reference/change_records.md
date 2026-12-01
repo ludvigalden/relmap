@@ -70,8 +70,20 @@ names is surfaced by `relmap coverage`, not silently counted.
 ## Released changes
 
 A sealed record describes the past and is never edited, so what it
-names may since have left the map or the configuration. `vet
-changelog` judges each such name with one resolver: the one that judges
+names may since have left the map or the configuration.
+
+A pinned release is judged by its version files alone. A pinned release
+is a sealed release whose files froze an identity its records still
+match (see "Sealed version files" in
+[generated files](library_locks_generated.md)). Its record, the changes
+its files carry, and, for schema 2 files, its notes are not judged by
+any rule that reads present state: names, categories, channels, lines
+and text limits. They are judged by the integrity rules instead
+(`RELMAP-GEN010`, `RELMAP-GEN011`). So no later map, configuration,
+library or map format can make them fail.
+
+For any other sealed record, `vet changelog` judges each name with one
+resolver: the one that judges
 the work tree, asked again of what the record stands on. That is a
 released change's own `commit`s, each followed through the rewrite
 records, and each commit's first parent, which holds what the commit

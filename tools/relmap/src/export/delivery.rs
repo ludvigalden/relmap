@@ -72,6 +72,7 @@ pub(crate) fn records(
         }
     };
     let resolution = changelog_model::resolve_declared(index, rewrites);
+    let library = crate::library::evidence();
     let derived = release_model::derive(&Inputs {
         root,
         model: &mapped.model,
@@ -83,16 +84,10 @@ pub(crate) fn records(
         resolution: &resolution,
         ancestry: &Ancestry::default(),
         pins: &pins,
+        library: &library,
     });
     for problem in &derived.problems {
-        report(
-            &diagnostics::UNDERIVABLE_RELEASE,
-            &format!(
-                "release {} derives no version files: {}",
-                problem.release, problem.message
-            ),
-            &problem.release,
-        );
+        crate::vet::derive_problem(problem);
     }
     if !derived.problems.is_empty() {
         return None;

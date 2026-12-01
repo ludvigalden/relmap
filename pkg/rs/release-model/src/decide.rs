@@ -60,6 +60,10 @@ pub const TAG_MOVED: &str = "tag-moved";
 /// identity.
 pub const PUBLISHED_VERSION_CHANGED: &str = "published-version-changed";
 
+/// The error of a release whose records fail `vet changelog`: it is not
+/// published, so every published release was vetted when it was cut.
+pub const RELEASE_RECORDS_FAIL: &str = "release-records-fail";
+
 /// How an input that must be delivered before its consumers' code is
 /// named in a release's delivery order.
 pub const INPUT_PREFIX: &str = "input:";
@@ -347,6 +351,13 @@ pub enum Outcome {
         expected: String,
         found: String,
     },
+    /// A release to publish whose records fail `vet changelog` at the
+    /// build commit: each finding's code.
+    Unvetted {
+        version: String,
+        tag: String,
+        findings: Vec<String>,
+    },
 }
 
 impl Outcome {
@@ -359,7 +370,8 @@ impl Outcome {
             Outcome::Uncovered { .. }
             | Outcome::Unreleased { .. }
             | Outcome::Changed { .. }
-            | Outcome::Moved { .. } => "error",
+            | Outcome::Moved { .. }
+            | Outcome::Unvetted { .. } => "error",
         }
     }
 }

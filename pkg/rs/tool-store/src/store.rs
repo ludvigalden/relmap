@@ -148,6 +148,17 @@ pub fn without_shims(path: &str) -> String {
         .join(":")
 }
 
+/// Whether the executable at `path` is a relmap shim: a file of a
+/// directory holding the shim marker, as written or as its links
+/// resolve. Running one runs relmap again, so no tool resolves to it.
+pub fn is_shim(path: &Path) -> bool {
+    let marked = |file: &Path| {
+        file.parent()
+            .is_some_and(|dir| dir.join(SHIM_MARKER).is_file())
+    };
+    marked(path) || fs::canonicalize(path).is_ok_and(|real| marked(&real))
+}
+
 /// The first executable called `name` in the directories of `path`,
 /// directories of shims left out.
 pub fn which_without_shims(name: &str, path: &str) -> Option<PathBuf> {
@@ -1210,6 +1221,16 @@ impl Store {
         let mut bins = Vec::new();
         for name in names {
             match sys::which(name, &self.path) {
+                // A shim linked from outside its directory is still one.
+                Some(path) if is_shim(&path) => {
+                    return Err(Fail::soft(
+                        Failure::Missing,
+                        format!(
+                            "the {name} on PATH, {}, is a relmap shim, which would run relmap again",
+                            path.display()
+                        ),
+                    ));
+                }
                 Some(path) => bins.push((name.clone(), path)),
                 None => {
                     return Err(Fail::soft(
@@ -1328,6 +1349,16 @@ impl Store {
             return Err(Fail::hard(
                 Failure::Missing,
                 format!("{var} names {value}, which is not an executable file"),
+            ));
+        }
+        if is_shim(&path) {
+            return Err(Fail::hard(
+                Failure::Missing,
+                format!(
+                    "{var} names {value}, a relmap shim ({} holds {SHIM_MARKER}), which would run relmap again; name the tool's own executable",
+                    path.parent()
+                        .map_or_else(String::new, |dir| dir.display().to_string())
+                ),
             ));
         }
         let bins = vec![(Self::exe_name(decl), path)];

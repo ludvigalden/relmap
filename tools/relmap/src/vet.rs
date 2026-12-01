@@ -11,7 +11,7 @@ use std::sync::Arc;
 
 use changelog_model::{
     Anchor, ChangeFacts, ConfigProblem, Declares, Families, History, Index, IndexError, MapNames,
-    Problem, ReadingError, Releases, Rewrites, Settled,
+    Pinned, Problem, ReadingError, Releases, Rewrites, Settled,
 };
 use diagnostics::{ExitClass, Failure};
 use kdlith_diagnostic::{DiagnosticRecord, ExitStatus};
@@ -19,6 +19,8 @@ use kdlith_engine::{
     CheckScope, Definition, Extensions, LAYERED, Layered, ReadOptions, Reading, Source, TypedReader,
 };
 use map_model::{Catalog, Classification, Finding, Graph, Identities, Level, Model, Tree};
+use release_model::ProblemKind;
+use release_model::seal::Breach;
 use run_model::Declarations;
 
 use crate::library;
@@ -469,6 +471,88 @@ pub(crate) fn print_document(document: &serde_json::Value) -> Result<(), Exit> {
     }
 }
 
+/// Write one problem of the version-file derivation to stderr, by its
+/// kind: a release that derives nothing, or a sealed release whose
+/// file no longer stands for its records.
+pub(crate) fn derive_problem(problem: &release_model::Problem) {
+    let release = &problem.release;
+    let (code, message, at) = match &problem.kind {
+        ProblemKind::Underivable => (
+            &diagnostics::UNDERIVABLE_RELEASE,
+            format!(
+                "release {release} derives no version files: {}",
+                problem.message
+            ),
+            release.as_str(),
+        ),
+        ProblemKind::Sealed { file, breach } => sealed_breach(file, release, breach),
+    };
+    eprintln!(
+        "{}",
+        diagnostics::render(Level::Error, code, &message, at, None)
+    );
+}
+
+/// The sealed releases whose version files froze an identity their
+/// records still match, and a finding for each file that no longer
+/// stands for its records: the integrity rules of a sealed record.
+fn pinned(root: &Path, index: &Index) -> (Pinned, Vec<Problem>) {
+    let mut pinned = Pinned::default();
+    let mut problems = Vec::new();
+    let pins = match release_model::Pins::read(root) {
+        Ok(pins) => pins,
+        Err(message) => {
+            problems.push(Problem::new(
+                root.join(release_model::PINS_DIR),
+                &diagnostics::UNREADABLE_RELEASE_FILE,
+                message,
+            ));
+            return (pinned, problems);
+        }
+    };
+    for sealed in release_model::seal::sealed(index, &pins) {
+        let key = (sealed.line.clone(), sealed.version.clone());
+        if sealed.intact() {
+            pinned.changes.extend(sealed.covers.iter().cloned());
+            if sealed.notes_covered {
+                pinned.notes.insert(key.clone());
+            }
+            pinned.releases.insert(key);
+            continue;
+        }
+        for (file, breach) in &sealed.breaches {
+            let (code, message, _) = sealed_breach(file, &sealed.release, breach);
+            problems.push(Problem::new(root.join(file), code, message));
+        }
+    }
+    (pinned, problems)
+}
+
+/// The code, message and site of a sealed release's file that no
+/// longer stands for its records.
+fn sealed_breach<'a>(
+    file: &'a str,
+    release: &str,
+    breach: &Breach,
+) -> (&'static diagnostics::Code, String, &'a str) {
+    match breach {
+        Breach::Edited { pinned, now } => (
+            &diagnostics::SEALED_RECORD_EDITED,
+            format!(
+                "version file {file} of sealed release {release} froze {pinned}, and its records now hash to {now}: a sealed release's records are never edited, and the file is not rewritten"
+            ),
+            file,
+        ),
+        Breach::EvidenceBroken => (
+            &diagnostics::VERSION_FILE_EDITED,
+            format!(
+                "version file {file} of sealed release {release} fails its evidence digest: its frozen fields were edited, and the file is not rewritten"
+            ),
+            file,
+        ),
+    }
+}
+
 /// `record`'s version file contents; a record the encoding cannot
 /// carry is named and fails the verb.
 pub(crate) fn rendered(record: &release_model::Record) -> Result<String, Exit> {
@@ -877,8 +961,15 @@ impl DocumentSet {
         };
         let names = mapped.map(|mapped| mapped as &dyn MapNames);
         let trees = Trees::new(&self.root, &rewrites);
-        let mut crossing = changelog_model::links(&index, settled, names, Some(&trees));
-        crossing.extend(changelog_model::limits(&index, settled));
+        let (pinned, mut crossing) = pinned(&self.root, &index);
+        crossing.extend(changelog_model::links(
+            &index,
+            settled,
+            names,
+            Some(&trees),
+            &pinned,
+        ));
+        crossing.extend(changelog_model::limits(&index, settled, &pinned));
         let lines: Option<Vec<String>> = mapped.map(|mapped| {
             mapped
                 .model

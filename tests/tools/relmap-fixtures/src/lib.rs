@@ -136,14 +136,18 @@ fn prepare(options: &Options) -> Result<Vec<Group>, String> {
 /// The group holding a pass and a fail case for each reference kind.
 const HISTORY_GROUP: &str = "released-history";
 
-/// Refuse a suite in which a reference kind relmap resolves has no case
-/// named after it that passes on history, or no `KIND-never-held` case
-/// that fails: a new kind cannot go untested.
+/// The group holding a case for each vet rule that reads a sealed record
+/// and either skips a pinned release or checks its integrity.
+const PINNED_GROUP: &str = "sealed-pins";
+
+/// Refuse a suite lacking, for a reference kind, a case named after it
+/// that passes and a `KIND-never-held` that fails, or, for a vet rule
+/// that reads a sealed record, its `pinned-RULE` case.
 fn history_kinds(groups: &[Group]) -> Result<(), String> {
-    let exits = |name: &str| -> Vec<i32> {
+    let exits = |group: &str, name: &str| -> Vec<i32> {
         groups
             .iter()
-            .filter(|group| group.stem == HISTORY_GROUP)
+            .filter(|held| held.stem == group)
             .flat_map(|group| &group.cases)
             .filter(|case| case.name == name)
             .flat_map(|case| &case.checks)
@@ -157,11 +161,27 @@ fn history_kinds(groups: &[Group]) -> Result<(), String> {
     for kind in changelog_model::ReferenceKind::ALL {
         let name = kind.name();
         for (case, exit) in [(name.to_owned(), 0), (format!("{name}-never-held"), 1)] {
-            if exits(&case) != [exit] {
+            if exits(HISTORY_GROUP, &case) != [exit] {
                 return Err(format!(
                     "reference kind {name} needs case {HISTORY_GROUP}/{case} expecting exit {exit}"
                 ));
             }
+        }
+    }
+    // A rule that reads present state must leave a pinned release alone
+    // (it passes); an integrity rule must catch what it checks (it fails).
+    for rule in changelog_model::SealedRule::all() {
+        let exit = match rule.disposition() {
+            changelog_model::Disposition::SkippedForPinned => 0,
+            changelog_model::Disposition::Integrity => 1,
+            changelog_model::Disposition::RecordOnly => continue,
+        };
+        let case = format!("pinned-{}", rule.name());
+        if exits(PINNED_GROUP, &case) != [exit] {
+            return Err(format!(
+                "sealed rule {} needs case {PINNED_GROUP}/{case} expecting exit {exit}",
+                rule.name()
+            ));
         }
     }
     Ok(())

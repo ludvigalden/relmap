@@ -375,6 +375,9 @@ codes! {
     /// at: a newer run plans again.
     PLAN_SUPERSEDED = "RELMAP-DEP020", "plan-superseded", Error,
         "<plan> was made at <commit>, and <branch> on <remote> is at <commit>: a newer run plans again; nothing was applied";
+    /// A release decide would publish has records vet changelog fails.
+    RELEASE_RECORDS_FAIL = "RELMAP-DEP021", "release-records-fail", Error,
+        "release <line> <version> is not published: its records fail vet changelog at <commit> (<finding>)";
     /// A dependency path the map's rule forbids exists.
     RULE_VIOLATION = "RELMAP-RULE001", "rule-violation", Error,
         "rule <name>: <consumer> reaches <dependency> along <path>, which the rule forbids (<reason>)";
@@ -497,6 +500,13 @@ codes! {
     /// The configured markdown changelog path leaves the repository.
     MARKDOWN_PATH_OUTSIDE_ROOT = "RELMAP-GEN009", "markdown-path-outside-root", Error,
         "markdown changelog path <path> is not a relative path inside the repository";
+    /// A sealed release's records no longer hash to what its version
+    /// file froze: a sealed record was edited.
+    SEALED_RECORD_EDITED = "RELMAP-GEN010", "sealed-record-edited", Error,
+        "version file <path> of sealed release <path> froze <digest>, and its records now hash to <digest>: a sealed release's records are never edited, and the file is not rewritten";
+    /// A sealed release's version file fails its evidence digest.
+    VERSION_FILE_EDITED = "RELMAP-GEN011", "version-file-edited", Error,
+        "version file <path> of sealed release <path> fails its evidence digest: its frozen fields were edited, and the file is not rewritten";
     /// A committed lock cannot be used as it stands and must be
     /// re-created from its sources.
     LOCK_RECREATE = "RELMAP-LOCK001", "lock-needs-recreating", Error,

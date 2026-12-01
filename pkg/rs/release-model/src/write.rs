@@ -6,7 +6,7 @@
 use diagnostics::json::{EncodeError, pretty};
 use serde_json::{Map, Value, json};
 
-use crate::{PINS_DIR, Record, SCHEMA};
+use crate::{PINS_DIR, Record, SCHEMA, Stamp};
 
 impl Record {
     /// The record's version file, from the repository root.
@@ -18,8 +18,14 @@ impl Record {
     /// cannot carry.
     pub fn render(&self) -> Result<String, EncodeError> {
         let mut fields = Map::new();
-        fields.insert("schema".into(), json!(SCHEMA));
-        fields.insert("component".into(), json!(self.component));
+        // A schema 1 file is a sealed release's immutable history: it is
+        // rendered as it stands, and no new file is written in it.
+        let schema = match self.stamp {
+            Stamp::V1 => 1,
+            Stamp::V2 { .. } => SCHEMA,
+        };
+        fields.insert("schema".into(), json!(schema));
+        fields.insert("component".into(), json!(self.written));
         fields.insert("path".into(), json!(self.path));
         fields.insert("id".into(), json!(self.id));
         fields.insert("line".into(), json!(self.line));
@@ -48,6 +54,12 @@ impl Record {
         }
         fields.insert("identity".into(), json!(self.identity));
         fields.insert("artifacts".into(), json!(self.artifacts));
+        if let Stamp::V2 { evidence, .. } = &self.stamp {
+            fields.insert("limits".into(), evidence.limits.clone());
+            fields.insert("library".into(), evidence.library.clone());
+            fields.insert("notes".into(), json!(evidence.notes));
+            fields.insert("evidence".into(), json!(evidence.digest));
+        }
         pretty(&Value::Object(fields))
     }
 }

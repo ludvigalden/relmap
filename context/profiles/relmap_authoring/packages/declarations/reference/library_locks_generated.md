@@ -76,6 +76,8 @@ Two outputs are written by relmap and committed like any other file:
   for one more minor version, and `relmap map` moves them; a repository marks
   them generated with a file class so they stay tracked and never
   generate review noise;
+  A sealed release's version files are written once (see "Sealed
+  version files" below);
 - the markdown changelog named by `markdown path=...` in the
   changelog configuration, regenerated whenever a release or change
   lands.
@@ -86,3 +88,46 @@ Owned files (configuration files and `.editorconfig`) are written by
 Neither is edited by hand: a drift between a generated file and its
 sources is a finding from the verb that checks it, never a merge
 conflict to resolve.
+
+## Sealed version files
+
+A version file stands for what was released. Its `identity` is a hash
+over the release record (without its seal, yank and deferrals), each
+change it carries (without its commit refs), the artifacts and the bump.
+Every file relmap writes is schema 2, and holds the evidence vetting
+relied on beside the identity:
+
+- `limits` — the text limits the configuration put in force;
+- `library` — the digest of the core changelog layer this relmap
+  embeds, which supplies the categories, channels and limits;
+- `notes` — the digest of the member's notes document, or `null`;
+- `evidence` — the digest over the identity and the three above.
+
+Until the release is sealed, its files follow the present: when the
+limits or the core layer change, they are stale until `relmap map`
+writes them again. Once the release is sealed, its committed files are
+pins. No relmap
+command rewrites a pin's identity or evidence. When the records no
+longer hash to the frozen identity, or the member's notes no longer
+match their digest, the commands that derive version files report
+`RELMAP-GEN010` naming the file and the release. When a file fails its
+evidence digest, they report `RELMAP-GEN011`. In both cases they write
+nothing. The commands are `map`, `map --check`, `decide`, `deploy`,
+`export` (delivery) and `vet changelog`. A schema 1 file is immutable
+history: the files of releases sealed before schema 2 keep their
+identity, are never upgraded, and no new file is written in schema 1.
+
+`vet changelog` judges a pinned release's records by what its files
+froze. It does not judge them against the present map or
+configuration, the library this relmap embeds, or the map at their
+commits. See "Released changes" in [change records](change_records.md).
+What anchors a pin:
+
+- a published release's tag carries its identity, and `decide` fails
+  with `RELMAP-DEP018` when a tag carries an identity none of the
+  version's files holds;
+- `decide` publishes no release whose records fail `vet changelog`
+  (`RELMAP-DEP021`), so every published release was vetted when it was
+  cut;
+- a sealed release that is never published (an ephemeral preview, for
+  one) is anchored by the repository's verified git history alone.

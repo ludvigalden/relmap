@@ -84,7 +84,7 @@ pub fn files(root: &Path, at: &str) -> Result<Vec<VersionFile>, String> {
 
 /// What a version file pins: the member's map path and line, each
 /// change with its explanation path, the artifacts, the bump and the
-/// reason.
+/// reason; and what a sealed release froze: its identity and evidence.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Pin {
     pub path: String,
@@ -93,6 +93,37 @@ pub struct Pin {
     pub artifacts: Vec<String>,
     pub bump: String,
     pub reason: String,
+    /// The file's path from the repository root.
+    pub file: String,
+    /// The component key the file was written with, which its identity
+    /// was taken over: a pin keeps it when the map renames the key.
+    pub component: String,
+    /// The release record's path, as the file names it.
+    pub release: String,
+    pub identity: String,
+    pub stamp: Stamp,
+}
+
+/// What a version file froze beside its identity, by schema.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Stamp {
+    /// Schema 1: no evidence. Such files are immutable history, read
+    /// for the releases sealed before schema 2 and never written anew.
+    V1,
+    /// Schema 2: the evidence, and whether its digest still holds.
+    V2 { evidence: Evidence, intact: bool },
+}
+
+/// What vetting a release's records relied on when its version file
+/// was written: the limits in force, the library layer, the digest of
+/// the member's notes document, and the digest over them and the
+/// identity.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Evidence {
+    pub limits: Value,
+    pub library: Value,
+    pub notes: Option<String>,
+    pub digest: String,
 }
 
 /// Every version file under a root, by component key and version.
@@ -119,7 +150,7 @@ impl Pins {
         for file in files(root, at)? {
             let text = std::fs::read_to_string(root.join(&file.shown))
                 .map_err(|error| format!("cannot read {}: {error}", file.shown))?;
-            let pin = parse(&text).map_err(|why| format!("{}: {why}", file.shown))?;
+            let pin = parse(&text, &file.shown).map_err(|why| format!("{}: {why}", file.shown))?;
             pins.insert((file.component, file.version), pin);
         }
         Ok(Self { pins })
@@ -138,7 +169,7 @@ impl Pins {
     }
 }
 
-fn parse(text: &str) -> Result<Pin, String> {
+fn parse(text: &str, file: &str) -> Result<Pin, String> {
     let value: Value = serde_json::from_str(text).map_err(|error| format!("not JSON ({error})"))?;
     let strings = |value: &Value, field: &str| -> Result<Vec<String>, String> {
         value
@@ -170,6 +201,39 @@ fn parse(text: &str) -> Result<Pin, String> {
             Ok((id, strings(&change["via"], "via")?))
         })
         .collect::<Result<Vec<_>, String>>()?;
+    let identity = text_of("identity")?;
+    let stamp = match value["schema"].as_u64() {
+        // Schema 1 is read, never written: the files of releases sealed
+        // before schema 2 are immutable history and are never upgraded.
+        Some(1) => Stamp::V1,
+        Some(2) => {
+            let notes = match &value["notes"] {
+                Value::Null => None,
+                Value::String(digest) => Some(digest.clone()),
+                _ => return Err("notes is neither a digest nor null".to_owned()),
+            };
+            let evidence = Evidence {
+                limits: value
+                    .get("limits")
+                    .cloned()
+                    .ok_or("a schema 2 file without limits")?,
+                library: value
+                    .get("library")
+                    .cloned()
+                    .ok_or("a schema 2 file without library")?,
+                notes,
+                digest: text_of("evidence")?,
+            };
+            let intact = crate::seal::evidence_digest(
+                &identity,
+                &evidence.limits,
+                &evidence.library,
+                evidence.notes.as_deref(),
+            ) == evidence.digest;
+            Stamp::V2 { evidence, intact }
+        }
+        _ => return Err("schema is neither 1 nor 2".to_owned()),
+    };
     Ok(Pin {
         path: text_of("path")?,
         line: text_of("line")?,
@@ -177,5 +241,10 @@ fn parse(text: &str) -> Result<Pin, String> {
         artifacts: strings(&value["artifacts"], "artifacts")?,
         bump: text_of("bump")?,
         reason: text_of("reason")?,
+        file: file.to_owned(),
+        component: text_of("component")?,
+        release: text_of("release")?,
+        identity,
+        stamp,
     })
 }

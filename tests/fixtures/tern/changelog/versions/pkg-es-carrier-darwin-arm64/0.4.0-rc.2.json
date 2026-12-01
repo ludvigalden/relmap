@@ -55,17 +55,34 @@
   ],
   "channel": "rc",
   "component": "pkg-es-carrier-darwin-arm64",
+  "evidence": "blake3:3889545681a60da4cc145093e5246835cfb4fa5852a11734782a34fc9da28b43",
   "heads": [
     "c0ffee0000000000000000000000000000000021"
   ],
   "id": "@tern/cli-darwin-arm64",
   "identity": "blake3:8563bd42379602cb06dc110d985a07b66d1004ae6ebf79c3c58959bb3ffb02d3",
+  "library": {
+    "core-changelog": "blake3:b8f525bac9ed09c5809b979d6596a7ab6c14240eb1acdfbd3a2ab4d2d8956f22"
+  },
+  "limits": {
+    "change-summary": {
+      "max": 72
+    },
+    "release-paragraph": {
+      "max": 249
+    },
+    "release-summary": {
+      "max": 49
+    },
+    "unit": "graphemes"
+  },
   "line": "tern",
+  "notes": null,
   "path": "pkg/es/carrier-darwin-arm64",
   "promotes": null,
   "reason": "affected",
   "rebuilt_at": "c0ffee0000000000000000000000000000000021",
   "release": "changelog/releases/2026/10/18/tern-0.4.0-rc.2.kdl",
-  "schema": 1,
+  "schema": 2,
   "version": "0.4.0-rc.2"
 }

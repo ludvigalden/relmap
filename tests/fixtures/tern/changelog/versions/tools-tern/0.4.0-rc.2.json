@@ -41,17 +41,34 @@
   ],
   "channel": "rc",
   "component": "tools-tern",
+  "evidence": "blake3:4ba2c7de0d305aae2817f0630bc004e3bd3e64cdafde6011c346337a8f7514df",
   "heads": [
     "c0ffee0000000000000000000000000000000021"
   ],
   "id": "tern-bin",
   "identity": "blake3:83d64235fa3a2dacfedd725bd545d62b844497dbb72423497bc1c117be96a87e",
+  "library": {
+    "core-changelog": "blake3:b8f525bac9ed09c5809b979d6596a7ab6c14240eb1acdfbd3a2ab4d2d8956f22"
+  },
+  "limits": {
+    "change-summary": {
+      "max": 72
+    },
+    "release-paragraph": {
+      "max": 249
+    },
+    "release-summary": {
+      "max": 49
+    },
+    "unit": "graphemes"
+  },
   "line": "tern",
+  "notes": null,
   "path": "tools/tern",
   "promotes": null,
   "reason": "affected",
   "rebuilt_at": "c0ffee0000000000000000000000000000000021",
   "release": "changelog/releases/2026/10/18/tern-0.4.0-rc.2.kdl",
-  "schema": 1,
+  "schema": 2,
   "version": "0.4.0-rc.2"
 }

@@ -192,7 +192,8 @@ fn explain(evaluated: &Evaluated, decision: &Decision, remote: &str) -> Explaine
         Outcome::Uncovered { .. } => "blocked".to_owned(),
         Outcome::Changed { version, tag, .. }
         | Outcome::Unreleased { version, tag, .. }
-        | Outcome::Moved { version, tag, .. } => format!("{version} tag {tag}"),
+        | Outcome::Moved { version, tag, .. }
+        | Outcome::Unvetted { version, tag, .. } => format!("{version} tag {tag}"),
     };
     text.push(format!(
         "explain {line} {channel} decision {} {head}",
@@ -297,6 +298,18 @@ fn explain(evaluated: &Evaluated, decision: &Decision, remote: &str) -> Explaine
         } => {
             text.push(format!(
                 "tag {tag} on remote {remote} points at {found}, but {version}'s release commit is {expected}: the record changed after the tag was made"
+            ));
+            value.insert("tag".into(), tag_json(evaluated, tag));
+            versions(evaluated, line, version, &mut value, &mut text);
+        }
+        Outcome::Unvetted {
+            version,
+            tag,
+            findings,
+        } => {
+            text.push(format!(
+                "unvetted {line} {channel} {version}: its records fail vet changelog ({}), so it is not published",
+                findings.join(" ")
             ));
             value.insert("tag".into(), tag_json(evaluated, tag));
             versions(evaluated, line, version, &mut value, &mut text);
@@ -714,6 +727,7 @@ fn version_file(session: &Session<'_>, args: &Args, version: &str) -> Exit {
             return Exit::Findings;
         }
     };
+    let library = crate::library::evidence();
     let derived = release_model::derive(&Inputs {
         root,
         model: &mapped.model,
@@ -725,6 +739,7 @@ fn version_file(session: &Session<'_>, args: &Args, version: &str) -> Exit {
         resolution: &resolution,
         ancestry: &ancestry,
         pins: &pins,
+        library: &library,
     });
     let known: BTreeSet<&str> = derived
         .records
