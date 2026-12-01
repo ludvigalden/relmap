@@ -1,0 +1,21 @@
+change counted-run-lock {
+    summary "Let a run lock written count=N be held by N tasks of the run at once"
+    category added
+    impact public
+    touches "context" "context.internal" "input:library" "pkg/rs/map-kdl" \
+            "pkg/rs/run-exec" "pkg/rs/run-model" "pkg/rs/test-model" "tools/relmap"
+    commit "6a178224242390a1f97699f32eaf8f8b1cd34c2c"
+    detail """
+        A suite or a provider can now write claim lock "KEY" scope=run count=N: at \
+        most N tasks of the run hold the key at once, such as the stacks a host can \
+        boot side by side, where no slots value divides that number out of \
+        --max-tools. A task one holder too many waits in the run's queue before it \
+        starts, as for any run lock, so its seconds and its time limit never hold the \
+        wait. Claims of one batch on the same key take the smaller count, one without \
+        a count holds it alone, and between tasks one more starts only while fewer \
+        hold the key than the smallest count any of them gives. A count on a checkout \
+        or host lock, on memory or on exclusive, and a count below 1, are refused \
+        where the map is read. The plan lists the count under each batch, and the \
+        batch's record carries it in its claims.
+        """
+}
