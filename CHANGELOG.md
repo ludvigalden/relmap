@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.14.0 (2026-12-01)
+
+Sealed releases pinned by their version files
+
+A sealed release is judged by what its version files froze, never re-judged
+against a later map, configuration or library; decide publishes only vetted
+releases; and no tool resolves to a relmap shim any more.
+
+### Breaking
+
+- Judge sealed releases by the evidence their version files froze
+
+### Fixed
+
+- Fail at once when a tool's only candidate is a relmap shim
+
+### Migration
+
+- Run relmap map once: pending releases' version files are rewritten as
+  schema 2. Sealed releases' files are left as they are.
+
 ## 0.13.2 (2026-12-01)
 
 Every sealed record's names judged by history
@@ -28,12 +49,6 @@ held it; pending changes are still judged against the map alone.
 
 Counted run locks, cgroup memory, longest first
 
-A run lock can be held by N tasks at once, memory claims are held to what the
-cgroups leave, and ready batches start longest first; actions bind to platforms,
-with an apple profile, package artifacts and deploy notes.
-
-### Added
-
 - Let a run lock written count=N be held by N tasks of the run at once
 - Start the longest ready batches first, as green runs measured them
 - Bind an action to the platforms it runs on, and plan for another one
@@ -42,9 +57,6 @@ with an apple profile, package artifacts and deploy notes.
 - Hand the release notes of the deployed version to the deploy forms
 - Declare a package artifact: a platform package file to deliver
 - Read versions from property lists and assignment files, or their core
-
-### Fixed
-
 - Hold memory claims to the lesser of MemAvailable and the cgroup's room
 - Read yaml version files as YAML, not as JSON
 
@@ -102,17 +114,9 @@ Memory claims side by side; faster shims, plans
 - Keep a tools exec answer file for each PATH a checkout is run under
 - Compile each path pattern once and ask the tree about a path once
 
-## 0.8.0 (2026-11-26)
-
-Rules by entry point and name, case ids by stem
-
-- Let a rule's allow limit the entry points an import names
-- Let a rule's allow limit the names an import takes
-- Name a files suite's cases by their file stems
-- Run the next tool on PATH from a shim when the map does not read
-
 ## Older releases
 
+- 0.8.0 (2026-11-26): Rules by entry point and name, case ids by stem
 - 0.7.0 (2026-11-26): Served and built tools, accepts, newest pins
 - 0.6.0 (2026-11-24): Identities bounded by history, KDL formatting
 - 0.5.0 (2026-11-24): Identities over history, test binds, work crates
