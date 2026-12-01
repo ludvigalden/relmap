@@ -1,0 +1,26 @@
+change sealed-release-pins {
+    summary "Judge sealed releases by the evidence their version files froze"
+    category breaking
+    impact public
+    touches "context" "pkg/rs/changelog-model" "pkg/rs/diagnostics" \
+            "pkg/rs/release-model" "tools/relmap"
+    commit "1060598b0cdb51c3dc0edcb0930441a7c3abae99"
+    detail """
+        A sealed release's records could start failing vet changelog when something \
+        else changed after the seal: a lowered limit, a category the library dropped, \
+        an old map relmap no longer reads. A sealed release's committed version files \
+        are now write-once pins: no command rewrites their identity or evidence, and \
+        records or notes that no longer match fail with RELMAP-GEN010, a hand-edited \
+        file with RELMAP-GEN011. New files are schema 2, recording the limits, a \
+        digest of the core changelog layer and of the member's notes, and a digest \
+        over them; schema 1 files stay as they are. vet changelog no longer judges a \
+        pinned release's records against present state. decide publishes no release \
+        whose records fail vet changelog (RELMAP-DEP021), and fails when the tag of \
+        any published pinned version carries an identity none of its files holds \
+        (RELMAP-DEP018).
+        """
+    migration """
+        Run relmap map once: pending releases' version files are rewritten as schema \
+        2. Sealed releases' files are left as they are.
+        """
+}

@@ -1,0 +1,15 @@
+change shim-self-resolving {
+    summary "Fail at once when a tool's only candidate is a relmap shim"
+    category fixed
+    impact public
+    touches "context" "pkg/rs/tool-store" "tools/relmap"
+    commit "b5158ed157894ecf01dd50720ed49a70cfd56196"
+    detail """
+        A provide env variable naming a relmap shim (KDLITH_BIN pointing into a shim \
+        directory) made the shim run relmap, which resolved the tool to the same shim, \
+        without end. A shim is now any file of a directory holding .relmap-shims, as \
+        written or as its links resolve; no tool resolves to one, tools exec refuses \
+        to become one (exit 3), and each shim counts itself in RELMAP_SHIM_DEPTH, so \
+        more than 16 nested shims refuse to run.
+        """
+}
