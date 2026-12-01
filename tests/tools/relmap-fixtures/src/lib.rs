@@ -78,6 +78,7 @@ pub fn run(argv: Vec<OsString>) -> Exit {
 /// selection needs is present before any case runs.
 fn prepare(options: &Options) -> Result<Vec<Group>, String> {
     let all = cases::read(&options.schema(), &options.cases(), &options.repo)?;
+    history_kinds(&all)?;
     let groups = select(all, &options.selected, options.only.as_deref())?;
     if options.list {
         return Ok(groups);
@@ -130,6 +131,40 @@ fn prepare(options: &Options) -> Result<Vec<Group>, String> {
         }
     }
     Ok(groups)
+}
+
+/// The group holding a pass and a fail case for each reference kind.
+const HISTORY_GROUP: &str = "released-history";
+
+/// Refuse a suite in which a reference kind relmap resolves has no case
+/// named after it that passes on history, or no `KIND-never-held` case
+/// that fails: a new kind cannot go untested.
+fn history_kinds(groups: &[Group]) -> Result<(), String> {
+    let exits = |name: &str| -> Vec<i32> {
+        groups
+            .iter()
+            .filter(|group| group.stem == HISTORY_GROUP)
+            .flat_map(|group| &group.cases)
+            .filter(|case| case.name == name)
+            .flat_map(|case| &case.checks)
+            .flat_map(|check| &check.expects)
+            .filter_map(|expect| match expect {
+                Expect::Exit(code) => Some(*code),
+                _ => None,
+            })
+            .collect()
+    };
+    for kind in changelog_model::ReferenceKind::ALL {
+        let name = kind.name();
+        for (case, exit) in [(name.to_owned(), 0), (format!("{name}-never-held"), 1)] {
+            if exits(&case) != [exit] {
+                return Err(format!(
+                    "reference kind {name} needs case {HISTORY_GROUP}/{case} expecting exit {exit}"
+                ));
+            }
+        }
+    }
+    Ok(())
 }
 
 /// `pattern`, where `*` stands for any run of characters, matches all of

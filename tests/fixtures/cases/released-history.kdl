@@ -1,0 +1,283 @@
+defaults kind=relmap fixture="tern"
+
+// A sealed record is never edited, so each name it uses that the work
+// tree no longer declares is judged against what the record stands on:
+// a released change's commits and their first parents, or the commit a
+// release is sealed at. The harness requires, for every reference kind
+// relmap resolves, a case named after the kind that passes on history
+// and one named KIND-never-held that fails.
+
+// category: the configuration at the change's commit declared it.
+case category {
+    layer "valid/released-history"
+    in-history
+    step "git" "reset" "-q"
+    step "git" "add" "changelog/config.kdl"
+    step "sh" "steps/record.sh" "pkg/rs/report/src/pdf.rs" "tools/tern" "dependencies"
+    step "sh" "steps/edit.sh" "changelog/config.kdl" "/^    category dependencies /d"
+    run "vet" "changelog"
+    exit 0
+    errors
+}
+
+case category-never-held {
+    layer "valid/released-history"
+    in-history
+    step "git" "reset" "-q"
+    step "sh" "steps/edit.sh" "changelog/config.kdl" "/^    category dependencies /d"
+    step "git" "add" "changelog/config.kdl"
+    step "sh" "steps/record.sh" "pkg/rs/report/src/pdf.rs" "tools/tern" "dependencies"
+    run "vet" "changelog"
+    exit 1
+    errors "RELMAP-LINK007"
+    stderr "change report-pdf-export names category dependencies, which changelog/config.kdl does not declare (declared: breaking added changed fixed performance security docs internal), and which no commit the change names held"
+}
+
+// touch-path: a file the change touched that is gone since passes,
+// because commit 0001 held it.
+case touch-path {
+    in-history
+    remove "pkg/rs/report/src/pdf.rs"
+    run "vet" "changelog"
+    exit 0
+    errors
+}
+
+case touch-path-never-held {
+    layer "invalid/touch-released-never-held"
+    in-history
+    run "vet" "changelog"
+    exit 1
+    errors "RELMAP-LINK008"
+    stderr "error[RELMAP-LINK008]: change report-pdf-export touches pkg/rs/report/src/never.rs, which no component, part, or input of the map claims, and which no commit the change names held"
+}
+
+// touch-input: the map at the change's commit declared the input in a
+// document it imports from outside map/, read as the work tree's map is.
+case touch-input {
+    layer "valid/released-history"
+    layer "valid/released-history-import"
+    in-history
+    step "git" "reset" "-q"
+    step "git" "add" "map" "design"
+    step "sh" "steps/record.sh" "input:palettes"
+    step "rm" "map/imported.kdl"
+    run "vet" "changelog"
+    exit 0
+    errors
+}
+
+// The same for an input declared under map/ itself.
+case touch-input-in-map {
+    layer "valid/released-history"
+    in-history
+    step "git" "reset" "-q"
+    step "git" "add" "map"
+    step "sh" "steps/record.sh" "input:rates"
+    step "cp" "steps/inputs-without-rates.kdl" "map/inputs.kdl"
+    run "vet" "changelog"
+    exit 0
+    errors
+}
+
+case touch-input-never-held {
+    layer "valid/released-history"
+    in-history
+    step "git" "reset" "-q"
+    step "git" "add" "map"
+    step "sh" "steps/record.sh" "input:never"
+    run "vet" "changelog"
+    exit 1
+    errors "RELMAP-LINK008"
+    stderr "touches input:never, which no component, part, or input of the map claims, and which no commit the change names held"
+}
+
+// note-unit: the change's commit held the removed component's files.
+case note-unit {
+    layer "valid/released-history"
+    layer "valid/released-history-crate"
+    in-history
+    step "git" "reset" "-q"
+    step "git" "add" "pkg/rs/audit"
+    step "sh" "steps/record.sh" "pkg/rs/audit" "pkg/rs/audit"
+    step "rm" "-r" "pkg/rs/audit"
+    run "vet" "changelog"
+    exit 0
+    errors
+}
+
+case note-unit-never-held {
+    layer "valid/released-history"
+    in-history
+    step "git" "reset" "-q"
+    step "sh" "steps/record.sh" "pkg/rs/report/src/pdf.rs" "pkg/rs/never"
+    run "vet" "changelog"
+    exit 1
+    errors "RELMAP-LINK009"
+    stderr "has a note for unit \"pkg/rs/never\", which the map does not hold, and which no commit the change names held"
+}
+
+// release-line: the map at the seal declared the line.
+case release-line {
+    layer "valid/released-history"
+    in-history
+    step "git" "reset" "-q"
+    step "git" "add" "map"
+    step "sh" "steps/seal.sh" "changelog/releases/2026/10/05/notify-1.0.0.kdl"
+    step "sh" "steps/edit.sh" "map/lines.kdl" "/^    line notify {/,/^    }/d"
+    run "vet" "changelog"
+    exit 0
+    errors
+}
+
+case release-line-never-held {
+    layer "valid/released-history"
+    in-history
+    step "git" "reset" "-q"
+    step "sh" "steps/edit.sh" "map/lines.kdl" "/^    line notify {/,/^    }/d"
+    step "git" "add" "map"
+    step "sh" "steps/seal.sh" "changelog/releases/2026/10/05/notify-1.0.0.kdl"
+    run "vet" "changelog"
+    exit 1
+    errors "RELMAP-LINK003"
+    stderr "error[RELMAP-LINK003]: release notify 1.0.0 names line notify, which the map does not declare, and which the commit the release is sealed at did not hold"
+}
+
+// release-channel: the configuration at the seal declared the channel.
+case release-channel {
+    layer "valid/released-history"
+    in-history
+    step "git" "reset" "-q"
+    step "git" "add" "map" "changelog/config.kdl"
+    step "sh" "steps/seal.sh" "changelog/releases/2026/10/08/es-runtime-1.2.0-beta.1.kdl"
+    step "sh" "steps/edit.sh" "changelog/config.kdl" "/^    channel beta /d"
+    step "sh" "steps/edit.sh" "map/lines.kdl" "s/channels stable beta/channels stable/"
+    run "vet" "changelog"
+    exit 0
+    errors
+}
+
+case release-channel-never-held {
+    layer "valid/released-history"
+    in-history
+    step "git" "reset" "-q"
+    step "sh" "steps/edit.sh" "changelog/config.kdl" "/^    channel beta /d"
+    step "sh" "steps/edit.sh" "map/lines.kdl" "s/channels stable beta/channels stable/"
+    step "git" "add" "map" "changelog/config.kdl"
+    step "sh" "steps/seal.sh" "changelog/releases/2026/10/08/es-runtime-1.2.0-beta.1.kdl"
+    run "vet" "changelog"
+    exit 1
+    errors "RELMAP-LINK005"
+    stderr "error[RELMAP-LINK005]: release es-runtime 1.2.0-beta.1 is on channel beta, which changelog/config.kdl does not declare (declared: stable rc preview), and which the commit the release is sealed at did not hold"
+}
+
+// line-channel: the release's line listed the channel at the seal.
+case line-channel {
+    layer "valid/released-history"
+    in-history
+    step "git" "reset" "-q"
+    step "git" "add" "map"
+    step "sh" "steps/seal.sh" "changelog/releases/2026/10/08/es-runtime-1.2.0-beta.1.kdl"
+    step "sh" "steps/edit.sh" "map/lines.kdl" "s/channels stable beta/channels stable/"
+    run "vet" "changelog"
+    exit 0
+    errors
+}
+
+case line-channel-never-held {
+    layer "valid/released-history"
+    in-history
+    step "git" "reset" "-q"
+    step "sh" "steps/edit.sh" "map/lines.kdl" "s/channels stable beta/channels stable/"
+    step "git" "add" "map"
+    step "sh" "steps/seal.sh" "changelog/releases/2026/10/08/es-runtime-1.2.0-beta.1.kdl"
+    run "vet" "changelog"
+    exit 1
+    errors "RELMAP-LINK006"
+    stderr "error[RELMAP-LINK006]: release es-runtime 1.2.0-beta.1 is on channel beta, which line es-runtime does not list (listed: stable), and which the commit the release is sealed at did not hold"
+}
+
+// compat-line: the map at the seal declared the line a compat range
+// is against.
+case compat-line {
+    layer "valid/released-history"
+    in-history
+    step "git" "reset" "-q"
+    step "git" "add" "map"
+    step "sh" "steps/seal.sh" "changelog/releases/2026/10/08/es-runtime-1.2.0-beta.1.kdl" "changelog/releases/2026/10/05/notify-1.0.0.kdl"
+    step "sh" "steps/edit.sh" "changelog/releases/2026/10/08/es-runtime-1.2.0-beta.1.kdl" "s/^    compat tern .*/&; compat notify \">=1.0.0\"/"
+    step "sh" "steps/edit.sh" "map/lines.kdl" "/^    line notify {/,/^    }/d"
+    run "vet" "changelog"
+    exit 0
+    errors
+}
+
+case compat-line-never-held {
+    layer "valid/released-history"
+    in-history
+    step "git" "reset" "-q"
+    step "sh" "steps/edit.sh" "map/lines.kdl" "/^    line notify {/,/^    }/d"
+    step "git" "add" "map"
+    step "sh" "steps/seal.sh" "changelog/releases/2026/10/08/es-runtime-1.2.0-beta.1.kdl"
+    step "sh" "steps/edit.sh" "changelog/releases/2026/10/08/es-runtime-1.2.0-beta.1.kdl" "s/^    compat tern .*/&; compat notify \">=1.0.0\"/"
+    remove "changelog/releases/2026/10/05/notify-1.0.0.kdl" "changelog/versions/services-notify/1.0.0.json"
+    run "vet" "changelog"
+    exit 1
+    errors "RELMAP-LINK004"
+    stderr "error[RELMAP-LINK004]: release es-runtime 1.2.0-beta.1 declares compat with line notify, which the map does not declare, and which the commit the release is sealed at did not hold"
+}
+
+// notes-unit: the release's line held the unit at the seal; the work
+// tree moves it to another line.
+case notes-unit {
+    layer "valid/released-history"
+    in-history
+    step "git" "reset" "-q"
+    step "git" "add" "map"
+    step "sh" "steps/seal.sh" "changelog/releases/2026/10/05/api-2.7.0/release.kdl"
+    step "sh" "steps/edit.sh" "map/lines.kdl" "s#\"services/api\"#\"services/swap\"#; s#\"services/notify\"#\"services/api\"#; s#\"services/swap\"#\"services/notify\"#"
+    run "vet" "changelog"
+    exit 0
+    errors
+}
+
+case notes-unit-never-held {
+    layer "valid/released-history"
+    in-history
+    step "git" "reset" "-q"
+    step "sh" "steps/edit.sh" "map/lines.kdl" "s#\"services/api\"#\"services/swap\"#; s#\"services/notify\"#\"services/api\"#; s#\"services/swap\"#\"services/notify\"#"
+    step "git" "add" "map"
+    step "sh" "steps/seal.sh" "changelog/releases/2026/10/05/api-2.7.0/release.kdl"
+    run "vet" "changelog"
+    exit 1
+    errors "RELMAP-LINK010"
+    stderr "error[RELMAP-LINK010]: release api 2.7.0 has notes for \"services/api\", which is not a component of line api, and which the commit the release is sealed at did not hold"
+}
+
+// required-compat: the map at the seal did not require the range.
+case required-compat {
+    layer "valid/released-history"
+    in-history
+    step "git" "reset" "-q"
+    step "sh" "steps/edit.sh" "map/lines.kdl" "s/compat with=tern required=#true/compat with=tern required=#false/"
+    step "git" "add" "map"
+    step "sh" "steps/seal.sh" "changelog/releases/2026/10/08/es-runtime-1.2.0-beta.1.kdl"
+    step "sh" "steps/edit.sh" "changelog/releases/2026/10/08/es-runtime-1.2.0-beta.1.kdl" "/^    compat tern /d"
+    step "sh" "steps/edit.sh" "map/lines.kdl" "s/compat with=tern required=#false/compat with=tern required=#true/"
+    run "vet" "changelog"
+    exit 0
+    errors
+}
+
+case required-compat-never-held {
+    layer "valid/released-history"
+    in-history
+    step "git" "reset" "-q"
+    step "git" "add" "map"
+    step "sh" "steps/seal.sh" "changelog/releases/2026/10/08/es-runtime-1.2.0-beta.1.kdl"
+    step "sh" "steps/edit.sh" "changelog/releases/2026/10/08/es-runtime-1.2.0-beta.1.kdl" "/^    compat tern /d"
+    run "vet" "changelog"
+    exit 1
+    errors "RELMAP-LINK011"
+    stderr "error[RELMAP-LINK011]: release es-runtime 1.2.0-beta.1 declares no compat range for line tern, which line es-runtime requires, and which the commit the release is sealed at did not hold"
+}

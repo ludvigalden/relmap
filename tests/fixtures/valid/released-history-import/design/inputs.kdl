@@ -1,0 +1,7 @@
+// An input the map declares through an import, not under map/.
+repo tern {
+    input palettes kind=data {
+        glob "design/*.json"
+        consumers "content/docs"
+    }
+}

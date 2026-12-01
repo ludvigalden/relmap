@@ -11,6 +11,9 @@ use crate::config::Settled;
 use crate::index::{Entry, Family, Identity, Index};
 use crate::problem::Problem;
 
+/// How a touch names an input of the map: `input:NAME`.
+const INPUT_UNIT: &str = "input:";
+
 /// What the map declares that changelog documents name: its lines, the
 /// units it holds, and the paths its classification claims.
 pub trait MapNames {
@@ -33,99 +36,285 @@ pub trait MapNames {
     fn required_compat(&self, line: &str) -> Option<&str>;
 }
 
-/// The history a released change is judged against once the map no
-/// longer claims what it names: a touch, or a note's unit.
+/// What the map and the changelog configuration declare at one
+/// revision: the work tree, or a commit a sealed record stands on.
+pub trait Declares {
+    /// The map's names; `None` where there is no map.
+    fn map(&self) -> Option<&dyn MapNames>;
+
+    /// Whether the configuration declares category `name`.
+    fn category(&self, name: &str) -> bool;
+
+    /// Whether the configuration declares channel `name`.
+    fn channel(&self, name: &str) -> bool;
+}
+
+/// Declares one kind of reference per entry, and `ReferenceKind::ALL`
+/// from the same list, so no kind can be left out of it.
+macro_rules! reference_kinds {
+    ($($(#[$doc:meta])* $kind:ident = $name:literal,)*) => {
+        /// Each kind of name a changelog record uses that resolves
+        /// against the map or the configuration.
+        #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+        pub enum ReferenceKind {
+            $($(#[$doc])* $kind,)*
+        }
+
+        impl ReferenceKind {
+            /// Every kind, in declaration order.
+            pub const ALL: &'static [Self] = &[$(Self::$kind),*];
+
+            /// The kind's name, as the fixture cases are named after it.
+            pub fn name(self) -> &'static str {
+                match self {
+                    $(Self::$kind => $name,)*
+                }
+            }
+        }
+    };
+}
+
+reference_kinds! {
+    /// A change's `category`, in the configuration.
+    Category = "category",
+    /// A change's `touches` path, directory, pattern, or unit key.
+    TouchPath = "touch-path",
+    /// A change's `touches "input:NAME"`, an input of the map.
+    TouchInput = "touch-input",
+    /// A change's `note` unit, a component or part of the map.
+    NoteUnit = "note-unit",
+    /// A release's line, in the map.
+    ReleaseLine = "release-line",
+    /// A release's channel, in the configuration.
+    ReleaseChannel = "release-channel",
+    /// A release's channel, among those its line lists.
+    LineChannel = "line-channel",
+    /// A release's `compat` line, in the map.
+    CompatLine = "compat-line",
+    /// A release's `notes` unit, a component of its line.
+    NotesUnit = "notes-unit",
+    /// The compat range a release's line requires it to declare.
+    RequiredCompat = "required-compat",
+}
+
+/// One name a changelog record uses, of one [`ReferenceKind`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Reference<'a> {
+    Category(&'a str),
+    TouchPath(&'a str),
+    /// The touch as written, `input:NAME`.
+    TouchInput(&'a str),
+    NoteUnit(&'a str),
+    ReleaseLine(&'a str),
+    ReleaseChannel(&'a str),
+    LineChannel {
+        line: &'a str,
+        channel: &'a str,
+    },
+    CompatLine(&'a str),
+    NotesUnit {
+        line: &'a str,
+        unit: &'a str,
+    },
+    /// The line requiring a compat range, and the line it is against.
+    RequiredCompat {
+        line: &'a str,
+        with: &'a str,
+    },
+}
+
+impl<'a> Reference<'a> {
+    /// The reference a `touches` entry makes.
+    pub fn touch(touch: &'a str) -> Self {
+        if touch.starts_with(INPUT_UNIT) {
+            Self::TouchInput(touch)
+        } else {
+            Self::TouchPath(touch)
+        }
+    }
+
+    pub fn kind(&self) -> ReferenceKind {
+        match self {
+            Self::Category(_) => ReferenceKind::Category,
+            Self::TouchPath(_) => ReferenceKind::TouchPath,
+            Self::TouchInput(_) => ReferenceKind::TouchInput,
+            Self::NoteUnit(_) => ReferenceKind::NoteUnit,
+            Self::ReleaseLine(_) => ReferenceKind::ReleaseLine,
+            Self::ReleaseChannel(_) => ReferenceKind::ReleaseChannel,
+            Self::LineChannel { .. } => ReferenceKind::LineChannel,
+            Self::CompatLine(_) => ReferenceKind::CompatLine,
+            Self::NotesUnit { .. } => ReferenceKind::NotesUnit,
+            Self::RequiredCompat { .. } => ReferenceKind::RequiredCompat,
+        }
+    }
+}
+
+/// Whether `reference` resolves against what `at` declares. The one
+/// resolver: the work tree and every past revision are asked the same.
+pub fn resolves(at: &dyn Declares, reference: &Reference<'_>) -> bool {
+    let map = at.map();
+    let in_map = |held: &dyn Fn(&dyn MapNames) -> bool| map.is_some_and(held);
+    match *reference {
+        Reference::Category(name) => at.category(name),
+        Reference::TouchPath(touch) | Reference::TouchInput(touch) => {
+            in_map(&|map| map.claims(touch))
+        }
+        Reference::NoteUnit(unit) => in_map(&|map| map.holds_unit(unit)),
+        Reference::ReleaseLine(line) | Reference::CompatLine(line) => {
+            in_map(&|map| map.line_channels(line).is_some())
+        }
+        Reference::ReleaseChannel(channel) => at.channel(channel),
+        Reference::LineChannel { line, channel } => in_map(&|map| {
+            map.line_channels(line)
+                .is_some_and(|listed| listed.contains(&channel))
+        }),
+        Reference::NotesUnit { line, unit } => in_map(&|map| map.line_holds(line, unit)),
+        // Met where the map declares the line without requiring it.
+        Reference::RequiredCompat { line, with } => in_map(&|map| {
+            map.line_channels(line).is_some() && map.required_compat(line) != Some(with)
+        }),
+    }
+}
+
+/// What a sealed record stands on: the commits of a released change, or
+/// the commit a sealed release is sealed at.
+pub enum Anchor<'a> {
+    Change {
+        slug: &'a str,
+        commits: Vec<&'a str>,
+    },
+    Release {
+        at: &'a str,
+    },
+}
+
+impl Anchor<'_> {
+    /// How a finding says the history did not hold the name either.
+    fn missed(&self) -> &'static str {
+        match self {
+            Self::Change { .. } => "no commit the change names held",
+            Self::Release { .. } => "the commit the release is sealed at did not hold",
+        }
+    }
+}
+
+/// The history a sealed record is judged against once the work tree no
+/// longer declares what it names.
 pub trait History {
-    /// Whether `name` stood at one of `commits`, as change `change`
-    /// writes them, or at its first parent: the map's `input NAME` for
-    /// `input:NAME`, else a file, directory, or pattern match there.
-    fn held(&self, change: &str, commits: &[&str], name: &str) -> bool;
+    /// Whether `held` answers yes for what one revision `anchor` stands
+    /// for declared: each commit, followed through the rewrite records,
+    /// and its first parent, which holds what the commit deleted.
+    fn any(&self, anchor: &Anchor<'_>, held: &mut dyn FnMut(&dyn Declares) -> bool) -> bool;
+}
+
+/// The work tree's configuration and map, as [`resolves`] asks them.
+struct Head<'a> {
+    settled: &'a Settled,
+    map: Option<&'a dyn MapNames>,
+}
+
+impl Declares for Head<'_> {
+    fn map(&self) -> Option<&dyn MapNames> {
+        self.map
+    }
+
+    fn category(&self, name: &str) -> bool {
+        self.settled.category_names().contains(&name)
+    }
+
+    fn channel(&self, name: &str) -> bool {
+        self.settled.channel_names().contains(&name)
+    }
 }
 
 /// Every name a changelog document uses that does not resolve, in path
 /// order. Configuration names are checked against `settled`; map names
 /// against `map`, which is `None` for a repository without a map.
 ///
-/// A touch the map does not claim, or a note's unit it does not hold,
-/// fails, unless the change is released (a sealed release carries it)
-/// and `history` says one of its commits, or that commit's parent,
-/// held it: the record describes those commits, and is never edited.
-///
-/// A pending change is judged against the map alone, as its release.
+/// A sealed record's name that does not resolve passes where `history`
+/// says it did at what the record stands on (see [`Anchor`]): such a
+/// record is never edited. A pending one is judged as its release.
 pub fn links(
     index: &Index,
     settled: &Settled,
     map: Option<&dyn MapNames>,
     history: Option<&dyn History>,
 ) -> Vec<Problem> {
+    let head = Head { settled, map };
     let channels = settled.channel_names();
     let categories = settled.category_names();
     let released = released(index);
+    let seals = seals(index);
     let mut problems = Vec::new();
+    let mut judge = |entry: &Entry,
+                     reference: Reference<'_>,
+                     anchor: Option<&Anchor<'_>>,
+                     code: &'static diagnostics::Code,
+                     message: String| {
+        if resolves(&head, &reference) {
+            return;
+        }
+        let message = match anchor {
+            None => message,
+            Some(anchor) => {
+                let held = history.is_some_and(|history| {
+                    history.any(anchor, &mut |past| resolves(past, &reference))
+                });
+                if held {
+                    return;
+                }
+                format!("{message}, and which {}", anchor.missed())
+            }
+        };
+        problems.push(problem(entry, code, message));
+    };
     for entry in index.family(Family::Changes) {
         for value in entry.values() {
             let ItemKind::Change(change) = value else {
                 continue;
             };
             let slug = change.slug.as_str();
-            if let Some(category) = &change.category
-                && !categories.contains(&category.as_str())
-            {
-                problems.push(problem(
+            let anchor = released.contains(slug).then(|| Anchor::Change {
+                slug,
+                commits: change.commits.iter().map(|hash| hash.as_str()).collect(),
+            });
+            let anchor = anchor.as_ref();
+            if let Some(category) = &change.category {
+                judge(
                     entry,
+                    Reference::Category(category.as_str()),
+                    anchor,
                     &diagnostics::UNKNOWN_CATEGORY,
                     format!(
                         "change {slug} names category {category}, which changelog/config.kdl does not declare (declared: {})",
                         categories.join(" ")
                     ),
-                ));
+                );
             }
-            let Some(map) = map else { continue };
-            let sealed = released.contains(slug);
-            let commits: Vec<&str> = change.commits.iter().map(|hash| hash.as_str()).collect();
+            if map.is_none() {
+                continue;
+            }
             for touch in unique(change.touches.iter().map(String::as_str)) {
-                if map.claims(touch) {
-                    continue;
-                }
-                if !sealed {
-                    problems.push(problem(
-                        entry,
-                        &diagnostics::UNCLAIMED_TOUCH,
-                        format!(
-                            "change {slug} touches {touch}, which no component, part, or input of the map claims"
-                        ),
-                    ));
-                } else if !history.is_some_and(|history| history.held(slug, &commits, touch)) {
-                    problems.push(problem(
-                        entry,
-                        &diagnostics::UNCLAIMED_TOUCH,
-                        format!(
-                            "change {slug} touches {touch}, which no component, part, or input of the map claims, and which no commit the change names held"
-                        ),
-                    ));
-                }
+                judge(
+                    entry,
+                    Reference::touch(touch),
+                    anchor,
+                    &diagnostics::UNCLAIMED_TOUCH,
+                    format!(
+                        "change {slug} touches {touch}, which no component, part, or input of the map claims"
+                    ),
+                );
             }
             for unit in unique(change.notes.iter().map(|note| note.unit.as_str())) {
-                if map.holds_unit(unit) {
-                    continue;
-                }
-                if !sealed {
-                    problems.push(problem(
-                        entry,
-                        &diagnostics::UNKNOWN_NOTE_UNIT,
-                        format!(
-                            "change {slug} has a note for unit \"{unit}\", which the map does not hold"
-                        ),
-                    ));
-                } else if !history.is_some_and(|history| history.held(slug, &commits, unit)) {
-                    problems.push(problem(
-                        entry,
-                        &diagnostics::UNKNOWN_NOTE_UNIT,
-                        format!(
-                            "change {slug} has a note for unit \"{unit}\", which the map does not hold, and which no commit the change names held"
-                        ),
-                    ));
-                }
+                judge(
+                    entry,
+                    Reference::NoteUnit(unit),
+                    anchor,
+                    &diagnostics::UNKNOWN_NOTE_UNIT,
+                    format!(
+                        "change {slug} has a note for unit \"{unit}\", which the map does not hold"
+                    ),
+                );
             }
         }
     }
@@ -139,15 +328,19 @@ pub fn links(
             }),
         ) = (map, entry.identity())
             && map.line_channels(line).is_some()
-            && !map.line_holds(line, unit)
         {
-            problems.push(problem(
+            let anchor = seals
+                .get(&(line.as_str(), version.as_str()))
+                .map(|at| Anchor::Release { at });
+            judge(
                 entry,
+                Reference::NotesUnit { line, unit },
+                anchor.as_ref(),
                 &diagnostics::NOTES_OUTSIDE_LINE,
                 format!(
                     "release {line} {version} has notes for \"{unit}\", which is not a component of line {line}"
                 ),
-            ));
+            );
         }
         for value in entry.values() {
             let ItemKind::Release(release) = value else {
@@ -156,49 +349,55 @@ pub fn links(
             let line = release.line.as_str();
             let version = release.version.as_str();
             let channel = release.channel.as_str();
-            if !channels.contains(&channel) {
-                problems.push(problem(
-                    entry,
-                    &diagnostics::UNKNOWN_RELEASE_CHANNEL,
-                    format!(
-                        "release {line} {version} is on channel {channel}, which changelog/config.kdl does not declare (declared: {})",
-                        channels.join(" ")
-                    ),
-                ));
-            }
+            let anchor = release.sealed.as_ref().map(|seal| Anchor::Release {
+                at: seal.at.as_str(),
+            });
+            let anchor = anchor.as_ref();
+            judge(
+                entry,
+                Reference::ReleaseChannel(channel),
+                anchor,
+                &diagnostics::UNKNOWN_RELEASE_CHANNEL,
+                format!(
+                    "release {line} {version} is on channel {channel}, which changelog/config.kdl does not declare (declared: {})",
+                    channels.join(" ")
+                ),
+            );
             let Some(map) = map else { continue };
             match map.line_channels(line) {
-                None => problems.push(problem(
+                None => judge(
                     entry,
+                    Reference::ReleaseLine(line),
+                    anchor,
                     &diagnostics::UNKNOWN_RELEASE_LINE,
                     format!(
                         "release {line} {version} names line {line}, which the map does not declare"
                     ),
-                )),
+                ),
                 // A channel the configuration lacks is reported once,
                 // as such, and not again against the line.
-                Some(listed) if channels.contains(&channel) && !listed.contains(&channel) => {
-                    problems.push(problem(
-                        entry,
-                        &diagnostics::CHANNEL_NOT_ON_LINE,
-                        format!(
-                            "release {line} {version} is on channel {channel}, which line {line} does not list (listed: {})",
-                            listed.join(" ")
-                        ),
-                    ));
-                }
+                Some(listed) if channels.contains(&channel) => judge(
+                    entry,
+                    Reference::LineChannel { line, channel },
+                    anchor,
+                    &diagnostics::CHANNEL_NOT_ON_LINE,
+                    format!(
+                        "release {line} {version} is on channel {channel}, which line {line} does not list (listed: {})",
+                        listed.join(" ")
+                    ),
+                ),
                 Some(_) => {}
             }
             for compat in unique(release.compat.iter().map(|compat| compat.line.as_str())) {
-                if map.line_channels(compat).is_none() {
-                    problems.push(problem(
-                        entry,
-                        &diagnostics::UNKNOWN_COMPAT_LINE,
-                        format!(
-                            "release {line} {version} declares compat with line {compat}, which the map does not declare"
-                        ),
-                    ));
-                }
+                judge(
+                    entry,
+                    Reference::CompatLine(compat),
+                    anchor,
+                    &diagnostics::UNKNOWN_COMPAT_LINE,
+                    format!(
+                        "release {line} {version} declares compat with line {compat}, which the map does not declare"
+                    ),
+                );
             }
             if let Some(with) = map.required_compat(line)
                 && !release
@@ -206,13 +405,15 @@ pub fn links(
                     .iter()
                     .any(|compat| compat.line.as_str() == with)
             {
-                problems.push(problem(
+                judge(
                     entry,
+                    Reference::RequiredCompat { line, with },
+                    anchor,
                     &diagnostics::MISSING_REQUIRED_COMPAT,
                     format!(
                         "release {line} {version} declares no compat range for line {with}, which line {line} requires"
                     ),
-                ));
+                );
             }
         }
     }
@@ -220,10 +421,24 @@ pub fn links(
     problems
 }
 
-/// Every change summary, release summary, and release paragraph longer
-/// than the limit the configuration settles on, counted in extended
-/// grapheme clusters, in path order. A limit the configuration does not
-/// set is not checked.
+/// The commit each sealed release is sealed at, by line and version.
+fn seals(index: &Index) -> BTreeMap<(&str, &str), &str> {
+    let mut seals = BTreeMap::new();
+    for entry in index.family(Family::Releases) {
+        for value in entry.values() {
+            if let ItemKind::Release(release) = value
+                && let Some(seal) = &release.sealed
+            {
+                seals.insert(
+                    (release.line.as_str(), release.version.as_str()),
+                    seal.at.as_str(),
+                );
+            }
+        }
+    }
+    seals
+}
+
 pub fn limits(index: &Index, settled: &Settled) -> Vec<Problem> {
     let Some(limits) = &settled.config().limits else {
         return Vec::new();

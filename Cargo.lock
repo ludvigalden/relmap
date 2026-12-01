@@ -838,6 +838,7 @@ name = "relmap-fixtures"
 version = "0.1.0"
 dependencies = [
  "cases-kdl",
+ "changelog-model",
  "serde_json",
  "tool-store",
 ]

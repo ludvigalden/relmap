@@ -9,5 +9,6 @@ workspace = true
 
 [dependencies]
 cases-kdl = { path = "../../../pkg/rs/cases-kdl" }
+changelog-model = { path = "../../../pkg/rs/changelog-model" }
 serde_json = { workspace = true }
 tool-store = { path = "../../../pkg/rs/tool-store" }

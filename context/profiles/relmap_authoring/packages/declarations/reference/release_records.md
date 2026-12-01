@@ -86,7 +86,10 @@ release demo version="0.1.0" channel=stable {
   A record without it is open: it may sit on the branch collecting
   changes, and `relmap decide` does not publish it. A seal is not
   content: it leaves the release's identity unchanged, so adding it
-  regenerates no version file.
+  regenerates no version file. A name a sealed record uses that the
+  map or the configuration has dropped since passes `relmap vet
+changelog` where that commit held it (see "Released changes" in
+  [change records](change_records.md)).
 - `yanked reason="TEXT"` — on a sealed release only
   (`RELMAP-REL005`): the release must not run anywhere any more.
   Merging the record with it is the approval, as a release's is. Like

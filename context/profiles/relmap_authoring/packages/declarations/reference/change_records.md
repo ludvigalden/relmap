@@ -69,23 +69,45 @@ names is surfaced by `relmap coverage`, not silently counted.
 
 ## Released changes
 
-A change a sealed release carries (it includes it, or carries it
-through the `base` or `promotes` of a sealed release) describes the
-past, and its record is never edited. What it names may since have
-left the map, so `vet changelog` judges a touch the map no longer
-claims, and a note's unit the map no longer holds, at the change's
-own `commit`s, each followed through the rewrite records, and at each
-commit's first parent, which holds what the commit itself deleted. It
-passes when one of those trees held it:
+A sealed record describes the past and is never edited, so what it
+names may since have left the map or the configuration. `vet
+changelog` judges each such name with one resolver: the one that judges
+the work tree, asked again of what the record stands on. That is a
+released change's own `commit`s, each followed through the rewrite
+records, and each commit's first parent, which holds what the commit
+itself deleted; or the commit a sealed release is sealed at, and its
+first parent. A change is released when a sealed release carries it:
+it includes it, or carries it through the `base` or `promotes` of a
+sealed release.
 
-- `input:NAME` — the map documents of that tree declared `input NAME`;
-- any other path — a file at the path, a directory holding files
-  there, or a file the pattern selects.
+Each kind of name, and what it resolves against at such a commit:
 
-So a component, file or input a released change touched can be
-removed without editing the sealed record. A name none of those trees
-held, or a history git cannot read (a shallow clone, a missing
-object), still fails, and the message says no commit the change names
-held it. This is the only git `vet changelog` reads, and only for such
-a name. A pending change is judged against the map alone, as its
-release will be.
+| Kind              | Names                                  | At the commit                                                                 |
+| ----------------- | -------------------------------------- | ----------------------------------------------------------------------------- |
+| `category`        | a change's `category`                  | the configuration declared it                                                 |
+| `touch-path`      | a `touches` path, directory or pattern | a file stood there, a directory held files there, or the pattern selected one |
+| `touch-input`     | `touches "input:NAME"`                 | the map declared `input NAME`                                                 |
+| `note-unit`       | a change's `note` unit                 | files stood at the unit's path                                                |
+| `release-line`    | a release's line                       | the map declared the line                                                     |
+| `release-channel` | a release's `channel`                  | the configuration declared it                                                 |
+| `line-channel`    | the same channel                       | the release's line listed it                                                  |
+| `compat-line`     | a `compat` entry's line                | the map declared the line                                                     |
+| `notes-unit`      | a release `notes` file's unit          | files stood there, and the map put the unit in the release's line             |
+| `required-compat` | a compat entry the line requires       | the map declared the line without requiring it                                |
+
+The map and the configuration at a commit are read as the work tree's
+are, by the relmap that runs: the commit's KDL documents, with every
+`import` they make, `map/` or not, and `$relmap/` resolved as that
+commit's sources manifest says, or as the library this relmap embeds
+where it declares none. A map's library profile is rooted at `profile`,
+under which the schema binds no `input` and no line, so it never
+decides a map name; the core changelog layer does supply categories
+and channels, and supplies this relmap's.
+
+A name none of those commits held, a history git cannot read (a
+shallow clone, a missing object), or a map that relmap no longer reads
+still fails, and the message ends "and which no commit the change
+names held" for a change, "and which the commit the release is sealed
+at did not hold" for a release. `vet changelog` reads git only for such
+a name. A pending change, and a release with no seal, is judged
+against the work tree alone, as its release will be.

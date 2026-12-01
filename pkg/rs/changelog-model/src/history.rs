@@ -197,3 +197,50 @@ pub fn tree_text(root: &Path, commit: &str, path: &str) -> Result<String, GitErr
     )?;
     Ok(String::from_utf8_lossy(&output).into_owned())
 }
+
+/// The bytes of each file of `paths`, relative to `root`, in the tree of
+/// `commit` (any revision): one `git cat-file --batch`. A path the tree
+/// does not hold as a file is left out.
+pub fn tree_blobs(
+    root: &Path,
+    commit: &str,
+    paths: &[String],
+) -> Result<Vec<(String, Vec<u8>)>, GitError> {
+    const BATCH: &str = "cat-file --batch";
+    let paths: Vec<&String> = paths.iter().filter(|path| !path.contains('\n')).collect();
+    let mut input = String::new();
+    for path in &paths {
+        input.push_str(&format!("{commit}:./{path}\n"));
+    }
+    let output = git(root, &["cat-file", "--batch"], input.as_bytes())?;
+    let unreadable = |detail: String| GitError::Output {
+        command: BATCH.to_owned(),
+        detail,
+    };
+    let mut blobs = Vec::new();
+    let mut rest = output.as_slice();
+    for path in paths {
+        let end = rest
+            .iter()
+            .position(|byte| *byte == b'\n')
+            .ok_or_else(|| unreadable(format!("no answer for {path}")))?;
+        let header = String::from_utf8_lossy(&rest[..end]).into_owned();
+        rest = &rest[end + 1..];
+        // `<oid> <type> <size>`, or `<name> missing` and no content.
+        let fields: Vec<&str> = header.split(' ').collect();
+        let [_, kind, size] = fields.as_slice() else {
+            continue;
+        };
+        let size: usize = size
+            .parse()
+            .map_err(|_| unreadable(format!("{path}: a size {size:?}")))?;
+        if rest.len() < size + 1 {
+            return Err(unreadable(format!("{path}: fewer bytes than {size}")));
+        }
+        if *kind == "blob" {
+            blobs.push((path.clone(), rest[..size].to_vec()));
+        }
+        rest = &rest[size + 1..];
+    }
+    Ok(blobs)
+}
