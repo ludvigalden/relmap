@@ -1,0 +1,22 @@
+change longest-first {
+    summary "Start the longest ready batches first, as green runs measured them"
+    category added
+    impact public
+    touches "context" "context.internal" "pkg/rs/run-exec" "pkg/rs/run-model" \
+            "tools/relmap"
+    commit "ad8480dd6eab261aef1631940d42d2ed2400ade4"
+    detail """
+        A run queued its ready tasks in plan order, so a long batch the plan put last \
+        started last and set the run's end. A batch is now expected to take the \
+        seconds a clean batch of the same work took in the latest finished green run \
+        of the repository kept under the evidence directory: the same action, suite \
+        and sorted units handed to the engine, never the ordinal. Ready batches with \
+        an expectation are tried longest first, before the rest; tasks without one, \
+        and ties, keep plan order, and writers and exclusive batches are still held to \
+        plan order. A failed, withheld, interrupted or unfinished run gives none, and \
+        only the twenty latest green runs are read. run.json names the repository, a \
+        batch's task record carries expect_key and expected (seconds and run, or \
+        null), and relmap plan test shows each batch's expectation and the run it is \
+        from.
+        """
+}
