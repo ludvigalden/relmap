@@ -2,7 +2,7 @@
 //! into the map or the configuration: the names a changelog document
 //! uses must resolve, and its texts must fit the configured limits.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use changelog_kdl::ItemKind;
 use unicode_segmentation::UnicodeSegmentation;
@@ -33,12 +33,33 @@ pub trait MapNames {
     fn required_compat(&self, line: &str) -> Option<&str>;
 }
 
+/// The history a released change is judged against once the map no
+/// longer claims a path it touches: what it touched may be gone.
+pub trait History {
+    /// Whether a tree of `commits`, as change `change` writes them,
+    /// held `touch`: a file there, a directory of files, or a file the
+    /// pattern selects. A unit key such as `input:NAME` never was.
+    fn held(&self, change: &str, commits: &[&str], touch: &str) -> bool;
+}
+
 /// Every name a changelog document uses that does not resolve, in path
 /// order. Configuration names are checked against `settled`; map names
 /// against `map`, which is `None` for a repository without a map.
-pub fn links(index: &Index, settled: &Settled, map: Option<&dyn MapNames>) -> Vec<Problem> {
+///
+/// A touch the map does not claim fails, unless the change is released
+/// (a sealed release carries it) and `history` says one of its commits
+/// held that path: the record describes that commit, and records of a
+/// sealed release are never rewritten. A pending change is always
+/// judged against the map alone, which is what its release will read.
+pub fn links(
+    index: &Index,
+    settled: &Settled,
+    map: Option<&dyn MapNames>,
+    history: Option<&dyn History>,
+) -> Vec<Problem> {
     let channels = settled.channel_names();
     let categories = settled.category_names();
+    let released = released(index);
     let mut problems = Vec::new();
     for entry in index.family(Family::Changes) {
         for value in entry.values() {
@@ -59,13 +80,26 @@ pub fn links(index: &Index, settled: &Settled, map: Option<&dyn MapNames>) -> Ve
                 ));
             }
             let Some(map) = map else { continue };
+            let sealed = released.contains(slug);
+            let commits: Vec<&str> = change.commits.iter().map(|hash| hash.as_str()).collect();
             for touch in unique(change.touches.iter().map(String::as_str)) {
-                if !map.claims(touch) {
+                if map.claims(touch) {
+                    continue;
+                }
+                if !sealed {
                     problems.push(problem(
                         entry,
                         &diagnostics::UNCLAIMED_TOUCH,
                         format!(
                             "change {slug} touches {touch}, which no component, part, or input of the map claims"
+                        ),
+                    ));
+                } else if !history.is_some_and(|history| history.held(slug, &commits, touch)) {
+                    problems.push(problem(
+                        entry,
+                        &diagnostics::UNCLAIMED_TOUCH,
+                        format!(
+                            "change {slug} touches {touch}, which no component, part, or input of the map claims, and which no commit the change names held"
                         ),
                     ));
                 }
@@ -239,6 +273,60 @@ pub fn limits(index: &Index, settled: &Settled) -> Vec<Problem> {
 
 fn problem(entry: &Entry, code: &'static diagnostics::Code, message: String) -> Problem {
     Problem::new(entry.path().to_path_buf(), code, message)
+}
+
+/// Every change a sealed release carries: the ones it includes, and
+/// those of each release of its line it builds on or promotes, which it
+/// carries by reference.
+fn released(index: &Index) -> BTreeSet<&str> {
+    struct Record<'a> {
+        sealed: bool,
+        includes: Vec<&'a str>,
+        carried: Vec<&'a str>,
+    }
+    let mut records: BTreeMap<(&str, &str), Record<'_>> = BTreeMap::new();
+    for entry in index.family(Family::Releases) {
+        for value in entry.values() {
+            let ItemKind::Release(release) = value else {
+                continue;
+            };
+            records.insert(
+                (release.line.as_str(), release.version.as_str()),
+                Record {
+                    sealed: release.sealed.is_some(),
+                    includes: release
+                        .includes
+                        .iter()
+                        .map(|change| change.written())
+                        .collect(),
+                    carried: release
+                        .base
+                        .iter()
+                        .chain(&release.promotes)
+                        .map(|version| version.as_str())
+                        .collect(),
+                },
+            );
+        }
+    }
+    let mut released = BTreeSet::new();
+    let mut seen = BTreeSet::new();
+    let mut pending: Vec<(&str, &str)> = records
+        .iter()
+        .filter(|(_, record)| record.sealed)
+        .map(|(key, _)| *key)
+        .collect();
+    while let Some(key) = pending.pop() {
+        if !seen.insert(key) {
+            continue;
+        }
+        let Some(record) = records.get(&key) else {
+            continue;
+        };
+        released.extend(record.includes.iter().copied());
+        pending.extend(record.carried.iter().map(|version| (key.0, *version)));
+    }
+    released
 }
 
 /// Each name once, in first-written order: a name repeated in one
