@@ -186,6 +186,16 @@ pub(crate) fn written(env: &BTreeMap<String, String>) -> Option<PathBuf> {
     }
 }
 
+/// The library layer a version file records as evidence: the digest of
+/// the core changelog layer this relmap embeds, which supplies the
+/// categories, channels and limits a record is judged by.
+pub(crate) fn evidence() -> serde_json::Value {
+    let text = file("profiles/core/changelog.kdl").unwrap_or_default();
+    serde_json::json!({
+        "core-changelog": format!("blake3:{}", blake3::hash(text.as_bytes()).to_hex()),
+    })
+}
+
 /// The embedded library as a named source tree.
 pub(crate) fn tree() -> SourceTree {
     SourceTree::embedded(FILES.iter().copied())

@@ -8,8 +8,8 @@ use std::path::{Path, PathBuf};
 use changelog_model::TagObject;
 use diagnostics::Level;
 use release_model::decide::{
-    Candidate, Inputs as PlanInputs, Latest, PUBLISHED_VERSION_CHANGED, Publish, TAG_MOVED, Tag,
-    UNCOVERED_COMMITS, UNRELEASED_CODE,
+    Candidate, Inputs as PlanInputs, Latest, Outcome, PUBLISHED_VERSION_CHANGED, Publish,
+    RELEASE_RECORDS_FAIL, TAG_MOVED, Tag, UNCOVERED_COMMITS, UNRELEASED_CODE,
 };
 use release_model::{Ancestry, Inputs, PINS_DIR, Pins, Record};
 use serde_json::{Map, Value, json};
@@ -189,6 +189,7 @@ pub(crate) fn evaluate<'s>(session: &'s Session<'_>, args: &Args) -> Result<Eval
             return Err(Exit::Findings);
         }
     };
+    let library = crate::library::evidence();
     let derived = release_model::derive(&Inputs {
         root,
         model: &mapped.model,
@@ -200,16 +201,10 @@ pub(crate) fn evaluate<'s>(session: &'s Session<'_>, args: &Args) -> Result<Eval
         resolution: &read.resolution,
         ancestry: &ancestry,
         pins: &pins,
+        library: &library,
     });
     for problem in &derived.problems {
-        report(
-            &diagnostics::UNDERIVABLE_RELEASE,
-            &format!(
-                "release {} derives no version files: {}",
-                problem.release, problem.message
-            ),
-            &problem.release,
-        );
+        crate::vet::derive_problem(problem);
     }
     if !derived.problems.is_empty() {
         return Err(Exit::Findings);
@@ -293,6 +288,7 @@ pub(crate) fn evaluate<'s>(session: &'s Session<'_>, args: &Args) -> Result<Eval
             .filter(|cut| history.commits.values().any(|commit| cut.cuts(commit)));
     }
     let wanted = release_model::decide::tags(&candidates);
+    published_unchanged(root, mapped, &derived.records, &listed, &wanted)?;
     let mut remote: BTreeMap<String, Tag> = BTreeMap::new();
     let mut unannotated: Vec<String> = Vec::new();
     let mut annotated: Vec<String> = Vec::new();
@@ -407,7 +403,15 @@ pub(crate) fn evaluate<'s>(session: &'s Session<'_>, args: &Args) -> Result<Eval
         }
     }
     let head = read.resolution.head().to_owned();
-    let decisions = release_model::decide::decide(candidates, &remote, &history, &order);
+    let mut decisions = release_model::decide::decide(candidates, &remote, &history, &order);
+    unvetted(
+        root,
+        index,
+        settled,
+        mapped,
+        &derived.records,
+        &mut decisions,
+    );
     let channels = release_model::decide::channels(settled, &args.branch);
     Ok(Evaluated {
         root,
@@ -424,6 +428,168 @@ pub(crate) fn evaluate<'s>(session: &'s Session<'_>, args: &Args) -> Result<Eval
         watermark,
         shallow,
     })
+}
+
+/// Fail where the tag of a pinned release, but a line's current one,
+/// carries an identity none of its files holds: files and records were
+/// edited after publication. A tag object not held is not read.
+fn published_unchanged(
+    root: &Path,
+    mapped: &vet::Mapped,
+    records: &[Record],
+    listed: &BTreeMap<String, changelog_model::RemoteTag>,
+    current: &[String],
+) -> Result<(), Exit> {
+    let mut held: BTreeMap<String, (String, BTreeSet<&str>)> = BTreeMap::new();
+    for record in records.iter().filter(|record| record.pinned) {
+        let Some(line) = mapped
+            .model
+            .lines()
+            .find(|line| line.name.as_str() == record.line)
+        else {
+            continue;
+        };
+        let tag = release_model::decide::tag_name(line, &record.version);
+        if current.contains(&tag) {
+            continue;
+        }
+        held.entry(tag)
+            .or_insert_with(|| (record.version.clone(), BTreeSet::new()))
+            .1
+            .insert(record.identity.as_str());
+    }
+    let objects: Vec<String> = held
+        .keys()
+        .filter_map(|tag| listed.get(tag))
+        .filter(|found| found.peeled.is_some())
+        .map(|found| found.object.clone())
+        .collect();
+    let Ok((messages, _)) = changelog_model::tag_objects(root, &objects) else {
+        return Ok(());
+    };
+    let mut changed = false;
+    for (tag, (version, identities)) in &held {
+        let Some(found) = listed.get(tag) else {
+            continue;
+        };
+        let Some(TagObject::Annotated { message }) = messages.get(&found.object) else {
+            continue;
+        };
+        let identity = message
+            .lines()
+            .map(str::trim)
+            .find(|line| !line.is_empty())
+            .unwrap_or_default();
+        if !identities.contains(identity) {
+            report(
+                &diagnostics::PUBLISHED_VERSION_CHANGED,
+                &format!(
+                    "tag {tag} carries identity {identity}, which no version file of {version} holds: the published release changed"
+                ),
+                PINS_DIR,
+            );
+            changed = true;
+        }
+    }
+    if changed { Err(Exit::Findings) } else { Ok(()) }
+}
+
+/// Turn each release to publish whose records (its record, notes and
+/// changes) fail `vet changelog` at the work tree, nothing pinned and
+/// no history read, into an error: every published release was vetted
+/// when it was cut.
+fn unvetted(
+    root: &Path,
+    index: &changelog_model::Index,
+    settled: &changelog_model::Settled,
+    mapped: &vet::Mapped,
+    records: &[Record],
+    decisions: &mut [release_model::decide::Decision],
+) {
+    let none = changelog_model::Pinned::default();
+    let mut found = changelog_model::links(index, settled, Some(mapped), None, &none);
+    found.extend(changelog_model::limits(index, settled, &none));
+    if found.is_empty() {
+        return;
+    }
+    let mut changes: BTreeMap<&str, &Path> = BTreeMap::new();
+    let mut includes: BTreeMap<(&str, &str), Vec<&str>> = BTreeMap::new();
+    for entry in index.entries() {
+        for value in entry.values() {
+            match value {
+                changelog_kdl::ItemKind::Change(change) => {
+                    changes.insert(change.slug.as_str(), entry.path());
+                }
+                changelog_kdl::ItemKind::Release(release) => {
+                    includes.insert(
+                        (release.line.as_str(), release.version.as_str()),
+                        release.includes.iter().map(|slug| slug.written()).collect(),
+                    );
+                }
+                _ => {}
+            }
+        }
+    }
+    for decision in decisions.iter_mut() {
+        let Outcome::Release(latest) = &decision.outcome else {
+            continue;
+        };
+        let record = root.join(&latest.release);
+        // A release in directory form keeps its notes beside its record.
+        let dir = (record.file_name() == Some(std::ffi::OsStr::new("release.kdl")))
+            .then(|| record.parent())
+            .flatten();
+        let mut carried: BTreeSet<&str> = includes
+            .get(&(decision.line.as_str(), latest.version.as_str()))
+            .cloned()
+            .unwrap_or_default()
+            .into_iter()
+            .collect();
+        carried.extend(
+            records
+                .iter()
+                .filter(|held| held.line == decision.line && held.version == latest.version)
+                .flat_map(|held| held.changes.iter().map(|change| change.id.as_str())),
+        );
+        let paths: BTreeSet<&Path> = carried
+            .iter()
+            .filter_map(|slug| changes.get(slug).copied())
+            .collect();
+        let mut codes: Vec<String> = found
+            .iter()
+            .filter(|problem| {
+                let at = problem.path();
+                at == record || dir.is_some_and(|dir| at.starts_with(dir)) || paths.contains(at)
+            })
+            .map(|problem| problem.code().code().to_owned())
+            .collect();
+        codes.sort();
+        codes.dedup();
+        if codes.is_empty() {
+            continue;
+        }
+        for problem in &found {
+            let at = problem.path();
+            if at == record || dir.is_some_and(|dir| at.starts_with(dir)) || paths.contains(at) {
+                vet::render_problems(root, std::slice::from_ref(problem));
+            }
+        }
+        report(
+            &diagnostics::RELEASE_RECORDS_FAIL,
+            &format!(
+                "release {} {} is not published: its records fail vet changelog ({})",
+                decision.line,
+                latest.version,
+                codes.join(" ")
+            ),
+            &latest.release,
+        );
+        decision.outcome = Outcome::Unvetted {
+            version: latest.version.clone(),
+            tag: latest.tag.clone(),
+            findings: codes,
+        };
+    }
 }
 
 /// The branch's history as decide asks it: each cited release
@@ -658,7 +824,6 @@ fn report(code: &diagnostics::Code, message: &str, at: &str) {
 }
 
 pub(crate) fn decision_json(decision: &release_model::decide::Decision, head: &str) -> Value {
-    use release_model::decide::Outcome;
     let mut value = Map::new();
     value.insert("line".into(), json!(decision.line));
     value.insert("channel".into(), json!(decision.channel));
@@ -751,6 +916,17 @@ pub(crate) fn decision_json(decision: &release_model::decide::Decision, head: &s
             value.insert("tag".into(), json!(tag));
             value.insert("expected".into(), json!(expected));
             value.insert("found".into(), json!(found));
+        }
+        Outcome::Unvetted {
+            version,
+            tag,
+            findings,
+        } => {
+            value.insert("decision".into(), json!("error"));
+            value.insert("error".into(), json!(RELEASE_RECORDS_FAIL));
+            value.insert("version".into(), json!(version));
+            value.insert("tag".into(), json!(tag));
+            value.insert("findings".into(), json!(findings));
         }
     }
     Value::Object(value)
@@ -904,7 +1080,6 @@ fn print(
     watermark: Option<&str>,
     decisions: &[release_model::decide::Decision],
 ) {
-    use release_model::decide::Outcome;
     let mut counts = (0usize, 0usize, 0usize, 0usize);
     for decision in decisions {
         match &decision.outcome {
@@ -998,6 +1173,19 @@ fn print(
                     "decision {} {} error {TAG_MOVED} version {version} tag {tag} expected {expected} found {found}",
                     decision.line,
                     decision.channel
+                );
+            }
+            Outcome::Unvetted {
+                version,
+                tag,
+                findings,
+            } => {
+                counts.2 += 1;
+                outln!(
+                    "decision {} {} error {RELEASE_RECORDS_FAIL} version {version} tag {tag} findings [{}]",
+                    decision.line,
+                    decision.channel,
+                    findings.join(" ")
                 );
             }
         }

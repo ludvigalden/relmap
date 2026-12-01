@@ -66,6 +66,12 @@ case fixture-crate-manifest-is-input-data kind=relmap {
 case decide-unreleased-code-json kind=relmap {
     overlay "sealed-releases"
     layer "valid/decide-unreleased-code"
+    // The layer's rc.3 record is not the overlay's, so the overlay's
+    // pins of rc.3 do not stand for it: map writes its files anew.
+    remove "changelog/versions/tools-tern/0.4.0-rc.3.json" \
+            "changelog/versions/pkg-es-cli/0.4.0-rc.3.json" \
+            "changelog/versions/pkg-es-carrier-darwin-arm64/0.4.0-rc.3.json" \
+            "changelog/versions/pkg-es-carrier-linux-x64/0.4.0-rc.3.json"
     in-history
     remote-tags "fixtures/tags.txt"
     step "relmap" "map"

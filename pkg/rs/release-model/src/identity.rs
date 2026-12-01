@@ -53,7 +53,7 @@ pub(crate) fn identity(
 }
 
 /// `blake3:` and the hash, in `domain`, of `value`'s canonical bytes.
-fn hashed(domain: &str, value: &Value) -> String {
+pub(crate) fn hashed(domain: &str, value: &Value) -> String {
     let mut hasher = blake3::Hasher::new();
     hasher.update(domain.as_bytes());
     hasher.update(&[0]);

@@ -174,6 +174,7 @@ pub(crate) fn plan(session: &Session<'_>) -> Result<Plan, Exit> {
             return Err(Exit::Findings);
         }
     };
+    let library = crate::library::evidence();
     let derived = release_model::derive(&Inputs {
         root,
         model: &mapped.model,
@@ -185,17 +186,11 @@ pub(crate) fn plan(session: &Session<'_>) -> Result<Plan, Exit> {
         resolution: &resolution,
         ancestry: &ancestry,
         pins: &pins,
+        library: &library,
     });
     if !derived.problems.is_empty() {
         for problem in &derived.problems {
-            report(
-                &diagnostics::UNDERIVABLE_RELEASE,
-                &format!(
-                    "release {} derives no version files: {}",
-                    problem.release, problem.message
-                ),
-                &problem.release,
-            );
+            crate::vet::derive_problem(problem);
         }
         return Err(Exit::Findings);
     }

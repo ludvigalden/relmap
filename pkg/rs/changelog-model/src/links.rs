@@ -97,6 +97,92 @@ reference_kinds! {
     RequiredCompat = "required-compat",
 }
 
+/// How a vet rule that reads a sealed record treats a pinned release:
+/// one whose version files froze an identity its records still match.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Disposition {
+    /// It reads present state, so a pinned record is not judged by it:
+    /// what the files froze stands for the record.
+    SkippedForPinned,
+    /// It checks the record against what the files froze.
+    Integrity,
+    /// It reads the sealed record alone, the same for every record.
+    RecordOnly,
+}
+
+/// Declares the vet rules beside the reference kinds, and
+/// `SealedRule::ALL` from the same list and every reference kind.
+macro_rules! sealed_rules {
+    ($($(#[$doc:meta])* $rule:ident = $name:literal => $disposition:ident,)*) => {
+        /// Each vet rule that reads a sealed record.
+        #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+        pub enum SealedRule {
+            /// A name of one kind, resolved by [`resolves`].
+            Reference(ReferenceKind),
+            $($(#[$doc])* $rule,)*
+        }
+
+        impl SealedRule {
+            /// Every rule: one per reference kind, then the others.
+            pub fn all() -> Vec<Self> {
+                let mut all: Vec<Self> =
+                    ReferenceKind::ALL.iter().map(|kind| Self::Reference(*kind)).collect();
+                all.extend([$(Self::$rule),*]);
+                all
+            }
+
+            /// The rule's name, as the fixture cases are named after it.
+            pub fn name(self) -> &'static str {
+                match self {
+                    Self::Reference(kind) => kind.name(),
+                    $(Self::$rule => $name,)*
+                }
+            }
+
+            pub fn disposition(self) -> Disposition {
+                match self {
+                    Self::Reference(_) => Disposition::SkippedForPinned,
+                    $(Self::$rule => Disposition::$disposition,)*
+                }
+            }
+        }
+    };
+}
+
+sealed_rules! {
+    /// The configured text limits (RELMAP-LEN001).
+    Limits = "limits" => SkippedForPinned,
+    /// The records hash to the identity the files froze (RELMAP-GEN010).
+    Identity = "identity" => Integrity,
+    /// The files' evidence digest holds (RELMAP-GEN011).
+    Evidence = "evidence" => Integrity,
+    /// The record reads under the changelog schema.
+    Schema = "schema" => RecordOnly,
+    /// Release dates, order and compat ranges (RELMAP-REL001 to REL005).
+    ReleaseOrder = "release-order" => RecordOnly,
+    /// A dated record's directory is its date.
+    Placement = "placement" => RecordOnly,
+}
+
+/// The sealed records whose release's version files froze an identity
+/// they still match: judged by what was frozen, not by present state.
+#[derive(Clone, Debug, Default)]
+pub struct Pinned {
+    /// The changes the frozen identities cover.
+    pub changes: BTreeSet<String>,
+    /// Each pinned release, by line and version.
+    pub releases: BTreeSet<(String, String)>,
+    /// Each pinned release whose files also froze its notes documents.
+    pub notes: BTreeSet<(String, String)>,
+}
+
+impl Pinned {
+    fn release(&self, line: &str, version: &str) -> bool {
+        self.releases
+            .contains(&(line.to_owned(), version.to_owned()))
+    }
+}
+
 /// One name a changelog record uses, of one [`ReferenceKind`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Reference<'a> {
@@ -231,7 +317,8 @@ impl Declares for Head<'_> {
 /// order. Configuration names are checked against `settled`; map names
 /// against `map`, which is `None` for a repository without a map.
 ///
-/// A sealed record's name that does not resolve passes where `history`
+/// A pinned record is not judged at all (see [`Pinned`]). Another
+/// sealed record's name that does not resolve passes where `history`
 /// says it did at what the record stands on (see [`Anchor`]): such a
 /// record is never edited. A pending one is judged as its release.
 pub fn links(
@@ -239,6 +326,7 @@ pub fn links(
     settled: &Settled,
     map: Option<&dyn MapNames>,
     history: Option<&dyn History>,
+    pinned: &Pinned,
 ) -> Vec<Problem> {
     let head = Head { settled, map };
     let channels = settled.channel_names();
@@ -248,9 +336,13 @@ pub fn links(
     let mut problems = Vec::new();
     let mut judge = |entry: &Entry,
                      reference: Reference<'_>,
-                     anchor: Option<&Anchor<'_>>,
+                     (anchor, frozen): (Option<&Anchor<'_>>, bool),
                      code: &'static diagnostics::Code,
                      message: String| {
+        let rule = SealedRule::Reference(reference.kind());
+        if frozen && rule.disposition() == Disposition::SkippedForPinned {
+            return;
+        }
         if resolves(&head, &reference) {
             return;
         }
@@ -278,7 +370,7 @@ pub fn links(
                 slug,
                 commits: change.commits.iter().map(|hash| hash.as_str()).collect(),
             });
-            let anchor = anchor.as_ref();
+            let anchor = (anchor.as_ref(), pinned.changes.contains(slug));
             if let Some(category) = &change.category {
                 judge(
                     entry,
@@ -332,10 +424,13 @@ pub fn links(
             let anchor = seals
                 .get(&(line.as_str(), version.as_str()))
                 .map(|at| Anchor::Release { at });
+            let frozen = pinned
+                .notes
+                .contains(&(line.to_owned(), version.to_owned()));
             judge(
                 entry,
                 Reference::NotesUnit { line, unit },
-                anchor.as_ref(),
+                (anchor.as_ref(), frozen),
                 &diagnostics::NOTES_OUTSIDE_LINE,
                 format!(
                     "release {line} {version} has notes for \"{unit}\", which is not a component of line {line}"
@@ -352,7 +447,7 @@ pub fn links(
             let anchor = release.sealed.as_ref().map(|seal| Anchor::Release {
                 at: seal.at.as_str(),
             });
-            let anchor = anchor.as_ref();
+            let anchor = (anchor.as_ref(), pinned.release(line, version));
             judge(
                 entry,
                 Reference::ReleaseChannel(channel),
@@ -439,10 +534,11 @@ fn seals(index: &Index) -> BTreeMap<(&str, &str), &str> {
     seals
 }
 
-pub fn limits(index: &Index, settled: &Settled) -> Vec<Problem> {
+pub fn limits(index: &Index, settled: &Settled, pinned: &Pinned) -> Vec<Problem> {
     let Some(limits) = &settled.config().limits else {
         return Vec::new();
     };
+    let skipped = SealedRule::Limits.disposition() == Disposition::SkippedForPinned;
     let max = |limit: &Option<changelog_kdl::types::Limit>| limit.as_ref().map(|limit| limit.max);
     let change_summary = max(&limits.change_summary);
     let release_summary = max(&limits.release_summary);
@@ -462,14 +558,21 @@ pub fn limits(index: &Index, settled: &Settled) -> Vec<Problem> {
     for entry in index.entries() {
         for value in entry.values() {
             match value {
-                ItemKind::Change(change) => check(
-                    entry,
-                    "summary",
-                    &format!("change {}", change.slug.as_str()),
-                    change.summary.as_str(),
-                    change_summary,
-                ),
-                ItemKind::Release(release) => {
+                ItemKind::Change(change)
+                    if !(skipped && pinned.changes.contains(change.slug.as_str())) =>
+                {
+                    check(
+                        entry,
+                        "summary",
+                        &format!("change {}", change.slug.as_str()),
+                        change.summary.as_str(),
+                        change_summary,
+                    );
+                }
+                ItemKind::Release(release)
+                    if !(skipped
+                        && pinned.release(release.line.as_str(), release.version.as_str())) =>
+                {
                     let what = format!(
                         "release {} {}",
                         release.line.as_str(),

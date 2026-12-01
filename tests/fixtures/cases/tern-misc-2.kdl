@@ -156,7 +156,7 @@ case map-moves-legacy-version-file kind=relmap {
 // A component at the repository root with no declared key is keyed
 // `.`: its version files lie directly under changelog/versions/, where
 // map writes them, map --check finds them, and a sealed release's
-// file is read back as its pin.
+// file is read back as its pin, which keeps the key it was frozen with.
 case map-root-component-version-files kind=relmap {
     in-history
     step "stub" "subst" "map/units.kdl" "key go-sdk" ""
@@ -167,7 +167,7 @@ case map-root-component-version-files kind=relmap {
     exit 0
     errors
     stderr-lacks "versions/./"
-    file-holds "changelog/versions/0.9.0.json" "\"component\": \".\""
+    file-holds "changelog/versions/0.9.0.json" "\"component\": \"go-sdk\""
     no-file "changelog/versions/go-sdk"
 }
 

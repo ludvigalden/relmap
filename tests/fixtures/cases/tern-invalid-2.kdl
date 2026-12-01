@@ -243,12 +243,15 @@ case pending-promotion-two-routes {
     stdout "pending 6 changes"
 }
 
+// A lowered limit is evidence pending version files record, so it
+// would make them stale first: an unclaimed touch fails vet changelog
+// alone.
 case invalid-export-delivery-vet-changelog {
-    layer "invalid/limit-lowered-by-config"
+    layer "invalid/touch-unclaimed-root-file"
     path-without "git"
     run "export" "--target" "graph,delivery" "--out" "out"
     exit 1
-    errors "RELMAP-LEN001"
+    errors "RELMAP-LINK008"
     no-file "out/delivery.json"
     no-file "out/graph.json"
 }
@@ -264,6 +267,8 @@ case invalid-touch-unclaimed-root-file {
 
 // Where git cannot show that history, the removed path still fails.
 case invalid-touch-released-removed-path-no-git {
+    // Unpinned, so the history rule judges it.
+    remove "changelog/versions/tools-tern/0.3.0.json"
     remove "pkg/rs/report/src/pdf.rs"
     path-without "git"
     run "vet" "changelog"
@@ -288,6 +293,8 @@ case invalid-touch-pending-removed-path {
 // The commit a released change names may be the one that deleted the
 // path: its first parent held it, so it passes.
 case touch-released-deleted-path {
+    // Unpinned, so the history rule judges it.
+    remove "changelog/versions/tools-tern/0.3.0.json"
     layer "valid/released-history"
     in-history
     step "git" "reset" "-q"
@@ -300,6 +307,8 @@ case touch-released-deleted-path {
 
 // Neither that commit nor its parent held never.rs.
 case invalid-touch-released-deleted-never-held {
+    // Unpinned, so the history rule judges it.
+    remove "changelog/versions/tools-tern/0.3.0.json"
     layer "valid/released-history"
     in-history
     step "git" "reset" "-q"
