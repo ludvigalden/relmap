@@ -493,6 +493,24 @@ pub(crate) fn derive_problem(problem: &release_model::Problem) {
     );
 }
 
+/// What `vet changelog` finds in the names and texts of every record,
+/// none taken as pinned: a sealed record's name passes where its
+/// commits held it, a pending one is judged at the work tree. What
+/// decide holds a release to publish to.
+pub(crate) fn unpinned_findings(
+    root: &Path,
+    index: &Index,
+    rewrites: &Rewrites,
+    settled: &Settled,
+    mapped: &Mapped,
+) -> Vec<Problem> {
+    let none = Pinned::default();
+    let trees = Trees::new(root, rewrites);
+    let mut found = changelog_model::links(index, settled, Some(mapped), Some(&trees), &none);
+    found.extend(changelog_model::limits(index, settled, &none));
+    found
+}
+
 /// The sealed releases whose version files froze an identity their
 /// records still match, and a finding for each file that no longer
 /// stands for its records: the integrity rules of a sealed record.

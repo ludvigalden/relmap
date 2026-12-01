@@ -32,6 +32,9 @@ pub(crate) struct Judged {
     pub(crate) touches: Vec<String>,
     pub(crate) impact: Impact,
     pub(crate) category: String,
+    /// Whether a sealed release carries the change: its record is never
+    /// edited, so what it names is never resolved against HEAD again.
+    pub(crate) sealed: bool,
 }
 
 pub(crate) fn run(session: &Session<'_>, args: Args) -> Exit {
@@ -110,7 +113,13 @@ pub(crate) fn judge(
                 .map(|c| c.as_str().to_owned())
         })
         .ok_or("no category is given and the configuration sets no default")?;
-    if declared.config.category(&category).is_none() {
+    let sealed = change.is_some_and(|change| {
+        declared
+            .records
+            .sealed_changes()
+            .contains(change.slug.as_str())
+    });
+    if !sealed && declared.config.category(&category).is_none() {
         return Err(format!(
             "category {category} is not declared by the changelog configuration"
         ));
@@ -126,6 +135,7 @@ pub(crate) fn judge(
         touches,
         impact,
         category,
+        sealed,
     })
 }
 
@@ -139,6 +149,11 @@ pub(crate) fn request(
     let mut seeds = Vec::new();
     for path in &judged.touches {
         if !map_model::claims(&mapped.model, &mapped.classified, &mapped.graph, path) {
+            // A sealed change's path the map no longer claims reaches
+            // nothing now; its release already carried it.
+            if judged.sealed {
+                continue;
+            }
             return Err(format!(
                 "the change touches {path}, which belongs to no component or input of the map"
             ));

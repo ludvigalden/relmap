@@ -2,7 +2,7 @@
 //! first, with the path and date checks the schema leaves to relmap.
 
 use std::cmp::Ordering;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Component, Path, PathBuf};
 
 use changelog_kdl::ItemKind;
@@ -119,6 +119,30 @@ impl Releases {
     /// The records of `line`, newest first.
     pub fn line(&self, line: &str) -> &[Release] {
         self.lines.get(line).map_or(&[], Vec::as_slice)
+    }
+
+    /// Every change a sealed release carries: the ones it includes, and
+    /// those of each release of its line it builds on or promotes, which
+    /// it carries by reference. Such a change's record is never edited.
+    pub fn sealed_changes(&self) -> BTreeSet<String> {
+        let mut carried = BTreeSet::new();
+        for records in self.lines.values() {
+            let mut pending: Vec<&Release> = records
+                .iter()
+                .filter(|release| release.sealed().is_some())
+                .collect();
+            let mut seen = BTreeSet::new();
+            while let Some(release) = pending.pop() {
+                if !seen.insert(release.version()) {
+                    continue;
+                }
+                carried.extend(release.includes().iter().cloned());
+                for version in release.base().into_iter().chain(release.promotes()) {
+                    pending.extend(records.iter().filter(|held| held.version() == version));
+                }
+            }
+        }
+        carried
     }
 
     /// The newest record of `line` on any channel that is not

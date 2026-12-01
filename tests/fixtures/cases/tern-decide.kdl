@@ -113,3 +113,25 @@ case decide-assume-covered-before-the-bump {
         stdout-lacks "decision"
     }
 }
+
+// A sealed release's change touched a file removed since: decide walks
+// it without resolving the path against HEAD again, and plans as before.
+case decide-sealed-touch-removed {
+    in-history
+    remote-tags "fixtures/tags.txt"
+    remove "pkg/rs/report/src/pdf.rs"
+    run "decide" "--branch" "main"
+    exit 1
+    stderr-lacks "belongs to no component or input of the map"
+    stdout "decide branch=main"
+}
+
+// A pending change's unclaimed path still stops decide.
+case invalid-decide-pending-touch-unclaimed {
+    layer "invalid/touch-unclaimed-root-file"
+    in-history
+    remote-tags "fixtures/tags.txt"
+    run "decide" "--branch" "main"
+    exit 3
+    stderr "change readme-wording: the change touches README.md, which belongs to no component or input of the map"
+}
