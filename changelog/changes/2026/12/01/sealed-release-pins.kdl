@@ -4,7 +4,8 @@ change sealed-release-pins {
     impact public
     touches "context" "pkg/rs/changelog-model" "pkg/rs/diagnostics" \
             "pkg/rs/release-model" "tools/relmap"
-    commit "1060598b0cdb51c3dc0edcb0930441a7c3abae99"
+    commit "1060598b0cdb51c3dc0edcb0930441a7c3abae99" \
+            "0acc40f01f250ed4c1b82513ae1cf4dba75b47de"
     detail """
         A sealed release's records could start failing vet changelog when something \
         else changed after the seal: a lowered limit, a category the library dropped, \
@@ -17,7 +18,8 @@ change sealed-release-pins {
         pinned release's records against present state. decide publishes no release \
         whose records fail vet changelog (RELMAP-DEP021), and fails when the tag of \
         any published pinned version carries an identity none of its files holds \
-        (RELMAP-DEP018).
+        (RELMAP-DEP018); a tag that carries no identity, as tags made before \
+        identities did, is not compared.
         """
     migration """
         Run relmap map once: pending releases' version files are rewritten as schema \
