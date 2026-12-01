@@ -3,14 +3,15 @@
 //! named; the changelog is indexed in parallel, then read whole and
 //! linked to the map.
 
-use std::collections::BTreeSet;
+use std::cell::RefCell;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::Arc;
 
 use changelog_model::{
-    ChangeFacts, ConfigProblem, Families, Index, IndexError, MapNames, Problem, ReadingError,
-    Releases, Rewrites, Settled,
+    ChangeFacts, ConfigProblem, Families, History, Index, IndexError, MapNames, Problem,
+    ReadingError, Releases, Rewrites, Settled,
 };
 use diagnostics::{ExitClass, Failure};
 use kdlith_diagnostic::{DiagnosticRecord, ExitStatus};
@@ -543,6 +544,69 @@ impl MapNames for Mapped {
     }
 }
 
+/// The files past commits held, read only for a released change's
+/// touch the map no longer claims; each commit is followed through the
+/// rewrite records first, and listed once.
+struct Trees<'a> {
+    root: &'a Path,
+    rewrites: &'a Rewrites,
+    /// Each commit's files; `None` for one the repository cannot list,
+    /// which held nothing it can show.
+    listed: RefCell<BTreeMap<String, Option<Rc<Vec<String>>>>>,
+}
+
+impl<'a> Trees<'a> {
+    fn new(root: &'a Path, rewrites: &'a Rewrites) -> Self {
+        Self {
+            root,
+            rewrites,
+            listed: RefCell::new(BTreeMap::new()),
+        }
+    }
+
+    fn files(&self, commit: &str) -> Option<Rc<Vec<String>>> {
+        self.listed
+            .borrow_mut()
+            .entry(commit.to_owned())
+            .or_insert_with(|| {
+                changelog_model::tree_files(self.root, commit)
+                    .ok()
+                    .map(Rc::new)
+            })
+            .clone()
+    }
+}
+
+impl History for Trees<'_> {
+    fn held(&self, change: &str, commits: &[&str], touch: &str) -> bool {
+        let Some(path) = past_path(touch) else {
+            return false;
+        };
+        commits.iter().any(|raw| {
+            let (commit, _) = self.rewrites.declared(Some(change), raw);
+            self.files(&commit).is_some_and(|files| {
+                if path.contains('*') {
+                    files.iter().any(|file| map_model::selects(path, file))
+                } else {
+                    let below = format!("{path}/");
+                    files
+                        .iter()
+                        .any(|file| file == path || file.starts_with(&below))
+                }
+            })
+        })
+    }
+}
+
+/// The repository path a touch names, without a trailing `/`; `None`
+/// for a unit key that is no path (`input:NAME`, `@repo`) or names
+/// nothing below the root.
+fn past_path(touch: &str) -> Option<&str> {
+    let path = touch.trim_end_matches('/');
+    let unit_key = path.starts_with('@') || path.contains(':');
+    (!unit_key && !path.is_empty() && path != ".").then_some(path)
+}
+
 /// Every document of one family under a repository root.
 struct DocumentSet {
     root: PathBuf,
@@ -644,7 +708,8 @@ impl DocumentSet {
         let definition = self.report_loaded(changelog_schema())?;
         let index = self.index(&definition, Families::All, session.indexing())?;
         let mut found = release_problems(&self.root, &index).1;
-        found.extend(rewrite_problems(&self.root, &index).1);
+        let (rewrites, rewritten) = rewrite_problems(&self.root, &index);
+        found.extend(rewritten);
         // Where each dated record is filed: no git is read, so whether
         // a change's directory is its commits' day is `refs check`'s.
         let placed = changelog_model::placement(&index);
@@ -658,7 +723,8 @@ impl DocumentSet {
             None
         };
         let names = mapped.map(|mapped| mapped as &dyn MapNames);
-        let mut crossing = changelog_model::links(&index, settled, names);
+        let trees = Trees::new(&self.root, &rewrites);
+        let mut crossing = changelog_model::links(&index, settled, names, Some(&trees));
         crossing.extend(changelog_model::limits(&index, settled));
         let lines: Option<Vec<String>> = mapped.map(|mapped| {
             mapped

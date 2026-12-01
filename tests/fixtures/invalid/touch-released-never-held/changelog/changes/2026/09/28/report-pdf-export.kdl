@@ -1,0 +1,10 @@
+// Sealed in tern 0.3.0, and naming a file no commit of it ever held:
+// the history does not excuse a path that was never there.
+change report-pdf-export {
+    summary "Export reports as PDF"
+    category added
+    impact public
+    touches "pkg/rs/report/src/pdf.rs" "pkg/rs/report/src/never.rs"
+    commit "c0ffee0000000000000000000000000000000001"
+    note "tools/tern" "tern report --format pdf writes a PDF next to the CSV."
+}

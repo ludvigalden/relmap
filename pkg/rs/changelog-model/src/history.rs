@@ -1,7 +1,7 @@
-//! Coverage's git reads: what each candidate commit changed, in one
-//! `diff-tree --stdin`, and which merges are clean merges of their
-//! parents, in one `merge-tree --stdin`. Beside ref resolution, the
-//! only other place the engine runs git.
+//! The engine's git reads beside ref resolution: what coverage's
+//! commits changed (`diff-tree --stdin`), which merges are clean
+//! (`merge-tree --stdin`), and the files a past commit held
+//! (`ls-tree`).
 
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -161,4 +161,27 @@ pub fn clean_merges(
         }
     }
     Ok((clean, Some(Probe::new(MERGE_TREE, merges.len()))))
+}
+
+/// Every file the tree of `commit` holds below `root`, relative to it,
+/// sorted: one `git ls-tree`. A released change is judged against these
+/// once the map at HEAD no longer claims a path it touches.
+pub fn tree_files(root: &Path, commit: &str) -> Result<Vec<String>, GitError> {
+    const LS_TREE: &str = "ls-tree -r";
+    let output = git(
+        root,
+        &["ls-tree", "-r", "-z", "--name-only", commit, "--"],
+        &[],
+    )?;
+    let text = String::from_utf8(output).map_err(|_| GitError::Output {
+        command: LS_TREE.to_owned(),
+        detail: format!("{commit}: a path that is not UTF-8"),
+    })?;
+    let mut files: Vec<String> = text
+        .split('\0')
+        .filter(|path| !path.is_empty())
+        .map(str::to_owned)
+        .collect();
+    files.sort();
+    Ok(files)
 }

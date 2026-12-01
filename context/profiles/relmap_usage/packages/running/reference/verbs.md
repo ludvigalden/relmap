@@ -309,7 +309,7 @@ Three checks hold the rule:
 | `RELMAP-PATH004` | `vet changelog`                   | the three directories of a change, release or rewrite record name no calendar day |
 | `RELMAP-PATH005` | `refs check`, the pre-commit hook | a change record's directory is not its date                                       |
 
-`vet changelog` reads no git, so it cannot say whether a real day is
+`vet changelog` reads no commit dates, so it cannot say whether a real day is
 the record's own; `refs check` can, and prints one line per misfiled
 record with the directory it belongs in. A record naming a commit that
 cannot be dated (it does not resolve, and no rewrite record stores its

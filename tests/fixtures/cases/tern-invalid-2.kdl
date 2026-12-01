@@ -262,6 +262,49 @@ case invalid-touch-unclaimed-root-file {
     stderr "error[RELMAP-LINK008]: change readme-wording touches README.md, which no component, part, or input of the map claims"
 }
 
+// A sealed release's change describes its own commits: a file it
+// touched that is gone since passes, because commit 0001 held it.
+case touch-released-removed-path {
+    in-history
+    remove "pkg/rs/report/src/pdf.rs"
+    run "vet" "changelog"
+    exit 0
+    errors
+}
+
+// Where git cannot show that history, the removed path still fails.
+case invalid-touch-released-removed-path-no-git {
+    remove "pkg/rs/report/src/pdf.rs"
+    path-without "git"
+    run "vet" "changelog"
+    exit 1
+    errors "RELMAP-LINK008"
+    stderr "error[RELMAP-LINK008]: change report-pdf-export touches pkg/rs/report/src/pdf.rs, which no component, part, or input of the map claims, and which no commit the change names held"
+}
+
+// A sealed change naming a file none of its commits held still fails.
+case invalid-touch-released-never-held {
+    layer "invalid/touch-released-never-held"
+    in-history
+    run "vet" "changelog"
+    exit 1
+    errors "RELMAP-LINK008"
+    stderr "error[RELMAP-LINK008]: change report-pdf-export touches pkg/rs/report/src/never.rs, which no component, part, or input of the map claims, and which no commit the change names held"
+}
+
+// A pending change is judged against the map alone, as its release
+// will be: report-csv-escape is in the open tern 0.4.0-rc.2, so its
+// removed file fails although commit 0021 held it.
+case invalid-touch-pending-removed-path {
+    in-history
+    remove "pkg/rs/report/src/csv.rs"
+    run "vet" "changelog"
+    exit 1
+    errors "RELMAP-LINK008"
+    stderr "error[RELMAP-LINK008]: change report-csv-escape touches pkg/rs/report/src/csv.rs, which no component, part, or input of the map claims"
+    stderr-lacks "no commit the change names held"
+}
+
 // What the schema refuses, by the node that breaks it.
 case invalid-run-bind-action {
     layer "invalid/run-bind-action"

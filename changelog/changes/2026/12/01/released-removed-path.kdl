@@ -1,0 +1,19 @@
+change released-removed-path {
+    summary "Pass a sealed change's touch that its own commits held"
+    category fixed
+    impact public
+    touches "context" "pkg/rs/changelog-model" "tools/relmap"
+    commit "1a98ad1c815d7fa3b54f1740df6d406d482be631"
+    detail """
+        vet changelog judged every change's touches against the map at HEAD alone, \
+        with RELMAP-LINK008, so a component a released change had touched could never \
+        be removed without editing a sealed release's records. A change a sealed \
+        release carries (it includes it, or carries it through a sealed release's base \
+        or promotes) now passes a touch the map no longer claims when the tree of one \
+        of the change's own commits, followed through the rewrite records, held it: a \
+        file at the path, a directory of files there, or a file the pattern selects. \
+        It is the one git read vet changelog makes, and only for such a touch. A path \
+        none of those commits held, and one git cannot show, still fails, and a \
+        pending change is still judged against the map alone.
+        """
+}
