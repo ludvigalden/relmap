@@ -547,23 +547,32 @@ pub fn connect(
     graph.edges.retain(|_, edge| {
         graph.units.contains(&edge.consumer) && graph.units.contains(&edge.dependency)
     });
-    for declared in model.lines.values() {
-        let line = &declared.value;
-        for pattern in &line.components {
-            for unit in graph.units.iter().filter(|unit| {
-                !unit.starts_with(INPUT_PREFIX)
-                    && (pattern == *unit || (pattern.contains('*') && glob::unit(pattern, unit)))
-            }) {
-                graph
-                    .lines
-                    .entry(unit.clone())
-                    .or_insert_with(|| line.name.as_str().to_owned());
-            }
+    for unit in &graph.units {
+        if let Some(line) = line_of(model, unit) {
+            graph.lines.insert(unit.clone(), line.to_owned());
         }
     }
     graph.findings.sort();
     graph.findings.dedup();
     graph
+}
+
+/// The line the unit at `unit` is a member of: the first line, by name,
+/// whose components select it. An input is in no line.
+pub fn line_of<'m>(model: &'m Model, unit: &str) -> Option<&'m str> {
+    if unit.starts_with(INPUT_PREFIX) {
+        return None;
+    }
+    model
+        .lines
+        .values()
+        .map(|declared| &declared.value)
+        .find(|line| {
+            line.components.iter().any(|pattern| {
+                pattern.as_str() == unit || (pattern.contains('*') && glob::unit(pattern, unit))
+            })
+        })
+        .map(|line| line.name.as_str())
 }
 
 impl Edge {

@@ -44,7 +44,7 @@ pub use finding::{Finding, Level, Site};
 pub use glob::{matches, selects};
 pub use graph::{
     Edge, EdgeKind, Graph, INPUT_PREFIX, Impact, Ordering, Origin, Reach, Reached, StopReason,
-    Stopped, connect,
+    Stopped, connect, line_of,
 };
 pub use identity::{
     Claim, Identities, PartIdentity, Source, UnitIdentity, document, extract, identify,
