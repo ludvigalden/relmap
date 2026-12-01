@@ -1,0 +1,20 @@
+change cgroup-memory {
+    summary "Hold memory claims to the lesser of MemAvailable and the cgroup's room"
+    category fixed
+    impact public
+    touches "context" "pkg/rs/run-exec" "pkg/rs/run-model" \
+            "tests/tools/relmap-fixtures"
+    commit "106a0be887fddfda7313b393c82a891aeb112ecb"
+    detail """
+        A memory claim was held against MemAvailable of /proc/meminfo alone, the \
+        host's figure, so inside a container whose cgroup allows less a run admitted \
+        batches the cgroup then reclaimed or killed. What is available is now the \
+        lesser of MemAvailable and what the memory cgroups relmap runs in leave: \
+        memory.max less memory.current in cgroup v2, memory.limit_in_bytes less \
+        memory.usage_in_bytes in v1, the least over relmap's own cgroup and each above \
+        it. A cgroup without a limit, one that cannot be read, and a host with none \
+        lower nothing. A task's host record gains meminfo_available and \
+        cgroup_available beside mem_available, and a claim refused for memory names \
+        both figures.
+        """
+}
