@@ -165,6 +165,69 @@ case run-test-exit-only kind=relmap {
 }
 
 // ==== store: caches of checkouts that are gone ====
+
+// The guard against a store that grows with every worktree: six
+// worktrees build in turn under a pool of two slots, each new one lent
+// a slot another had (its own units reset, the registry's kept); once
+// they are removed, a run keeps the store to its bound and leaves no
+// cache of a removed worktree.
+case store-pool-worktrees kind=program {
+    layer "run/cache-pool"
+    run "sh" "pool-worktrees.sh"
+    exit 0
+    stdout "wt1 slot=rp-0 app=none dep=none"
+    stdout "wt2 slot=rp-1 app=none dep=none"
+    stdout "wt3 slot=rp-0 app=none dep=kept"
+    stdout "wt4 slot=rp-1 app=none dep=kept"
+    stdout "wt5 slot=rp-0 app=none dep=kept"
+    stdout "wt6 slot=rp-1 app=none dep=kept"
+    stdout "slots: 2"
+    stdout "checkout caches: 6"
+    stdout "after: slots 1"
+    stdout "after: checkout caches 1"
+    stdout-lacks "left for a removed worktree"
+    stdout "within the bound"
+    stdout "6 gc-cache demo.stub/checkout/co-KEY reason=checkout-gone"
+    stdout "1 gc-cache demo.stub/target/rp-SLOT reason=size"
+}
+
+// Three worktrees build at once under a pool of two slots: no slot is
+// ever held by two, and the third waits for one rather than making a
+// third.
+case store-pool-concurrent kind=program {
+    layer "run/cache-pool"
+    run "sh" "pool-concurrent.sh"
+    exit 0
+    stdout "holds: 3"
+    stdout "collisions: 0"
+    stdout "slots: 2"
+}
+
+// Two worktrees in use each keep a slot; a third, once both have been
+// left alone a while, is lent the least recently used of them, handed
+// over, and no third slot is made though the pool has room for one.
+case store-pool-idle kind=program {
+    layer "run/cache-pool"
+    run "sh" "pool-idle.sh"
+    exit 0
+    stdout "in use: slots 2"
+    stdout "idle: slots 2"
+    stdout "wt1 slot=rp-0 app=none dep=none"
+    stdout "wt2 slot=rp-1 app=none dep=none"
+    stdout "wt3 slot=rp-0 app=none dep=kept"
+}
+
+// A repository that is gone takes its pool with it.
+case store-pool-repository-gone kind=program {
+    layer "run/cache-pool"
+    run "sh" "pool-repository-gone.sh"
+    exit 0
+    stdout "pools: 2"
+    stdout "after: pools 1"
+    stdout "after: slots 1"
+    stdout "1 gc-cache demo.stub/target/rp-SLOT reason=repository-gone"
+    stdout "1 gc-cache demo.stub/checkout/co-KEY reason=checkout-gone"
+}
 // ==== credentials: a secret named by a pattern ====
 
 // `secret "PATTERN"` gives a task every variable of the caller the
