@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.15.0 (2026-12-02)
+
+Repository cache pools and store upkeep
+
+A cache can be scoped to a repository: its worktrees borrow a small pool of
+slots, a slot handed to another checkout rebuilds that checkout's own cargo
+units and keeps what came from registries, and relmap keeps the store to a bound
+after each run.
+
+### Added
+
+- Lend a repository's caches from a pool, and keep the store to a bound
+
 ## 0.14.1 (2026-12-01)
 
 decide plans past removed sealed paths
@@ -36,12 +49,6 @@ releases; and no tool resolves to a relmap shim any more.
 ## 0.13.2 (2026-12-01)
 
 Every sealed record's names judged by history
-
-vet changelog judges every name a sealed change or release uses with one
-resolver, at the work tree and then at the commits the record stands on, reading
-the map there whole; pending records are judged at the work tree.
-
-### Fixed
 
 - Judge every name a sealed record uses at the commits it stands on
 
@@ -100,20 +107,9 @@ Select cases by a uses dependency's digest
 
 - Select cases below a file by the digest a uses dependency carries
 
-## 0.9.0 (2026-11-28)
-
-Exclusive batch claims; filter, pin, tool fixes
-
-- Let a suite or a provider claim its batches exclusive of their run
-- Judge a whole-deny suite by the cases --tag and --covers leave it
-- Read a map whose pinned relmap cannot be had, saying how to meet the pin
-- End quietly when the reader of stdout closes it early
-- Write rewrite records and drafts in the layout core.kdl-format checks
-- Check gofumpt 0.12.0 against digests the Go library writes
-- Read the hadolint digest from the release's combined checksum file
-
 ## Older releases
 
+- 0.9.0 (2026-11-28): Exclusive batch claims; filter, pin, tool fixes
 - 0.8.1 (2026-11-27): Memory claims side by side; faster shims, plans
 - 0.8.0 (2026-11-26): Rules by entry point and name, case ids by stem
 - 0.7.0 (2026-11-26): Served and built tools, accepts, newest pins
