@@ -115,9 +115,23 @@ case pinned-required-compat {
     errors
 }
 
-// limits: a limit is lowered after a release was pinned under a higher
-// one, which its file records.
+// limits: a release sealed with a summary past the limit in force is
+// judged by the limits its file froze, so vet changelog fails it as
+// decide's publish gate does (decide-refuses-unvetted-release).
 case pinned-limits {
+    step "sh" "steps/edit.sh" "changelog/config.kdl" "s/^    category dependencies .*/&; limits unit=graphemes { release-summary max=40; }/"
+    step "sh" "steps/edit.sh" "changelog/releases/2026/10/05/notify-1.0.0.kdl" "s/summary \"Daily digest emails\"/summary \"Daily digest emails of ledger activity for every workspace\"/"
+    step "rm" "changelog/versions/services-notify/1.0.0.json"
+    step "relmap" "map"
+    run "vet" "changelog"
+    exit 1
+    errors "RELMAP-LEN001"
+    stderr "the summary of release notify 1.0.0 is 58 graphemes, over the limit of 40"
+}
+
+// limits: a limit is lowered after a release was pinned under a higher
+// one, which its file records: the release still passes.
+case pinned-limits-lowered {
     step "sh" "steps/edit.sh" "changelog/config.kdl" "s/^    category dependencies .*/&; limits unit=graphemes { release-summary max=80; }/"
     step "sh" "steps/edit.sh" "changelog/releases/2026/10/05/notify-1.0.0.kdl" "s/summary \"Daily digest emails\"/summary \"Daily digest emails of ledger activity for every workspace\"/"
     step "rm" "changelog/versions/services-notify/1.0.0.json"
@@ -194,12 +208,18 @@ case pinned-tampered-published {
     stderr "tag runtime-v1.2.0-beta.1 carries identity blake3:310d6bc2b7aa8a03441041176a24947fcd6dae09d23c3918605fb3337af5fda3, which no version file of 1.2.0-beta.1 holds: the published release changed"
 }
 
-// decide publishes no release whose records fail vet changelog: rc.2
-// and rc.3 would be released, but a lowered limit fails their changes.
+// decide publishes no release whose records fail vet changelog: rc.3
+// would be released, but its version files froze a limit its changes
+// break, which fails them in vet changelog as in decide.
 case decide-refuses-unvetted-release {
     overlay "sealed-releases"
     remote-tags "fixtures/tags.txt"
     step "sh" "steps/edit.sh" "changelog/config.kdl" "s/^    category dependencies .*/&; limits unit=graphemes { change-summary max=10; }/"
+    step "rm" "changelog/versions/tools-tern/0.4.0-rc.3.json" \
+            "changelog/versions/pkg-es-cli/0.4.0-rc.3.json" \
+            "changelog/versions/pkg-es-carrier-linux-x64/0.4.0-rc.3.json" \
+            "changelog/versions/pkg-es-carrier-darwin-arm64/0.4.0-rc.3.json"
+    step "relmap" "map"
     run "decide" "--branch" "main"
     exit 1
     stderr "error[RELMAP-DEP021]: release tern 0.4.0-rc.3 is not published: its records fail vet changelog (RELMAP-LEN001)"

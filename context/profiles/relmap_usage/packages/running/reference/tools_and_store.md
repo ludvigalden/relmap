@@ -476,8 +476,11 @@ relmap's version and executable, the `PATH` without directories of
 shims, the variables a `provide env` names, and the size and
 modification time of every file and directory under `map/` and
 `map.local/`, of `sources.kdl` and of each pin file a tool reads; an
-answer also needs its executable, the completion marker of each store
-entry it uses and its caches to be there still. Anything else, or no
+answer also needs its executable to be the file it was when resolved
+(the file its path leads to, links followed, with the same inode, size
+and modification time: a host binary replaced or relinked since is
+probed and checked against the pin again), and the completion marker
+of each store entry it uses and its caches to be there still. Anything else, or no
 file: the tool is resolved as a run resolves it, the file rewritten,
 and the tool run. The answer of a tool built from the repository's
 own files by a recipe with `inputs` also holds the size and

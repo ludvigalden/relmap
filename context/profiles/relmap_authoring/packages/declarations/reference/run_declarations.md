@@ -85,7 +85,7 @@ tool cargo {
     require "{fact.version}" at-least="1.85" why="edition 2024"
     needs demo.linker
     prune "target"
-    cache target env=CARGO_TARGET_DIR scope=checkout
+    cache target env=CARGO_TARGET_DIR scope=repository handover=cargo
     provide host
     hint "rustup toolchain install {version} --profile minimal"
     provide env "CARGO_BIN"

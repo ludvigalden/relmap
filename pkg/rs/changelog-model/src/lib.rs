@@ -40,8 +40,8 @@ pub use history::{Changed, Merge, changed, clean_merges, tree_blobs, tree_files,
 pub use index::{Entry, Families, Family, Identity, Index, IndexError, Phase, index, index_locked};
 pub use latest::{Fact, Target, Walk, scan, walk};
 pub use links::{
-    Anchor, Declares, Disposition, History, MapNames, Pinned, Reference, ReferenceKind, SealedRule,
-    limits, links, resolves,
+    Anchor, Declares, Disposition, FrozenLimits, History, MapNames, Pinned, Reference,
+    ReferenceKind, SealedRule, limits, links, resolves,
 };
 pub use locks::{LockUse, Passed};
 pub use placement::{Misfiled, calendar_day, dated, misfiled, placement};

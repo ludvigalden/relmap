@@ -318,6 +318,30 @@ fn stat(path: &Path) -> Option<(u64, u64)> {
     Some((meta.len(), modified))
 }
 
+/// What an executable is: the file its path resolves to, links
+/// followed, with that file's inode, size and modification time; null
+/// for a path nothing is at.
+fn exe_id(path: &Path) -> Value {
+    let Ok(real) = std::fs::canonicalize(path) else {
+        return Value::Null;
+    };
+    let inode = {
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::MetadataExt as _;
+            std::fs::metadata(&real).map_or(0, |meta| meta.ino())
+        }
+        #[cfg(not(unix))]
+        {
+            0
+        }
+    };
+    match stat(&real) {
+        Some((size, modified)) => json!([real, inode, size, modified]),
+        None => Value::Null,
+    }
+}
+
 /// A stamp entry: the path with its size and modification time, nulls
 /// for a path nothing is at.
 fn stamped(path: &Path) -> Value {
@@ -500,6 +524,7 @@ impl Answers {
         };
         let answer = Answer {
             exe: PathBuf::from(entry.get("exe")?.as_str()?),
+            exe_id: entry.get("exe_id")?.clone(),
             dirs: texts("dirs")?.into_iter().map(PathBuf::from).collect(),
             set: entry
                 .get("set")?
@@ -523,7 +548,10 @@ impl Answers {
                 .collect::<Option<Vec<_>>>()?,
             inputs: entry.get("inputs")?.as_array()?.clone(),
         };
-        let executable = std::fs::metadata(&answer.exe).is_ok_and(|meta| meta.is_file());
+        // The executable it named is still the one resolved: a host
+        // binary replaced or relinked since is probed and pinned again.
+        let executable = std::fs::metadata(&answer.exe).is_ok_and(|meta| meta.is_file())
+            && exe_id(&answer.exe) == answer.exe_id;
         let entries = answer
             .markers
             .iter()
@@ -555,6 +583,7 @@ impl Answers {
                 name.to_owned(),
                 json!({
                     "exe": answer.exe,
+                    "exe_id": answer.exe_id,
                     "dirs": answer.dirs,
                     "set": set,
                     "drop": answer.drop,
@@ -597,6 +626,8 @@ impl Answers {
 struct Answer {
     /// The executable.
     exe: PathBuf,
+    /// What the executable was when it was resolved ([`exe_id`]).
+    exe_id: Value,
     /// The directories that lead the tool's PATH.
     dirs: Vec<PathBuf>,
     /// The variables set: the tools' `env` and each cache's variable.
@@ -990,6 +1021,7 @@ fn resolve_and_exec(
         .filter_map(|tool| store.resolve(tool).ok())
         .collect();
     let answer = Answer {
+        exe_id: exe_id(&located),
         exe: located,
         dirs: env.path.clone(),
         set: env.vars.clone(),
