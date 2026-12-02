@@ -1,0 +1,27 @@
+change store-pools-and-upkeep {
+    summary "Lend a repository's caches from a pool, and keep the store to a bound"
+    category added
+    impact public
+    touches "context" "context.internal" "input:library" "pkg/rs/map-kdl" \
+            "pkg/rs/run-exec" "pkg/rs/tool-store" "tools/relmap"
+    commit "b00c8c540966dcddfecdcec59111e994f47d89bb"
+    detail """
+        A cache can be written scope=repository: a pool of slots per repository (the \
+        git directory its worktrees share) and tool build, each lent to one checkout \
+        at a time, its own first, then a gone checkout's, then one idle for 15 \
+        minutes, then a new one up to RELMAP_CACHE_SLOTS (half the processors, two to \
+        four), then the least recently used; a full pool is waited on for 20 seconds. \
+        handover=cargo drops, when a slot passes to another checkout, the fingerprints \
+        of the units built from a checkout's own sources, so cargo builds them again \
+        and keeps what came from registries and git. tools exec lends again the slot \
+        its answer recorded. After each run, and before tools exec starts a tool it \
+        resolved, at most once per five minutes, relmap collects what store gc does by \
+        default, the slots past a pool's size and the pools of gone repositories, then \
+        the least recently used until the store weighs at most RELMAP_STORE_MAX_SIZE \
+        (20GB; off for none), never a cache in use, the caches the tool is about to \
+        use, or the caches every checkout shares. A checkout cache's marker records \
+        its repository, and one whose path now holds another repository counts as \
+        gone. store gc reports each removed cache's reason; removals and lends go to \
+        the store's event log, which is trimmed past a megabyte.
+        """
+}
