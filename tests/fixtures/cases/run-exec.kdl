@@ -189,6 +189,21 @@ case env-tools-exec-answers kind=program {
     stdout "rt 3.2.0"
 }
 
+// A host executable replaced since its answer was kept is resolved
+// again: one the pin refuses is not run, one it allows is.
+case env-tools-exec-answers-replaced kind=program {
+    run "sh" "exec-answers-replaced.sh"
+    exit 0
+    stdout "hosty ran: first"
+    stdout "hosty ran: second"
+    stdout "probes before the swap: 1"
+    stdout-lacks "hosty two ran"
+    stderr "relmap: hosty: demo.hosty cannot be had (tool-pin-mismatch)"
+    stdout "swapped to 2.0.0: exit 3"
+    stdout "hosty one again ran: fourth"
+    stdout "probes after the swaps: 3"
+}
+
 // An answer file per PATH: calls under two PATHs in turn each resolve
 // once, and neither voids what the other kept.
 case env-tools-exec-answers-paths kind=program {
