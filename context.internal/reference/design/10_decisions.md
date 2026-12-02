@@ -199,6 +199,45 @@ allowed names live is the package's own declaration of the boundary.
   and an unreadable file do not pass. A Rust subpath (the module path
   of a `use`) is later work.
 
+## A repository's build directory, lent from a pool
+
+Drafted for the tool store (`context/`'s `tools_and_store.md`, the
+`cache … scope=` paragraphs, states the built form), on a host whose
+store reached 26 GB: 20 GB of it cargo build directories, one per
+checkout path, 10 of 16 left by worktrees that no longer existed, and
+every new worktree compiling its dependencies from nothing.
+
+- **A pool per repository, not a directory per path.** The repository
+  is the git directory its worktrees share; the pool is also keyed by
+  the tool's version and executable, so a toolchain never inherits
+  another's units. Slots are lent one checkout at a time, the
+  checkout's own first, then a gone checkout's, then one idle for 15
+  minutes, then a new one while the pool has room, then the least
+  recently used. Measured with cargo 1.100 (4 processors): relmap's
+  `cargo test --no-run` from nothing 64 s, in a slot another worktree
+  built 42 s; Stadga's release scenario engine 57 s and 42 s.
+- **Handed over, never shared blind.** cargo judges a workspace unit by
+  its files' times, and a unit's hash does not move with the checkout's
+  path, so a slot built by one worktree served another's stale binary
+  as fresh (shown with two worktrees of a two-line crate). On handover
+  the fingerprints of every unit whose dep-info names a checkout's
+  source (a relative path, or one outside cargo's registry, its git
+  checkouts and the build directory) go; registry and git units stay.
+  The reset reads the `.d` files of both build-directory layouts and
+  takes about 0.1 s on relmap's.
+- **Incremental data stays.** In relmap's build directory it is 1.5 GB
+  of 3.3 GB after one build, and a warm rebuild takes 2.9 s against
+  15.8 s without it for an edit of the binary's crate, 3.7 s against
+  20.4 s for one of `tool-store`. Stale variants of earlier versions
+  stay in a slot until the slot goes; the store's bound covers them.
+- **Kept by itself.** After each run and on `tools exec`'s slow path,
+  at most once per five minutes, upkeep collects what `store gc` does
+  by default and then the least recently used down to
+  `RELMAP_STORE_MAX_SIZE`. Sizes come from a `.size` beside each cache,
+  measured again only for one used since, so a pass stats rather than
+  walks. The caches every checkout shares (`scope=user`) are their
+  tools' to trim and are left out.
+
 ## Committed content
 
 - `context/` is public and user-facing; `context.internal/` (this

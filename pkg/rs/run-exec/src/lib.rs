@@ -345,6 +345,22 @@ pub fn run(
     stdout: &mut dyn Write,
     stderr: &mut dyn Write,
 ) -> Outcome {
+    let outcome = run_plan(session, plan, stdout, stderr);
+    // The run's tasks have let their caches go: the store is kept to its
+    // bound now, the caches they used last, as the most recently used.
+    if !plan.errors.is_empty() {
+        return outcome;
+    }
+    let _ = session.store.maintain(&[]);
+    outcome
+}
+
+fn run_plan(
+    session: &Session<'_>,
+    plan: &Plan,
+    stdout: &mut dyn Write,
+    stderr: &mut dyn Write,
+) -> Outcome {
     signals::install();
     let _active = signals::Active::enter();
     let Session {

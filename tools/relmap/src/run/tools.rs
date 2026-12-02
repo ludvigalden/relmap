@@ -9,10 +9,10 @@ use map_kdl::types as read;
 use run_model::Declarations;
 use run_model::expand::substitute;
 use tool_store::{
-    Bin, CacheDecl, CacheScope, DigestFormat, DigestFrom, Fetch, Hint, Licence, PinSelect,
-    PinSource, PinnedBytes, PinnedDigest, Provide, Recipe, Require, Resolve, ResolveMethod, Run,
-    Signature, SignatureKind, Step, Store, StoreError, ToolDecl, Unpack, UnpackKind, ValueWhere,
-    VersionMethod, VersionProbe, VersionSource,
+    Bin, CacheDecl, CacheHandover, CacheScope, DigestFormat, DigestFrom, Fetch, Hint, Licence,
+    PinSelect, PinSource, PinnedBytes, PinnedDigest, Provide, Recipe, Require, Resolve,
+    ResolveMethod, Run, Signature, SignatureKind, Step, Store, StoreError, ToolDecl, Unpack,
+    UnpackKind, ValueWhere, VersionMethod, VersionProbe, VersionSource,
 };
 
 use map_model::{Catalog, Direction, EdgeKind, Finding, INPUT_PREFIX, Index, Model, Tree};
@@ -212,9 +212,13 @@ pub(crate) fn decls(
                     env: cache.env.as_str().to_owned(),
                     scope: match cache.scope {
                         read::CacheScope::Checkout => CacheScope::Checkout,
+                        read::CacheScope::Repository => CacheScope::Repository,
                         read::CacheScope::User => CacheScope::User,
                         read::CacheScope::Run => CacheScope::Run,
                     },
+                    handover: cache.handover.map(|handover| match handover {
+                        read::CacheHandover::Cargo => CacheHandover::Cargo,
+                    }),
                 })
                 .collect(),
             carried: None,

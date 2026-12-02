@@ -599,6 +599,10 @@ pub struct Require {
 pub enum CacheScope {
     /// One directory per checkout, keyed by the checkout's path.
     Checkout,
+    /// A small pool of directories per repository (the git directory its
+    /// worktrees share) and tool build, each lent to one checkout at a
+    /// time: a new worktree takes over what another one built.
+    Repository,
     /// One directory shared by every checkout of the user.
     User,
     /// A directory under the run's scratch root.
@@ -614,6 +618,18 @@ pub struct CacheDecl {
     pub env: String,
     /// Who shares the directory.
     pub scope: CacheScope,
+    /// What a repository's cache has done to it when it passes from one
+    /// checkout to another.
+    pub handover: Option<CacheHandover>,
+}
+
+/// What is done to a repository's cache when another checkout takes it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CacheHandover {
+    /// A cargo build directory: the units built from the checkout's own
+    /// sources lose their fingerprints, so they are built again from
+    /// the new checkout's; what came from registries and git stays.
+    Cargo,
 }
 
 /// A rewrite applied to fetch URLs and checksum URLs. Rules are tried in

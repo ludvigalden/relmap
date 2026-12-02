@@ -1,0 +1,22 @@
+// A tool with a build directory of the repository's pool, handed over as
+// cargo's is, and a cache per checkout; an action that builds into both
+// as cargo would (build.sh), and one that holds its slot a while
+// (hold.sh).
+repo demo {
+    configure demo.stub {
+        cache target env=STUB_TARGET scope=repository handover=cargo
+        cache checkout env=STUB_CO_CACHE scope=checkout
+    }
+    action build kind=build tool=demo.stub {
+        on repo
+        run "sh" "build.sh" {
+            ok 0
+        }
+    }
+    action hold kind=build tool=demo.stub {
+        on repo
+        run "sh" "hold.sh" {
+            ok 0
+        }
+    }
+}

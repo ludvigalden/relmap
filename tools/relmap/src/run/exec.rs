@@ -593,6 +593,7 @@ impl Answers {
 }
 
 /// How one executable is run: what the answer file keeps per name.
+#[derive(Clone)]
 struct Answer {
     /// The executable.
     exe: PathBuf,
@@ -661,6 +662,47 @@ fn become_tool(
         command.env(SHIM_ROOT, root).env(SHIM_TOOL, tool);
     }
     if let Some(answer) = answer {
+        // A slot of a repository's cache the answer recorded is lent
+        // again: the checkout may have lost it to another since, and is
+        // then lent the one its pool gives now.
+        let mut answer = answer.clone();
+        if !plain && let Some((root, _)) = owner {
+            let size = tool_store::pool_size(&std::env::vars().collect());
+            for dir in answer.caches.clone() {
+                // One whose variable the caller sets is not used.
+                let dir_text = dir.to_string_lossy();
+                let callers_own = answer.set.iter().any(|(name, value)| {
+                    *value == dir_text
+                        && answer.cache_vars.contains(name)
+                        && !answer.drop.contains(name)
+                        && std::env::var_os(name).is_some_and(|value| !value.is_empty())
+                });
+                if callers_own {
+                    continue;
+                }
+                let Some(lent) = tool_store::lend_again(&dir, root, size) else {
+                    continue;
+                };
+                if lent.dir != dir {
+                    let (from, to) = (dir.to_string_lossy(), lent.dir.to_string_lossy());
+                    for (_, value) in &mut answer.set {
+                        if *value == from {
+                            *value = to.clone().into_owned();
+                        }
+                    }
+                    for cache in &mut answer.caches {
+                        if *cache == dir {
+                            cache.clone_from(&lent.dir);
+                        }
+                    }
+                }
+                // Held from here: the hold below shares the lock.
+                if tool_store::keep_across_exec(&lent.lock).is_ok() {
+                    std::mem::forget(lent.lock);
+                }
+            }
+        }
+        let answer = &answer;
         let inherited = std::env::var_os("PATH").unwrap_or_default();
         let env = TaskEnv {
             path: answer.dirs.clone(),
@@ -961,6 +1003,9 @@ fn resolve_and_exec(
             .collect(),
         inputs: inputs.clone().unwrap_or_default(),
     };
+    // The store is kept to its bound before the tool runs, the caches it
+    // is about to use spared.
+    let _ = store.maintain(&env.caches);
     // The task environment's own locks are let go: the ones the tool
     // keeps are taken again, to be inherited.
     drop(env);
