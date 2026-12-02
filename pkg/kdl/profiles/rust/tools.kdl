@@ -64,9 +64,14 @@ profile rust layer=ecosystem {
         pin line "rust-toolchain" #"^\s*(?<version>[0-9A-Za-z.-]+)\s*$"#
         // The build directory cargo creates beside a workspace.
         prune "target"
-        // One build directory per checkout, outside the tree: one shared
-        // between checkouts replays warnings of the other's sources.
-        cache target env=CARGO_TARGET_DIR scope=checkout
+        // A build directory of the repository's pool, outside the tree:
+        // the worktrees of one repository borrow its slots one at a
+        // time, so a new worktree starts from the dependencies another
+        // built. A slot that passes to another checkout loses the
+        // fingerprints of the units built from the last one's sources,
+        // which cargo would otherwise take as fresh (and whose warnings
+        // it would replay); what came from registries and git stays.
+        cache target env=CARGO_TARGET_DIR scope=repository handover=cargo
         provide host "cargo" "rustfmt" "cargo-clippy"
         provide recipe {
             run "rustup" "toolchain" "install" "{version}" "--profile" "minimal" \
