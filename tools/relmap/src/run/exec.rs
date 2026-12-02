@@ -777,6 +777,12 @@ fn become_tool(
         }
         for (marker, _) in &answer.markers {
             tool_store::mark_entry_used(marker);
+            // The entry is held while the tool runs from it.
+            if let Some(hold) = tool_store::hold_entry(&marker.with_extension(""))
+                && tool_store::keep_across_exec(&hold).is_ok()
+            {
+                std::mem::forget(hold);
+            }
         }
     }
     // The tool takes signals as if relmap had never blocked any.
@@ -1038,9 +1044,10 @@ fn resolve_and_exec(
     // The store is kept to its bound before the tool runs, the caches it
     // is about to use spared.
     let _ = store.maintain(&env.caches);
-    // The task environment's own locks are let go: the ones the tool
-    // keeps are taken again, to be inherited.
-    drop(env);
+    // The task environment's locks are kept until relmap becomes the
+    // tool, which takes its own again first, to be inherited: no moment
+    // passes in which upkeep could take a cache or entry from under it.
+    let _held = env;
     if inputs.is_some() {
         // Resolving wrote the local lock, which lies under map.local/:
         // the stamp is of the tree as it is now.

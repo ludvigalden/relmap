@@ -103,6 +103,9 @@ pub struct GcReport {
     pub answers: Vec<(String, String)>,
     /// Bytes freed.
     pub bytes: u64,
+    /// What the entries and the caches the collection weighs came to
+    /// before it removed anything.
+    pub total: u64,
 }
 
 /// One tool cache in the store.
@@ -425,6 +428,8 @@ impl Store {
             .map(|entry| entry.bytes)
             .sum::<u64>()
             + caches.iter().map(|cache| cache.bytes).sum::<u64>();
+        report.total = entries.iter().map(|entry| entry.bytes).sum::<u64>()
+            + caches.iter().map(|cache| cache.bytes).sum::<u64>();
         let mut by_age: Vec<&Cache> = caches.iter().collect();
         by_age.sort_by_key(|cache| (!reasons.contains_key(cache.dir.as_path()), cache.last_used));
         for cache in by_age {
@@ -667,8 +672,9 @@ impl Store {
                 "maintain",
                 "store",
                 &format!(
-                    "bytes={} entries={} caches={} busy-caches={} work-copies={} exec={} max-size={}",
+                    "freed={} total-before={} entries={} caches={} busy-caches={} work-copies={} exec={} max-size={}",
                     report.bytes,
+                    report.total,
                     report.removed.len(),
                     report.caches.len(),
                     report.busy_caches.len(),
