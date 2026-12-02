@@ -1,0 +1,50 @@
+{
+  "artifacts": [
+    "relmap-archive"
+  ],
+  "bump": "minor",
+  "changes": [
+    {
+      "commits": [
+        "b00c8c540966dcddfecdcec59111e994f47d89bb",
+        "b0dea965c9b0965cb82bd4d1e920045f53f527ad"
+      ],
+      "id": "store-pools-and-upkeep",
+      "via": [
+        "tools/relmap"
+      ]
+    }
+  ],
+  "channel": "stable",
+  "component": "tools-relmap",
+  "evidence": "blake3:07a526a67e82867ad85867aae8fa0f97ba048f82a57d43769fa6a16fb7842ec4",
+  "heads": [
+    "b0dea965c9b0965cb82bd4d1e920045f53f527ad"
+  ],
+  "id": "relmap",
+  "identity": "blake3:c2993f29c8a32258fa1ef68bddf120bf0d2462cf81b2409a958fea05a935582e",
+  "library": {
+    "core-changelog": "blake3:b8f525bac9ed09c5809b979d6596a7ab6c14240eb1acdfbd3a2ab4d2d8956f22"
+  },
+  "limits": {
+    "change-summary": {
+      "max": 72
+    },
+    "release-paragraph": {
+      "max": 249
+    },
+    "release-summary": {
+      "max": 49
+    },
+    "unit": "graphemes"
+  },
+  "line": "relmap",
+  "notes": null,
+  "path": "tools/relmap",
+  "promotes": null,
+  "reason": "affected",
+  "rebuilt_at": "b0dea965c9b0965cb82bd4d1e920045f53f527ad",
+  "release": "changelog/releases/2026/12/02/relmap-0.15.0.kdl",
+  "schema": 2,
+  "version": "0.15.0"
+}

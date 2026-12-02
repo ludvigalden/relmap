@@ -1,0 +1,15 @@
+release relmap version="0.15.0" channel=stable {
+    summary "Repository cache pools and store upkeep"
+    paragraph """
+        A cache can be scoped to a repository: its worktrees borrow a small pool of \
+        slots, a slot handed to another checkout rebuilds that checkout's own cargo \
+        units and keeps what came from registries, and relmap keeps the store to a \
+        bound after each run.
+        """
+    includes store-pools-and-upkeep
+    section added {
+        item "Lend a repository's caches from a pool, and keep the store to a bound" \
+                covers=store-pools-and-upkeep
+    }
+    sealed at="97437557fa8496d06421c474acf61353962638b3"
+}
