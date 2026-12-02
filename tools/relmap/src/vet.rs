@@ -493,10 +493,12 @@ pub(crate) fn derive_problem(problem: &release_model::Problem) {
     );
 }
 
-/// What `vet changelog` finds in the names and texts of every record,
-/// none taken as pinned: a sealed record's name passes where its
-/// commits held it, a pending one is judged at the work tree. What
-/// decide holds a release to publish to.
+/// What `vet changelog` finds in the names and texts of every record:
+/// names with none taken as pinned (a sealed record's name passes where
+/// its commits held it, a pending one is judged at the work tree), and
+/// texts by the same limits `vet changelog` judges them by, a pinned
+/// release's the ones its files froze. What decide holds a release to
+/// publish to.
 pub(crate) fn unpinned_findings(
     root: &Path,
     index: &Index,
@@ -507,7 +509,8 @@ pub(crate) fn unpinned_findings(
     let none = Pinned::default();
     let trees = Trees::new(root, rewrites);
     let mut found = changelog_model::links(index, settled, Some(mapped), Some(&trees), &none);
-    found.extend(changelog_model::limits(index, settled, &none));
+    let (pinned, _) = pinned(root, index);
+    found.extend(changelog_model::limits(index, settled, &pinned));
     found
 }
 
@@ -532,6 +535,24 @@ fn pinned(root: &Path, index: &Index) -> (Pinned, Vec<Problem>) {
         let key = (sealed.line.clone(), sealed.version.clone());
         if sealed.intact() {
             pinned.changes.extend(sealed.covers.iter().cloned());
+            if !sealed.limits.is_null() {
+                let max = |name: &str| {
+                    sealed
+                        .limits
+                        .get(name)
+                        .and_then(|limit| limit.get("max"))
+                        .and_then(serde_json::Value::as_i64)
+                };
+                let frozen = changelog_model::FrozenLimits {
+                    change_summary: max("change-summary"),
+                    release_summary: max("release-summary"),
+                    release_paragraph: max("release-paragraph"),
+                };
+                for change in &sealed.covers {
+                    pinned.change_limits.insert(change.clone(), frozen);
+                }
+                pinned.limits.insert(key.clone(), frozen);
+            }
             if sealed.notes_covered {
                 pinned.notes.insert(key.clone());
             }

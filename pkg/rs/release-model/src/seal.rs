@@ -130,6 +130,9 @@ pub struct Sealed {
     pub covers: BTreeSet<String>,
     /// Whether every file is schema 2, so notes documents are covered.
     pub notes_covered: bool,
+    /// The text limits a schema 2 file froze (the first such file's);
+    /// `null` where none did.
+    pub limits: Value,
 }
 
 impl Sealed {
@@ -170,6 +173,7 @@ pub fn sealed(index: &Index, pins: &Pins) -> Vec<Sealed> {
                 breaches: Vec::new(),
                 covers: BTreeSet::new(),
                 notes_covered: true,
+                limits: Value::Null,
             };
             let mut any = false;
             for (_, _, pin) in pins
@@ -197,6 +201,11 @@ pub fn sealed(index: &Index, pins: &Pins) -> Vec<Sealed> {
                     .covers
                     .extend(pin.changes.iter().map(|(id, _)| id.clone()));
                 sealed.notes_covered &= matches!(pin.stamp, Stamp::V2 { .. });
+                if let Stamp::V2 { evidence, .. } = &pin.stamp
+                    && sealed.limits.is_null()
+                {
+                    sealed.limits = evidence.limits.clone();
+                }
             }
             if any {
                 found.push(sealed);

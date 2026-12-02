@@ -150,8 +150,9 @@ macro_rules! sealed_rules {
 }
 
 sealed_rules! {
-    /// The configured text limits (RELMAP-LEN001).
-    Limits = "limits" => SkippedForPinned,
+    /// The text limits (RELMAP-LEN001): a pinned record's are the ones
+    /// its files froze.
+    Limits = "limits" => Integrity,
     /// The records hash to the identity the files froze (RELMAP-GEN010).
     Identity = "identity" => Integrity,
     /// The files' evidence digest holds (RELMAP-GEN011).
@@ -174,6 +175,20 @@ pub struct Pinned {
     pub releases: BTreeSet<(String, String)>,
     /// Each pinned release whose files also froze its notes documents.
     pub notes: BTreeSet<(String, String)>,
+    /// The text limits each pinned release's files froze, by line and
+    /// version.
+    pub limits: BTreeMap<(String, String), FrozenLimits>,
+    /// The frozen limits each pinned change is judged by: its release's.
+    pub change_limits: BTreeMap<String, FrozenLimits>,
+}
+
+/// The text limits a version file froze, each a maximum where one was
+/// in force.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct FrozenLimits {
+    pub change_summary: Option<i64>,
+    pub release_summary: Option<i64>,
+    pub release_paragraph: Option<i64>,
 }
 
 impl Pinned {
@@ -534,15 +549,26 @@ fn seals(index: &Index) -> BTreeMap<(&str, &str), &str> {
     seals
 }
 
+/// Every change and release text over its limit. A text of a pending
+/// record is judged by the configuration's limits; one a sealed
+/// release's version files pinned, by the limits those files froze, so
+/// a later configuration never fails a release, and a release written
+/// past its limits fails `vet changelog` as it fails `decide`. A pinned
+/// record whose files froze no limits (schema 1) is not judged.
 pub fn limits(index: &Index, settled: &Settled, pinned: &Pinned) -> Vec<Problem> {
-    let Some(limits) = &settled.config().limits else {
-        return Vec::new();
-    };
-    let skipped = SealedRule::Limits.disposition() == Disposition::SkippedForPinned;
+    let configured = settled.config().limits.as_ref();
     let max = |limit: &Option<changelog_kdl::types::Limit>| limit.as_ref().map(|limit| limit.max);
-    let change_summary = max(&limits.change_summary);
-    let release_summary = max(&limits.release_summary);
-    let release_paragraph = max(&limits.release_paragraph);
+    let pinned_change = |slug: &str| -> Option<Option<i64>> {
+        if !pinned.changes.contains(slug) {
+            return None;
+        }
+        Some(
+            pinned
+                .change_limits
+                .get(slug)
+                .and_then(|limits| limits.change_summary),
+        )
+    };
     let mut problems = Vec::new();
     let mut check = |entry: &Entry, field: &str, what: &str, text: &str, max: Option<i64>| {
         let Some(max) = max else { return };
@@ -558,39 +584,48 @@ pub fn limits(index: &Index, settled: &Settled, pinned: &Pinned) -> Vec<Problem>
     for entry in index.entries() {
         for value in entry.values() {
             match value {
-                ItemKind::Change(change)
-                    if !(skipped && pinned.changes.contains(change.slug.as_str())) =>
-                {
+                ItemKind::Change(change) => {
+                    let limit = match pinned_change(change.slug.as_str()) {
+                        Some(frozen) => frozen,
+                        None => configured.and_then(|limits| max(&limits.change_summary)),
+                    };
                     check(
                         entry,
                         "summary",
                         &format!("change {}", change.slug.as_str()),
                         change.summary.as_str(),
-                        change_summary,
+                        limit,
                     );
                 }
-                ItemKind::Release(release)
-                    if !(skipped
-                        && pinned.release(release.line.as_str(), release.version.as_str())) =>
-                {
+                ItemKind::Release(release) => {
+                    let key = (
+                        release.line.as_str().to_owned(),
+                        release.version.as_str().to_owned(),
+                    );
+                    let (summary, paragraph) = if pinned.releases.contains(&key) {
+                        let limits = pinned.limits.get(&key);
+                        (
+                            limits.and_then(|limits| limits.release_summary),
+                            limits.and_then(|limits| limits.release_paragraph),
+                        )
+                    } else {
+                        (
+                            configured.and_then(|limits| max(&limits.release_summary)),
+                            configured.and_then(|limits| max(&limits.release_paragraph)),
+                        )
+                    };
                     let what = format!(
                         "release {} {}",
                         release.line.as_str(),
                         release.version.as_str()
                     );
-                    check(
-                        entry,
-                        "summary",
-                        &what,
-                        release.summary.as_str(),
-                        release_summary,
-                    );
+                    check(entry, "summary", &what, release.summary.as_str(), summary);
                     check(
                         entry,
                         "paragraph",
                         &what,
                         release.paragraph.as_str(),
-                        release_paragraph,
+                        paragraph,
                     );
                 }
                 _ => {}
