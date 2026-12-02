@@ -221,6 +221,84 @@ case libs-rust-check-target-frozen {
     file-lacks "map.local/tools.lock.kdl" "store:"
 }
 
+// ---- rust library: an option an action fixes ----
+
+// An action that fixes the option target for its tasks has it on a run
+// that gives no --option: the recipe adds the target's standard library
+// to the pinned toolchain from the store, and the build is cargo build
+// --target.
+case libs-rust-target-fixed-run {
+    layer "run/libs/rust-target"
+    layer "run/libs/rust-target-fixed"
+    env "STUB_TOOLS" "%tree%/rec/build-clean:%tree%/rec/versions"
+    env "STUB_ROOT" "%tree%"
+    env "STUB_LOG" "%case%/log"
+    step "stub" "link" "%case%/bin" "cargo" "rustfmt" "cargo-clippy"
+    step "cp" "rustup.sh" "%case%/bin/rustup"
+    step "chmod" "+x" "%case%/bin/rustup"
+    run "run" "sample.wasi" "--json"
+    exit 0
+    stdout "\"argv\":[\"cargo\",\"build\",\"--locked\",\"--target\",\"wasm32-wasip1\",\"-p\",\"good\"]"
+    stdout "\"provenance\":{\"binary\":\"store:"
+    file-holds "%case%/log" #"rustup target add --toolchain 1.100.0 wasm32-wasip1\n"#
+    file-holds "%case%/log" #"cargo build --locked --target wasm32-wasip1 -p good\n"#
+}
+
+// The fixed option is the fixing action's alone: rust.check in the same
+// run takes the host's cargo and checks for the host.
+case libs-rust-target-fixed-beside-host {
+    layer "run/libs/rust-target"
+    layer "run/libs/rust-target-fixed"
+    env "STUB_TOOLS" "%tree%/rec/check-clean:%tree%/rec/versions"
+    env "STUB_ROOT" "%tree%"
+    env "STUB_LOG" "%case%/log"
+    step "stub" "link" "%case%/bin" "cargo" "rustfmt" "cargo-clippy"
+    step "cp" "rustup.sh" "%case%/bin/rustup"
+    step "chmod" "+x" "%case%/bin/rustup"
+    run "check" "--only" "rust.check" "--only" "sample.wasi-check" "--json"
+    exit 0
+    stdout "\"argv\":[\"cargo\",\"check\",\"--locked\",\"--keep-going\",\"--all-targets\",\"--message-format=json\",\"-p\",\"broken\",\"-p\",\"good\",\"-p\",\"lint\"]"
+    stdout "\"argv\":[\"cargo\",\"check\",\"--locked\",\"--message-format=json\",\"--target\",\"wasm32-wasip1\",\"-p\",\"good\"]"
+    stdout "\"provenance\":{\"binary\":\"host:"
+    stdout "\"provenance\":{\"binary\":\"store:"
+    file-holds "%case%/log" #"rustup target add --toolchain 1.100.0 wasm32-wasip1\n"#
+    file-holds "%case%/log" #"--all-targets --message-format=json -p broken -p good -p lint\n"#
+}
+
+// A fixed option wins: the request's --option target reaches rust.check,
+// which takes it, and the fixing action keeps its own triple; each
+// triple is an entry of its own.
+case libs-rust-target-fixed-wins {
+    layer "run/libs/rust-target"
+    layer "run/libs/rust-target-fixed"
+    env "STUB_TOOLS" "%tree%/rec/check-clean:%tree%/rec/versions"
+    env "STUB_ROOT" "%tree%"
+    env "STUB_LOG" "%case%/log"
+    step "stub" "link" "%case%/bin" "cargo" "rustfmt" "cargo-clippy"
+    step "cp" "rustup.sh" "%case%/bin/rustup"
+    step "chmod" "+x" "%case%/bin/rustup"
+    run "check" "--only" "rust.check" "--only" "sample.wasi-check" "--option" "target=aarch64-apple-darwin"
+    exit 0
+    file-holds "%case%/log" #"rustup target add --toolchain 1.100.0 aarch64-apple-darwin\n"#
+    file-holds "%case%/log" #"rustup target add --toolchain 1.100.0 wasm32-wasip1\n"#
+    file-holds "%case%/log" #"--target aarch64-apple-darwin -p broken -p good -p lint\n"#
+    file-holds "%case%/log" #"--target wasm32-wasip1 -p good\n"#
+    file-lacks "%case%/log" "--target aarch64-apple-darwin -p good\n"
+}
+
+// A fixed option is no option of the request: an action that fixes it
+// does not take the request's, which no action the run plans takes.
+case libs-rust-target-fixed-not-taken {
+    layer "run/libs/rust-target"
+    layer "run/libs/rust-target-fixed"
+    env "STUB_TOOLS" "%tree%/rec/build-clean:%tree%/rec/versions"
+    env "STUB_ROOT" "%tree%"
+    step "stub" "link" "%case%/bin" "cargo" "rustfmt" "cargo-clippy"
+    run "run" "sample.wasi" "--option" "target=aarch64-apple-darwin"
+    exit 2
+    errors "RELMAP-REQ036"
+}
+
 // ---- rust: versions and a cargo runner ----
 // rust.cargo-run: the resolved cargo with the arguments given, its
 // output shown.

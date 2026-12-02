@@ -154,12 +154,10 @@ pub(crate) fn actions(session: &Session<'_>) -> Exit {
         let options: Vec<String> = action
             .options
             .iter()
-            .map(|option| {
-                if option.value {
-                    format!("{}=VALUE", option.name.as_str())
-                } else {
-                    option.name.as_str().to_owned()
-                }
+            .map(|option| match (&option.fixed, option.value) {
+                (Some(fixed), _) => format!("{}={fixed}", option.name.as_str()),
+                (None, true) => format!("{}=VALUE", option.name.as_str()),
+                (None, false) => option.name.as_str().to_owned(),
             })
             .collect();
         outln!(

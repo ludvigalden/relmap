@@ -132,22 +132,32 @@ impl<'a> Lister<'a> {
         let Some(program) = argv.first().cloned() else {
             return Err("the discovery names no program".to_owned());
         };
-        let names: Vec<String> = self
-            .decls
-            .action(command.action)
+        let action = self.decls.action(command.action);
+        let names: Vec<String> = action
             .and_then(|action| action.tool.clone())
             .into_iter()
             .collect();
+        // The tool as the action's tasks have it: for the options it
+        // fixes, over the request's.
+        let own: BTreeMap<String, String> = action
+            .map(|action| action.given_options(&self.options.options))
+            .unwrap_or_default()
+            .into_iter()
+            .filter_map(|(name, given)| Some((name, given?)))
+            .collect();
+        let options = self.store.options_with(&own);
         for name in &names {
-            self.store.resolve(name).map_err(|unresolved| {
-                let (_, evidence) = crate::exec::tool_skip(&unresolved);
-                evidence
-            })?;
+            self.store
+                .resolve_with(name, &options)
+                .map_err(|unresolved| {
+                    let (_, evidence) = crate::exec::tool_skip(&unresolved);
+                    evidence
+                })?;
         }
         let names: Vec<&str> = names.iter().map(String::as_str).collect();
         let tools = self
             .store
-            .task_env(&names, Some(&dirs.root))
+            .task_env_with(&names, Some(&dirs.root), None, &options)
             .map_err(|unresolved| crate::exec::tool_skip(&unresolved).1)?;
         // A listing needs no credential: none of the caller's is
         // passed, and none is declared for it.

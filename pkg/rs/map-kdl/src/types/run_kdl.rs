@@ -713,6 +713,7 @@ object_type! {
         "name" => name: Name,
         "about" => about: ::core::option::Option<Text>,
         "value" => value: bool,
+        "fixed" => fixed: ::core::option::Option<String>,
     }
 }
 

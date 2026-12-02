@@ -434,19 +434,20 @@ case invalid-run-placeholder {
 }
 
 // Options named and not declared, declared twice, the filter as a
-// switch, a switch's value expanded, and a condition on a tool's
-// environment.
+// switch, a fixed option with value=#true, a switch's value expanded,
+// and a condition on a tool's environment.
 case invalid-run-options {
     layer "invalid/run-vet-options"
     run "vet" "map"
     exit 1
-    errors "RELMAP-RUN003" "RELMAP-RUN003" "RELMAP-RUN004" "RELMAP-RUN004" "RELMAP-RUN026" "RELMAP-RUN026" "RELMAP-RUN008"
+    errors "RELMAP-RUN003" "RELMAP-RUN003" "RELMAP-RUN004" "RELMAP-RUN004" "RELMAP-RUN026" "RELMAP-RUN026" "RELMAP-RUN026" "RELMAP-RUN008"
     stderr #"args deep of tern.options tests "option deep", which names an option the action does not declare"#
     stderr #"env CROSS of tern.options tests "option cross""#
     stderr "args raced of tern.options uses {option.race}"
     stderr "env TARGET of tern.options uses {option.target}"
     stderr "tern.options declares the option race twice"
     stderr "tern.options declares the option filter as a switch"
+    stderr "tern.options declares the option level with value=#true and fixed"
     stderr "configure tern.optioned writes env SETTING with a condition"
 }
 

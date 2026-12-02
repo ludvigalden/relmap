@@ -1,0 +1,19 @@
+change action-fixed-options {
+    summary "Let an action fix an option for its own tasks: option NAME fixed=VALUE"
+    category added
+    impact public
+    touches "@repo" "context" "input:library" "pkg/rs/map-kdl" "pkg/rs/run-exec" \
+            "pkg/rs/run-model" "pkg/rs/tool-store" "tools/relmap"
+    commit "08ca1571c546b182bb3be0be974d2498d5952f67"
+    detail """
+        An action's `option NAME fixed="VALUE"` gives that value to its own tasks on \
+        every run, as if each request named it, and is no option of the request: a \
+        request's `--option NAME` neither changes it nor reaches it, and other actions \
+        in the same run see the request alone. A tool recipe step that names \
+        `{option.NAME}` runs for that action's tasks in an entry of its own, so an \
+        action such as `cargo build --target {option.target}` with `option target \
+        fixed="wasm32-wasip1"` gets the target's standard library on a plain run while \
+        rust.check in the same run type-checks for the host. `value=#true` beside \
+        `fixed` is refused (RELMAP-RUN026).
+        """
+}

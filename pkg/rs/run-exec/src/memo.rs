@@ -108,7 +108,7 @@ pub(crate) fn key(cx: &Cx<'_>, task: &Task) -> Option<String> {
         put("var", &format!("{name}={value}"));
     }
     for name in exec::tool_names(cx.decls, task) {
-        match cx.tools.get(&name) {
+        match cx.tool(task, &name) {
             Some(Ok(resolved)) => put(
                 "tool",
                 &format!(

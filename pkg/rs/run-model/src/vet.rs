@@ -1055,7 +1055,7 @@ impl Vet<'_> {
                     .is_some_and(|tool| tool.written() == name)
             })
             .flat_map(|(_, action)| &action.value.options)
-            .filter(|option| option.value)
+            .filter(|option| option.value || option.fixed.is_some())
             .map(|option| option.name.as_str().to_owned())
             .collect()
     }
@@ -1594,12 +1594,12 @@ impl Vet<'_> {
         if !self.declared.suites_of(name).is_empty() {
             common.extend(plain(crate::cases::PLACEHOLDERS));
         }
-        // The value of each option the action takes with one.
+        // The value of each option the action takes with one, or fixes.
         common.extend(
             action
                 .options
                 .iter()
-                .filter(|option| option.value)
+                .filter(|option| option.value || option.fixed.is_some())
                 .map(|option| format!("option.{}", option.name.as_str())),
         );
         let value_names = Names {
@@ -2443,7 +2443,16 @@ impl Vet<'_> {
                     site,
                 );
             }
-            if option_name == "filter" && !option.value {
+            if option.value && option.fixed.is_some() {
+                self.report(
+                    &diagnostics::OPTION_SHAPE,
+                    format!(
+                        "{name} declares the option {option_name} with value=#true and fixed; a fixed option carries its value: drop value=#true"
+                    ),
+                    site,
+                );
+            }
+            if option_name == "filter" && !option.value && option.fixed.is_none() {
                 self.report(
                     &diagnostics::OPTION_SHAPE,
                     format!(

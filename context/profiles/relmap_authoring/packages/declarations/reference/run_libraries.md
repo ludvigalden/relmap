@@ -214,6 +214,15 @@ limit is 30 minutes, as a cold check for another target builds the
 whole dependency graph again (6 to 13 minutes for a darwin target of a
 large workspace).
 
+A repository's own action that builds for a second target fixes the
+option for its tasks instead: `action wasi kind=build tool=rust.cargo {
+option target fixed="wasm32-wasip1"; run "cargo" "build" "--target"
+"{option.target}" … }` has the recipe add that target's standard
+library on every run that plans it, with no `--option`, in the entry
+of that triple, while rust.check and every other task of the run keep
+the host's toolchain and target. A request's `--option target=` still
+reaches rust.check alone; the fixed action keeps its own triple.
+
 | Action               | Kind      | Selects                                                                                                      | Default | Labels    | Notes                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | -------------------- | --------- | ------------------------------------------------------------------------------------------------------------ | ------- | --------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `rust.rustfmt`       | format    | `rust-source` files, not generated, every file of the crate (`narrow widen`), one task per crate             | on      | -         | the crate's edition; handed only the files no other member reaches through `mod NAME;`, as cargo fmt hands it the targets' roots; not gated by the typecheck; fix form                                                                                                                                                                                                                                                                                                                        |
