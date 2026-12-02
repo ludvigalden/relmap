@@ -158,8 +158,16 @@ enum_type! {
     exhaustive;
     pub enum CacheScope {
         "checkout" => Checkout,
+        "repository" => Repository,
         "user" => User,
         "run" => Run,
+    }
+}
+
+enum_type! {
+    exhaustive;
+    pub enum CacheHandover {
+        "cargo" => Cargo,
     }
 }
 
@@ -393,6 +401,7 @@ object_type! {
     pub struct Cache {
         "env" => env: EnvName,
         "scope" => scope: CacheScope,
+        "handover" => handover: ::core::option::Option<CacheHandover>,
     }
 }
 
@@ -932,6 +941,7 @@ pub(crate) const TYPES: &[::kdlith_engine::TypeShape] = &[
     <ResolveMethod as ::kdlith_engine::Shaped>::SHAPE,
     <LicenceAcceptance as ::kdlith_engine::Shaped>::SHAPE,
     <CacheScope as ::kdlith_engine::Shaped>::SHAPE,
+    <CacheHandover as ::kdlith_engine::Shaped>::SHAPE,
     <AreaRole as ::kdlith_engine::Shaped>::SHAPE,
     <ConfigureLayer as ::kdlith_engine::Shaped>::SHAPE,
     <Arg as ::kdlith_engine::Shaped>::SHAPE,

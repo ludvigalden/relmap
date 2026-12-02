@@ -1709,7 +1709,8 @@ impl Store {
             .join(safe(&cache.name));
         let dir = match cache.scope {
             CacheScope::User => base.join("shared"),
-            CacheScope::Checkout => {
+            // A repository's cache outside git is the checkout's own.
+            CacheScope::Checkout | CacheScope::Repository => {
                 let checkout = hash::blake3_text(&self.repo.to_string_lossy());
                 match key {
                     Some(key) => base.join(format!("co-{}-{}", &checkout[..16], safe(key))),
@@ -1734,7 +1735,7 @@ impl Store {
         };
         fs::create_dir_all(&dir)
             .map_err(|e| StoreError::new("cache-dir", format!("{}: {e}", dir.display())))?;
-        if cache.scope == CacheScope::Checkout {
+        if matches!(cache.scope, CacheScope::Checkout | CacheScope::Repository) {
             record_checkout(&checkout_marker_path(&dir), &self.repo)
                 .map_err(|e| StoreError::new("cache-dir", format!("{}: {e}", dir.display())))?;
         }
@@ -1801,22 +1802,39 @@ impl Store {
                 if outside_run && cache.scope == CacheScope::Run {
                     continue;
                 }
-                let dir = self
-                    .cache_dir_keyed(&resolved.tool, cache, scratch, key)
-                    .map_err(|e| Unresolved {
-                        tool: resolved.tool.clone(),
-                        kind: Failure::Declaration,
-                        cause: e.message,
-                        detail: String::new(),
-                        installable: false,
-                        hints: Vec::new(),
-                    })?;
-                if cache.scope != CacheScope::Run
-                    && let Some(lock) = cache_in_use(&dir)
-                {
-                    env.held.push(Arc::new(lock));
-                    env.caches.push(dir.clone());
-                }
+                let failed = |e: StoreError| Unresolved {
+                    tool: resolved.tool.clone(),
+                    kind: Failure::Declaration,
+                    cause: e.message,
+                    detail: String::new(),
+                    installable: false,
+                    hints: Vec::new(),
+                };
+                let lent = if cache.scope == CacheScope::Repository {
+                    self.repository_cache(resolved, cache, key)
+                        .map_err(failed)?
+                } else {
+                    None
+                };
+                let dir = match lent {
+                    Some(lent) => {
+                        env.held.push(Arc::new(lent.lock));
+                        env.caches.push(lent.dir.clone());
+                        lent.dir
+                    }
+                    None => {
+                        let dir = self
+                            .cache_dir_keyed(&resolved.tool, cache, scratch, key)
+                            .map_err(failed)?;
+                        if cache.scope != CacheScope::Run
+                            && let Some(lock) = cache_in_use(&dir)
+                        {
+                            env.held.push(Arc::new(lock));
+                            env.caches.push(dir.clone());
+                        }
+                        dir
+                    }
+                };
                 vars.insert(cache.env.clone(), dir.to_string_lossy().into_owned());
                 if !env.cache_vars.contains(&cache.env) {
                     env.cache_vars.push(cache.env.clone());
@@ -1832,6 +1850,61 @@ impl Store {
         }
         env.vars = vars.into_iter().collect();
         Ok(env)
+    }
+
+    /// The slot of the repository cache `cache` of `resolved`'s tool lent
+    /// to this checkout (with `key`, to its work copy), held while the
+    /// answer lives. The pool is the repository's and the tool build's:
+    /// its version and executable, so another toolchain never takes over
+    /// what one built. `None` outside git: the cache is then the
+    /// checkout's own, as `scope=checkout`.
+    fn repository_cache(
+        &self,
+        resolved: &Resolved,
+        cache: &CacheDecl,
+        key: Option<&str>,
+    ) -> Result<Option<crate::pool::Lent>, StoreError> {
+        let Some(repository) = crate::pool::repository_of(&self.repo) else {
+            return Ok(None);
+        };
+        let base = self
+            .root
+            .join("cache")
+            .join(safe(&resolved.tool))
+            .join(safe(&cache.name));
+        let build = format!(
+            "{}\n{}",
+            resolved.version.as_deref().unwrap_or_default(),
+            resolved
+                .bins
+                .first()
+                .map(|(_, path)| path.to_string_lossy().into_owned())
+                .unwrap_or_default()
+        );
+        let prefix = crate::pool::pool_prefix(&repository, &build);
+        let borrower = crate::pool::Borrower {
+            path: self.repo.clone(),
+            key: key.map(str::to_owned),
+        };
+        let lent = crate::pool::lend(&crate::pool::Request {
+            base: &base,
+            repository: &repository,
+            prefix: &prefix,
+            borrower: &borrower,
+            size: crate::pool::pool_size(&self.opts.env),
+            handover: cache.handover,
+            wait: crate::pool::SLOT_WAIT,
+        })
+        .map_err(|e| StoreError::new("cache-dir", format!("{}: {e}", base.display())))?;
+        if let Some(note) = &lent.note {
+            let name = lent.dir.file_name().unwrap_or_default().to_string_lossy();
+            self.event(
+                "cache-lend",
+                &format!("{}/{}/{name}", safe(&resolved.tool), safe(&cache.name)),
+                &format!("checkout={} {note}", self.repo.display()),
+            );
+        }
+        Ok(Some(lent))
     }
 
     fn closure(&self, tool: &str, order: &mut Vec<Arc<Resolved>>) -> Result<(), Unresolved> {
@@ -2076,9 +2149,13 @@ pub(crate) fn writer() -> String {
     format!("{}.{write}", std::process::id())
 }
 
-/// Writes `checkout`'s path to `marker`, unless it holds it already.
+/// Writes `checkout`'s path to `marker`, then the git directory of its
+/// repository where it has one, unless the marker holds them already.
 pub fn record_checkout(marker: &Path, checkout: &Path) -> std::io::Result<()> {
-    let text = format!("{}\n", checkout.display());
+    let mut text = format!("{}\n", checkout.display());
+    if let Some(repository) = crate::pool::repository_of(checkout) {
+        text.push_str(&format!("repository {}\n", repository.display()));
+    }
     if fs::read_to_string(marker).is_ok_and(|held| held == text) {
         return Ok(());
     }
@@ -2091,16 +2168,23 @@ pub fn record_checkout(marker: &Path, checkout: &Path) -> std::io::Result<()> {
 }
 
 /// The checkout a marker records, when that checkout is gone: its path
-/// no longer exists, or no longer holds a map (`map/`), so it is no
-/// longer the repository the cache was made for. `None` while it is
+/// no longer exists, no longer holds a map (`map/`), or is a checkout of
+/// another repository than the one the marker records, so it is no
+/// longer the checkout the cache was made for. `None` while it is
 /// there, and for a marker that cannot be read.
 pub fn gone_checkout(marker: &Path) -> Option<String> {
     let text = fs::read_to_string(marker).ok()?;
-    let path = text.trim_end_matches('\n');
+    let mut lines = text.lines();
+    let path = lines.next().unwrap_or_default();
     if path.is_empty() {
         return None;
     }
-    (!Path::new(path).join("map").is_dir()).then(|| path.to_owned())
+    if !Path::new(path).join("map").is_dir() {
+        return Some(path.to_owned());
+    }
+    let recorded = lines.find_map(|line| line.strip_prefix("repository "))?;
+    let now = crate::pool::repository_of(Path::new(path));
+    (now.as_deref() != Some(Path::new(recorded))).then(|| path.to_owned())
 }
 
 pub(crate) fn cache_lock_path(dir: &Path) -> PathBuf {

@@ -585,25 +585,71 @@ Downloads are kept by digest, so a rebuild or another recipe fetching
 the same file fetches nothing.
 
 A tool's `cache NAME env=VAR scope=` is a directory set in VAR for its
-tasks: `checkout` one per checkout and `user` one shared, both under
-the store, and `run` one in the run's scratch directory, removed with
-it. A `checkout` cache records the checkout it belongs to in a file
-beside it (`co-KEY.checkout`, the checkout's path), as the work copies
-of a checkout do (`$XDG_CACHE_HOME/relmap/work/KEY/checkout`). Once that
-checkout is gone (its path no longer exists, or no longer holds `map/`,
-as with a deleted worktree or a removed scratch clone), `store gc`
-removes its caches, its work copies and its answer files of `tools
-exec` whatever their age, each one a run holds excepted, and says so
-(`removed cache … checkout-gone=PATH`, `removed work-copy …
-checkout-gone=PATH`, `removed exec co-KEY.json checkout-gone=PATH`;
-`busy work-copy …` for one held).
+tasks: `checkout` one per checkout, `repository` a slot of a pool per
+repository and `user` one shared, all under the store, and `run` one
+in the run's scratch directory, removed with it. A `checkout` cache
+records the checkout it belongs to in a file beside it
+(`co-KEY.checkout`, the checkout's path and its repository's git
+directory), as the work copies of a checkout do
+(`$XDG_CACHE_HOME/relmap/work/KEY/checkout`). Once that checkout is
+gone (its path no longer exists, no longer holds `map/`, or is now a
+checkout of another repository, as with a deleted worktree or a
+removed scratch clone), `store gc` removes its caches, its work copies
+and its answer files of `tools exec` whatever their age, each one a
+run holds excepted, and says so (`removed cache … checkout-gone=PATH`,
+`removed work-copy … checkout-gone=PATH`, `removed exec co-KEY.json
+checkout-gone=PATH`; `busy work-copy …` for one held).
 
-| Command                                                                       | Does                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
-| ----------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `store path`                                                                  | print the store's directory                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
-| `store ls`                                                                    | every installed entry: tool, version, platform, key, size and the day it was last used                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
-| `store gc [--older-than DAYS] [--keep-built N] [--max-size SIZE] [--dry-run]` | remove entries, and downloads no entry is built from, not used for DAYS (30), all but the newest N entries built from a repository's own files (3), then the least recently used until the rest weigh at most SIZE (`500MB`, `2GB`); caches, work copies and `tools exec` answer files of checkouts that are gone, whatever their age; never an entry the local lock of the repository it runs in records, an entry an installer holds, a served entry whose hold file a program holds (`busy entry …`), or a cache or work copy a running task holds (`busy cache …`, `busy work-copy …`) |
-| `store verify`                                                                | hash every entry again: the whole copy of an entry whose mark records every file (`checked whole files=N`), the executables of any other (`checked executables`); exit 1 when an entry is no longer what was installed                                                                                                                                                                                                                                                                                                                                                                     |
+A `repository` cache (cargo's build directory, `rust.cargo`'s `target`)
+is a pool of slots per repository and tool build: the repository is
+the git directory every worktree of it shares, the build the tool's
+version and executable. A task is lent a slot and holds it while it
+runs: the one its checkout has, which the checkout's tasks share;
+else the most recently used free slot of a checkout that is gone; else
+the least recently used free slot another checkout has not used for 15
+minutes; else a new one while the pool has fewer than
+`RELMAP_CACHE_SLOTS` (half the processors, two to four); else the
+least recently used free slot of another checkout. When every slot is busy it waits up to 20 seconds
+for one, then makes one past the pool's size. A new worktree thus
+starts from what another built, and the checkouts in use keep their
+own. A slot that passes to another checkout is handed over: with
+`handover=cargo`, every unit built from a checkout's own sources (a
+dep-info that names a relative path, or one outside cargo's registry,
+its git checkouts and the build directory) loses its fingerprint, so
+cargo builds it again from the new checkout's sources; cargo would
+otherwise take it as fresh by its files' times and replay its warnings.
+What came from registries and git stays. Beside each slot
+`rp-REPO-BUILD-N` lie its lock, its owner (`.owner`) and its measured
+size (`.size`); `relmap tools exec` lends a slot the same way, and is
+lent another when its checkout lost the one it had. The store's event
+log (`log/events.log`) has a `cache-lend` line for each slot made or
+taken over.
+
+relmap keeps the store by itself: after each run, and before `tools
+exec` starts a tool it had to resolve, at most once per five minutes
+per store, it collects what `store gc` collects by default (caches,
+work copies and answer files of checkouts and repositories that are
+gone, slots past their pool's size, what was not used for 30 days, all
+but the newest three entries per tool built from a repository's
+files), then removes the least recently used caches (entries too,
+where they alone weigh more) until the store weighs at most `RELMAP_STORE_MAX_SIZE`
+(`20GB` by default, `off` for no bound). It never removes a cache a
+task holds, the caches the tool about to run uses, or an entry the
+local lock records, and it leaves alone the caches every checkout
+shares (`scope=user`: `go`'s build cache, which trims itself, the
+`pnpm` store, which `pnpm store prune` trims, and a consumer's own,
+such as a world store), whose tools keep them. A size is read from the `.size`
+beside a cache, measured again only for one used since. Each removal
+is a `gc-cache NAME bytes=N reason=checkout-gone|repository-gone|pool|age|size`
+line in the event log, which upkeep keeps to its last half megabyte
+once it passes one.
+
+| Command                                                                       | Does                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| ----------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `store path`                                                                  | print the store's directory                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| `store ls`                                                                    | every installed entry: tool, version, platform, key, size and the day it was last used                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| `store gc [--older-than DAYS] [--keep-built N] [--max-size SIZE] [--dry-run]` | remove entries, and downloads no entry is built from, not used for DAYS (30), all but the newest N entries built from a repository's own files (3), then the least recently used until the rest weigh at most SIZE (`500MB`, `2GB`); caches, work copies and `tools exec` answer files of checkouts (and pools of repositories) that are gone, whatever their age, and the slots past a pool's size, each removed cache with its reason (`reason=age`, `pool`, `size`; `checkout-gone=PATH`, `repository-gone=PATH`); never an entry the local lock of the repository it runs in records, an entry an installer holds, a served entry whose hold file a program holds (`busy entry …`), or a cache or work copy a running task holds (`busy cache …`, `busy work-copy …`) |
+| `store verify`                                                                | hash every entry again: the whole copy of an entry whose mark records every file (`checked whole files=N`), the executables of any other (`checked executables`); exit 1 when an entry is no longer what was installed                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 
     $ relmap store gc --dry-run
     store: would-remove=0 busy=0 downloads=0 leftovers=0 bytes=0 caches=0 busy-caches=0 work-copies=0 busy-work-copies=0 exec=0

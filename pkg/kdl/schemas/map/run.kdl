@@ -109,12 +109,20 @@ schema map version="0" {
             member none
             member required
         }
-        // Where a tool-native cache lives: per checkout, per user, or
-        // per run.
+        // Where a tool-native cache lives: per checkout, per
+        // repository (a pool of directories its checkouts borrow), per
+        // user, or per run.
         enum CacheScope {
             member checkout
+            member repository
             member user
             member run
+        }
+        // What a repository's cache has done to it when it passes from
+        // one checkout to another: cargo's units of the checkout's own
+        // sources are rebuilt.
+        enum CacheHandover {
+            member cargo
         }
         enum AreaRole {
             member fixture description="Files are classified; markers inside select no unit"
@@ -382,6 +390,7 @@ schema map version="0" {
         object Cache {
             field env EnvName
             field scope CacheScope
+            field handover "optional<CacheHandover>"
         }
         object Provider {
             field method ProvideMethod
@@ -1128,6 +1137,7 @@ schema map version="0" {
         parents tool configure
         field env property=env
         field scope property=scope
+        field handover property=handover
     }
 
     node provide type=Provider {

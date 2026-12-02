@@ -1045,6 +1045,8 @@ pub(crate) fn store(command: StoreCommand) -> Exit {
                 keep: locked_keys(),
                 work_copies: work_copies_dir(),
                 dry_run: args.dry_run,
+                spare_shared: false,
+                keep_caches: Vec::new(),
             }) {
                 Ok(report) => report,
                 Err(error) => return super::store_refusal(args.json, &error),
@@ -1059,7 +1061,7 @@ pub(crate) fn store(command: StoreCommand) -> Exit {
                         "busy": report.busy.iter().map(entry_json).collect::<Vec<_>>(),
                         "downloads": report.downloads,
                         "leftovers": report.leftovers,
-                        "caches": report.caches.iter().map(|(name, bytes)| json!({"cache": name, "bytes": bytes, "checkout_gone": report.gone.get(name)})).collect::<Vec<_>>(),
+                        "caches": report.caches.iter().map(|(name, bytes)| json!({"cache": name, "bytes": bytes, "reason": report.reasons.get(name), "checkout_gone": report.gone.get(name).filter(|_| report.reasons.get(name) == Some(&"checkout-gone")), "repository_gone": report.gone.get(name).filter(|_| report.reasons.get(name) == Some(&"repository-gone"))})).collect::<Vec<_>>(),
                         "busy_caches": report.busy_caches,
                         "work_copies": report.work.iter().map(|(dir, checkout, bytes)| json!({"dir": dir, "checkout_gone": checkout, "bytes": bytes})).collect::<Vec<_>>(),
                         "busy_work_copies": report.busy_work,
@@ -1080,11 +1082,10 @@ pub(crate) fn store(command: StoreCommand) -> Exit {
                     outln!("busy {}", entry_line(entry));
                 }
                 for (name, bytes) in &report.caches {
+                    let reason = report.reasons.get(name).copied().unwrap_or("age");
                     match report.gone.get(name) {
-                        Some(checkout) => {
-                            outln!("{verb} cache {name} bytes={bytes} checkout-gone={checkout}")
-                        }
-                        None => outln!("{verb} cache {name} bytes={bytes}"),
+                        Some(gone) => outln!("{verb} cache {name} bytes={bytes} {reason}={gone}"),
+                        None => outln!("{verb} cache {name} bytes={bytes} reason={reason}"),
                     }
                 }
                 for name in &report.busy_caches {

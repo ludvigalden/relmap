@@ -57,6 +57,14 @@ pub struct GcOptions {
     pub work_copies: Option<PathBuf>,
     /// Report without removing.
     pub dry_run: bool,
+    /// Leave the caches every checkout shares (`scope=user`) alone, out
+    /// of the age, the bound and the total: their tools keep them by
+    /// rules of their own (`go`'s build cache trims itself, `pnpm store
+    /// prune`, a consumer's own world store). Automatic upkeep does.
+    pub spare_shared: bool,
+    /// Cache directories never removed for their age or the bound: the
+    /// ones the process that collects has just used.
+    pub keep_caches: Vec<PathBuf>,
 }
 
 /// What a collection did.
@@ -77,8 +85,12 @@ pub struct GcReport {
     /// Tool caches left alone because a task uses them.
     pub busy_caches: Vec<String>,
     /// The checkout each removed checkout-scoped cache recorded, where
-    /// it was removed because that checkout is gone, by cache.
+    /// it was removed because that checkout is gone, by cache; for a
+    /// repository's cache, the repository's git directory.
     pub gone: BTreeMap<String, String>,
+    /// Why each removed cache went: `checkout-gone`, `repository-gone`,
+    /// `pool` (a slot past its pool's size), `age` or `size`.
+    pub reasons: BTreeMap<String, &'static str>,
     /// Work copies removed because their checkout is gone: each one's
     /// directory, the checkout, and its size.
     pub work: Vec<(String, String, u64)>,
@@ -101,8 +113,72 @@ struct Cache {
     bytes: u64,
     last_used: SystemTime,
     /// A checkout-scoped cache whose recorded checkout is gone: that
-    /// checkout's path.
+    /// checkout's path; a repository's cache whose repository is gone:
+    /// its git directory.
     gone: Option<String>,
+    /// A slot of a repository's pool: the pool's lock and the slot's
+    /// prefix.
+    pool: Option<(PathBuf, String)>,
+}
+
+/// How long automatic upkeep waits after one pass before another.
+const MAINTAIN_EVERY: Duration = Duration::from_secs(300);
+
+/// The variable that bounds the store's size for automatic upkeep: a
+/// size (`20GB`, `500MB`), or `off`.
+pub const MAX_SIZE_VAR: &str = "RELMAP_STORE_MAX_SIZE";
+
+/// The bound automatic upkeep holds the store to when [`MAX_SIZE_VAR`]
+/// is unset: 20 GB.
+pub const DEFAULT_MAX_SIZE: u64 = 20_000_000_000;
+
+/// The age automatic upkeep removes what was not used for, as `store
+/// gc` does by default.
+const MAINTAIN_AGE: Duration = Duration::from_secs(30 * 86_400);
+
+/// A size as `store gc --max-size` takes it: a number and B, KB, MB or
+/// GB; a bare number is bytes.
+pub fn parse_size(text: &str) -> Option<u64> {
+    let text = text.trim();
+    let Some(at) = text.find(|c: char| c.is_ascii_alphabetic()) else {
+        return text.parse().ok();
+    };
+    let (number, unit) = text.split_at(at);
+    let factor = match unit {
+        "B" => 1.0,
+        "KB" => 1e3,
+        "MB" => 1e6,
+        "GB" => 1e9,
+        _ => return None,
+    };
+    let value: f64 = number.trim().parse().ok()?;
+    Some((value * factor).round() as u64)
+}
+
+/// The size of a cache directory, as recorded beside it (`.size`) when
+/// it was last measured, and measured again (and recorded, when no task
+/// holds it) when it was used since: only the caches used since the
+/// last pass are walked.
+fn measured(dir: &Path, last_used: SystemTime) -> u64 {
+    let side = crate::pool::beside(dir, ".size");
+    if let Ok(meta) = fs::metadata(&side)
+        && meta.modified().is_ok_and(|at| at > last_used)
+        && let Some(bytes) = fs::read_to_string(&side)
+            .ok()
+            .and_then(|text| text.trim().parse().ok())
+    {
+        return bytes;
+    }
+    let (_, bytes) = sys::tree_size(dir);
+    let free = fs::OpenOptions::new()
+        .write(true)
+        .open(crate::store::cache_lock_path(dir))
+        .ok()
+        .is_none_or(|lock| sys::lock_exclusive(&lock, false).unwrap_or(false));
+    if free {
+        let _ = fs::write(&side, format!("{bytes}\n"));
+    }
+    bytes
 }
 
 impl Store {
@@ -167,8 +243,9 @@ impl Store {
     }
 
     /// Every tool cache under `cache/TOOL/NAME/`, with its size and
-    /// when a task last used it (its lock file's time, else its own).
-    fn caches(&self) -> Vec<Cache> {
+    /// when a task last used it (its lock file's time, else its own);
+    /// with `spare_shared`, those every checkout shares left out.
+    fn caches(&self, spare_shared: bool) -> Vec<Cache> {
         let mut out = Vec::new();
         let base = self.root.join("cache");
         let dirs = |dir: &Path| -> Vec<(PathBuf, String)> {
@@ -188,23 +265,34 @@ impl Store {
         for (tool_dir, tool) in dirs(&base) {
             for (name_dir, name) in dirs(&tool_dir) {
                 for (dir, scope) in dirs(&name_dir) {
-                    let (_, bytes) = sys::tree_size(&dir);
                     let last_used = fs::metadata(crate::store::cache_lock_path(&dir))
                         .or_else(|_| fs::metadata(&dir))
                         .and_then(|meta| meta.modified())
                         .unwrap_or(SystemTime::UNIX_EPOCH);
-                    let gone = scope
-                        .starts_with("co-")
-                        .then(|| {
-                            crate::store::gone_checkout(&crate::store::checkout_marker_path(&dir))
-                        })
-                        .flatten();
+                    let shared = scope == "shared";
+                    if shared && spare_shared {
+                        continue;
+                    }
+                    let bytes = measured(&dir, last_used);
+                    let pool = crate::pool::slot_of(&dir)
+                        .map(|(prefix, _)| (crate::pool::pool_path(&name_dir, &prefix), prefix));
+                    let gone = if pool.is_some() {
+                        crate::pool::read_owner(&dir)
+                            .map(|(repository, _)| repository)
+                            .filter(|repository| crate::pool::repository_gone(repository))
+                            .map(|repository| repository.display().to_string())
+                    } else if scope.starts_with("co-") {
+                        crate::store::gone_checkout(&crate::store::checkout_marker_path(&dir))
+                    } else {
+                        None
+                    };
                     out.push(Cache {
                         dir,
                         name: format!("{tool}/{name}/{scope}"),
                         bytes,
                         last_used,
                         gone,
+                        pool,
                     });
                 }
             }
@@ -295,27 +383,75 @@ impl Store {
                 doomed.insert(entry.key.clone());
             }
         }
-        // Tool caches: by age, then, while what is left still weighs
-        // more than the bound, the least recently used.
-        let caches = self.caches();
+        // Tool caches: those of a checkout or repository that is gone,
+        // the slots past their pool's size and those not used for the
+        // age, then, while what is left still weighs more than the
+        // bound, the least recently used.
+        let caches = self.caches(options.spare_shared);
+        let kept = |cache: &Cache| options.keep_caches.contains(&cache.dir);
+        let size = crate::pool::pool_size(&self.opts.env);
+        let mut reasons: BTreeMap<&Path, &'static str> = BTreeMap::new();
+        let mut pools: BTreeMap<&Path, Vec<&Cache>> = BTreeMap::new();
+        for cache in &caches {
+            if let Some((pool, _)) = &cache.pool {
+                pools.entry(pool.as_path()).or_default().push(cache);
+            }
+            let reason = if cache.gone.is_some() {
+                Some(if cache.pool.is_some() {
+                    "repository-gone"
+                } else {
+                    "checkout-gone"
+                })
+            } else if old(cache.last_used) && !kept(cache) {
+                Some("age")
+            } else {
+                None
+            };
+            if let Some(reason) = reason {
+                reasons.insert(&cache.dir, reason);
+            }
+        }
+        for slots in pools.values_mut() {
+            slots.sort_by_key(|cache| std::cmp::Reverse(cache.last_used));
+            for cache in slots.iter().skip(size) {
+                if !kept(cache) {
+                    reasons.entry(&cache.dir).or_insert("pool");
+                }
+            }
+        }
         let mut left_bytes: u64 = entries
             .iter()
             .filter(|entry| !doomed.contains(&entry.key))
             .map(|entry| entry.bytes)
             .sum::<u64>()
             + caches.iter().map(|cache| cache.bytes).sum::<u64>();
-        let mut doomed_caches: Vec<&Cache> = Vec::new();
         let mut by_age: Vec<&Cache> = caches.iter().collect();
-        by_age.sort_by_key(|cache| cache.last_used);
+        by_age.sort_by_key(|cache| (!reasons.contains_key(cache.dir.as_path()), cache.last_used));
         for cache in by_age {
-            let over = options.max_bytes.is_some_and(|limit| left_bytes > limit);
-            // A cache of a checkout that is gone goes whatever its age.
-            if cache.gone.is_some() || old(cache.last_used) || over {
-                left_bytes = left_bytes.saturating_sub(cache.bytes);
-                doomed_caches.push(cache);
-            }
-        }
-        for cache in doomed_caches {
+            let reason = match reasons.get(cache.dir.as_path()) {
+                Some(reason) => *reason,
+                None if options.max_bytes.is_some_and(|limit| left_bytes > limit)
+                    && !kept(cache) =>
+                {
+                    "size"
+                }
+                None => continue,
+            };
+            // A pool's slot is looked at under the pool's lock, so no
+            // build is lent it while it goes.
+            let pool = match &cache.pool {
+                Some((path, _)) => {
+                    let pool = fs::OpenOptions::new()
+                        .create(true)
+                        .truncate(false)
+                        .write(true)
+                        .open(path)
+                        .map_err(io)?;
+                    sys::lock_exclusive(&pool, true).map_err(io)?;
+                    Some(pool)
+                }
+                None => None,
+            };
             let lock_path = crate::store::cache_lock_path(&cache.dir);
             let lock = fs::OpenOptions::new()
                 .create(true)
@@ -330,13 +466,44 @@ impl Store {
             if !options.dry_run {
                 sys::remove_tree(&cache.dir).map_err(io)?;
                 let _ = fs::remove_file(&lock_path);
-                let _ = fs::remove_file(crate::store::checkout_marker_path(&cache.dir));
-                self.event("gc-cache", &cache.name, "");
+                for suffix in [".checkout", ".owner", ".size"] {
+                    let _ = fs::remove_file(crate::pool::beside(&cache.dir, suffix));
+                }
+                self.event(
+                    "gc-cache",
+                    &cache.name,
+                    &format!("bytes={} reason={reason}", cache.bytes),
+                );
             }
+            drop(pool);
+            left_bytes = left_bytes.saturating_sub(cache.bytes);
             report.bytes += cache.bytes;
             report.caches.push((cache.name.clone(), cache.bytes));
+            report.reasons.insert(cache.name.clone(), reason);
             if let Some(gone) = &cache.gone {
                 report.gone.insert(cache.name.clone(), gone.clone());
+            }
+        }
+        // The pool of a repository that is gone leaves no files behind
+        // once its every slot went: no build can be lent from it again.
+        if !options.dry_run {
+            for (pool, _) in caches.iter().filter_map(|cache| cache.pool.as_ref()) {
+                let Some(base) = pool.parent() else { continue };
+                let prefix = pool.file_stem().unwrap_or_default().to_string_lossy();
+                let record = crate::pool::record_path(base, &prefix);
+                let gone = crate::pool::read_pool(&record)
+                    .is_some_and(|(repository, _)| crate::pool::repository_gone(&repository));
+                let any = fs::read_dir(base)
+                    .into_iter()
+                    .flatten()
+                    .flatten()
+                    .any(|entry| {
+                        crate::pool::slot_of(&entry.path()).is_some_and(|(of, _)| of == prefix)
+                    });
+                if gone && !any {
+                    let _ = fs::remove_file(crate::pool::record_path(base, &prefix));
+                    let _ = fs::remove_file(pool);
+                }
             }
         }
         collect_answers(&self.root.join("exec"), options.dry_run, &mut report);
@@ -426,6 +593,128 @@ impl Store {
         }
         Ok(report)
     }
+}
+
+impl Store {
+    /// The bound automatic upkeep holds the store to: [`MAX_SIZE_VAR`]
+    /// when set (`off` for none), else [`DEFAULT_MAX_SIZE`].
+    pub fn max_size(&self) -> Option<u64> {
+        match self.opts.env.get(MAX_SIZE_VAR).map(|value| value.trim()) {
+            Some("off") => None,
+            Some(value) if !value.is_empty() => parse_size(value).or(Some(DEFAULT_MAX_SIZE)),
+            _ => Some(DEFAULT_MAX_SIZE),
+        }
+    }
+
+    /// Automatic upkeep, after a run or before a tool that uses the
+    /// store's caches: what `store gc` collects by default (the caches,
+    /// work copies and answer files of checkouts and repositories that
+    /// are gone, slots past their pool's size, what was not used for 30
+    /// days, all but the newest three entries per tool built from a
+    /// repository's files), then the least recently used until the
+    /// store weighs at most [`Self::max_size`]. Never `held` (the caches
+    /// the caller has just used), an entry the local lock records, or
+    /// anything a task holds; never the caches every checkout shares,
+    /// which their tools keep. At most once per five minutes per store,
+    /// and by one process at a time: `None` when it did not run. Each
+    /// removal goes to the store's event log.
+    pub fn maintain(&self, held: &[PathBuf]) -> Option<GcReport> {
+        let stamp = self.root.join("maintained");
+        let now = SystemTime::now();
+        if fs::metadata(&stamp)
+            .and_then(|meta| meta.modified())
+            .is_ok_and(|at| now.duration_since(at).is_ok_and(|age| age < MAINTAIN_EVERY))
+        {
+            return None;
+        }
+        fs::create_dir_all(&self.root).ok()?;
+        let lock = fs::OpenOptions::new()
+            .create(true)
+            .truncate(false)
+            .write(true)
+            .open(self.root.join("maintain.lock"))
+            .ok()?;
+        if !sys::lock_exclusive(&lock, false).unwrap_or(false) {
+            return None;
+        }
+        fs::write(&stamp, "").ok()?;
+        let keep = self
+            .lock
+            .lock()
+            .map(|state| {
+                state
+                    .file
+                    .entries()
+                    .filter_map(|entry| entry.provenance.strip_prefix("store:").map(str::to_owned))
+                    .collect()
+            })
+            .unwrap_or_default();
+        let report = self
+            .gc(&GcOptions {
+                older_than: Some(MAINTAIN_AGE),
+                keep_input_keyed: Some(3),
+                max_bytes: self.max_size(),
+                keep,
+                work_copies: work_copies_dir(&self.opts.env),
+                dry_run: false,
+                spare_shared: true,
+                keep_caches: held.to_vec(),
+            })
+            .ok()?;
+        trim_log(&self.root.join("log").join("events.log"));
+        if report.bytes > 0 || !report.busy_caches.is_empty() {
+            self.event(
+                "maintain",
+                "store",
+                &format!(
+                    "bytes={} entries={} caches={} busy-caches={} work-copies={} exec={} max-size={}",
+                    report.bytes,
+                    report.removed.len(),
+                    report.caches.len(),
+                    report.busy_caches.len(),
+                    report.work.len(),
+                    report.answers.len(),
+                    self.max_size().map_or("off".to_owned(), |bytes| bytes.to_string())
+                ),
+            );
+        }
+        Some(report)
+    }
+}
+
+/// The size past which upkeep trims the store's event log.
+const LOG_KEPT: u64 = 1_000_000;
+
+/// Keeps the event log at `path` to its last half of [`LOG_KEPT`] once
+/// it weighs more, from a line's start.
+fn trim_log(path: &Path) {
+    if fs::metadata(path).is_ok_and(|meta| meta.len() <= LOG_KEPT) {
+        return;
+    }
+    let Ok(text) = fs::read(path) else {
+        return;
+    };
+    let from = text.len().saturating_sub((LOG_KEPT / 2) as usize);
+    let start = text[from..]
+        .iter()
+        .position(|byte| *byte == b'\n')
+        .map_or(text.len(), |at| from + at + 1);
+    let mut temporary = path.as_os_str().to_owned();
+    temporary.push(format!(".{}", crate::store::writer()));
+    if fs::write(&temporary, &text[start..]).is_ok() {
+        let _ = fs::rename(&temporary, path);
+    }
+}
+
+/// Where work copies are kept: `$XDG_CACHE_HOME/relmap/work`, else
+/// `~/.cache/relmap/work`, as the runs that make them put them.
+pub fn work_copies_dir(env: &BTreeMap<String, String>) -> Option<PathBuf> {
+    let set = |name: &str| env.get(name).filter(|value| !value.is_empty());
+    let base = set("XDG_CACHE_HOME")
+        .map(PathBuf::from)
+        .filter(|dir| dir.is_absolute())
+        .or_else(|| set("HOME").map(|home| PathBuf::from(home).join(".cache")))?;
+    Some(base.join("relmap").join("work"))
 }
 
 /// Removes the `relmap tools exec` answer files (`co-KEY-LOOKUP.json`, each

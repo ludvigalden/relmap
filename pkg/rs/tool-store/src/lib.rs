@@ -10,6 +10,7 @@ mod lock;
 mod maint;
 mod pin;
 mod platform;
+mod pool;
 mod proc;
 mod recipe;
 mod serve;
@@ -25,15 +26,19 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 pub use decl::{
-    Bin, CacheDecl, CacheScope, DigestFormat, DigestFrom, Fetch, Hint, Licence, Mirror, PinSelect,
-    PinSource, PinnedBytes, PinnedDigest, Provide, Recipe, Require, Resolve, ResolveMethod, Run,
-    Signature, SignatureKind, Step, ToolDecl, Unpack, UnpackKind, ValueWhere, VersionMethod,
-    VersionProbe, VersionSource,
+    Bin, CacheDecl, CacheHandover, CacheScope, DigestFormat, DigestFrom, Fetch, Hint, Licence,
+    Mirror, PinSelect, PinSource, PinnedBytes, PinnedDigest, Provide, Recipe, Require, Resolve,
+    ResolveMethod, Run, Signature, SignatureKind, Step, ToolDecl, Unpack, UnpackKind, ValueWhere,
+    VersionMethod, VersionProbe, VersionSource,
 };
 pub use hash::unmatched_inputs;
 pub use lock::{FetchRecord, LockEntry, LockFile, Origin};
-pub use maint::{Entry, GcOptions, GcReport, WORK_CHECKOUT_MARKER};
+pub use maint::{
+    DEFAULT_MAX_SIZE, Entry, GcOptions, GcReport, MAX_SIZE_VAR, WORK_CHECKOUT_MARKER, parse_size,
+    work_copies_dir,
+};
 pub use platform::{Arch, Distro, Libc, Os, Platform};
+pub use pool::{Lent, SLOTS_VAR, lend_again, pool_size, repository_of};
 pub use proc::prepare_children;
 pub use recipe::Verified;
 pub use serve::{Chosen, Library, Served};
