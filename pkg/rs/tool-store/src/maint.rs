@@ -158,7 +158,8 @@ pub fn parse_size(text: &str) -> Option<u64> {
     Some((value * factor).round() as u64)
 }
 
-/// The size of a cache directory, as recorded beside it (`.size`) when
+/// The size of a cache directory, as recorded beside it (`.size`,
+/// `bytes=N`) when
 /// it was last measured, and measured again (and recorded, when no task
 /// holds it) when it was used since: only the caches used since the
 /// last pass are walked.
@@ -168,7 +169,7 @@ fn measured(dir: &Path, last_used: SystemTime) -> u64 {
         && meta.modified().is_ok_and(|at| at > last_used)
         && let Some(bytes) = fs::read_to_string(&side)
             .ok()
-            .and_then(|text| text.trim().parse().ok())
+            .and_then(|text| text.trim().strip_prefix("bytes=")?.parse().ok())
     {
         return bytes;
     }
@@ -179,7 +180,9 @@ fn measured(dir: &Path, last_used: SystemTime) -> u64 {
         .ok()
         .is_none_or(|lock| sys::lock_exclusive(&lock, false).unwrap_or(false));
     if free {
-        let _ = fs::write(&side, format!("{bytes}\n"));
+        // `bytes=`: a record of an earlier relmap, which counted each
+        // link of a file, reads as none and is measured again.
+        let _ = fs::write(&side, format!("bytes={bytes}\n"));
     }
     bytes
 }
