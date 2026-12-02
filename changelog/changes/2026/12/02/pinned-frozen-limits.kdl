@@ -1,0 +1,17 @@
+change pinned-frozen-limits {
+    summary "Judge pinned texts by the limits their files froze"
+    category fixed
+    impact public
+    touches "@repo" "context" "pkg/rs/changelog-model" "pkg/rs/release-model" \
+            "tools/relmap"
+    commit "70fbeaca4e2d3cf56c6e707bb72b942c14ffa788"
+    detail """
+        vet changelog skipped the text limits for a pinned release, while decide's \
+        publish gate judged it by the configuration, so a release sealed with a \
+        summary past its limit passed one and failed the other (RELMAP-LEN001). Both \
+        now judge a pinned release and the changes it covers by the limits its version \
+        files froze, and a pending one by the configuration's: a release written past \
+        its limits fails both, and a limit lowered after a release was pinned fails \
+        neither.
+        """
+}

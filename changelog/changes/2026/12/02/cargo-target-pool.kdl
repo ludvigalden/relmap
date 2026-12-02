@@ -1,0 +1,15 @@
+change cargo-target-pool {
+    summary "Build cargo targets in the repository's pool"
+    category changed
+    impact public
+    touches "context" "input:library"
+    commit "2e0d454dea097896ff2454d692b067a104710321"
+    detail """
+        rust.cargo's target is now scope=repository handover=cargo: the worktrees of \
+        one repository borrow a pool of build directories instead of one per checkout \
+        path, so a new worktree starts from the dependencies another built (relmap's \
+        test build 58 s to 43 s, Stadga's scenario engine 61 s to 47 s on four \
+        processors) and a removed worktree leaves no build directory behind. A slot \
+        handed to another checkout rebuilds that checkout's own units.
+        """
+}
