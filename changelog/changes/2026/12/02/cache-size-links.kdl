@@ -1,0 +1,15 @@
+change cache-size-links {
+    summary "Count a linked file once in a cache's size"
+    category fixed
+    impact public
+    touches "@repo" "context" "pkg/rs/tool-store"
+    commit "622e9e237a74764fb3dbe26763be6602ad61d4e4"
+    detail """
+        A cache's size counted every link of a file, and cargo links each artifact it \
+        hands out to the copy it built, so the store's cargo build directories weighed \
+        about 6 per cent more than they take (1.0 GB over 15.5 GB on one host) and \
+        upkeep evicted caches of checkouts in use for size while the store was within \
+        its bound. A file now counts once, and a size recorded by an earlier relmap is \
+        measured again.
+        """
+}
