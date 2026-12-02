@@ -29,6 +29,10 @@ use crate::tree::{self, Backup};
 /// A tool as provisioning left it: ready, or the skip it causes.
 pub(crate) type ToolState = Result<Arc<Resolved>, (SkipReason, String)>;
 
+/// A tool as tasks use it: its name, and the options it is resolved for
+/// ([`Store::options_with`]).
+pub(crate) type ToolKey = (Ref, BTreeMap<String, String>);
+
 /// What every task of a run shares.
 pub(crate) struct Cx<'a> {
     pub decls: &'a Decls,
@@ -42,7 +46,7 @@ pub(crate) struct Cx<'a> {
     /// Every spelling of the root a tool may print.
     pub roots: Vec<String>,
     pub scratch: &'a Scratch,
-    pub tools: BTreeMap<Ref, ToolState>,
+    pub tools: BTreeMap<ToolKey, ToolState>,
     /// Values captured from prerequisite output, by action and key.
     pub captures: Mutex<BTreeMap<(Ref, String), String>>,
     /// Remarks for the report.
@@ -57,6 +61,13 @@ pub(crate) struct Cx<'a> {
 }
 
 impl Cx<'_> {
+    /// The tool `name` as `task` uses it: resolved for the options its
+    /// action fixes, over the request's.
+    pub(crate) fn tool(&self, task: &Task, name: &Ref) -> Option<&ToolState> {
+        self.tools
+            .get(&(name.clone(), self.store.options_with(&task.options)))
+    }
+
     /// The run's threshold: the request's, else the map's.
     pub(crate) fn fail_on(&self) -> Option<run_model::model::Severity> {
         self.options.fail_on.or(self.decls.fail_on)
@@ -257,7 +268,7 @@ fn launch(
     stem: &str,
 ) -> Result<Launched, Box<TaskResult>> {
     let fill = |late: &Late| -> Option<String> {
-        let tool = |name: &Ref| cx.tools.get(name).and_then(|state| state.as_ref().ok());
+        let tool = |name: &Ref| cx.tool(task, name).and_then(|state| state.as_ref().ok());
         match late {
             Late::Capture { action, key } => cx
                 .captures
@@ -341,7 +352,12 @@ fn launch(
     let key = cache_key(task, root, &cx.repo);
     let tools = cx
         .store
-        .task_env_keyed(&names, Some(&dirs.root), key.as_deref())
+        .task_env_with(
+            &names,
+            Some(&dirs.root),
+            key.as_deref(),
+            &cx.store.options_with(&task.options),
+        )
         .map_err(|unresolved| {
             let (reason, evidence) = tool_skip(&unresolved);
             TaskResult::skipped(reason, &evidence)
@@ -408,7 +424,11 @@ fn launch(
     let own = task
         .tool
         .as_deref()
-        .and_then(|tool| cx.store.resolve(tool).ok())
+        .and_then(|tool| {
+            cx.store
+                .resolve_with(tool, &cx.store.options_with(&task.options))
+                .ok()
+        })
         .and_then(|resolved| {
             resolved
                 .bins
@@ -550,7 +570,7 @@ fn adapters(
             provided.extend(&tool.needs);
         }
         for name in provided {
-            let Some(Ok(resolved)) = cx.tools.get(name) else {
+            let Some(Ok(resolved)) = cx.tool(task, name) else {
                 continue;
             };
             if let Some(exe) = resolved.exe() {
@@ -1367,7 +1387,7 @@ pub(crate) fn execute(
         }
     };
     for name in tool_names(cx.decls, task) {
-        if let Some(Err((reason, evidence))) = cx.tools.get(&name) {
+        if let Some(Err((reason, evidence))) = cx.tool(task, &name) {
             return done(
                 record,
                 Ran::refused(TaskResult::skipped(reason.clone(), evidence)),
@@ -1376,7 +1396,7 @@ pub(crate) fn execute(
         }
     }
     if let Some(tool) = &task.tool
-        && let Some(Ok(resolved)) = cx.tools.get(tool)
+        && let Some(Ok(resolved)) = cx.tool(task, tool)
     {
         record.provenance.binary = Some(resolved.provenance.to_string());
         record.provenance.version = resolved.version.clone();

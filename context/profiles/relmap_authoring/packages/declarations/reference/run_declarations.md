@@ -306,16 +306,19 @@ digest source's URL, `name` and `path` also take `{url}` and `{file}`
 whatever it holds (`path="{version}.{arch}-linux.shasum"`).
 
 A `run` step may also name `{option.NAME}`, an option an action of the
-tool takes with a value (`RELMAP-RUN003` otherwise). The step runs
-only where the request gives that option, and its value keys the
-entry: `run "rustup" "target" "add" "--toolchain" "{version}"
+tool takes with a value or fixes (`RELMAP-RUN003` otherwise). The step
+runs only where that option is given, and its value keys the entry:
+`run "rustup" "target" "add" "--toolchain" "{version}"
 "{option.target}"` adds a target's standard library to a toolchain
 for `--option target=TRIPLE`, in an entry of its own, while the entry
 of a request without the option is the same as before. Where the
 request gives such an option, the tool comes from that recipe alone
 (no `host` or `env` provider stands in, as nothing says what they
 hold), for every task of the run, and the local lock neither records
-that entry nor, `--frozen`, refuses it.
+that entry nor, `--frozen`, refuses it. An option an action fixes
+(`option NAME fixed=VALUE`, Options, below) does the same for that
+action's tasks alone: they have the tool from the entry of that value,
+and every other task of the run has it as the request does.
 
 A `when` condition joins with `and` any of `version OP V`, `os
 linux|macos`, `arch x64|arm64`, `libc gnu|musl`, `distro VALUE` (the
@@ -755,7 +758,7 @@ The header: `kind=` is one of `format`, `lint`, `typecheck`, `test`,
 | `outputs "PATTERN"…`                                          | (generate) the committed files the action owns, from the root; `{var.NAME}` and `{unit.path}` (the unit or workspace the task runs for) expand in them; `./PATTERN` is read from each task's group directory                                                                                                                                                                                                                                                                                                                                                                               |
 | `label NAME…`                                                 | the action runs only when a label is asked for, or when it is named                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | `platform linux                                               | macos…`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    | the platforms its tasks run on (default: every one). On a host of another, its tasks are not started and are the prominent skip `other-platform`; its tool is not resolved there. `--platform NAME` runs only the actions bound to `NAME` (usage profile, `verbs.md`) |
-| `option NAME [value=#true] about="TEXT"`                      | an option of the request the action takes: `relmap … --option NAME` for a switch, `--option NAME=VALUE` with `value=#true`; `relmap test --filter EXPR` gives the option `filter` (Options, below)                                                                                                                                                                                                                                                                                                                                                                                         |
+| `option NAME [value=#true\|fixed="VALUE"] about="TEXT"`       | an option of the request the action takes: `relmap … --option NAME` for a switch, `--option NAME=VALUE` with `value=#true`; `relmap test --filter EXPR` gives the option `filter`; with `fixed="VALUE"` the action gives its own tasks that value instead, and takes no option of the request of that name (Options, below)                                                                                                                                                                                                                                                                |
 | `scoped #true`                                                | its tasks run only on a request that names its paths (Options, below)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | `args NAME "ARG"… when=COND` / `unless=COND`                  | arguments expanded as `{NAME}` where the condition holds, as nothing where it does not                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | `check`, `fix`, `run`                                         | the forms (below)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
@@ -868,13 +871,13 @@ library gives each tool that is not a checker such an action, named
 
 ### Placeholders
 
-| Place                                              | Expands                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
-| -------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| a form's arguments                                 | `{members}`; `{files}` (on files), `{dirs}` (on dirs); `{request}`, the request's paths under the task's group, one argument each, from the task's directory (none for a whole-repository request); each `args` group by its name; and everything a value expands                                                                                                                                                                                                                                      |
-| `member`                                           | `{path}` `{dir}` `{schema}` (on files), `{dir}` (on dirs), `{unit.id}` `{unit.root}` `{unit.path}` (on units), `{workspace.root}` `{workspace.path}` (on workspaces), `{commit.sha}` `{commit.message-file}` (on commits); and everything a value expands                                                                                                                                                                                                                                              |
-| a value: `env`, `exclusive`, `require`, `args`     | `{scratch}` `{repo}` `{relmap}` `{group.root}` `{group.id}` `{base}` `{slots}`; `{option.NAME}` for an option the action takes with a value (under a condition that it is given: `when="option NAME"`); `{config}` where the action has a `config` or `config-key` node; `{claim.FORM}` where it declares a claim of that form (each file the claim read, one argument each); `{var.NAME}`; `{tool.NAME}`; `{fact.NAME}`; `{capture.ACTION.KEY}`; on units and workspaces also the member's own values |
-| `parse … path=`                                    | `{path}` `{name}` `{dir}` `{group.root}` `{group.id}`                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
-| a deploy action's forms, `env`, `exclusive`, `cwd` | beside a value's: `{deploy.id}` `{deploy.env}` `{deploy.deployment}` `{deploy.line}` `{deploy.channel}` `{deploy.version}` `{deploy.build}` `{deploy.build-commit}` `{deploy.tag}` `{deploy.image}` `{deploy.previous-version}` `{deploy.setting.NAME}` `{deploy.file.NAME}` `{deploy.input}` `{deploy.vars}` `{deploy.plan}` (`reference/deployments.md`)                                                                                                                                             |
+| Place                                              | Expands                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| -------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| a form's arguments                                 | `{members}`; `{files}` (on files), `{dirs}` (on dirs); `{request}`, the request's paths under the task's group, one argument each, from the task's directory (none for a whole-repository request); each `args` group by its name; and everything a value expands                                                                                                                                                                                                                                               |
+| `member`                                           | `{path}` `{dir}` `{schema}` (on files), `{dir}` (on dirs), `{unit.id}` `{unit.root}` `{unit.path}` (on units), `{workspace.root}` `{workspace.path}` (on workspaces), `{commit.sha}` `{commit.message-file}` (on commits); and everything a value expands                                                                                                                                                                                                                                                       |
+| a value: `env`, `exclusive`, `require`, `args`     | `{scratch}` `{repo}` `{relmap}` `{group.root}` `{group.id}` `{base}` `{slots}`; `{option.NAME}` for an option the action takes with a value (under a condition that it is given: `when="option NAME"`) or fixes; `{config}` where the action has a `config` or `config-key` node; `{claim.FORM}` where it declares a claim of that form (each file the claim read, one argument each); `{var.NAME}`; `{tool.NAME}`; `{fact.NAME}`; `{capture.ACTION.KEY}`; on units and workspaces also the member's own values |
+| `parse … path=`                                    | `{path}` `{name}` `{dir}` `{group.root}` `{group.id}`                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| a deploy action's forms, `env`, `exclusive`, `cwd` | beside a value's: `{deploy.id}` `{deploy.env}` `{deploy.deployment}` `{deploy.line}` `{deploy.channel}` `{deploy.version}` `{deploy.build}` `{deploy.build-commit}` `{deploy.tag}` `{deploy.image}` `{deploy.previous-version}` `{deploy.setting.NAME}` `{deploy.file.NAME}` `{deploy.input}` `{deploy.vars}` `{deploy.plan}` (`reference/deployments.md`)                                                                                                                                                      |
 
 `{slots}` is the number of the run's process slots the task holds: its
 `slots`, within `--max-tools`, the weight it runs under. A tool that
@@ -949,9 +952,33 @@ request names, reaches them. A `configure` of a tool writes no
 conditional `env` (`RELMAP-RUN008`): a tool's environment holds for
 each of its tasks.
 
+An action can also fix an option for its own tasks, `option NAME
+fixed="VALUE"`: they are given that value on every run, as if each
+request gave it, and no request is needed to have it. Such an option
+carries a value (`{option.NAME}`, `when="option NAME"` holds), its
+tool is had as that value asks (a recipe step that names
+`{option.NAME}` runs for that action's tasks alone, in an entry of its
+own), and it is no option of the request: a request's `--option NAME`
+neither changes it nor counts the action as one that takes it, and
+reaches only the actions that take it. A fixed value wins. A fixed
+option carries its value, so `value=#true` beside `fixed` is refused
+(`RELMAP-RUN026`).
+
+```kdl
+action wasi kind=build tool=rust.cargo {
+    on repo
+    option target fixed="wasm32-wasip1" about="The target the build is for"
+    run "cargo" "build" "--target" "{option.target}" "-p" "app"
+}
+```
+
+Any run that plans it, without `--option`, builds for that target, the
+cargo recipe adding the target's standard library, while rust.check in
+the same run type-checks for the host.
+
 An option changes what an action proves, so it bounds what the action
 stands in for. An action given an option that the action subsuming it
-does not take is not subsumed (rust.check for another target stays
+is not given alike is not subsumed (rust.check for another target stays
 beside rust.clippy, which lints for the host). A gating task blocks,
 and orders before it, only a task that was given every option it was,
 with the same value: a check for another target withholds no lint or

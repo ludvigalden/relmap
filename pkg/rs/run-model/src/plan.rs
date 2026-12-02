@@ -2173,12 +2173,16 @@ pub fn plan(decls: &Decls, index: &dyn Index, req: &PlanRequest) -> Plan {
         .collect();
     for (by, group, members, form) in &covering {
         for target in &cx.action(by).subsumes {
-            // An action given an option the one that subsumes it does
-            // not take does something else than that one reports (a
+            // An action given an option the one that subsumes it is not
+            // given alike does something else than that one reports (a
             // check for another target than the host's): it stays.
-            if req.options.keys().any(|option| {
-                cx.action(target).option(option).is_some() && cx.action(by).option(option).is_none()
-            }) {
+            let given = cx.action(by).given_options(&req.options);
+            if cx
+                .action(target)
+                .given_options(&req.options)
+                .iter()
+                .any(|(option, value)| given.get(option) != Some(value))
+            {
                 continue;
             }
             // A write form replaces a write form; it reports nothing, so
@@ -3073,14 +3077,14 @@ fn task_lookup(
         });
     }
     if let Some(option) = name.strip_prefix("option.") {
-        // The value the request gives an option the action takes; a
-        // switch, or an option not given, expands to nothing it can
-        // stand for.
-        let taken = decls
+        // The value the action is given for an option: its fixed one,
+        // else the request's; a switch, or an option not given,
+        // expands to nothing it can stand for.
+        return match decls
             .action(&task.action)
-            .is_some_and(|action| action.option(option).is_some());
-        return match req.options.get(option) {
-            Some(Some(given)) if taken => value(given.clone()),
+            .and_then(|action| action.given_options(&req.options).remove(option))
+        {
+            Some(Some(given)) => value(given),
             _ => Lookup::Unknown,
         };
     }
@@ -3285,7 +3289,9 @@ fn holds(world: World<'_>, task: &Task, cond: &Cond) -> Result<bool, ExpandError
             true
         }
         Cond::Claim(form) => task.claims.get(form).is_some_and(|found| !found.is_empty()),
-        Cond::Option(name) => req.options.contains_key(name),
+        Cond::Option(name) => decls
+            .action(&task.action)
+            .is_some_and(|action| action.given_options(&req.options).contains_key(name)),
         Cond::Value(test) => Reader::new(index).value_holds(
             decls.action(&task.action),
             test,
@@ -3727,11 +3733,10 @@ fn expand_task(decls: &Decls, index: &dyn Index, req: &PlanRequest, task: &mut T
         None if told => req.max_tools.max(1),
         None => 1,
     };
-    task.options = req
-        .options
-        .iter()
-        .filter(|(name, _)| action.option(name).is_some())
-        .filter_map(|(name, given)| Some((name.clone(), given.clone()?)))
+    task.options = action
+        .given_options(&req.options)
+        .into_iter()
+        .filter_map(|(name, given)| Some((name, given?)))
         .collect();
     task.argv = argv;
     task.probe_argv = probe_argv;

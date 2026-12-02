@@ -669,10 +669,14 @@ pub(crate) fn run_options(run: &Run) -> Vec<String> {
 }
 
 impl Store {
-    /// The options of the request that a recipe of the tool runs a step
-    /// for: where there is one, the tool comes from that recipe alone,
-    /// as an entry the lock does not record.
-    pub(crate) fn recipe_options(&self, decl: &ToolDecl) -> Vec<String> {
+    /// The options given (`options`) that a recipe of the tool runs a
+    /// step for: where there is one, the tool comes from that recipe
+    /// alone, as an entry the lock does not record.
+    pub(crate) fn recipe_options(
+        &self,
+        decl: &ToolDecl,
+        options: &BTreeMap<String, String>,
+    ) -> Vec<String> {
         let mut names: Vec<String> = decl
             .provides
             .iter()
@@ -686,10 +690,7 @@ impl Store {
                 _ => None,
             })
             .filter(|named| {
-                !named.is_empty()
-                    && named
-                        .iter()
-                        .all(|name| self.opts.options.contains_key(name))
+                !named.is_empty() && named.iter().all(|name| options.contains_key(name))
             })
             .flatten()
             .collect();
@@ -756,6 +757,7 @@ impl Store {
         recipe: &Recipe,
         pin: Option<&Pin>,
         known: &[(String, String)],
+        options: &BTreeMap<String, String>,
     ) -> Result<Plan, Fail> {
         let declaration = |cause: String| Fail::hard(Failure::Declaration, cause);
         if let Some(refused) = &recipe.refused {
@@ -1139,18 +1141,18 @@ impl Store {
                     if run.argv.is_empty() {
                         return Err(declaration("a run step has no command".to_owned()));
                     }
-                    // A step that names an option the request does not
-                    // give is not run, and keys nothing; one it gives is
-                    // bound here, so its value keys the entry.
+                    // A step that names an option not given is not run,
+                    // and keys nothing; one given is bound here, so its
+                    // value keys the entry.
                     if run_options(run)
                         .iter()
-                        .any(|name| !self.opts.options.contains_key(name))
+                        .any(|name| !options.contains_key(name))
                     {
                         continue;
                     }
                     let given = |name: &str| {
                         name.strip_prefix("option.")
-                            .and_then(|option| self.opts.options.get(option).cloned())
+                            .and_then(|option| options.get(option).cloned())
                     };
                     let late = |text: &str| bind(text, recipe_spelling, &given, true);
                     let argv = run
@@ -1251,7 +1253,7 @@ impl Store {
         let mut requires = Vec::new();
         let mut required_versions = Vec::new();
         for name in &wanted {
-            let resolved = self.resolve(name).map_err(|error| {
+            let resolved = self.resolve_with(name, options).map_err(|error| {
                 Fail::soft(error.kind, format!("requires {name}: {}", error.cause))
                     .detail(error.detail)
             })?;
@@ -1505,7 +1507,8 @@ impl Store {
                     raw: raw.clone(),
                     ..Pin::new(version.clone(), "installed")
                 };
-                let Ok(mut plan) = self.plan(decl, recipe, Some(&pin), &[]) else {
+                let Ok(mut plan) = self.plan(decl, recipe, Some(&pin), &[], &self.opts.options)
+                else {
                     continue;
                 };
                 let mut keys = vec![(plan.key.clone(), plan.content && !plan.pending)];
@@ -1706,7 +1709,7 @@ impl Store {
         recipe: &Recipe,
         pin: &Pin,
     ) -> Result<Option<String>, Fail> {
-        let plan = self.plan(decl, recipe, Some(pin), &[])?;
+        let plan = self.plan(decl, recipe, Some(pin), &[], &self.opts.options)?;
         Ok(plan.steps.iter().find_map(|step| match step {
             NStep::Fetch { url, .. } => Some(url.clone()),
             _ => None,
@@ -1721,7 +1724,7 @@ impl Store {
         recipe: &Recipe,
         pin: &Pin,
     ) -> Result<(String, bool), Fail> {
-        let plan = self.plan(decl, recipe, Some(pin), &[])?;
+        let plan = self.plan(decl, recipe, Some(pin), &[], &self.opts.options)?;
         let (prefix, marker) = self.entry_paths(&decl.name, &plan);
         let complete = prefix.is_dir() && Meta::read(&marker).is_some();
         Ok((plan.key, complete))
@@ -1753,6 +1756,7 @@ impl Store {
         decl: &ToolDecl,
         recipe: &Recipe,
         pin: Option<&Pin>,
+        options: &BTreeMap<String, String>,
     ) -> Result<Draft, Fail> {
         let tool = decl.name.as_str();
         if let Some(licence) = &decl.licence
@@ -1784,7 +1788,7 @@ impl Store {
             })
             .map(|entry| entry.resolved)
             .unwrap_or_default();
-        let mut plan = self.plan(decl, recipe, pin, &known)?;
+        let mut plan = self.plan(decl, recipe, pin, &known, options)?;
         let (mut prefix, mut marker) = self.entry_paths(tool, &plan);
         let mut notes = plan.notes.clone();
         // An entry installed before map entries were keyed by what they
@@ -1908,7 +1912,7 @@ impl Store {
         let locked = self.locked(tool);
         // An entry an option asked for is no lock's; a served request
         // held its lock to the request before it got here.
-        if self.opts.frozen && !plan.served && self.recipe_options(decl).is_empty() {
+        if self.opts.frozen && !plan.served && self.recipe_options(decl, options).is_empty() {
             // The lock records the pin as written: a moving pin or a
             // range, not what it resolved to.
             let pin_value = pin.map(|pin| pin.requested.as_deref().unwrap_or(&pin.value));

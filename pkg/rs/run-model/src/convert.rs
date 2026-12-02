@@ -981,7 +981,8 @@ fn action(effective: &EffectiveAction, state: State, site: &str) -> Action {
                     .as_ref()
                     .map(|about| about.as_str().to_owned())
                     .unwrap_or_default(),
-                value: option.value,
+                value: option.value || option.fixed.is_some(),
+                fixed: option.fixed.clone(),
             })
             .collect(),
         scoped: declared.scoped.unwrap_or(false),

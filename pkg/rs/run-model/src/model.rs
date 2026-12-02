@@ -508,14 +508,18 @@ pub struct EnvSet {
 }
 
 /// `option NAME [value=#true] about=TEXT`: an option of the request an
-/// action takes.
+/// action takes; `option NAME fixed=VALUE`, one the action gives its
+/// own tasks.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct OptionDecl {
     pub name: String,
     pub about: String,
     /// The option carries a value (`--option NAME=VALUE`); else it is a
-    /// switch (`--option NAME`).
+    /// switch (`--option NAME`). A fixed option carries one.
     pub value: bool,
+    /// The value the action gives the option itself: no option of the
+    /// request, which neither changes it nor is taken by the action.
+    pub fixed: Option<String>,
 }
 
 /// What an outcome rule classifies a run as.
@@ -915,9 +919,30 @@ impl Action {
         namespace(&self.name)
     }
 
-    /// The option of this name the action takes.
+    /// The option of the request of this name the action takes: a
+    /// fixed option of the name is none.
     pub fn option(&self, name: &str) -> Option<&OptionDecl> {
-        self.options.iter().find(|option| option.name == name)
+        self.options
+            .iter()
+            .find(|option| option.name == name && option.fixed.is_none())
+    }
+
+    /// The options the action's tasks are given, by name: those of the
+    /// request it takes, and its fixed ones, each of which wins over
+    /// the request's option of its name.
+    pub fn given_options(
+        &self,
+        request: &BTreeMap<String, Option<String>>,
+    ) -> BTreeMap<String, Option<String>> {
+        self.options
+            .iter()
+            .filter_map(|option| match &option.fixed {
+                Some(fixed) => Some((option.name.clone(), Some(fixed.clone()))),
+                None => request
+                    .get(&option.name)
+                    .map(|given| (option.name.clone(), given.clone())),
+            })
+            .collect()
     }
 
     pub fn form(&self, name: FormName) -> Option<&Form> {

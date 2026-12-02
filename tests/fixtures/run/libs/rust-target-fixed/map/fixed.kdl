@@ -1,0 +1,20 @@
+// The repository's own actions for a second target, which fix the
+// option target for their tasks: a build, and a type-check beside
+// rust.check's.
+repo sample {
+    action wasi kind=build tool=rust.cargo {
+        about "Builds the clean crate for WASI"
+        on repo
+        option target fixed="wasm32-wasip1" about="The target the build is for"
+        run "cargo" "build" "--locked" "--target" "{option.target}" "-p" "good"
+    }
+    action wasi-check kind=typecheck tool=rust.cargo {
+        about "Type-checks the clean crate for WASI"
+        on repo
+        option target fixed="wasm32-wasip1" about="The target the check is for"
+        check "cargo" "check" "--locked" "--message-format=json" "--target" \
+                "{option.target}" "-p" "good" {
+            parse rust.diagnostics
+        }
+    }
+}

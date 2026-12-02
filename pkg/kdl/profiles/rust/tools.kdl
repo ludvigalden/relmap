@@ -75,12 +75,13 @@ profile rust layer=ecosystem {
                 env CARGO_HOME "{prefix}/cargo"
                 env RUSTUP_AUTO_INSTALL "1"
             }
-            // A request that names a target (rust.check's option target)
-            // adds that target's standard library: the step runs only
-            // then, and its triple keys the entry, so the toolchain of
-            // each set of targets is an entry of its own and the plain
-            // one is the same as before. Such a request takes cargo from
-            // this recipe alone, never from the host.
+            // A request that names a target (rust.check's option target),
+            // or an action that fixes one for its tasks (option target
+            // fixed=TRIPLE), adds that target's standard library: the
+            // step runs only then, and its triple keys the entry, so the
+            // toolchain of each set of targets is an entry of its own and
+            // the plain one is the same as before. Such a task takes
+            // cargo from this recipe alone, never from the host.
             run "rustup" "target" "add" "--toolchain" "{version}" "{option.target}" {
                 env RUSTUP_HOME "{prefix}/rustup"
                 env CARGO_HOME "{prefix}/cargo"

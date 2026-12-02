@@ -152,7 +152,8 @@ is laid over it: `state` is `on`, `disabled` (the map disables it) or
 `opt-in` (declared `default=off` and not enabled), and `configured`
 lists the layer of each configure applied, lowest first; `labels` the
 labels that hold it back until asked for, `options` the options of the
-request it takes (`NAME=VALUE` one that carries a value), and `scoped`
+request it takes (`NAME=VALUE` one that carries a value) and those it
+fixes for its own tasks (`NAME=` the fixed value), and `scoped`
 closes the line of one that runs only on a request naming its paths. A file in an
 area declared `role=fixture` ends its `classify` line with `role
 fixture`; one in an area that the walk left out (ignored, excluded,
@@ -769,6 +770,10 @@ take (`option NAME`, `reference/run_declarations.md` of the authoring
 profile): each puts it in its command line or environment as it says,
 and the actions that do not declare it run as they would without it.
 `relmap list actions` shows the options each action takes. An option
+an action fixes for itself (`option NAME fixed=VALUE`) is no option of
+the request: its tasks have that value on every run, whatever the
+request gives, and the request's option of that name reaches only the
+actions that take it. An option
 no action in effect takes, or none of those the request plans, is
 refused (`RELMAP-REQ036`), as is a value given to a switch or none
 given to an option that carries one (`RELMAP-REQ037`). `--filter

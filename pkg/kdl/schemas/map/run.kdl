@@ -728,13 +728,16 @@ schema map version="0" {
         }
         // `option NAME [value=#true] about=TEXT`: an option of the
         // request the action takes, `relmap test --option NAME[=VALUE]`;
-        // with `value`, it carries one.
+        // with `value`, it carries one. With `fixed=VALUE` it is no
+        // option of the request: the action gives its own tasks that
+        // value, whatever the request gives.
         object OptionDecl {
             field name Name
             field about "optional<Text>"
             field value Bool {
                 fallback #false
             }
+            field fixed "optional<String>"
         }
         // The units a repository-level action speaks for; with deps,
         // also everything those units are built from.
@@ -1896,6 +1899,7 @@ schema map version="0" {
         field name arg=0
         field about property=about
         field value property=value
+        field fixed property=fixed
     }
 
     node needs-tool type=ToolNeed parent=action {

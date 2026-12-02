@@ -73,7 +73,13 @@ pub fn run(session: &Session<'_>, task: &Task, env: &[(String, String)]) -> Form
     };
     let vault = secrets::Vault::new(decls, options, store, &repo, &scratch, limits);
     let mut request = session.request.clone();
-    for (name, state) in &tools {
+    // The request's facts are those of the tools as the request
+    // resolves them.
+    let given = store.options_with(&Default::default());
+    for ((name, options), state) in &tools {
+        if *options != given {
+            continue;
+        }
         if let Ok(resolved) = state {
             request.facts.insert(name.clone(), resolved.facts.clone());
             if let Some(exe) = resolved.exe() {

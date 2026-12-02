@@ -1,6 +1,6 @@
 // Options an action names without declaring them, declared twice, the
-// filter declared as a switch, and a condition on a tool's
-// environment.
+// filter declared as a switch, a fixed option said to carry a value,
+// and a condition on a tool's environment.
 repo tern {
     tool optioned {
         provide host
@@ -16,6 +16,8 @@ repo tern {
         option race about="Builds with the race detector"
         option race about="Declared again"
         option filter about="A switch, where --filter gives a value"
+        // a fixed option carries its value already
+        option level value=#true fixed="2" about="The level, fixed"
         // no option deep to test
         args deep "--deep" when="option deep"
         // race is a switch: it carries no value to expand

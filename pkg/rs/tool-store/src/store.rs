@@ -888,18 +888,53 @@ impl Store {
     /// Resolves a tool: probes, checks the pin, installs if a recipe has
     /// to. The answer is remembered for the life of this handle.
     pub fn resolve(&self, tool: &str) -> Result<Arc<Resolved>, Unresolved> {
+        self.resolve_with(tool, &self.opts.options)
+    }
+
+    /// The options a task's tools are resolved for: the request's, with
+    /// `own` over them (the options its action fixes for its tasks).
+    pub fn options_with(&self, own: &BTreeMap<String, String>) -> BTreeMap<String, String> {
+        let mut given = self.opts.options.clone();
+        given.extend(
+            own.iter()
+                .map(|(name, value)| (name.clone(), value.clone())),
+        );
+        given
+    }
+
+    /// Resolves a tool as [`Store::resolve`] does, for `options` in
+    /// place of the request's: the options one action fixes for its own
+    /// tasks. Only those a recipe of the tool, or of a tool it needs or
+    /// requires, runs a step for tell one resolution from another.
+    pub fn resolve_with(
+        &self,
+        tool: &str,
+        options: &BTreeMap<String, String>,
+    ) -> Result<Arc<Resolved>, Unresolved> {
+        let mut named = BTreeSet::new();
+        self.option_names(tool, &mut BTreeSet::new(), &mut named);
+        let options: BTreeMap<String, String> = options
+            .iter()
+            .filter(|(name, _)| named.contains(*name))
+            .map(|(name, value)| (name.clone(), value.clone()))
+            .collect();
+        let mut key = tool.to_owned();
+        for (name, value) in &options {
+            key.push_str(&format!("\0{name}={value}"));
+        }
         let cell = {
             let mut memo = self.memo.lock().unwrap_or_else(PoisonError::into_inner);
-            Arc::clone(memo.entry(tool.to_owned()).or_default())
+            Arc::clone(memo.entry(key).or_default())
         };
         cell.get_or_init(|| {
-            self.resolve_fresh(tool).map_err(|mut unresolved| {
-                // A failure of a needed tool carries that tool's hints.
-                if unresolved.hints.is_empty() && !unresolved.cause.starts_with("needs ") {
-                    unresolved.hints = self.hints(tool);
-                }
-                unresolved
-            })
+            self.resolve_fresh(tool, &options)
+                .map_err(|mut unresolved| {
+                    // A failure of a needed tool carries that tool's hints.
+                    if unresolved.hints.is_empty() && !unresolved.cause.starts_with("needs ") {
+                        unresolved.hints = self.hints(tool);
+                    }
+                    unresolved
+                })
         })
         .clone()
     }
@@ -955,7 +990,32 @@ impl Store {
             .filter(|version| !version.is_empty())
     }
 
-    fn resolve_fresh(&self, tool: &str) -> Outcome {
+    /// The options a recipe step of `tool`, or of a tool it needs or a
+    /// recipe of it requires, names, into `named`.
+    fn option_names(&self, tool: &str, seen: &mut BTreeSet<String>, named: &mut BTreeSet<String>) {
+        if !seen.insert(tool.to_owned()) {
+            return;
+        }
+        let Some(decl) = self.tools.get(tool) else {
+            return;
+        };
+        let mut next: Vec<&String> = decl.needs.iter().collect();
+        for provide in &decl.provides {
+            if let Provide::Recipe(recipe) = provide {
+                for step in &recipe.steps {
+                    if let crate::decl::Step::Run(run) = step {
+                        named.extend(crate::recipe::run_options(run));
+                    }
+                }
+                next.extend(&recipe.requires);
+            }
+        }
+        for other in next {
+            self.option_names(other, seen, named);
+        }
+    }
+
+    fn resolve_fresh(&self, tool: &str, options: &BTreeMap<String, String>) -> Outcome {
         let started = Instant::now();
         let fail = |kind, cause: String, detail: String| Unresolved {
             tool: tool.to_owned(),
@@ -990,7 +1050,7 @@ impl Store {
             None => None,
         };
         for need in &decl.needs {
-            if let Err(error) = self.resolve(need) {
+            if let Err(error) = self.resolve_with(need, options) {
                 return Err(Unresolved {
                     installable: error.installable,
                     hints: error.hints,
@@ -1019,7 +1079,8 @@ impl Store {
         // An option the request gives that the recipe installs for (a
         // target's standard library) is known to be had by that recipe's
         // entry only: no host or variable stands in for it.
-        let options = self.recipe_options(decl);
+        let given = options;
+        let options = self.recipe_options(decl, given);
         for provide in provides {
             if !options.is_empty() && !matches!(provide, Provide::Recipe(_)) {
                 continue;
@@ -1047,7 +1108,9 @@ impl Store {
             let (label, result) = match provide {
                 Provide::Host { names, .. } => ("host", self.host(decl, names, pin.as_ref())),
                 Provide::Env { var, .. } => ("env", self.env(decl, var, pin.as_ref())),
-                Provide::Recipe(recipe) => ("recipe", self.recipe(decl, recipe, pin.as_ref())),
+                Provide::Recipe(recipe) => {
+                    ("recipe", self.recipe(decl, recipe, pin.as_ref(), given))
+                }
                 Provide::Build {
                     action, capture, ..
                 } => ("build", self.build(decl, action, capture, pin.as_ref())),
@@ -1755,7 +1818,7 @@ impl Store {
     /// tool's own default instead of being refused, and a
     /// `task-env-drop` drops nothing: the command is the caller's own.
     pub fn tool_env(&self, tools: &[&str]) -> Result<TaskEnv, Unresolved> {
-        self.env_of(tools, None, None, true)
+        self.env_of(tools, None, None, true, &self.opts.options)
     }
 
     /// [`Self::task_env`] with the checkout's caches keyed by `key` (see
@@ -1766,7 +1829,19 @@ impl Store {
         scratch: Option<&Path>,
         key: Option<&str>,
     ) -> Result<TaskEnv, Unresolved> {
-        self.env_of(tools, scratch, key, false)
+        self.env_of(tools, scratch, key, false, &self.opts.options)
+    }
+
+    /// As [`Store::task_env_keyed`], with the tools resolved for
+    /// `options` ([`Store::resolve_with`]).
+    pub fn task_env_with(
+        &self,
+        tools: &[&str],
+        scratch: Option<&Path>,
+        key: Option<&str>,
+        options: &BTreeMap<String, String>,
+    ) -> Result<TaskEnv, Unresolved> {
+        self.env_of(tools, scratch, key, false, options)
     }
 
     fn env_of(
@@ -1775,10 +1850,11 @@ impl Store {
         scratch: Option<&Path>,
         key: Option<&str>,
         outside_run: bool,
+        options: &BTreeMap<String, String>,
     ) -> Result<TaskEnv, Unresolved> {
         let mut order: Vec<Arc<Resolved>> = Vec::new();
         for tool in tools {
-            self.closure(tool, &mut order)?;
+            self.closure(tool, &mut order, options)?;
         }
         let mut env = TaskEnv::default();
         let mut vars = BTreeMap::new();
@@ -1905,14 +1981,19 @@ impl Store {
         Ok(Some(lent))
     }
 
-    fn closure(&self, tool: &str, order: &mut Vec<Arc<Resolved>>) -> Result<(), Unresolved> {
+    fn closure(
+        &self,
+        tool: &str,
+        order: &mut Vec<Arc<Resolved>>,
+        options: &BTreeMap<String, String>,
+    ) -> Result<(), Unresolved> {
         if order.iter().any(|known| known.tool == tool) {
             return Ok(());
         }
-        let resolved = self.resolve(tool)?;
+        let resolved = self.resolve_with(tool, options)?;
         order.push(resolved);
         for need in &self.tools[tool].needs {
-            self.closure(need, order)?;
+            self.closure(need, order, options)?;
         }
         Ok(())
     }

@@ -12,14 +12,14 @@ use std::time::{Duration, Instant};
 
 use run_model::gate::{GateState, Narrowing};
 use run_model::model::Decls;
-use run_model::model::{FormName, Ref};
+use run_model::model::FormName;
 use run_model::outcome::{self, TaskResult};
 use run_model::plan::{self, Role, Task};
 use run_model::record::{Alone, BlockedMember, Finding, TaskRecord};
 use run_model::status::{Cause, SkipReason, TaskStatus};
 use tool_store::Store;
 
-use crate::exec::{self, Cx, Finished, ToolState};
+use crate::exec::{self, Cx, Finished, ToolKey, ToolState};
 use crate::proc::Cancel;
 use crate::signals;
 
@@ -30,29 +30,37 @@ pub(crate) fn provision(
     store: &Store,
     tasks: &[&Task],
     max: u32,
-) -> BTreeMap<Ref, ToolState> {
-    let names: BTreeSet<Ref> = tasks
+) -> BTreeMap<ToolKey, ToolState> {
+    // Each tool once for each set of options a task uses it with: the
+    // request's, or those its action fixes over them.
+    let names: BTreeSet<ToolKey> = tasks
         .iter()
-        .flat_map(|task| exec::tool_names(decls, task))
+        .flat_map(|task| {
+            let options = store.options_with(&task.options);
+            exec::tool_names(decls, task)
+                .into_iter()
+                .map(move |name| (name, options.clone()))
+        })
         .collect();
-    let names: Vec<Ref> = names.into_iter().collect();
+    let names: Vec<ToolKey> = names.into_iter().collect();
     let next = AtomicUsize::new(0);
-    let out: Mutex<BTreeMap<Ref, ToolState>> = Mutex::new(BTreeMap::new());
+    let out: Mutex<BTreeMap<ToolKey, ToolState>> = Mutex::new(BTreeMap::new());
     std::thread::scope(|scope| {
         for _ in 0..(max.max(1) as usize).min(names.len()) {
             scope.spawn(|| {
                 loop {
                     let at = next.fetch_add(1, Ordering::SeqCst);
-                    let Some(name) = names.get(at) else { break };
+                    let Some(key) = names.get(at) else { break };
                     if signals::interrupted() {
                         break;
                     }
+                    let (name, options) = key;
                     let state = store
-                        .resolve(name)
+                        .resolve_with(name, options)
                         .map_err(|unresolved| exec::tool_skip(&unresolved));
                     out.lock()
                         .unwrap_or_else(PoisonError::into_inner)
-                        .insert(name.clone(), state);
+                        .insert(key.clone(), state);
                 }
             });
         }

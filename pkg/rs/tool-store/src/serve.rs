@@ -240,7 +240,9 @@ impl Store {
             ));
         };
         let pin = Pin::new(version.clone(), "request");
-        let draft = self.recipe(decl, recipe, Some(&pin)).map_err(from)?;
+        let draft = self
+            .recipe(decl, recipe, Some(&pin), &self.opts.options)
+            .map_err(from)?;
         let prefix = draft.prefix.clone().unwrap_or_default();
         let key = match &draft.provenance {
             Provenance::Store(key) => key.clone(),
