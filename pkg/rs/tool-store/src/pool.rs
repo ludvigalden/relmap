@@ -1,21 +1,6 @@
-//! Caches of a repository (`cache … scope=repository`): a small pool of
-//! directories per repository and tool build, each lent to one checkout
-//! at a time.
-//!
-//! A cache keyed by a checkout's path is born empty in every new
-//! worktree and outlives the worktree; one shared by every checkout at
-//! once replays what another checkout built. A pool sits between: the
-//! worktrees of one repository borrow its slots, a build takes the slot
-//! its checkout last had, else the most recently used free one, and a
-//! slot that passes to another checkout has what was built from the
-//! previous checkout's own sources undone first ([`CacheHandover`]).
-//!
-//! Beside each slot `rp-REPO-BUILD-N` lie its lock (`.lock`, held shared
-//! by every task of the checkout that has it) and its owner (`.owner`:
-//! the repository's git directory, then the checkout). The pool's own
-//! lock (`rp-REPO-BUILD.pool`) is held while a slot is chosen and while
-//! `store gc` looks at the pool's slots; `rp-REPO-BUILD.repository`
-//! records the repository and the handover.
+//! Caches of a repository (`cache … scope=repository`): a pool of
+//! slots per repository and tool build, each lent to one checkout at a
+//! time. The rules are in `tools_and_store.md` of the context module.
 
 use std::fs::{self, File};
 use std::io;
@@ -39,10 +24,14 @@ pub const SLOTS_VAR: &str = "RELMAP_CACHE_SLOTS";
 
 /// The git directory every worktree of the checkout at `checkout`
 /// shares: `.git` of the main worktree, the `commondir` a linked
-/// worktree's `.git` file leads to. `None` outside git.
+/// worktree's `.git` file leads to, found at `checkout` or the nearest
+/// directory above it that has one (a root nested in a repository
+/// belongs to it). `None` outside git.
 pub fn repository_of(checkout: &Path) -> Option<PathBuf> {
-    let dot = checkout.join(".git");
-    let meta = fs::metadata(&dot).ok()?;
+    let (top, meta) = checkout
+        .ancestors()
+        .find_map(|dir| Some((dir, fs::metadata(dir.join(".git")).ok()?)))?;
+    let dot = top.join(".git");
     let git_dir = if meta.is_dir() {
         dot
     } else {
@@ -51,7 +40,7 @@ pub fn repository_of(checkout: &Path) -> Option<PathBuf> {
             .lines()
             .find_map(|line| line.strip_prefix("gitdir:"))?
             .trim();
-        checkout.join(target)
+        top.join(target)
     };
     let common = match fs::read_to_string(git_dir.join("commondir")) {
         Ok(text) => git_dir.join(text.trim()),
@@ -421,10 +410,9 @@ fn shared_source(path: &str, roots: &[String]) -> bool {
             || path.contains("/git/checkouts/"))
 }
 
-/// Whether the makefile dep-info file at `path` names a source of a
-/// checkout: a relative path (cargo names a workspace member's sources
-/// relative to the workspace), or an absolute one outside cargo's
-/// registry, its git checkouts and the build directory.
+/// Whether the dep-info file at `path` names a checkout's source: a
+/// relative path (a workspace member's), or an absolute one that is
+/// not [`shared_source`].
 fn checkout_bound(path: &Path, roots: &[String]) -> bool {
     let Ok(text) = fs::read_to_string(path) else {
         return false;

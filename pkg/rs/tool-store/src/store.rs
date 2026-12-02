@@ -1852,12 +1852,10 @@ impl Store {
         Ok(env)
     }
 
-    /// The slot of the repository cache `cache` of `resolved`'s tool lent
-    /// to this checkout (with `key`, to its work copy), held while the
-    /// answer lives. The pool is the repository's and the tool build's:
-    /// its version and executable, so another toolchain never takes over
-    /// what one built. `None` outside git: the cache is then the
-    /// checkout's own, as `scope=checkout`.
+    /// The slot of `resolved`'s repository cache `cache` lent to this
+    /// checkout (with `key`, its work copy), from the pool of the
+    /// repository and the tool's version and executable. `None` outside
+    /// git, where the cache is the checkout's own.
     fn repository_cache(
         &self,
         resolved: &Resolved,
