@@ -1,0 +1,98 @@
+{
+  "artifacts": [
+    "relmap-archive"
+  ],
+  "bump": "minor",
+  "changes": [
+    {
+      "commits": [
+        "08ca1571c546b182bb3be0be974d2498d5952f67"
+      ],
+      "id": "action-fixed-options",
+      "via": [
+        "tools/relmap"
+      ]
+    },
+    {
+      "commits": [
+        "622e9e237a74764fb3dbe26763be6602ad61d4e4"
+      ],
+      "id": "cache-size-links",
+      "via": [
+        "pkg/rs/tool-store",
+        "build",
+        "tools/relmap"
+      ]
+    },
+    {
+      "commits": [
+        "2e0d454dea097896ff2454d692b067a104710321"
+      ],
+      "id": "cargo-target-pool",
+      "via": [
+        "input:library",
+        "data",
+        "tools/relmap"
+      ]
+    },
+    {
+      "commits": [
+        "6f198eb7f7f4becddb9dc5e8171ea0941c7ed7d4"
+      ],
+      "id": "exec-answer-executable",
+      "via": [
+        "tools/relmap"
+      ]
+    },
+    {
+      "commits": [
+        "70fbeaca4e2d3cf56c6e707bb72b942c14ffa788"
+      ],
+      "id": "pinned-frozen-limits",
+      "via": [
+        "tools/relmap"
+      ]
+    },
+    {
+      "commits": [
+        "29ef6587dacf230ec2c0e6bb8f2ea2bdce095133"
+      ],
+      "id": "upkeep-holds-in-use",
+      "via": [
+        "tools/relmap"
+      ]
+    }
+  ],
+  "channel": "stable",
+  "component": "tools-relmap",
+  "evidence": "blake3:f5c72f74f8cabbee5c83936bdb5ad17a1931289c2308662ddc589500265a20fd",
+  "heads": [
+    "622e9e237a74764fb3dbe26763be6602ad61d4e4"
+  ],
+  "id": "relmap",
+  "identity": "blake3:66d175dbbcec39faae60ef7cb7ba0a3691f850653369d4be370ab333d54db983",
+  "library": {
+    "core-changelog": "blake3:b8f525bac9ed09c5809b979d6596a7ab6c14240eb1acdfbd3a2ab4d2d8956f22"
+  },
+  "limits": {
+    "change-summary": {
+      "max": 72
+    },
+    "release-paragraph": {
+      "max": 249
+    },
+    "release-summary": {
+      "max": 49
+    },
+    "unit": "graphemes"
+  },
+  "line": "relmap",
+  "notes": null,
+  "path": "tools/relmap",
+  "promotes": null,
+  "reason": "affected",
+  "rebuilt_at": "622e9e237a74764fb3dbe26763be6602ad61d4e4",
+  "release": "changelog/releases/2026/12/03/relmap-0.16.0.kdl",
+  "schema": 2,
+  "version": "0.16.0"
+}
