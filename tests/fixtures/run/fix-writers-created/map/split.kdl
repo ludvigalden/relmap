@@ -1,0 +1,16 @@
+// A repository-level lint fix that splits what follows SPLIT in
+// src/a.txt into a new file, unformatted. It writes before the
+// formatter, the default fix order.
+repo demo {
+    action split kind=lint tool=demo.stub {
+        on repo
+        check "stub" "exec" "grep" "-rl" "SPLIT" "src" {
+            ok 1
+            findings 0
+            parse core.paths rule="split" severity=error message="Split me" fixable=#true
+        }
+        fix "sh" "-c" \
+                #"if grep -q SPLIT src/a.txt; then printf 'BAD split\n' > src/split.txt; sed -i 's/SPLIT //' src/a.txt; fi"# \
+                "sh"
+    }
+}

@@ -1,0 +1,15 @@
+// A lint fix that removes the files it flags. It writes before the
+// formatter, the default fix order.
+repo demo {
+    action prune kind=lint tool=demo.stub {
+        on files {
+            classes text
+        }
+        check "stub" "exec" "grep" "-l" "STRAY" "{files}" {
+            ok 1
+            findings 0
+            parse core.paths rule="stray" severity=error message="Stray file" fixable=#true
+        }
+        fix "sh" "-c" #"for f; do if grep -q STRAY "$f"; then rm "$f"; fi; done"# "sh" "{files}"
+    }
+}

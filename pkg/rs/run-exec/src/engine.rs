@@ -19,7 +19,7 @@ use run_model::record::{Alone, BlockedMember, Finding, TaskRecord};
 use run_model::status::{Cause, SkipReason, TaskStatus};
 use tool_store::Store;
 
-use crate::exec::{self, Cx, Finished, ToolKey, ToolState};
+use crate::exec::{self, Cx, Finished, Reread, ToolKey, ToolState};
 use crate::proc::Cancel;
 use crate::signals;
 
@@ -136,6 +136,19 @@ struct Pass<'a, 'c> {
     /// expected batch first, plan order for the rest and for ties
     /// ([`run_model::expect::ranks`]).
     rank: Vec<usize>,
+    /// Every path the writers of the pass wrote so far.
+    wrote: BTreeSet<String>,
+    /// A writer wrote since the tree was last read: the next writer is
+    /// planned over it read again.
+    stale: bool,
+    /// The tree as the writers of the pass left it, read again, and the
+    /// plan over it; or why it could not be read or planned.
+    reread: Option<Result<(Reread, plan::Plan), String>>,
+    /// The index each task was planned over, where it is not the run's.
+    planned_over: Vec<Option<Reread>>,
+    /// Tasks left out without a word: a writer that runs only over what
+    /// earlier writers wrote, when they wrote nothing it takes.
+    quiet: Vec<bool>,
 }
 
 /// From when to when one task ran, measured from the pass's start in
@@ -178,11 +191,16 @@ impl Pass<'_, '_> {
     /// anything is left to run.
     fn admit(&mut self, at: usize) -> bool {
         let cx = self.cx;
-        match self.gate.narrow(cx.decls, cx.index, &self.tasks[at]) {
+        let planned = self.planned_over[at].clone();
+        let index: &(dyn run_model::index::Index + Sync) = match planned.as_deref() {
+            Some(index) => index,
+            None => cx.index,
+        };
+        match self.gate.narrow(cx.decls, index, &self.tasks[at]) {
             Narrowing::Unblocked => true,
             Narrowing::Narrowed { members, blocked } => {
                 self.tasks[at] =
-                    plan::with_members(cx.decls, cx.index, &cx.request, &self.tasks[at], members);
+                    plan::with_members(cx.decls, index, &cx.request, &self.tasks[at], members);
                 for entry in blocked {
                     if !self.blocked[at].contains(&entry) {
                         self.blocked[at].push(entry);
@@ -275,6 +293,9 @@ impl Pass<'_, '_> {
                 if !self.admitted[at] {
                     self.admitted[at] = true;
                     moved = true;
+                    if self.tasks[at].writer && !self.replan(at) {
+                        continue;
+                    }
                     if !self.admit(at) {
                         continue;
                     }
@@ -308,6 +329,148 @@ impl Pass<'_, '_> {
             changed = true;
         }
         changed
+    }
+
+    /// Plans a writer over the tree as the writers before it, all ended,
+    /// left it. Answers whether it is still to run; if not, it is
+    /// settled.
+    fn replan(&mut self, at: usize) -> bool {
+        let cx = self.cx;
+        let Some(reindex) = cx.reindex else {
+            return true;
+        };
+        let after_writes = cx.after_writes.contains(&self.tasks[at].id);
+        if self.stale {
+            self.stale = false;
+            self.reread = Some(match reindex() {
+                None => {
+                    Err("the map no longer reads after the writers before it wrote".to_string())
+                }
+                Some(fresh) => {
+                    let fresh: Reread = Arc::from(fresh);
+                    let replanned = plan::plan(cx.decls, &*fresh, &cx.request);
+                    match replanned.errors.first() {
+                        Some(error) => Err(format!(
+                            "the tree the writers before it left does not plan: {error}"
+                        )),
+                        None => Ok((fresh, replanned)),
+                    }
+                }
+            });
+        }
+        let (fresh, replanned) = match &self.reread {
+            // Nothing was written before it: the plan stands.
+            None if !after_writes => return true,
+            None => {
+                self.quiet[at] = true;
+                self.skip(
+                    at,
+                    TaskResult::skipped(SkipReason::NoTargets, "nothing was written before it"),
+                );
+                return false;
+            }
+            Some(Err(why)) => {
+                let why = why.clone();
+                self.skip(
+                    at,
+                    TaskResult::new(String::new()).fail(Cause::MapInvalid, why),
+                );
+                return false;
+            }
+            Some(Ok((fresh, replanned))) => (Arc::clone(fresh), replanned),
+        };
+        let task = &self.tasks[at];
+        let same = |other: &Task| {
+            other.action == task.action && other.group == task.group && other.form == task.form
+        };
+        let mut members: BTreeSet<String> = BTreeSet::new();
+        let mut extent: BTreeSet<String> = BTreeSet::new();
+        let on_paths = !matches!(
+            task.on,
+            run_model::model::On::Repo | run_model::model::On::Commits
+        );
+        if on_paths {
+            let now: BTreeSet<&String> = replanned
+                .tasks
+                .iter()
+                .filter(|other| same(other))
+                .flat_map(|other| &other.members)
+                .collect();
+            let planned: BTreeSet<&String> = self
+                .tasks
+                .iter()
+                .filter(|other| same(other))
+                .flat_map(|other| &other.members)
+                .collect();
+            members.extend(
+                task.members
+                    .iter()
+                    .filter(|member| now.contains(member))
+                    .cloned(),
+            );
+            // What no part of the writer was planned over goes to its
+            // first part.
+            if self.tasks.iter().position(same) == Some(at) {
+                members.extend(
+                    now.iter()
+                        .filter(|member| !planned.contains(*member))
+                        .map(|member| (*member).clone()),
+                );
+            }
+            extent.extend(
+                replanned
+                    .tasks
+                    .iter()
+                    .filter(|other| same(other))
+                    .flat_map(|other| other.extent.iter().cloned()),
+            );
+        } else {
+            members.extend(task.members.iter().cloned());
+            extent.extend(task.extent.iter().cloned());
+        }
+        if after_writes {
+            members.retain(|member| {
+                self.wrote
+                    .iter()
+                    .any(|path| exec::holds(task.on, member, path))
+            });
+        }
+        let left = if on_paths {
+            !members.is_empty()
+        } else {
+            !after_writes || !self.wrote.is_empty()
+        };
+        if !left {
+            if after_writes {
+                self.quiet[at] = true;
+                self.skip(
+                    at,
+                    TaskResult::skipped(SkipReason::NoTargets, "nothing it takes was written"),
+                );
+            } else {
+                self.skip(
+                    at,
+                    TaskResult::skipped(
+                        SkipReason::NoTargets,
+                        "the writers before it removed every file it was planned over",
+                    ),
+                );
+            }
+            return false;
+        }
+        let base = Task {
+            extent: extent.into_iter().collect(),
+            ..task.clone()
+        };
+        self.tasks[at] = plan::with_members(
+            cx.decls,
+            &*fresh,
+            &cx.request,
+            &base,
+            members.into_iter().collect(),
+        );
+        self.planned_over[at] = Some(fresh);
+        true
     }
 
     /// A task nothing may run beside: a generator compared in place
@@ -471,11 +634,12 @@ impl Pass<'_, '_> {
             .as_ref()
             .and_then(|earlier| earlier.take(&task));
         let origin = self.origin;
+        let planned_over = self.planned_over[at].clone();
         scope.spawn(move || {
             let from = origin.elapsed();
             let finished = earlier.unwrap_or_else(|| {
                 catch_unwind(AssertUnwindSafe(|| {
-                    exec::execute(cx, &task, &guards, &cancel)
+                    exec::over(planned_over, || exec::execute(cx, &task, &guards, &cancel))
                 }))
                 .unwrap_or_else(|_| {
                     let result =
@@ -517,6 +681,12 @@ impl Pass<'_, '_> {
         running: &BTreeMap<usize, Live>,
     ) {
         let cx = self.cx;
+        // What a writer wrote is the tree the writers after it are
+        // planned over.
+        if self.tasks[at].writer && !finished.record.changed.is_empty() {
+            self.wrote.extend(finished.record.changed.iter().cloned());
+            self.stale = true;
+        }
         if (cancelled || finished.discarded) && !signals::interrupted() {
             // Its gate failed while it ran. What the gate leaves of it
             // runs again; the gate's verdict is known now.
@@ -632,6 +802,11 @@ pub(crate) fn run_pass(cx: &Cx<'_>, tasks: Vec<Task>) -> PassOutput {
         origin: Instant::now(),
         windows: Vec::new(),
         rank: Vec::new(),
+        wrote: BTreeSet::new(),
+        stale: false,
+        reread: None,
+        planned_over: vec![None; count],
+        quiet: vec![false; count],
     };
     pass.rank = run_model::expect::ranks(&pass.tasks);
     let positions = |ids: &[String]| -> Vec<usize> {
@@ -714,6 +889,9 @@ pub(crate) fn run_pass(cx: &Cx<'_>, tasks: Vec<Task>) -> PassOutput {
                 result.detail = Some("not reached".to_string());
             }
             pass.skip(at, result);
+        }
+        if pass.quiet[at] {
+            continue;
         }
         if let Some(finished) = pass.done[at].take() {
             if let Some(earlier) = &cx.options.earlier {

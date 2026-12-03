@@ -2,6 +2,7 @@
 //! the process run, its output interpreted, and for the forms that
 //! write, what they wrote accounted for.
 
+use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -58,9 +59,60 @@ pub(crate) struct Cx<'a> {
     pub evidence: Option<&'a crate::evidence::Evidence>,
     /// What the run knows of its providers and of the host's memory.
     pub providers: crate::providers::State,
+    /// Reads the repository's index again, as the tree is now: a writer
+    /// that starts after an earlier writer of its pass wrote is planned
+    /// over it. `None` where the run has no reader.
+    pub reindex: Option<crate::Reindex<'a>>,
+    /// The writers of the pass that run only over what the writers
+    /// before them wrote: fixers whose check found nothing to fix.
+    pub after_writes: BTreeSet<String>,
+}
+
+/// An index read again after a writer of the pass wrote.
+pub(crate) type Reread = Arc<dyn Index + Send + Sync>;
+
+thread_local! {
+    /// The index the task running on this thread was planned over, where
+    /// it is not the run's: [`over`] sets it for the task's thread.
+    static PLANNED_OVER: RefCell<Option<Reread>> = const { RefCell::new(None) };
+}
+
+/// Runs `run` on this thread with `index` as the tree the task reads:
+/// what [`Cx::tree`] answers until it returns.
+pub(crate) fn over<T>(index: Option<Reread>, run: impl FnOnce() -> T) -> T {
+    let previous = PLANNED_OVER.with(|held| held.replace(index));
+    let out = run();
+    PLANNED_OVER.with(|held| *held.borrow_mut() = previous);
+    out
+}
+
+/// The index a task reads: the run's, or the one it was planned over.
+pub(crate) enum TreeIndex<'a> {
+    Run(&'a (dyn Index + Sync)),
+    Reread(Reread),
+}
+
+impl<'a> std::ops::Deref for TreeIndex<'a> {
+    type Target = dyn Index + Sync + 'a;
+
+    fn deref(&self) -> &Self::Target {
+        match self {
+            TreeIndex::Run(index) => *index,
+            TreeIndex::Reread(index) => &**index,
+        }
+    }
 }
 
 impl Cx<'_> {
+    /// The index of the tree as the task on this thread was planned over
+    /// it: the run's, unless an earlier writer of the pass changed the
+    /// tree before the task started.
+    pub(crate) fn tree(&self) -> TreeIndex<'_> {
+        PLANNED_OVER
+            .with(|held| held.borrow().clone())
+            .map_or(TreeIndex::Run(self.index), TreeIndex::Reread)
+    }
+
     /// The tool `name` as `task` uses it: resolved for the options its
     /// action fixes, over the request's.
     pub(crate) fn tool(&self, task: &Task, name: &Ref) -> Option<&ToolState> {
@@ -531,7 +583,7 @@ fn adapters(
     else {
         return out;
     };
-    let mut values: BTreeMap<String, String> = outcome::parser_vars(cx.decls, cx.index, task);
+    let mut values: BTreeMap<String, String> = outcome::parser_vars(cx.decls, &*cx.tree(), task);
     values.insert("repo".to_string(), cx.repo.to_string_lossy().into_owned());
     values.insert(
         "scratch".to_string(),
@@ -722,9 +774,10 @@ pub(crate) fn run_form(
         kill,
         adapter,
     };
+    let tree = cx.tree();
     let interpret = Interpret {
         decls: cx.decls,
-        index: cx.index,
+        index: &*tree,
         roots,
         scope: &cx.request.scope,
         fail_on: cx.fail_on(),
@@ -898,7 +951,7 @@ fn guard(
         if gate.on != On::Repo && members.is_empty() {
             continue;
         }
-        let narrowed = plan::with_members(cx.decls, cx.index, &cx.request, gate, members);
+        let narrowed = plan::with_members(cx.decls, &*cx.tree(), &cx.request, gate, members);
         let ran = run_form(
             cx,
             &narrowed,
@@ -918,7 +971,7 @@ fn guard(
             _ => false,
         };
         if readable {
-            state.learn(cx.decls, cx.index, &narrowed, &ran.result);
+            state.learn(cx.decls, &*cx.tree(), &narrowed, &ran.result);
         } else if *judged && unknown.is_none() {
             unknown = Some(format!(
                 "{} could not be run again after the fix ({})",
@@ -930,7 +983,7 @@ fn guard(
             ));
         }
     }
-    let blocked = state.blocked(cx.decls, cx.index, task);
+    let blocked = state.blocked(cx.decls, &*cx.tree(), task);
     let files: Vec<String> = if unknown.is_some() {
         changed.to_vec()
     } else {
@@ -977,12 +1030,15 @@ fn write(
     } else {
         Vec::new()
     };
-    let mut files: BTreeSet<String> = WriteScope::new(cx.decls, cx.index, task)
-        .watch(cx.index)
+    // The tree as the task was planned over it: a file an earlier writer
+    // of the pass created is watched, one it removed is not.
+    let index = cx.tree();
+    let mut files: BTreeSet<String> = WriteScope::new(cx.decls, &*index, task)
+        .watch(&*index)
         .into_iter()
         .collect();
     files.extend(
-        cx.index
+        index
             .files()
             .iter()
             .filter(|file| under(&file.path, &task.group))
@@ -1031,7 +1087,7 @@ fn write(
     };
     let settled = fix::settle_write(
         cx.decls,
-        cx.index,
+        &*index,
         &cx.request.scope,
         task,
         cx.request.widen,
@@ -1149,7 +1205,7 @@ fn drift(cx: &Cx<'_>, task: &Task, dirs: &TaskDirs, cancel: &Cancel) -> Ran {
         let _ = std::fs::create_dir_all(at(&copy, &task.cwd));
         let mut request = cx.request.clone();
         request.repo_root = copy.to_string_lossy().into_owned();
-        let moved = plan::with_members(cx.decls, cx.index, &request, task, task.members.clone());
+        let moved = plan::with_members(cx.decls, &*cx.tree(), &request, task, task.members.clone());
         let mut roots = cx.roots.clone();
         roots.push(request.repo_root.clone());
         let mut before_paths = BTreeSet::new();

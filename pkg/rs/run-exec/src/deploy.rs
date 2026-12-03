@@ -105,6 +105,8 @@ pub fn run(session: &Session<'_>, task: &Task, env: &[(String, String)]) -> Form
         vault: &vault,
         evidence: None,
         providers: providers::State::default(),
+        reindex: None,
+        after_writes: std::collections::BTreeSet::new(),
     };
     let mut task = task.clone();
     for (name, value) in env {
