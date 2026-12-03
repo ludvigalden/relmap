@@ -183,6 +183,7 @@ fn probe_files(
         request: &request,
         repo_root: &world.root,
         options,
+        reindex: None,
     };
     let mut out: Vec<u8> = Vec::new();
     let mut err: Vec<u8> = Vec::new();

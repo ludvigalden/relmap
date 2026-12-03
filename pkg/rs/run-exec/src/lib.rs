@@ -53,7 +53,16 @@ pub struct Session<'a> {
     /// The repository root, absolute.
     pub repo_root: &'a Path,
     pub options: &'a Options,
+    /// Reads the repository's index again, as the tree is now: a fix
+    /// whose fixers changed the tree re-checks over that index, not the
+    /// one planned before they wrote. `None` where the index cannot be
+    /// read; the reader has said why. A run without it re-checks over
+    /// [`Session::index`].
+    pub reindex: Option<Reindex<'a>>,
 }
+
+/// What [`Session::reindex`] holds.
+pub type Reindex<'a> = &'a (dyn Fn() -> Option<Box<dyn Index + Sync>> + Sync);
 
 /// What a run came to.
 #[derive(Clone, Debug)]
@@ -337,8 +346,9 @@ fn refuse_plan(
 /// human view to `stderr`.
 ///
 /// For `fix`, the plan's write forms run first; then the check forms
-/// are planned over the same request and run, and that re-check is the
-/// verdict.
+/// are planned over the same request, over the tree as the write forms
+/// left it where [`Session::reindex`] reads it, and run, and that
+/// re-check is the verdict.
 pub fn run(
     session: &Session<'_>,
     plan: &Plan,
@@ -433,28 +443,7 @@ fn run_plan(
         );
     }
     let mut request = session.request.clone();
-    // The request's facts are those of the tools as the request
-    // resolves them.
-    let given = store.options_with(&Default::default());
-    for ((name, options), state) in &tools {
-        if *options != given {
-            continue;
-        }
-        if let Ok(resolved) = state {
-            request.facts.insert(name.clone(), resolved.facts.clone());
-            if let Some(exe) = resolved.exe() {
-                request
-                    .tools
-                    .insert(name.clone(), exe.to_string_lossy().into_owned());
-            }
-            for (bin, path) in &resolved.bins {
-                request.bins.insert(
-                    (name.clone(), bin.clone()),
-                    path.to_string_lossy().into_owned(),
-                );
-            }
-        }
-    }
+    resolve_tools(&mut request, store, &tools);
     let mut roots = vec![repo.to_string_lossy().into_owned()];
     for spelling in [
         session.repo_root.to_string_lossy().into_owned(),
@@ -483,6 +472,9 @@ fn run_plan(
     };
     let writing_options: Options;
     let rechecking_options: Options;
+    // The index the re-check plans over once the fixers changed the
+    // tree; it outlives the context that borrows it.
+    let mut reread: Option<Box<dyn Index + Sync>> = None;
     let mut cx = exec::Cx {
         decls,
         index,
@@ -513,7 +505,9 @@ fn run_plan(
     let expand = |cx: &exec::Cx<'_>, tasks: &[Task]| -> Vec<Task> {
         tasks
             .iter()
-            .map(|task| plan::with_members(decls, index, &cx.request, task, task.members.clone()))
+            .map(|task| {
+                plan::with_members(decls, cx.index, &cx.request, task, task.members.clone())
+            })
             .collect()
     };
 
@@ -599,6 +593,49 @@ fn run_plan(
             .iter()
             .flat_map(|record| record.changed.iter().cloned())
             .collect();
+        // The fixers changed the tree: the re-check is planned again
+        // over it as it is now, so a file a fixer removed is no member
+        // of a check and a file it created is one.
+        let recheck = match session.reindex {
+            Some(reindex) if !written.is_empty() => {
+                let Some(fresh) = reindex() else {
+                    release_before_refusal(&vault, stderr);
+                    return refuse(
+                        session,
+                        &plan.skips,
+                        Vec::new(),
+                        Cause::MapInvalid,
+                        EXIT_USAGE,
+                        stdout,
+                        stderr,
+                    );
+                };
+                let replanned = plan::plan(decls, &*fresh, &request);
+                if !replanned.errors.is_empty() {
+                    release_before_refusal(&vault, stderr);
+                    return refuse_plan(session, &replanned, stdout, stderr);
+                }
+                // A tool only the new plan's tasks use is provisioned now.
+                let unprovisioned: Vec<&Task> = replanned
+                    .tasks
+                    .iter()
+                    .filter(|task| {
+                        let options = store.options_with(&task.options);
+                        exec::tool_names(decls, task)
+                            .into_iter()
+                            .any(|name| !cx.tools.contains_key(&(name, options.clone())))
+                    })
+                    .collect();
+                if !unprovisioned.is_empty() {
+                    let more = engine::provision(decls, store, &unprovisioned, options.max_tools);
+                    cx.tools.extend(more);
+                    resolve_tools(&mut cx.request, store, &cx.tools);
+                }
+                cx.index = &**reread.insert(fresh);
+                replanned
+            }
+            _ => recheck,
+        };
         let second = match read_first {
             // Nothing was written: the first check is the verdict.
             Some((read, _)) if written.is_empty() => read,
@@ -750,7 +787,7 @@ fn run_plan(
     // by nothing: said beside the verdict, which they change only where
     // the map's policy has them withhold it.
     let unchecked = matches!(session.request.verb, Verb::Check | Verb::Fix)
-        .then(|| run_model::plan::unselected_files(decls, index, &session.request.scope));
+        .then(|| run_model::plan::unselected_files(decls, cx.index, &session.request.scope));
     let verdict = verdict::derive(RunInput {
         tasks: &tasks,
         findings,
@@ -892,6 +929,44 @@ fn run_plan(
         let _ = evidence.finish(&summary);
     }
     outcome
+}
+
+/// What sources minted is released when a run is refused after its
+/// write pass; a release that fails is a warning.
+fn release_before_refusal(vault: &secrets::Vault<'_>, stderr: &mut dyn Write) {
+    let redactor = vault.redactor();
+    for warning in vault.release() {
+        let _ = writeln!(stderr, "{}", redactor.text(&warning));
+    }
+}
+
+/// Gives `request` the facts and paths of the tools as the request
+/// resolves them.
+fn resolve_tools(
+    request: &mut PlanRequest,
+    store: &Store,
+    tools: &std::collections::BTreeMap<exec::ToolKey, exec::ToolState>,
+) {
+    let given = store.options_with(&Default::default());
+    for ((name, options), state) in tools {
+        if *options != given {
+            continue;
+        }
+        if let Ok(resolved) = state {
+            request.facts.insert(name.clone(), resolved.facts.clone());
+            if let Some(exe) = resolved.exe() {
+                request
+                    .tools
+                    .insert(name.clone(), exe.to_string_lossy().into_owned());
+            }
+            for (bin, path) in &resolved.bins {
+                request.bins.insert(
+                    (name.clone(), bin.clone()),
+                    path.to_string_lossy().into_owned(),
+                );
+            }
+        }
+    }
 }
 
 /// The fix tasks worth running after the check: every fixer whose

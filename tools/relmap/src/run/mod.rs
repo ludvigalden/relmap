@@ -648,7 +648,7 @@ fn run_verb(flags: &RunFlags, request: Request, strict_tests: bool) -> Exit {
             );
         }
     }
-    let world = match World::open(flags.root.clone(), flags.json) {
+    let mut world = match World::open(flags.root.clone(), flags.json) {
         Ok(world) => world,
         Err(exit) => return exit,
     };
@@ -737,7 +737,7 @@ fn run_verb(flags: &RunFlags, request: Request, strict_tests: bool) -> Exit {
     // Owned files git does not keep are written before any verb plans;
     // fix writes the others before its fixers, and check and fix report
     // the `files` task. --no-owned-writes writes none.
-    crate::files::prepare(
+    let prepared = crate::files::prepare(
         &world.mapped,
         &world.root,
         &crate::files::Prepare {
@@ -746,6 +746,14 @@ fn run_verb(flags: &RunFlags, request: Request, strict_tests: bool) -> Exit {
             covered: files_task_runs.then(|| from_root.clone()),
         },
     );
+    // What the verb plans over is the tree as those writes left it: a
+    // file they created is checked, as any other.
+    if !prepared.is_empty() {
+        world = match World::open(flags.root.clone(), flags.json) {
+            Ok(world) => world,
+            Err(exit) => return exit,
+        };
+    }
     // A test run's suites: their cases found and selected, and the
     // work tree recorded, before anything of the repository runs.
     if request.verb == Verb::Test
@@ -753,8 +761,15 @@ fn run_verb(flags: &RunFlags, request: Request, strict_tests: bool) -> Exit {
     {
         return exit;
     }
-    if request.verb == Verb::Fix && files_task_runs && !flags.no_owned_writes {
-        crate::files::fix(&world.mapped, &world.root, &from_root);
+    if request.verb == Verb::Fix
+        && files_task_runs
+        && !flags.no_owned_writes
+        && !crate::files::fix(&world.mapped, &world.root, &from_root).is_empty()
+    {
+        world = match World::open(flags.root.clone(), flags.json) {
+            Ok(world) => world,
+            Err(exit) => return exit,
+        };
     }
     if files_task_runs {
         // Without an owned file in effect there is nothing to check,
@@ -1037,6 +1052,12 @@ fn execute_planned_to(
     } else {
         options
     };
+    // A fix whose fixers changed the tree re-checks over the index read
+    // again; a map that no longer reads has said why.
+    let reindex = || -> Option<Box<dyn run_model::index::Index + Sync>> {
+        let mapped = vet::classified(Some(world.root.clone())).ok()?;
+        Some(Box::new(MapIndex::owned(mapped.index, &world.root)))
+    };
     let session = Session {
         decls: &world.decls,
         index: &index,
@@ -1044,6 +1065,7 @@ fn execute_planned_to(
         request: planned,
         repo_root: &world.root,
         options,
+        reindex: Some(&reindex),
     };
     let outcome = run_exec::run(&session, &plan, out, err);
     let _ = out.flush();

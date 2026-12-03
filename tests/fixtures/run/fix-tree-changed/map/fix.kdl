@@ -1,0 +1,22 @@
+// A generator that owns gen/ and removes what it does not write there,
+// and a check that reads every text file, as core.conflict-markers
+// does: the real grep, which cannot read a file that is gone.
+repo demo {
+    action gen kind=generate tool=demo.stub {
+        on repo
+        inputs "in/**"
+        outputs "gen/**"
+        run "stub" "gen" "gen" "in/a.dat"
+    }
+    action markers kind=lint tool=demo.stub {
+        on files {
+            classes text
+        }
+        check "stub" "exec" "grep" "-nHIE" "^(<{{7}}|>{{7}}|[|]{{7}})( |$)" "{files}" {
+            ok 1
+            findings 0
+            parse core.matched-lines rule="conflict-marker" severity=error \
+                    message="Merge conflict marker"
+        }
+    }
+}

@@ -186,6 +186,8 @@ case libs-terraform-tflint-fix {
 }
 
 // terraform.terraform-docs-generate under fix: the module's README written beside it, the one output it owns there.
+// The re-check plans over the tree with the new README, which no action
+// in effect under --only checks: one unchecked file.
 case libs-terraform-docs-fix {
     env "STUB_TOOLS" "%tree%/rec/docs-fix:%tree%/rec/versions"
     env "STUB_ROOT" "%tree%"

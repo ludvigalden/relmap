@@ -287,13 +287,18 @@ library's `fix-order`, after their gates; a gate or prerequisite the
 first check already ran is taken as it ended there, not run again; a
 member that does not compile is handed to no fixer, and generated
 outputs are no fixer's to write. Then the check forms run again over
-the same request, and that check is the verdict: where no fixer wrote
+the same request, planned over the tree as the fixers left it (a file
+a fixer removed is no member of a check, and a file it created is
+checked as any other), and that check is the verdict: where no fixer wrote
 anything the first check is the verdict as it stands, and otherwise a
 format check over files none of whose files, configuration or claimed
 ignore files a fixer wrote is taken over from the first check, while
 every other check (type checks, lints, checks of units, workspaces and
 the repository, which read more than their members) runs again. A fixer that breaks a member
-which had passed its gate has the member put back (`fix-reverted`).
+which had passed its gate has the member put back (`fix-reverted`); the
+gate runs again over the members the fixer changed and left in place.
+Owned files relmap writes before a run plans are in the tree the run
+plans over.
 Under a request narrower than a fixer's group, the fixer runs on the
 group and every file outside the request it changed is put back and
 reported, unless `--widen` keeps them.

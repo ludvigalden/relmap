@@ -174,6 +174,7 @@ pub(super) fn run(
             request: &request,
             repo_root: world.root,
             options: &world.options,
+            reindex: None,
         },
         task,
         &env,

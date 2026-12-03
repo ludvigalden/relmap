@@ -160,6 +160,7 @@ pub(crate) fn run(
         request: &request,
         repo_root: &world.root,
         options: &quiet,
+        reindex: None,
     };
     let (mut out, mut err) = (Vec::new(), Vec::new());
     let outcome = run_exec::run(&session, &planned, &mut out, &mut err);
