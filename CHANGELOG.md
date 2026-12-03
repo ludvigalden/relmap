@@ -1,5 +1,28 @@
 # Changelog
 
+## 0.16.0 (2026-12-03)
+
+Cargo pools, fixed options, safer upkeep
+
+cargo builds in a pool per repository, so a new worktree starts from what
+another built; an action can fix an option for its own tasks; and upkeep counts
+a cache's size truly and leaves what a running tool uses.
+
+### Added
+
+- Let an action fix an option for its own tasks
+
+### Changed
+
+- Build cargo targets in the repository's pool
+
+### Fixed
+
+- Count a linked file once in a cache's size
+- Hold the entries and relmap caches in use against upkeep
+- Resolve a tool again once its executable changed
+- Judge pinned texts by the limits their files froze
+
 ## 0.15.0 (2026-12-02)
 
 Repository cache pools and store upkeep
@@ -29,22 +52,8 @@ does.
 
 Sealed releases pinned by their version files
 
-A sealed release is judged by what its version files froze, never re-judged
-against a later map, configuration or library; decide publishes only vetted
-releases; and no tool resolves to a relmap shim any more.
-
-### Breaking
-
 - Judge sealed releases by the evidence their version files froze
-
-### Fixed
-
 - Fail at once when a tool's only candidate is a relmap shim
-
-### Migration
-
-- Run relmap map once: pending releases' version files are rewritten as
-  schema 2. Sealed releases' files are left as they are.
 
 ## 0.13.2 (2026-12-01)
 
@@ -101,14 +110,9 @@ Private release pins, built-tool shims, task PWD
 - Give each task a PWD naming the directory it runs in
 - Keep the tools exec answer of a tool built from the repository's files
 
-## 0.10.0 (2026-11-29)
-
-Select cases by a uses dependency's digest
-
-- Select cases below a file by the digest a uses dependency carries
-
 ## Older releases
 
+- 0.10.0 (2026-11-29): Select cases by a uses dependency's digest
 - 0.9.0 (2026-11-28): Exclusive batch claims; filter, pin, tool fixes
 - 0.8.1 (2026-11-27): Memory claims side by side; faster shims, plans
 - 0.8.0 (2026-11-26): Rules by entry point and name, case ids by stem

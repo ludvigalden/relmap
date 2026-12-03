@@ -1,0 +1,26 @@
+release relmap version="0.16.0" channel=stable {
+    summary "Cargo pools, fixed options, safer upkeep"
+    paragraph """
+        cargo builds in a pool per repository, so a new worktree starts from what \
+        another built; an action can fix an option for its own tasks; and upkeep \
+        counts a cache's size truly and leaves what a running tool uses.
+        """
+    includes action-fixed-options cargo-target-pool exec-answer-executable \
+            pinned-frozen-limits upkeep-holds-in-use cache-size-links
+    section added {
+        item "Let an action fix an option for its own tasks" covers=action-fixed-options
+    }
+    section changed {
+        item "Build cargo targets in the repository's pool" covers=cargo-target-pool
+    }
+    section fixed {
+        item "Count a linked file once in a cache's size" covers=cache-size-links
+        item "Hold the entries and relmap caches in use against upkeep" \
+                covers=upkeep-holds-in-use
+        item "Resolve a tool again once its executable changed" \
+                covers=exec-answer-executable
+        item "Judge pinned texts by the limits their files froze" \
+                covers=pinned-frozen-limits
+    }
+    sealed at="55186f8cac0e67e43f96c6fa2e18a6fe08f8cf66"
+}
