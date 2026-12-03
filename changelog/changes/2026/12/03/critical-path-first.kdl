@@ -1,0 +1,19 @@
+change critical-path-first {
+    summary """
+        Rank a gate and a gated batch's builds by the critical path behind them
+        """
+    category performance
+    impact public
+    touches "context" "context.internal" "pkg/rs/run-exec" "pkg/rs/run-model"
+    commit "1e2ef6ec0f1ee82176207ae9ae3bdd6a45c57af0"
+    detail """
+        Ready tasks were tried longest expected first, and a gate or a build had no \
+        expectation of its own, so fixture batches no gate held back took every slot \
+        before the typecheck that gated the long batches, and again before the builds \
+        those batches needed once it opened (Stadga: 18.2 s before the first stack \
+        batch). A task now ranks by its critical path: its own expected seconds plus \
+        the longest path among the tasks that need it or wait for it. Ungated work \
+        still fills the other slots while the gate runs; the slots that come free once \
+        it opens go to the gated path first, longest first.
+        """
+}
