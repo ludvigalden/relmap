@@ -1001,6 +1001,7 @@ pub(crate) fn task(
         alone: None,
         expect_key: None,
         expected: None,
+        store: None,
     };
     Some((record, findings))
 }

@@ -1859,6 +1859,48 @@ impl Store {
         Ok(dir)
     }
 
+    /// Whether the store caches `tools` and the tools they need use hold
+    /// anything yet, which tells a run in a cold store from one in a
+    /// warm one: `Some(false)` where one of them holds nothing (no
+    /// slot, key or shared directory of it has an entry), `Some(true)`
+    /// where each holds something, `None` where they declare no cache
+    /// that outlives a run.
+    pub fn caches_warm(&self, tools: &[&str]) -> Option<bool> {
+        let mut names: BTreeSet<String> = BTreeSet::new();
+        for tool in tools {
+            names.extend(self.closure_names(tool));
+        }
+        let mut warm = None;
+        for name in &names {
+            let Some(decl) = self.tools.get(name) else {
+                continue;
+            };
+            for cache in decl
+                .caches
+                .iter()
+                .filter(|cache| cache.scope != CacheScope::Run)
+            {
+                let base = self
+                    .root
+                    .join("cache")
+                    .join(safe(name))
+                    .join(safe(&cache.name));
+                let holds = fs::read_dir(&base).is_ok_and(|entries| {
+                    entries.flatten().any(|entry| {
+                        entry.file_type().is_ok_and(|kind| kind.is_dir())
+                            && fs::read_dir(entry.path())
+                                .is_ok_and(|mut inside| inside.next().is_some())
+                    })
+                });
+                if !holds {
+                    return Some(false);
+                }
+                warm = Some(true);
+            }
+        }
+        warm
+    }
+
     /// What a task that uses `tools` gets: PATH directories (each tool's,
     /// then those of the tools it needs, in declaration order) and
     /// variables (declared `env` and cache locations; a tool's own win

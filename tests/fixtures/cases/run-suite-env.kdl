@@ -366,8 +366,9 @@ case suite-env-longest-first-from-a-green-run kind=relmap {
 }
 
 // The same suites handed another set of cases are other work: what the
-// earlier run measured is not theirs.
-case suite-env-longest-first-ignores-another-case-set kind=relmap {
+// earlier run measured is not theirs, but the seconds per case it took
+// for each suite are, so the longest still starts first.
+case suite-env-longest-first-another-case-set-at-the-suite-rate kind=relmap {
     step "stub" "cp" "variants/timed.kdl" "map/env.kdl"
     step "relmap" "test" "--only" "demo.first" "--only" "demo.second" "--only" "demo.third" \
             "--max-tools" "3"
@@ -377,8 +378,9 @@ case suite-env-longest-first-ignores-another-case-set kind=relmap {
             "--max-tools" "1"
     exit 0
     errors
-    file-holds "order.log" "start first\nend first\nstart second\nend second\nstart third\nend third"
-    stdout-lacks #""expected":{"#
+    file-holds "order.log" "start third\nend third\nstart second\nend second\nstart first\nend first"
+    stdout #""basis":"rate""#
+    stdout-lacks #""basis":"work""#
 }
 
 // A run that failed is no measure of the work.
@@ -420,7 +422,7 @@ case suite-env-longest-first-plan kind=relmap {
     run "plan" "test" "--only" "demo.first" "--only" "demo.third"
     exit 0
     errors
-    stdout "expected none: no finished green run did the same work"
+    stdout "expected none: no finished green run did the same work or ran the suite"
     stdout "s, as run 2"
     no-file "order.log"
 }
@@ -433,6 +435,52 @@ case suite-env-longest-first-plan-json kind=relmap {
     errors
     stdout #""expected":null"#
     stdout #""expected":{"seconds":0.6"#
+}
+
+// ---- expectations by the store's state ------------------------------------
+//
+// Two suites take 0.6 s and 0.1 s where their tool's cache holds nothing
+// yet and the reverse once it does. A run in an emptied store reads what
+// the last run in a cold store measured, and a run in a warm store what
+// the last warm one did, whichever ran last.
+case suite-env-store-cold-run-reads-a-cold-run kind=relmap {
+    step "stub" "cp" "variants/store-timed.kdl" "map/env.kdl"
+    step "relmap" "test" "--only" "demo.slow-cold" "--only" "demo.slow-warm" "--max-tools" "2"
+    step "relmap" "test" "--only" "demo.slow-cold" "--only" "demo.slow-warm" "--max-tools" "2"
+    step "stub" "rm" "%case%/home/.cache/relmap/store/v1/cache"
+    step "stub" "rm" "order.log"
+    run "test" "--json" "--only" "demo.slow-cold" "--only" "demo.slow-warm" "--max-tools" "1"
+    exit 0
+    errors
+    file-holds "order.log" "start slow-cold\nend slow-cold\nstart slow-warm\nend slow-warm"
+    stdout #""basis":"work","store":"cold"}"#
+    stdout-lacks #""store":"warm""#
+}
+
+case suite-env-store-warm-run-reads-a-warm-run kind=relmap {
+    step "stub" "cp" "variants/store-timed.kdl" "map/env.kdl"
+    step "relmap" "test" "--only" "demo.slow-cold" "--only" "demo.slow-warm" "--max-tools" "2"
+    step "relmap" "test" "--only" "demo.slow-cold" "--only" "demo.slow-warm" "--max-tools" "2"
+    step "stub" "rm" "%case%/home/.cache/relmap/store/v1/cache"
+    step "relmap" "test" "--only" "demo.slow-cold" "--only" "demo.slow-warm" "--max-tools" "2"
+    step "stub" "rm" "order.log"
+    run "test" "--json" "--only" "demo.slow-cold" "--only" "demo.slow-warm" "--max-tools" "1"
+    exit 0
+    errors
+    file-holds "order.log" "start slow-warm\nend slow-warm\nstart slow-cold\nend slow-cold"
+    stdout #""store":"warm""#
+    stdout-lacks #""store":"cold""#
+}
+
+// The plan says the store's state each expectation is of.
+case suite-env-store-plan kind=relmap {
+    step "stub" "cp" "variants/store-timed.kdl" "map/env.kdl"
+    step "relmap" "test" "--only" "demo.slow-cold" "--max-tools" "1"
+    run "plan" "test" "--only" "demo.slow-cold" "--only" "demo.slow-warm"
+    exit 0
+    errors
+    stdout "measured the same work in a cold store, for this batch's warm one"
+    stdout "expected none: no finished green run did the same work or ran the suite"
 }
 
 // A memory claim needs its size and a lock its key.

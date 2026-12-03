@@ -1,6 +1,6 @@
-//! How long a batch is expected to take, from the latest finished green
-//! run that did the same work: the key that names the work across runs,
-//! and the order a run queues its ready tasks in, longest first.
+//! How long a batch is expected to take, from earlier finished green
+//! runs in a store of the same state: the key of the work across runs,
+//! the store's state, and the order a run queues its ready tasks in.
 
 use std::cmp::Ordering;
 
@@ -8,13 +8,63 @@ use sha2::{Digest, Sha256};
 
 use crate::plan::Task;
 
-/// The seconds a batch took in an earlier run of the same work, and that
-/// run.
+/// Whether the store caches a batch's tools use held anything when its
+/// run was planned: a run in an emptied store builds what a warm one
+/// finds, so the two take different times for the same work.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum StoreState {
+    /// One of the caches held nothing.
+    Cold,
+    /// Each of the caches held something.
+    Warm,
+}
+
+impl StoreState {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Cold => "cold",
+            Self::Warm => "warm",
+        }
+    }
+
+    pub fn parse(text: &str) -> Option<Self> {
+        match text {
+            "cold" => Some(Self::Cold),
+            "warm" => Some(Self::Warm),
+            _ => None,
+        }
+    }
+}
+
+/// What an expectation is read from.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Basis {
+    /// The seconds an earlier run's batch of the same work took.
+    Work,
+    /// A batch of work no run did yet: its cases at the seconds per
+    /// case an earlier run's batches of the same suite took.
+    Rate,
+}
+
+impl Basis {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Work => "work",
+            Self::Rate => "rate",
+        }
+    }
+}
+
+/// The seconds a batch is expected to take, the earlier run they are
+/// read from, how, and the state of the store that run's batches ran
+/// in (`None` for tools of no cache).
 #[derive(Clone, Debug, PartialEq)]
 pub struct Expected {
     pub seconds: f64,
     /// The run's id, as its evidence tree is named.
     pub run: String,
+    pub basis: Basis,
+    pub store: Option<StoreState>,
 }
 
 /// The work a batch does, named so that a later run of the same work
@@ -63,15 +113,22 @@ pub fn ranks(tasks: &[Task]) -> Vec<usize> {
     ranks
 }
 
-/// An expectation as a record carries it: `{"seconds", "run"}`, or
-/// `null` where no run did the same work.
+/// An expectation as a record carries it: `{"seconds", "run", "basis",
+/// "store"}` (`store` only for tools that keep caches), or `null` where
+/// no run did the same work or ran the same suite.
 pub fn json(expected: Option<&Expected>) -> String {
     match expected {
-        Some(expected) => serde_json::json!({
-            "seconds": (expected.seconds * 1000.0).round() / 1000.0,
-            "run": expected.run,
-        })
-        .to_string(),
+        Some(expected) => {
+            let mut object = serde_json::json!({
+                "seconds": (expected.seconds * 1000.0).round() / 1000.0,
+                "run": expected.run,
+                "basis": expected.basis.as_str(),
+            });
+            if let Some(store) = expected.store {
+                object["store"] = store.as_str().into();
+            }
+            object.to_string()
+        }
         None => "null".to_owned(),
     }
 }

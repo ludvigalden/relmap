@@ -189,6 +189,9 @@ fn task_record(decls: &run_model::model::Decls, task: &Task) -> serde_json::Valu
             serde_json::from_str(&run_model::expect::json(task.expected.as_ref()))
                 .unwrap_or_default(),
         );
+        if let Some(store) = task.store {
+            object.insert("store".to_owned(), store.as_str().into());
+        }
     }
     // Only a task that places work tests says how.
     if task.work.is_some()
@@ -438,14 +441,42 @@ fn table(
                 let _ = writeln!(out, "{line}");
             }
             let _ = match &task.expected {
-                Some(expected) => writeln!(
-                    out,
-                    "  expected {:.1}s, as run {} measured the same work",
-                    expected.seconds, expected.run
-                ),
+                Some(expected) => {
+                    // The store's state is said where it tells runs apart,
+                    // and where the run read is of another state.
+                    let store = match (task.store, expected.store) {
+                        (Some(own), Some(read)) if own == read => {
+                            format!(" in a {} store", own.as_str())
+                        }
+                        (Some(own), Some(read)) => format!(
+                            " in a {} store, for this batch's {} one",
+                            read.as_str(),
+                            own.as_str()
+                        ),
+                        (Some(own), None) => {
+                            format!(
+                                " in a store of no said state, for this batch's {} one",
+                                own.as_str()
+                            )
+                        }
+                        _ => String::new(),
+                    };
+                    match expected.basis {
+                        run_model::expect::Basis::Work => writeln!(
+                            out,
+                            "  expected {:.1}s, as run {} measured the same work{store}",
+                            expected.seconds, expected.run
+                        ),
+                        run_model::expect::Basis::Rate => writeln!(
+                            out,
+                            "  expected {:.1}s, its cases at the seconds per case run {} measured for the suite{store}",
+                            expected.seconds, expected.run
+                        ),
+                    }
+                }
                 None => writeln!(
                     out,
-                    "  expected none: no finished green run did the same work"
+                    "  expected none: no finished green run did the same work or ran the suite"
                 ),
             };
         }
@@ -633,7 +664,13 @@ pub(crate) fn plan(flags: &RunFlags, request: Request, batch: Option<u32>, expla
     }
     if request.verb == super::Verb::Test {
         let parent = super::batching::evidence_parent(&request.suites, &options);
-        super::expected::expect(&mut plan.tasks, parent.as_deref(), &world.root);
+        let store = world.store(&options).ok();
+        super::expected::expect(
+            &mut plan.tasks,
+            parent.as_deref(),
+            &world.root,
+            store.as_ref(),
+        );
     }
     if options.prelude_only {
         plan.tasks.clear();

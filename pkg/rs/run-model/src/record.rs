@@ -321,6 +321,8 @@ pub struct TaskRecord {
     pub expect_key: Option<String>,
     /// For a batch, what an earlier run of the same work took.
     pub expected: Option<crate::expect::Expected>,
+    /// For a batch, the state of the store caches its tools use.
+    pub store: Option<crate::expect::StoreState>,
 }
 
 /// What ran around a batch claimed exclusive, from the windows the run
@@ -415,6 +417,7 @@ impl TaskRecord {
             alone: None,
             expect_key: crate::expect::key(task),
             expected: task.expected.clone(),
+            store: task.store,
         }
     }
 
@@ -480,6 +483,9 @@ impl TaskRecord {
                 out.str("expect_key", key);
             }
             out.raw("expected", &crate::expect::json(self.expected.as_ref()));
+            if let Some(store) = self.store {
+                out.str("store", store.as_str());
+            }
         }
         for (key, json) in self.env.iter().flat_map(|env| env.members()) {
             out.raw(key, &json);

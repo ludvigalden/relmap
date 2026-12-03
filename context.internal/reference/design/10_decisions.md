@@ -128,6 +128,13 @@ planned last, the longest one set the run's end.
   whose summary is `complete` with exit 0, for this repository
   (`run.json`'s `repository`), counts; the twenty latest such runs are
   read.
+- **By the store's state.** A batch is `cold` where a store cache its
+  tools declare held nothing when the run was planned, else `warm`;
+  each reads the runs of its own state, since a run in an emptied store
+  builds what a warm one finds and orders its batches otherwise. Where
+  the work is new, its cases at the suite's seconds per case stand in
+  (`basis` `rate`); runs of the other state only where its own state
+  has none.
 - **Only the order.** Batches with an expectation are tried first,
   longest first; the rest and ties keep plan order. What a task waits
   for ahead of it, writers and exclusive batches, is still judged by

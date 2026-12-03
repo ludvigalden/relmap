@@ -328,6 +328,9 @@ pub struct Task {
     /// What an earlier finished green run of the same work took: the
     /// queue starts the longest ready tasks first.
     pub expected: Option<crate::expect::Expected>,
+    /// For a batch, the state of the store caches its tools use when
+    /// the run was planned; `None` for tools of no cache.
+    pub store: Option<crate::expect::StoreState>,
     /// The task writes tracked files: writers run one at a time, in plan
     /// order.
     pub writer: bool,
@@ -679,6 +682,7 @@ impl Cx<'_> {
             exclusive: Vec::new(),
             counted: Vec::new(),
             expected: None,
+            store: None,
             writer: false,
             needs: Vec::new(),
             gated_by: Vec::new(),
@@ -1570,6 +1574,7 @@ impl Cx<'_> {
                     exclusive: Vec::new(),
                     counted: Vec::new(),
                     expected: None,
+                    store: None,
                     writer,
                     needs: Vec::new(),
                     gated_by: Vec::new(),

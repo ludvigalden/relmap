@@ -132,5 +132,6 @@ pub(crate) fn verdict(root: &Path, before: &Snapshot) -> Option<TaskRecord> {
         alone: None,
         expect_key: None,
         expected: None,
+        store: None,
     })
 }
