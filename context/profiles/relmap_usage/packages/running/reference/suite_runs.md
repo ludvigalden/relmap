@@ -529,9 +529,16 @@ took for the same action and suite, over its clean batches together
 runs of the other state stand in, then those recorded before batches
 said their state.
 
-Batches with an expectation are tried before the rest, the longest
-first; the others, and ties, keep plan order, so a run with no history
-schedules exactly as before. Nothing else changes: which tasks run,
+Tasks are tried by their critical path: a batch's own expected
+seconds, and for any task the longest path among the tasks that wait
+for it (those that need it, and those it gates or is otherwise ordered
+before) added to its own. A gate, or a build a gated batch needs, so
+ranks with the batch behind it: work no gate holds back goes ahead
+beside the gate, and once the gate opens, the work it held back takes
+the slots that come free first, longest first. Tasks with such a path
+are tried before the rest, the longest first; the others, and ties,
+keep plan order, so a run with no history schedules exactly as
+before. Nothing else changes: which tasks run,
 their slots, claims, memory admission, `--max-tools`, what each waits
 for, and the plan order that writers and an exclusive batch are held
 to (`reference/run_verdicts.md`, Order).

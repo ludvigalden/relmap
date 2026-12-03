@@ -135,6 +135,12 @@ planned last, the longest one set the run's end.
   the work is new, its cases at the suite's seconds per case stand in
   (`basis` `rate`); runs of the other state only where its own state
   has none.
+- **The critical path, not the batch alone.** A task ranks by its own
+  expectation and the longest path among the tasks that wait for it, so
+  a gate and the build a gated batch needs rank with that batch: work
+  the gate does not hold back fills the other slots while it runs, and
+  the slots that come free once it opens go to the gated path first.
+  Slots are never held idle for it.
 - **Only the order.** Batches with an expectation are tried first,
   longest first; the rest and ties keep plan order. What a task waits
   for ahead of it, writers and exclusive batches, is still judged by

@@ -249,8 +249,9 @@ Among the tasks that could start, the longest expected starts first: a
 batch the latest finished green run of the same work in a store of the
 same state measured, or one of a suite such a run ran
 (`reference/suite_runs.md`, The longest batches first) is tried before
-a shorter one and before every task with no such run; the rest, and
-ties, keep plan order. Only the order changes: which tasks run, their
+a shorter one and before every task with no such run, and a gate or
+build such a batch waits for ranks with it; the rest, and ties, keep
+plan order. Only the order changes: which tasks run, their
 limits and what each waits for, the writers' plan order and what an
 exclusive batch holds back are as above, judged by plan order.
 
