@@ -661,11 +661,9 @@ struct Answer {
     /// listed again, in seconds since the epoch ([`Store::recheck_due`]):
     /// the answer holds until then.
     recheck: Option<u64>,
-    /// Each host executable that may stand for a tool it was resolved
-    /// with whose pin follows the newest version
-    /// ([`Store::newest_hosts`]), and what PATH found for it then
-    /// (`[name, path, exe_id]`, nulls for none): another host there is
-    /// probed again.
+    /// What PATH found then for each host that may stand for a tool of
+    /// a `latest` pin ([`Store::newest_hosts`]): `[name, path, exe_id]`,
+    /// nulls for none. Another host there voids the answer.
     hosts: Vec<Value>,
 }
 

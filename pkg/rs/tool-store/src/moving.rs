@@ -1,10 +1,6 @@
-//! Moving pins that move by themselves: a pin such as `latest` the lock
-//! has resolved is listed again once its re-check interval has passed,
-//! and a host binary at or above the locked version stands for it.
-//!
-//! The last listing of each moving pin is kept under the store
-//! (`versions/<key>.json`: when it was listed and what it resolved to),
-//! so a call inside the interval asks no network.
+//! Moving pins that move by themselves: one the lock settled is listed
+//! again past its re-check interval (the last listing kept under the
+//! store's `versions/`), and a host at or above it stands for `latest`.
 
 use std::cmp::Ordering;
 use std::fs;
