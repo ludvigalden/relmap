@@ -64,15 +64,77 @@ pub(crate) fn git_ok(root: &Path, args: &[&str]) -> bool {
 }
 
 /// The base of a run: `--base`, else the merge base of HEAD with the
-/// upstream of the current branch, else with `origin/HEAD`.
-pub(super) fn base(root: &Path, options: &Options) -> Option<String> {
+/// upstream of the current branch, else with the default branch on
+/// `origin` ([`default_branch`]). Never all of history: where none of
+/// them names a start, the error says why.
+pub(super) fn base(root: &Path, options: &Options) -> Result<String, String> {
     if let Some(base) = &options.base {
-        return Some(base.clone());
+        return Ok(base.clone());
     }
-    ["@{upstream}", "origin/HEAD"]
-        .iter()
-        .find_map(|other| git(root, &["merge-base", "HEAD", other]))
+    if let Some(base) =
+        git(root, &["merge-base", "HEAD", "@{upstream}"]).filter(|base| !base.is_empty())
+    {
+        return Ok(base);
+    }
+    let trunk = default_branch(root)?;
+    git(root, &["merge-base", "HEAD", &trunk])
         .filter(|base| !base.is_empty())
+        .ok_or_else(|| {
+            format!(
+                "no --base was given, the branch has no upstream, and HEAD shares no history with {trunk}; pass --base REF"
+            )
+        })
+}
+
+/// The remote-tracking ref of the repository's default branch: the one
+/// branch the changelog's stable channels publish from, on `origin`.
+fn default_branch(root: &Path) -> Result<String, String> {
+    let pass = "pass --base REF";
+    let Some(settled) = crate::vet::settle_quietly(root) else {
+        return Err(format!(
+            "no --base was given, the branch has no upstream, and the changelog configuration that names the default branch does not read (`relmap vet changelog`); {pass}"
+        ));
+    };
+    let mut branches: Vec<&str> = settled
+        .channel_names()
+        .into_iter()
+        .filter_map(|name| settled.channel(name))
+        .filter(|channel| {
+            channel.prerelease.is_none()
+                && channel.maintenance != Some(true)
+                && channel.ephemeral != Some(true)
+        })
+        .map(|channel| channel.branch.as_str())
+        .collect();
+    branches.sort_unstable();
+    branches.dedup();
+    let [branch] = branches.as_slice() else {
+        return Err(format!(
+            "no --base was given, the branch has no upstream, and the changelog's stable channels name {} branch(es) ({}), not the one default branch; {pass}",
+            branches.len(),
+            branches.join(", ")
+        ));
+    };
+    if branch.contains(['*', '?', '[', '{']) {
+        return Err(format!(
+            "no --base was given, the branch has no upstream, and the changelog's stable channel names the pattern {branch}, not the default branch; {pass}"
+        ));
+    }
+    let trunk = format!("origin/{branch}");
+    if !git_ok(
+        root,
+        &[
+            "rev-parse",
+            "--verify",
+            "--quiet",
+            &format!("refs/remotes/{trunk}^{{commit}}"),
+        ],
+    ) {
+        return Err(format!(
+            "no --base was given, the branch has no upstream, and {trunk}, the default branch the changelog's stable channel names, is not here; fetch it, or {pass}"
+        ));
+    }
+    Ok(trunk)
 }
 
 /// Reads the commits of every range an action on commits in effect
@@ -89,7 +151,7 @@ pub(crate) fn gather(root: &Path, decls: &Decls, options: &Options) -> Gathered 
         return Gathered::default();
     }
     let mut gathered = Gathered::default();
-    gathered.base = base(root, options);
+    gathered.base = base(root, options).ok();
     let dir = std::env::temp_dir().join(format!("relmap-commits-{}", std::process::id()));
     for action in actions {
         let Some(range) = commit_range(action, gathered.base.as_deref()) else {
@@ -283,10 +345,9 @@ pub(crate) fn judged(
 /// policy names checked against the rules the committed map declares (a
 /// merge's message aside, as git writes it), and the author and
 /// committer of each, merges included, against the committed lists. The
-/// window starts after an explicit `--base`, else after the declared
-/// floor, else after the merge base with the branch's upstream or
-/// `origin/HEAD`; under `--from-root` it is every commit HEAD reaches,
-/// and the floor bounds the messages alone. An identity bounded by
+/// window starts after the base ([`base`]); under `--from-root` it is
+/// every commit HEAD reaches. The declared floor bounds the messages
+/// read, unless `--base` names the window. An identity bounded by
 /// `until` names only the commits its bound reaches; a bound that does
 /// not read is a finding. A window git cannot read withholds the
 /// verdict. `None` when the map declares neither rules nor
@@ -310,20 +371,24 @@ pub(crate) fn policy_task(
     let started = std::time::Instant::now();
     let mut record = super::scan::record_named("commits");
     let mut findings = Vec::new();
-    // The commit the window starts after, and how its start was named.
-    let mut from_floor = false;
     let declared_floor = policy.as_ref().and_then(|policy| policy.floor.as_ref());
+    // The commit the window starts after: the base, never all of history
+    // unless --from-root asks for it.
     let start = if options.from_root {
         None
-    } else if let Some(base) = &options.base {
-        Some(base.clone())
-    } else if declared_floor.is_some() {
-        None
     } else {
-        base(root, options)
+        match base(root, options) {
+            Ok(base) => Some(base),
+            Err(why) => {
+                record.status = TaskStatus::Skipped;
+                record.cause = Some(Cause::Skip(SkipReason::NoBase));
+                record.detail = Some(why);
+                return Some((record, Vec::new()));
+            }
+        }
     };
-    // The floor, resolved where it names the window's start or, from
-    // the root, where the messages start.
+    // The floor, which bounds the messages read, resolved unless --base
+    // names the window.
     let mut floor_at = None;
     if let Some(declared) = declared_floor
         && (options.from_root || options.base.is_none())
@@ -345,53 +410,17 @@ pub(crate) fn policy_task(
             }
         }
     }
-    let start = match (options.from_root, start, &floor_at) {
-        (true, _, _) => None,
-        (false, Some(start), _) => Some(start),
-        (false, None, Some(floor)) => {
-            from_floor = true;
-            Some(floor.clone())
-        }
-        (false, None, None) => {
-            let fallback = if declared_floor.is_some() {
-                base(root, options)
-            } else {
-                None
-            };
-            if fallback.is_none() {
-                if findings.is_empty() {
-                    record.status = TaskStatus::Skipped;
-                    record.cause = Some(Cause::Skip(SkipReason::NoBase));
-                    record.detail = Some(
-                        "no --base was given and the branch has no upstream or origin/HEAD to start from"
-                            .to_owned(),
-                    );
-                    return Some((record, Vec::new()));
-                }
-                record.detail = Some(
-                    "the floor broke and nothing else names where the window starts".to_owned(),
-                );
-                record.findings = findings.len() as u64;
-                record.status = TaskStatus::Findings;
-                record.failed = true;
-                record.seconds = started.elapsed().as_secs_f64();
-                return Some((record, findings));
-            }
-            fallback
-        }
-    };
     let range = match &start {
         Some(start) => format!("{start}..HEAD"),
         None => "HEAD".to_owned(),
     };
-    // The commits whose messages are read: the window's, or from the
-    // root those after the floor.
-    let messages: Option<std::collections::BTreeSet<String>> = match (&start, &floor_at) {
-        (None, Some(floor)) => match git(root, &["rev-list", &format!("{floor}..HEAD")]) {
+    // The commits whose messages are read: the window's after the floor.
+    let messages: Option<std::collections::BTreeSet<String>> = match &floor_at {
+        Some(floor) => match git(root, &["rev-list", &format!("{floor}..HEAD")]) {
             Some(listed) => Some(listed.lines().map(str::to_owned).collect()),
             None => return Some(unreadable(record, findings, &range, started)),
         },
-        _ => None,
+        None => None,
     };
     let Some(read) = window(root, &range) else {
         return Some(unreadable(record, findings, &range, started));
@@ -448,11 +477,16 @@ pub(crate) fn policy_task(
         ));
     }
     record.detail = Some(match (&start, &floor_at) {
-        (Some(start), _) => format!(
-            "{} commit(s) since {}{}{merged}",
+        (Some(start), Some(floor)) => format!(
+            "{} commit(s) since {}, messages since {} (the floor){merged}",
             read.len(),
             &start[..start.len().min(12)],
-            if from_floor { " (the floor)" } else { "" }
+            &floor[..floor.len().min(12)]
+        ),
+        (Some(start), None) => format!(
+            "{} commit(s) since {}{merged}",
+            read.len(),
+            &start[..start.len().min(12)]
         ),
         (None, Some(floor)) => format!(
             "{} commit(s) from the root, messages since {} (the floor){merged}",

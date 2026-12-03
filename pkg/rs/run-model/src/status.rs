@@ -132,6 +132,9 @@ impl SkipReason {
                 | SkipReason::NetworkDenied
                 | SkipReason::CredentialsMissing
                 | SkipReason::OtherPlatform
+                // No base names where the commits to judge start: what
+                // was asked is not checked, and is never guessed at.
+                | SkipReason::NoBase
                 | SkipReason::ProviderUnavailable
                 | SkipReason::PreconditionUnsupported
                 | SkipReason::ResourceUnavailable

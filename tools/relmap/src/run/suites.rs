@@ -51,7 +51,8 @@ pub(crate) struct SelectFlags {
     pub(crate) excludes: Vec<String>,
     /// Test what the paths that differ between the base and the work
     /// tree reach, untracked files included (the base: --base, else the
-    /// merge base with the upstream, else with origin/HEAD)
+    /// merge base with the upstream, else with the default branch on
+    /// origin)
     #[arg(long)]
     pub(crate) changed: bool,
     /// Test what the changed paths listed in this file reach, one
@@ -148,12 +149,8 @@ fn change_line(line: &str) -> Result<Vec<(Change, String)>, String> {
 /// files included.
 fn git_changes(world: &World, options: &Options) -> Result<Vec<(Change, String)>, String> {
     let root = &world.root;
-    let Some(base) = commits::base(root, options) else {
-        return Err(
-            "--changed needs a base: the branch has no upstream and there is no origin/HEAD; pass --base REF"
-                .to_owned(),
-        );
-    };
+    let base =
+        commits::base(root, options).map_err(|why| format!("--changed needs a base: {why}"))?;
     // NUL-separated, so a path is read as it is, whatever it holds (a
     // tab, a quote, a line break), never as git quotes it for a reader.
     let Some(diff) = commits::git(
@@ -706,7 +703,7 @@ pub(crate) fn prepare(
             if chosen.paths_from.is_some() {
                 options.base.clone()
             } else {
-                commits::base(&world.root, options)
+                commits::base(&world.root, options).ok()
             }
         })
         .and_then(|base| {

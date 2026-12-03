@@ -206,8 +206,9 @@ pub(crate) struct RunFlags {
     #[arg(long)]
     pub(crate) json: bool,
     /// The revision an action on commits starts its range from (default:
-    /// the merge base with the current branch's upstream, else with
-    /// origin/HEAD)
+    /// the merge base with the current branch's upstream, else with the
+    /// default branch on origin, the one the changelog's stable channel
+    /// publishes from)
     #[arg(long, value_name = "REF")]
     pub(crate) base: Option<String>,
     /// Have the commits task of check read every commit HEAD reaches,
@@ -803,7 +804,7 @@ fn run_verb(flags: &RunFlags, request: Request, strict_tests: bool) -> Exit {
             })
             .filter_map(|finding| finding.path.clone())
             .collect();
-        let base = commits::base(&world.root, &options);
+        let base = commits::base(&world.root, &options).ok();
         let change = committed::Change::Tree {
             base: base.as_deref(),
         };

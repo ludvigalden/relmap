@@ -150,7 +150,8 @@ cases and are unioned; filters, labels and exclusions then remove some.
 | none                      | everything under the current directory: only suites declared `whole allow` accept that             |
 
 The base of `--changed` is `--base`, else the merge base of `HEAD` with
-the branch's upstream, else with `origin/HEAD`; with none of them the
+the branch's upstream, else with the default branch on `origin` (the
+one the changelog's stable channel publishes from); with none of them the
 request is refused (`RELMAP-REQ013`). In a listing, `A`, `M`, `T` and
 `D` take one path; `R` and `C` take the old and the new one, and a
 rename counts as the old path deleted and the new one added. Paths are

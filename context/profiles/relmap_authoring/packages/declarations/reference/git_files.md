@@ -460,9 +460,14 @@ The policy is checked by `relmap check`, as its `commits` task, over
 the commits of its window to `HEAD`, against the committed map: each
 message, merges aside, and the author and committer of each commit,
 merges included, against the committed lists. The window starts after
-an explicit `--base`, else after the declared `floor`, else after the
-merge base with the branch's upstream or `origin/HEAD`; without a start
-the task is skipped (`no-base`). `relmap check --from-root` reads every
+an explicit `--base`, else after the merge base with the branch's
+upstream, else with the default branch on `origin`: the one branch the
+changelog's stable channels publish from (`channel stable
+branch="main"` in the core layer), which must be fetched. It never
+starts at the `floor` or the root on its own: without a base the task
+is skipped (`no-base`, which withholds the verdict) and its row says
+why. The `floor` bounds the messages read in that window.
+`relmap check --from-root` reads every
 commit `HEAD` reaches instead, its root included: each one's
 identities, and the messages after the `floor` where one is declared.
 The `floor` bounds the messages alone; an old identity is bounded by

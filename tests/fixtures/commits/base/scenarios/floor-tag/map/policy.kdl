@@ -1,0 +1,11 @@
+// The policy from a floor older than main's tip, as in a repository
+// whose main took commits after the floor that the policy refuses.
+repo demo {
+    commits {
+        style conventional
+        max-subject 72
+        body #false
+        trailers #false
+        floor "floor"
+    }
+}
