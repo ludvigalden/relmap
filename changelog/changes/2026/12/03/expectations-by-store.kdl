@@ -1,0 +1,18 @@
+change expectations-by-store {
+    summary "Order a run's batches by runs whose store was in the same state"
+    category changed
+    impact public
+    touches "context" "context.internal" "pkg/rs/run-model" "pkg/rs/tool-store" \
+            "tools/relmap"
+    commit "6c4e8b1567a5fd529e87b09cccd27ceb90912367"
+    detail """
+        A batch's expected seconds came from the latest finished green run of any \
+        kind, so a run in an emptied store was ordered by warm seconds and the \
+        reverse, and a new batch key had no expectation. A batch is now `cold` where a \
+        store cache its tools declare held nothing when the run was planned, else \
+        `warm`, and reads the runs of its own state first. Work no run did yet is \
+        expected to take its cases at the seconds per case the latest such run took \
+        for its suite. Task records and `plan test` say the store's state and the \
+        basis of each expectation.
+        """
+}
