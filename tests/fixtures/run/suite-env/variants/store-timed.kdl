@@ -1,0 +1,43 @@
+// Two suites over the same cases whose engines take one time where
+// their tool's cache holds nothing yet and another once it does: in a
+// cold store `slow-cold` takes 0.6 s and `slow-warm` 0.1 s, in a warm
+// one the reverse. Planned in that order.
+repo demo {
+    tool cached {
+        version "sh" "-c" "echo sh 1" match=#"sh (?<version>\S+)"#
+        cache work env=DEMO_WORK scope=user
+        provide host "sh"
+    }
+
+    action slow-cold kind=test tool=demo.cached {
+        on repo
+        inputs "cases/**"
+        run "sh" "tools/store-engine.sh" "slow-cold" "0.6" "0.1" "{cases}" {
+            ok 0
+            findings 1
+            parse demo.results
+        }
+    }
+    suite slow-cold action=demo.slow-cold {
+        root "cases"
+        discover static files "*.txt"
+        select case
+        whole allow
+    }
+
+    action slow-warm kind=test tool=demo.cached {
+        on repo
+        inputs "cases/**"
+        run "sh" "tools/store-engine.sh" "slow-warm" "0.1" "0.6" "{cases}" {
+            ok 0
+            findings 1
+            parse demo.results
+        }
+    }
+    suite slow-warm action=demo.slow-warm {
+        root "cases"
+        discover static files "*.txt"
+        select case
+        whole allow
+    }
+}

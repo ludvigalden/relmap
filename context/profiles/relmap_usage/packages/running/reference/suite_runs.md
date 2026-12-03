@@ -503,16 +503,31 @@ A run tries the batches that are ready to start longest first, so a
 long batch the plan puts last is not the one that starts last and
 holds the run's end. What a batch is expected to take is the `seconds`
 of its `task` record in the latest finished green run that did the
-same work: a run kept under the evidence directory (`--evidence DIR`,
-else the default) whose `run.json` names this repository, whose
-summary is `complete` with exit 0, and whose journal holds a `clean`
-batch of the same work. The same work is the same action, the same
-suite and the same set of units handed to the engine, the case ids or
-group keys as sorted, never the batch's ordinal (`#7`), which moves with
-the selection; its key is the record's `expect_key`. A run that failed,
-was withheld, was interrupted or never finished, and a batch handed
-another set of cases, give no expectation. The twenty latest finished
-green runs of the repository are read, no older ones.
+same work in a store of the same state: a run kept under the evidence
+directory (`--evidence DIR`, else the default) whose `run.json` names
+this repository, whose summary is `complete` with exit 0, and whose
+journal holds a `clean` batch of the same work. The same work is the
+same action, the same suite and the same set of units handed to the
+engine, the case ids or group keys as sorted, never the batch's
+ordinal (`#7`), which moves with the selection; its key is the
+record's `expect_key`. A run that failed, was withheld, was
+interrupted or never finished gives no expectation. The twenty latest
+finished green runs of the repository are read, no older ones.
+
+The store's state is `cold` where one of the store caches the batch's
+tools declare (and the tools they need, any scope but `run`) holds
+nothing yet when the run is planned, as after the store was emptied,
+and `warm` where each holds something; a batch whose tools declare no
+such cache has none. A run in an emptied store builds what a warm one
+finds, so each reads the runs of its own state: a cold run is not
+ordered by warm seconds, nor the reverse.
+
+A batch no such run did (another set of cases, a new batch key) is
+expected to take its cases at the seconds per case the latest such run
+took for the same action and suite, over its clean batches together
+(`basis` `rate`). Where no run of the batch's state did either, the
+runs of the other state stand in, then those recorded before batches
+said their state.
 
 Batches with an expectation are tried before the rest, the longest
 first; the others, and ties, keep plan order, so a run with no history
@@ -521,11 +536,18 @@ their slots, claims, memory admission, `--max-tools`, what each waits
 for, and the plan order that writers and an exclusive batch are held
 to (`reference/run_verdicts.md`, Order).
 
-A batch's `task` record carries `expect_key` and `expected`: `{"seconds",
-"run"}`, the seconds and the id of the run they are from, or `null`.
-`relmap plan test` prints under each batch `expected 12.3s, as run RUN
-measured the same work` or `expected none: no finished green run did
-the same work`, and its `--json` task record has the same two members.
+A batch's `task` record carries `expect_key`, `expected` and, where
+its tools keep caches, `store` (`cold` or `warm`). `expected` is
+`{"seconds", "run", "basis", "store"}`: the seconds, the id of the run
+they are from, `work` or `rate`, and the state of that run's store
+(left out for tools of no cache); or `null`. `relmap plan test` prints
+under each batch `expected 12.3s, as run RUN measured the same work`,
+or `expected 9.8s, its cases at the seconds per case run RUN measured
+for the suite`, each followed by `in a cold store` (or warm) where the
+store has a state, and `, for this batch's warm one` where the run
+read is of the other state; or `expected none: no finished green run
+did the same work or ran the suite`. Its `--json` task record has the
+same members.
 
 ## An earlier run, answered
 

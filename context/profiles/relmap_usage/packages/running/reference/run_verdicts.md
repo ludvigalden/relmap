@@ -246,7 +246,8 @@ having let it through. Records are reported in plan order, however the
 tasks ran.
 
 Among the tasks that could start, the longest expected starts first: a
-batch the latest finished green run of the same work measured
+batch the latest finished green run of the same work in a store of the
+same state measured, or one of a suite such a run ran
 (`reference/suite_runs.md`, The longest batches first) is tried before
 a shorter one and before every task with no such run; the rest, and
 ties, keep plan order. Only the order changes: which tasks run, their

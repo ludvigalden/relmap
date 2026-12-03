@@ -896,6 +896,7 @@ fn files_task(
         alone: None,
         expect_key: None,
         expected: None,
+        store: None,
     };
     (record, findings)
 }
@@ -1011,7 +1012,7 @@ fn execute_planned_to(
         Some(tree) => tree.root().parent().map(std::path::Path::to_path_buf),
         None => run_exec::evidence::default_parent(&options.env),
     };
-    expected::expect(&mut plan.tasks, parent.as_deref(), &world.root);
+    expected::expect(&mut plan.tasks, parent.as_deref(), &world.root, Some(store));
     if options.prelude_only {
         // `--only` named built-in tasks alone: they are the run.
         plan.tasks.clear();

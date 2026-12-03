@@ -953,5 +953,6 @@ pub(super) fn record_named(task: &str) -> TaskRecord {
         alone: None,
         expect_key: None,
         expected: None,
+        store: None,
     }
 }
