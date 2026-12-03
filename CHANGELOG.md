@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.16.3 (2026-12-03)
+
+Fixers see the tree; the commit window's base
+
+each fixer of a fix is planned over the tree the fixers before it left, and the
+commits task starts at the default branch, never at the floor or history.
+
+### Fixed
+
+- Plan each fixer of a fix over the tree the fixers before it left
+- Start the commit window at the default branch, never history
+
 ## 0.16.2 (2026-12-03)
 
 A fix re-checks the tree its fixers left
@@ -32,20 +44,8 @@ gated batches rank by the critical path behind them.
 
 Cargo pools, fixed options, safer upkeep
 
-cargo builds in a pool per repository, so a new worktree starts from what
-another built; an action can fix an option for its own tasks; and upkeep counts
-a cache's size truly and leaves what a running tool uses.
-
-### Added
-
 - Let an action fix an option for its own tasks
-
-### Changed
-
 - Build cargo targets in the repository's pool
-
-### Fixed
-
 - Count a linked file once in a cache's size
 - Hold the entries and relmap caches in use against upkeep
 - Resolve a tool again once its executable changed
@@ -97,21 +97,9 @@ Counted run locks, cgroup memory, longest first
 - Hold memory claims to the lesser of MemAvailable and the cgroup's room
 - Read yaml version files as YAML, not as JSON
 
-## 0.12.0 (2026-11-30)
-
-Infrastructure edges, helm status, kubeconform
-
-- Infer edges from Terraform module sources, kustomizations and chart deps
-- Classify OpenTofu's .tofu files and validate stacks with tofu
-- Take values files, context, chart version and timeout in helm-deploy
-- Validate Kubernetes manifests and rendered output with kubeconform
-- Parse Terraform and OpenTofu files as HCL for module edges and bindings
-- Read a Helm release as live only when its latest revision is deployed
-- Run the pinned Rust toolchain from the store, not the host's proxies
-- Write a root component's version files where map --check finds them
-
 ## Older releases
 
+- 0.12.0 (2026-11-30): Infrastructure edges, helm status, kubeconform
 - 0.11.0 (2026-11-30): git lfs pre-push, op's cache kept between reads
 - 0.10.1 (2026-11-29): Private release pins, built-tool shims, task PWD
 - 0.10.0 (2026-11-29): Select cases by a uses dependency's digest

@@ -1,0 +1,60 @@
+{
+  "artifacts": [
+    "relmap-archive"
+  ],
+  "bump": "patch",
+  "changes": [
+    {
+      "commits": [
+        "0e99e9434e57ebbb99377b6a57313ccfd9c8c80f"
+      ],
+      "id": "commit-window-base",
+      "via": [
+        "tools/relmap"
+      ]
+    },
+    {
+      "commits": [
+        "08fcfae8a00084e54c017a43346b970fef7c1a52"
+      ],
+      "id": "fix-writer-tree",
+      "via": [
+        "tools/relmap"
+      ]
+    }
+  ],
+  "channel": "stable",
+  "component": "tools-relmap",
+  "evidence": "blake3:b457e9f7d322fd29a8bc86ad4085967682433fc1546f429a9d793185dbb5958c",
+  "heads": [
+    "08fcfae8a00084e54c017a43346b970fef7c1a52",
+    "0e99e9434e57ebbb99377b6a57313ccfd9c8c80f"
+  ],
+  "id": "relmap",
+  "identity": "blake3:1e73d8876fac94cde5145840fd17a46cbb149157d94896118ac3571b58c93ef9",
+  "library": {
+    "core-changelog": "blake3:b8f525bac9ed09c5809b979d6596a7ab6c14240eb1acdfbd3a2ab4d2d8956f22"
+  },
+  "limits": {
+    "change-summary": {
+      "max": 72
+    },
+    "release-paragraph": {
+      "max": 249
+    },
+    "release-summary": {
+      "max": 49
+    },
+    "unit": "graphemes"
+  },
+  "line": "relmap",
+  "notes": null,
+  "path": "tools/relmap",
+  "promotes": null,
+  "reason": "affected",
+  "rebuilt_at": null,
+  "rebuilt_at_reason": "divergent-heads",
+  "release": "changelog/releases/2026/12/03/relmap-0.16.3.kdl",
+  "schema": 2,
+  "version": "0.16.3"
+}
