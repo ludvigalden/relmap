@@ -8,6 +8,7 @@ mod hash;
 mod kdl;
 mod lock;
 mod maint;
+mod moving;
 mod pin;
 mod platform;
 mod pool;
@@ -37,6 +38,7 @@ pub use maint::{
     DEFAULT_MAX_SIZE, Entry, GcOptions, GcReport, MAX_SIZE_VAR, WORK_CHECKOUT_MARKER, parse_size,
     work_copies_dir,
 };
+pub use moving::{DEFAULT_RECHECK, RECHECK_VAR};
 pub use platform::{Arch, Distro, Libc, Os, Platform};
 pub use pool::{Lent, SLOTS_VAR, lend_again, pool_size, repository_of};
 pub use proc::prepare_children;

@@ -547,6 +547,12 @@ impl Answers {
                 })
                 .collect::<Option<Vec<_>>>()?,
             inputs: entry.get("inputs")?.as_array()?.clone(),
+            recheck: entry.get("recheck").and_then(Value::as_u64),
+            hosts: entry
+                .get("hosts")
+                .and_then(Value::as_array)
+                .cloned()
+                .unwrap_or_default(),
         };
         // The executable it named is still the one resolved: a host
         // binary replaced or relinked since is probed and pinned again.
@@ -559,7 +565,10 @@ impl Answers {
         let caches = answer.caches.iter().all(|dir| dir.is_dir());
         let root = Path::new(self.document.get("root")?.as_str()?);
         let inputs = answer.inputs.iter().all(|entry| input_holds(root, entry));
-        (executable && entries && caches && inputs).then_some(answer)
+        let current = answer.recheck.is_none_or(|due| unix_now() < due);
+        let path = self.document.get("path")?.as_str()?;
+        let hosts = answer.hosts.iter().all(|entry| host_holds(path, entry));
+        (executable && entries && caches && inputs && current && hosts).then_some(answer)
     }
 
     /// Keeps `answer` for `name`.
@@ -591,6 +600,8 @@ impl Answers {
                     "cache_vars": answer.cache_vars,
                     "markers": markers,
                     "inputs": answer.inputs,
+                    "recheck": answer.recheck,
+                    "hosts": answer.hosts,
                 }),
             );
         }
@@ -646,6 +657,38 @@ struct Answer {
     /// path whose stat speaks for its inputs ([`Store::input_paths`]),
     /// relative to the root, taken before it was resolved.
     inputs: Vec<Value>,
+    /// When a moving pin of the tools it was resolved with is next
+    /// listed again, in seconds since the epoch ([`Store::recheck_due`]):
+    /// the answer holds until then.
+    recheck: Option<u64>,
+    /// What PATH found then for each host that may stand for a tool of
+    /// a `latest` pin ([`Store::newest_hosts`]): `[name, path, exe_id]`,
+    /// nulls for none. Another host there voids the answer.
+    hosts: Vec<Value>,
+}
+
+/// What PATH finds for a host executable: `[name, path, exe_id]`, nulls
+/// for none.
+fn host_stamped(path: &str, name: &str) -> Value {
+    match tool_store::which_without_shims(name, path) {
+        Some(found) => json!([name, found, exe_id(&found)]),
+        None => json!([name, null, null]),
+    }
+}
+
+/// Whether PATH still finds what a host stamp says.
+fn host_holds(path: &str, entry: &Value) -> bool {
+    entry
+        .get(0)
+        .and_then(Value::as_str)
+        .is_some_and(|name| host_stamped(path, name) == *entry)
+}
+
+/// Now, in seconds since the epoch.
+fn unix_now() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |since| since.as_secs())
 }
 
 /// A stamp entry of a path relative to `root`.
@@ -1040,6 +1083,17 @@ fn resolve_and_exec(
             .filter_map(|marker| stat(&marker).map(|(size, _)| (marker, size)))
             .collect(),
         inputs: inputs.clone().unwrap_or_default(),
+        recheck: closure
+            .iter()
+            .filter_map(|tool| store.recheck_due(tool))
+            .min(),
+        hosts: closure
+            .iter()
+            .flat_map(|tool| store.newest_hosts(tool))
+            .collect::<BTreeSet<String>>()
+            .iter()
+            .map(|name| host_stamped(store.host_path(), name))
+            .collect(),
     };
     // The store is kept to its bound before the tool runs, the caches it
     // is about to use spared.

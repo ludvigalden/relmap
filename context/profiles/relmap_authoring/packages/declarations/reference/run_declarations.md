@@ -471,7 +471,11 @@ whose first download answers), and a range to the newest version in it
 the store already holds an entry of, else the newest listed, once: the
 local lock records the pin, what it resolved to (`listed`) and the tag
 (`raw`), and later runs reuse that until `relmap tools install
---refresh`, which lists anew. Offline, a pin the lock does not record
+--refresh`, which lists anew. A moving pin is also listed anew by
+itself once `RELMAP_TOOLS_RECHECK` (default `1h`) has passed since its
+last listing, and resolves to a newer version that is out; under
+`latest`, a host executable at or above the recorded version stands
+for it. Offline, a pin the lock does not record
 is the newest version in range the store holds, else falls back to
 `default-version` where the pin allows it, else `RELMAP-TOOL004`. `relmap tools versions NS.T` lists the
 versions, `relmap tools outdated` compares the lock with the newest

@@ -36,6 +36,123 @@ case registry-versions-outdated-asset kind=relmap {
     stdout-lacks "behind"
 }
 
+// A `latest` pin the lock settled is listed again once its re-check
+// interval has passed (RELMAP_TOOLS_RECHECK; `0` lists on every call),
+// and a newer release is resolved without --refresh.
+case registry-latest-release-recheck kind=relmap {
+    layer "registry/versions-host"
+    step "stub" "write" ".ft-version" "latest"
+    step "git" "init" "-q" "upstream"
+    step "git" "-C" "upstream" "commit" "-q" "--allow-empty" "-m" "one"
+    step "git" "-C" "upstream" "tag" "v0.14.1"
+    step "relmap" "tools" "install" "demo.ft"
+    step "git" "-C" "upstream" "tag" "v0.15.0"
+    env "RELMAP_TOOLS_RECHECK" "0"
+    run "tools" "install" "demo.ft"
+    exit 0
+    stdout "tool demo.ft ok version 0.15.0"
+    file-holds "map.local/tools.lock.kdl" "version=\"0.15.0\" pin=\"latest\""
+}
+
+// The lock says 0.14.1 and the host is 0.15.0: the host is used, with
+// no --refresh and no newer release, and the lock records the version
+// used and where it came from.
+case registry-latest-host-newer kind=relmap {
+    layer "registry/versions-host"
+    step "stub" "write" ".ft-version" "latest"
+    step "git" "init" "-q" "upstream"
+    step "git" "-C" "upstream" "commit" "-q" "--allow-empty" "-m" "one"
+    step "git" "-C" "upstream" "tag" "v0.14.1"
+    step "relmap" "tools" "install" "demo.ft"
+    step "cp" "hosts/ft-0.15.0" "%case%/bin/ft"
+    step "chmod" "755" "%case%/bin/ft"
+    run "tools" "install" "demo.ft"
+    exit 0
+    stdout "tool demo.ft ok version 0.15.0"
+    file-holds "map.local/tools.lock.kdl" "version=\"0.15.0\" pin=\"latest\" provenance=\"host:%case%/bin/ft\""
+}
+
+// A shim's `tools exec` runs that host too.
+case registry-latest-host-newer-exec kind=relmap {
+    layer "registry/versions-host"
+    step "stub" "write" ".ft-version" "latest"
+    step "git" "init" "-q" "upstream"
+    step "git" "-C" "upstream" "commit" "-q" "--allow-empty" "-m" "one"
+    step "git" "-C" "upstream" "tag" "v0.14.1"
+    step "relmap" "tools" "install" "demo.ft"
+    step "relmap" "tools" "exec" "ft" "--" "--version"
+    step "cp" "hosts/ft-0.15.0" "%case%/bin/ft"
+    step "chmod" "755" "%case%/bin/ft"
+    run "tools" "exec" "ft" "--" "--version"
+    exit 0
+    stdout "ft 0.15.0"
+}
+
+// A host at the locked version by SemVer precedence, its build metadata
+// aside, is used as well.
+case registry-latest-host-equal-build kind=relmap {
+    layer "registry/versions-host"
+    step "stub" "write" ".ft-version" "latest"
+    step "git" "init" "-q" "upstream"
+    step "git" "-C" "upstream" "commit" "-q" "--allow-empty" "-m" "one"
+    step "git" "-C" "upstream" "tag" "v0.14.1"
+    step "relmap" "tools" "install" "demo.ft"
+    step "cp" "hosts/ft-0.14.1+build.7" "%case%/bin/ft"
+    step "chmod" "755" "%case%/bin/ft"
+    run "tools" "install" "demo.ft"
+    exit 0
+    stdout "tool demo.ft ok version 0.14.1+build.7"
+}
+
+// The host is older than the lock: the lock wins.
+case registry-latest-host-older kind=relmap {
+    layer "registry/versions-host"
+    step "stub" "write" ".ft-version" "latest"
+    step "git" "init" "-q" "upstream"
+    step "git" "-C" "upstream" "commit" "-q" "--allow-empty" "-m" "one"
+    step "git" "-C" "upstream" "tag" "v0.14.1"
+    step "relmap" "tools" "install" "demo.ft"
+    step "cp" "hosts/ft-0.14.0" "%case%/bin/ft"
+    step "chmod" "755" "%case%/bin/ft"
+    run "tools" "install" "demo.ft"
+    exit 0
+    stdout "tool demo.ft ok version 0.14.1"
+    file-lacks "map.local/tools.lock.kdl" "provenance=\"host:"
+}
+
+// Frozen, the lock is held to what it records: a newer host does not
+// stand for it.
+case registry-latest-host-newer-frozen kind=relmap {
+    layer "registry/versions-host"
+    step "stub" "write" ".ft-version" "latest"
+    step "git" "init" "-q" "upstream"
+    step "git" "-C" "upstream" "commit" "-q" "--allow-empty" "-m" "one"
+    step "git" "-C" "upstream" "tag" "v0.14.1"
+    step "relmap" "tools" "install" "demo.ft"
+    step "cp" "hosts/ft-0.15.0" "%case%/bin/ft"
+    step "chmod" "755" "%case%/bin/ft"
+    run "tools" "install" "demo.ft" "--frozen"
+    exit 0
+    stdout "tool demo.ft ok version 0.14.1"
+}
+
+// An exact pin is unaffected by a newer host and a newer release.
+case registry-exact-pin-holds kind=relmap {
+    layer "registry/versions-host"
+    step "stub" "write" ".ft-version" "0.14.1"
+    step "git" "init" "-q" "upstream"
+    step "git" "-C" "upstream" "commit" "-q" "--allow-empty" "-m" "one"
+    step "git" "-C" "upstream" "tag" "v0.14.1"
+    step "relmap" "tools" "install" "demo.ft"
+    step "git" "-C" "upstream" "tag" "v0.15.0"
+    step "cp" "hosts/ft-0.15.0" "%case%/bin/ft"
+    step "chmod" "755" "%case%/bin/ft"
+    env "RELMAP_TOOLS_RECHECK" "0"
+    run "tools" "install" "demo.ft"
+    exit 0
+    stdout "tool demo.ft ok version 0.14.1"
+}
+
 // No listed version satisfies the pin.
 case registry-versions-none kind=relmap {
     layer "registry/versions"

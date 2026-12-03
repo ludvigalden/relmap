@@ -46,8 +46,16 @@ for the repository's pin. A version
 satisfies a pin it equals, or extends by a dot component (`1.94`
 holds `1.94.1`). A pin that is no version (`latest`, `stable`, an
 alias, a range) is resolved once and the result recorded; a host
-executable satisfies it only when its version is the recorded one. A
-moving pin resolves against the versions the tool lists. A range the
+executable satisfies it only when its version is the recorded one,
+except under `latest`, which a host at or above the recorded version
+satisfies (SemVer precedence, build metadata ignored); the lock then
+records the host's version and path. A
+moving pin resolves against the versions the tool lists, and once its
+re-check interval has passed (`RELMAP_TOOLS_RECHECK`: `1h` by default,
+`30m`, `1d`, `0` for every call, `off` for never) it is listed again
+and moves to a newer version that is out; the last listing is kept in
+the store, so a call inside the interval needs no network. Offline and
+`--frozen`, it stays where the lock records it. A range the
 lock does not record resolves to the newest version in it the store
 holds a complete entry of, so repositories that allow the same range
 share one copy, and only when the store holds none to the newest
