@@ -1,0 +1,16 @@
+change fix-writer-tree {
+    summary "Plan each fixer of a fix over the tree the fixers before it left"
+    category fixed
+    impact public
+    touches "context" "pkg/rs/run-exec" "tools/relmap"
+    commit "08fcfae8a00084e54c017a43346b970fef7c1a52"
+    detail """
+        Within one relmap fix, a fixer took its file list from before the fixers ahead \
+        of it ran: a file an earlier fixer removed was still handed to it, and a file \
+        an earlier fixer created was not. Each fixer is now planned over the tree as \
+        the fixers before it left it: once one of them has written, the map is read \
+        again, the fix planned again, and the fixer takes its members from that plan. \
+        A fixer whose check found nothing to fix, after one that did, runs over the \
+        files the fixers before it wrote, and only those.
+        """
+}
