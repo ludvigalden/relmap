@@ -1,0 +1,16 @@
+release relmap version="0.16.3" channel=stable {
+    summary "Fixers see the tree; the commit window's base"
+    paragraph """
+        each fixer of a fix is planned over the tree the fixers before it left, \
+        and         the commits task starts at the default branch, never at the floor \
+        or history.
+        """
+    includes fix-writer-tree commit-window-base
+    section fixed {
+        item "Plan each fixer of a fix over the tree the fixers before it left" \
+                covers=fix-writer-tree
+        item "Start the commit window at the default branch, never history" \
+                covers=commit-window-base
+    }
+    sealed at="a7b0625d73a98da512e3757ae7f42ef5cf7cccaf"
+}
