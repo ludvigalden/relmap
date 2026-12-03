@@ -158,11 +158,9 @@ pub fn parse_size(text: &str) -> Option<u64> {
     Some((value * factor).round() as u64)
 }
 
-/// The size of a cache directory, as recorded beside it (`.size`,
-/// `bytes=N`) when
-/// it was last measured, and measured again (and recorded, when no task
-/// holds it) when it was used since: only the caches used since the
-/// last pass are walked.
+/// A cache directory's size: its `.size` record (`bytes=N`), measured
+/// again (and recorded, when no task holds it) if the cache was used
+/// since, so a pass walks only the caches used since the last.
 fn measured(dir: &Path, last_used: SystemTime) -> u64 {
     let side = crate::pool::beside(dir, ".size");
     if let Ok(meta) = fs::metadata(&side)
