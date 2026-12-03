@@ -241,6 +241,21 @@ pub fn keep_across_exec(file: &File) -> std::io::Result<()> {
     sys::keep_across_exec(file)
 }
 
+/// Holds the store entry at `prefix` in use, as a program a served
+/// entry's path is handed to does: a shared lock on its hold file
+/// (`PREFIX.hold`), which `store gc` must take exclusively to remove the
+/// entry. `None` when the file cannot be had.
+pub fn hold_entry(prefix: &Path) -> Option<File> {
+    let hold = fs::OpenOptions::new()
+        .create(true)
+        .truncate(false)
+        .write(true)
+        .open(prefix.with_extension("hold"))
+        .ok()?;
+    sys::lock_shared(&hold).ok()?;
+    Some(hold)
+}
+
 /// Marks a store entry as used today, by its completion marker, as
 /// resolving it does: the age `store gc` collects by is the time since
 /// the last use, to the day.
@@ -1857,6 +1872,13 @@ impl Store {
             self.closure(tool, &mut order, options)?;
         }
         let mut env = TaskEnv::default();
+        // Each store entry the task runs from is held while it runs, so
+        // no `store gc` or upkeep removes it under the task.
+        for resolved in &order {
+            if let Some(hold) = resolved.prefix.as_deref().and_then(hold_entry) {
+                env.held.push(Arc::new(hold));
+            }
+        }
         let mut vars = BTreeMap::new();
         for resolved in order.iter().rev() {
             let decl = &self.tools[&resolved.tool];
@@ -2216,7 +2238,24 @@ pub fn checkout_cache(
         fs::create_dir_all(&dir).map_err(failed)?;
         record_checkout(&checkout_marker_path(&dir), &repo).map_err(failed)?;
     }
+    // The process that uses it holds it until it ends, as a task holds
+    // a tool's cache: no `store gc` or upkeep removes it meanwhile.
+    if dir.is_dir() {
+        hold_for_process(&dir);
+    }
     Ok(dir)
+}
+
+/// Holds the cache `dir` in use until this process ends, once.
+fn hold_for_process(dir: &Path) {
+    static HELD: std::sync::Mutex<Vec<(PathBuf, File)>> = std::sync::Mutex::new(Vec::new());
+    let mut held = HELD.lock().unwrap_or_else(PoisonError::into_inner);
+    if held.iter().any(|(at, _)| at == dir) {
+        return;
+    }
+    if let Some(lock) = cache_in_use(dir) {
+        held.push((dir.to_path_buf(), lock));
+    }
 }
 
 /// A name no other writer of this process or of another has: the

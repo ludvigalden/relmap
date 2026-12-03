@@ -217,6 +217,28 @@ case store-pool-idle kind=program {
     stdout "wt3 slot=rp-0 app=none dep=kept"
 }
 
+// Under its bound the store gives up nothing its other rules keep:
+// upkeep evicts no cache of a checkout in use for size.
+case store-pool-under-budget kind=program {
+    layer "run/cache-pool"
+    run "sh" "pool-under-budget.sh"
+    exit 0
+    stdout "slots: 3"
+    stdout "checkout caches: 3"
+    stdout "evicted: 0"
+}
+
+// A store entry a task runs from is held while the task runs: a
+// collection meanwhile, however hard, leaves it (busy), and the tool
+// is still there.
+case store-entry-held-while-running kind=relmap {
+    layer "run/entry-held"
+    run "run" "demo.use"
+    exit 0
+    file-holds "entry.log" "kept"
+    file-holds "gc.log" "busy entry demo.rt"
+}
+
 // A repository that is gone takes its pool with it.
 case store-pool-repository-gone kind=program {
     layer "run/cache-pool"

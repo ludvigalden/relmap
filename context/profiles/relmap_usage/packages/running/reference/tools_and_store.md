@@ -637,14 +637,20 @@ but the newest three entries per tool built from a repository's
 files), then removes the least recently used caches (entries too,
 where they alone weigh more) until the store weighs at most `RELMAP_STORE_MAX_SIZE`
 (`20GB` by default, `off` for no bound). It never removes a cache a
-task holds, the caches the tool about to run uses, or an entry the
-local lock records, and it leaves alone the caches every checkout
+task holds, the caches the tool about to run uses, an entry a task or
+`tools exec` runs from (each holds the entry's hold file, `PREFIX.hold`,
+shared while it runs, as a program a served path is handed to does), a
+checkout's `relmap` caches (discovery, results) while a relmap process
+uses them, or an entry the local lock records, and it leaves alone the caches every checkout
 shares (`scope=user`: `go`'s build cache, which trims itself, the
 `pnpm` store, which `pnpm store prune` trims, and a consumer's own,
-such as a world store), whose tools keep them. A size is read from the `.size`
+such as a world store), whose tools keep them. A cache's size counts each file once, however many links it has (cargo links each artifact it hands out to the copy it built). A size is read from the `.size`
 beside a cache, measured again only for one used since. Each removal
 is a `gc-cache NAME bytes=N reason=checkout-gone|repository-gone|pool|age|size`
-line in the event log, which upkeep keeps to its last half megabyte
+line in the event log, and each pass that removed anything a
+`maintain store freed=N total-before=N … max-size=N` line, `total-before`
+being what the entries and caches weighed when it began (size evictions
+happen only while that is above the bound), which upkeep keeps to its last half megabyte
 once it passes one.
 
 | Command                                                                       | Does                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |

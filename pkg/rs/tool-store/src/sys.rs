@@ -131,10 +131,13 @@ fn make_writable(dir: &Path) {
     }
 }
 
-/// The number of files under `path` and their total size.
+/// The number of files under `path` and their total size. A file with
+/// several links under it (cargo links each artifact it hands out to
+/// the copy it built) counts once, as it takes its room once.
 pub(crate) fn tree_size(path: &Path) -> (u64, u64) {
     let mut files = 0;
     let mut bytes = 0;
+    let mut linked = std::collections::HashSet::new();
     let mut pending = vec![path.to_path_buf()];
     while let Some(dir) = pending.pop() {
         let Ok(entries) = std::fs::read_dir(&dir) else {
@@ -145,13 +148,28 @@ pub(crate) fn tree_size(path: &Path) -> (u64, u64) {
                 Ok(meta) if meta.is_dir() => pending.push(entry.path()),
                 Ok(meta) => {
                     files += 1;
-                    bytes += meta.len();
+                    if first_link(&meta, &mut linked) {
+                        bytes += meta.len();
+                    }
                 }
                 Err(_) => {}
             }
         }
     }
     (files, bytes)
+}
+
+/// Whether `meta` is the first link seen of its file: always for a file
+/// with one link.
+#[cfg(unix)]
+fn first_link(meta: &fs::Metadata, seen: &mut std::collections::HashSet<(u64, u64)>) -> bool {
+    use std::os::unix::fs::MetadataExt as _;
+    meta.nlink() <= 1 || seen.insert((meta.dev(), meta.ino()))
+}
+
+#[cfg(not(unix))]
+fn first_link(_meta: &fs::Metadata, _seen: &mut std::collections::HashSet<(u64, u64)>) -> bool {
+    true
 }
 
 /// The first executable called `name` in the directories of `path`.

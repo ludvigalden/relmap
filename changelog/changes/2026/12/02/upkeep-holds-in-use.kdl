@@ -1,0 +1,17 @@
+change upkeep-holds-in-use {
+    summary "Hold the entries and relmap caches in use against upkeep"
+    category fixed
+    impact public
+    touches "@repo" "context" "pkg/rs/tool-store" "tools/relmap"
+    commit "29ef6587dacf230ec2c0e6bb8f2ea2bdce095133"
+    detail """
+        A task or tools exec ran a tool from a store entry without holding it, so \
+        store gc and the automatic upkeep could remove the entry by age, by the \
+        newest-three rule or for size while the tool ran. Each now holds the entry's \
+        hold file shared while it runs, as served programs do, and the entry is busy \
+        until it ends. A checkout's relmap caches (discovery, results) are held by the \
+        relmap process using them, and tools exec keeps its caches held until it \
+        becomes the tool. Upkeep's log line now says what it freed and what the store \
+        weighed before (freed=, total-before=).
+        """
+}

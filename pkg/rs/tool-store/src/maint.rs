@@ -103,6 +103,9 @@ pub struct GcReport {
     pub answers: Vec<(String, String)>,
     /// Bytes freed.
     pub bytes: u64,
+    /// What the entries and the caches the collection weighs came to
+    /// before it removed anything.
+    pub total: u64,
 }
 
 /// One tool cache in the store.
@@ -155,17 +158,16 @@ pub fn parse_size(text: &str) -> Option<u64> {
     Some((value * factor).round() as u64)
 }
 
-/// The size of a cache directory, as recorded beside it (`.size`) when
-/// it was last measured, and measured again (and recorded, when no task
-/// holds it) when it was used since: only the caches used since the
-/// last pass are walked.
+/// A cache directory's size: its `.size` record (`bytes=N`), measured
+/// again (and recorded, when no task holds it) if the cache was used
+/// since, so a pass walks only the caches used since the last.
 fn measured(dir: &Path, last_used: SystemTime) -> u64 {
     let side = crate::pool::beside(dir, ".size");
     if let Ok(meta) = fs::metadata(&side)
         && meta.modified().is_ok_and(|at| at > last_used)
         && let Some(bytes) = fs::read_to_string(&side)
             .ok()
-            .and_then(|text| text.trim().parse().ok())
+            .and_then(|text| text.trim().strip_prefix("bytes=")?.parse().ok())
     {
         return bytes;
     }
@@ -176,7 +178,9 @@ fn measured(dir: &Path, last_used: SystemTime) -> u64 {
         .ok()
         .is_none_or(|lock| sys::lock_exclusive(&lock, false).unwrap_or(false));
     if free {
-        let _ = fs::write(&side, format!("{bytes}\n"));
+        // `bytes=`: a record of an earlier relmap, which counted each
+        // link of a file, reads as none and is measured again.
+        let _ = fs::write(&side, format!("bytes={bytes}\n"));
     }
     bytes
 }
@@ -425,6 +429,8 @@ impl Store {
             .map(|entry| entry.bytes)
             .sum::<u64>()
             + caches.iter().map(|cache| cache.bytes).sum::<u64>();
+        report.total = entries.iter().map(|entry| entry.bytes).sum::<u64>()
+            + caches.iter().map(|cache| cache.bytes).sum::<u64>();
         let mut by_age: Vec<&Cache> = caches.iter().collect();
         by_age.sort_by_key(|cache| (!reasons.contains_key(cache.dir.as_path()), cache.last_used));
         for cache in by_age {
@@ -667,8 +673,9 @@ impl Store {
                 "maintain",
                 "store",
                 &format!(
-                    "bytes={} entries={} caches={} busy-caches={} work-copies={} exec={} max-size={}",
+                    "freed={} total-before={} entries={} caches={} busy-caches={} work-copies={} exec={} max-size={}",
                     report.bytes,
+                    report.total,
                     report.removed.len(),
                     report.caches.len(),
                     report.busy_caches.len(),

@@ -22,6 +22,6 @@ echo "after: checkout caches $(find "$store/cache/demo.stub/checkout" -mindepth 
 for marker in "$store"/cache/demo.stub/*/*.checkout "$store"/cache/demo.stub/*/*.owner; do
     if grep -q "/wt[0-9]" "$marker"; then echo "left for a removed worktree: $marker"; fi
 done
-bytes=$(find "$store" -type f -printf '%s\n' | awk '{ s += $1 } END { print s + 0 }')
+bytes=$(find "$store" -type f -printf '%i %s\n' | sort -u | awk '{ s += $2 } END { print s + 0 }')
 if [ "$bytes" -le 250000 ]; then echo "within the bound"; else echo "over the bound: $bytes"; fi
 grep -o 'gc-cache [^ ]* bytes=[0-9]* reason=[a-z-]*' "$store/log/events.log" | sed 's/ bytes=[0-9]*//; s|/rp-[0-9a-f-]*|/rp-SLOT|; s|/co-[0-9a-f]*|/co-KEY|' | sort | uniq -c | sed 's/^ *//'

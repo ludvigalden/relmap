@@ -1,0 +1,24 @@
+// A tool a recipe installs into the store, and an action that runs from
+// its entry while it collects the store as hard as it can, from
+// outside the repository so the local lock keeps nothing: the entry
+// the task runs from is held, so it stays.
+repo demo {
+    tool rt {
+        version "rt" "--version" match=#"rt (?<version>\S+)"#
+        default-version "3.1.4"
+        provide recipe {
+            run "sh" "{repo}/tools/install.sh" "{prefix}" "{version}"
+            bin rt "bin/rt"
+        }
+    }
+    action use kind=build tool=demo.rt {
+        on repo
+        run "sh" "-c" """
+            exe=$(command -v rt); here=$PWD; (cd / && relmap store gc --older-than 0 \
+            --keep-built 0 --max-size 1B > "$here/gc.log"); if [ -x "$exe" ]; then \
+            echo kept > entry.log; else echo gone > entry.log; fi
+            """ {
+            ok 0
+        }
+    }
+}
