@@ -1,0 +1,19 @@
+change latest-pin-follows {
+    summary "Let a latest pin follow newer hosts and releases by itself"
+    category changed
+    impact public
+    touches "context" "pkg/rs/tool-store" "tools/relmap"
+    commit "0c9bd7862410e209dfe316112be233d882048cff"
+    detail """
+        A moving pin the local lock had resolved stayed at its locked version until \
+        `relmap tools install --refresh`, so a `latest` pin kept serving an old store \
+        entry while the host binary was newer. Now a host at or above the locked \
+        version (SemVer precedence, build metadata ignored) stands for `latest`, and \
+        every moving pin is listed again once `RELMAP_TOOLS_RECHECK` (default `1h`; \
+        `0` every call, `off` never) has passed since its last listing, which the \
+        store keeps, and moves to a newer release. The lock records the version used \
+        and where it came from. An exact pin, an offline run and a frozen lock do not \
+        move, and `tools exec` answers hold only until the re-check or until another \
+        host appears on PATH.
+        """
+}
