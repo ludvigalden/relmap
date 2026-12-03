@@ -1,0 +1,18 @@
+change fix-recheck-tree {
+    summary "Re-check a fix over the tree as its fixers left it"
+    category fixed
+    impact public
+    touches "context" "pkg/rs/run-exec" "pkg/rs/run-model" "tools/relmap"
+    commit "19a4059706b52faad316d07c37280b4a6e9388ac"
+    detail """
+        relmap fix planned its re-check over the file list it read before the fixers \
+        ran. A check after a fixer that removed a file was handed the gone path \
+        (core.conflict-markers, core.large-files and core.private-keys then exited 2 \
+        or 1 and the fix was withheld with RELMAP-EXE001), and a file a fixer created \
+        was checked by nothing. The re-check is now planned over the index read again \
+        once a fixer has written, so a removed file is no member of any check and a \
+        created one is checked as any other. A fix guard's gate no longer gets a \
+        member its fixer removed, and the owned files relmap writes before a run plans \
+        are in the tree the run plans over.
+        """
+}
