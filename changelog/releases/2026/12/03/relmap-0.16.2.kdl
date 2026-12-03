@@ -1,0 +1,13 @@
+release relmap version="0.16.2" channel=stable {
+    summary "A fix re-checks the tree its fixers left"
+    paragraph """
+        the check after a fix runs over the tree as the fixers left it: a file a fixer \
+        removed is no longer handed to a check, and a file it created is checked.
+        """
+    includes fix-recheck-tree
+    section fixed {
+        item "Re-check a fix over the tree as its fixers left it" \
+                covers=fix-recheck-tree
+    }
+    sealed at="98fef4364732192d9c5d06526a07ad3418e42633"
+}
