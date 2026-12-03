@@ -1,0 +1,17 @@
+// A tool whose versions are the tags of a git repository the case
+// makes, had from the host where one is on PATH and else from its
+// release; the hosts a case puts on PATH lie under hosts/.
+repo demo {
+    tool ft {
+        version "ft" "--version" match=#"ft (?<version>\S+)"#
+        versions git "file://{repo}/upstream" \
+                tag=#"^v(?<version>\d+\.\d+\.\d+(-[a-z0-9.]+)?)$"# require-asset=#true
+        default-version "0.14.1"
+        pin line ".ft-version" #"^(?<version>\S+)"#
+        provide host
+        provide recipe {
+            fetch "file://{repo}/dist/{version}/ft" as="bin/ft"
+            bin ft "bin/ft"
+        }
+    }
+}

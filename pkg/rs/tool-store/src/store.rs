@@ -1,6 +1,7 @@
 //! The store handle: resolving tools through their providers, the
 //! version probe, the local lock, and a task's PATH and caches.
 
+use std::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fs::{self, File, OpenOptions};
 use std::io::Write as _;
@@ -13,6 +14,7 @@ use regex::Regex;
 
 use crate::decl::{CacheDecl, CacheScope, Provide, ToolDecl};
 use crate::lock::{LockEntry, LockFile};
+use crate::moving;
 use crate::pin::{self, Pin};
 use crate::platform::{Distro, Platform};
 use crate::template::Template;
@@ -551,6 +553,16 @@ impl Store {
             && entry.pin.as_deref() == Some(&pin.value)
             && let Some(listed) = &entry.listed
         {
+            // A moving pin the lock settled moves on by itself once its
+            // re-check interval has passed and a newer version is out.
+            if kind == PinKind::Moving
+                && let Some((version, raw)) = self.newer_release(decl, &pin, listed)
+            {
+                return Ok(Pin {
+                    moved: Some(format!("listed again, newer than the lock's {listed}")),
+                    ..resolved(version, Some(raw))
+                });
+            }
             return Ok(resolved(listed.clone(), entry.raw.clone()));
         }
         let text = if pin.range && versions::pin_kind(&pin.value) == PinKind::Literal {
@@ -604,7 +616,12 @@ impl Store {
             ));
         }
         match self.with_asset(decl, &candidates, &pin.source)? {
-            Ok(listed) => Ok(resolved(listed.version.clone(), Some(listed.raw.clone()))),
+            Ok(listed) => {
+                if kind == PinKind::Moving {
+                    self.keep_checked(decl, &pin.value, Some((&listed.version, &listed.raw)));
+                }
+                Ok(resolved(listed.version.clone(), Some(listed.raw.clone())))
+            }
             Err(tried) => Err(Fail::hard(
                 Failure::NoVersion,
                 format!(
@@ -1186,6 +1203,9 @@ impl Store {
                 None => format!("pin {} from {}", pin.value, pin.source),
             };
             draft.notes.insert(0, note);
+            if let Some(moved) = &pin.moved {
+                draft.notes.insert(1, moved.clone());
+            }
         }
         if let Err(why) = self.check_requires(decl, &draft.facts) {
             return Err(fail(Failure::Unusable, why.0, why.1));
@@ -1493,15 +1513,34 @@ impl Store {
                 pin.value
             ));
         };
+        // A host at or above what a pin that follows the newest version
+        // resolved to stands for it: it is that version or a newer one.
+        // A frozen lock is held to what it records.
+        let newer_host = |resolved: &str| {
+            !self.opts.frozen && moving::precedence(version, resolved) != Ordering::Less
+        };
         if !pin.moving() {
-            return if pin::satisfies(version, &pin.value) {
-                Ok(Vec::new())
-            } else {
-                Err(format!("it is {version}, the pin wants {}", pin.value))
+            if pin::satisfies(version, &pin.value) {
+                return Ok(Vec::new());
+            }
+            return match &pin.requested {
+                Some(requested) if moving::follows_newest(requested) && newer_host(&pin.value) => {
+                    Ok(vec![format!(
+                        "the host's {version} is at or above {}, which the pin {requested} resolved to",
+                        pin.value
+                    )])
+                }
+                _ => Err(format!("it is {version}, the pin wants {}", pin.value)),
             };
         }
         match self.locked_resolution(&decl.name, &pin.value) {
             Some(locked) if locked == version => Ok(Vec::new()),
+            Some(locked) if moving::follows_newest(&pin.value) && newer_host(&locked) => {
+                Ok(vec![format!(
+                    "the host's {version} is at or above {locked}, which the lock records for the pin {}",
+                    pin.value
+                )])
+            }
             Some(locked) => Err(format!(
                 "it is {version}, the moving pin {} is locked to {locked}",
                 pin.value

@@ -24,6 +24,9 @@ pub(crate) struct Pin {
     /// A range resolved to the newest version the store holds in it,
     /// not the newest listed.
     pub(crate) installed: bool,
+    /// Why a moving pin the lock had settled resolved to another
+    /// version: listed again past its re-check interval.
+    pub(crate) moved: Option<String>,
 }
 
 impl Pin {
@@ -35,6 +38,7 @@ impl Pin {
             requested: None,
             raw: None,
             installed: false,
+            moved: None,
         }
     }
 }
