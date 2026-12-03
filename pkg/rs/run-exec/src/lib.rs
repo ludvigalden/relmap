@@ -53,16 +53,17 @@ pub struct Session<'a> {
     /// The repository root, absolute.
     pub repo_root: &'a Path,
     pub options: &'a Options,
-    /// Reads the repository's index again, as the tree is now: a fix
-    /// whose fixers changed the tree re-checks over that index, not the
-    /// one planned before they wrote. `None` where the index cannot be
-    /// read; the reader has said why. A run without it re-checks over
-    /// [`Session::index`].
+    /// Reads the repository's index again, as the tree is now: a writer
+    /// that starts after an earlier writer of its pass wrote is planned
+    /// over that index, and a fix whose fixers changed the tree
+    /// re-checks over it, not over the one planned before they wrote.
+    /// `None` where the index cannot be read; the reader has said why.
+    /// A run without it plans every task over [`Session::index`].
     pub reindex: Option<Reindex<'a>>,
 }
 
 /// What [`Session::reindex`] holds.
-pub type Reindex<'a> = &'a (dyn Fn() -> Option<Box<dyn Index + Sync>> + Sync);
+pub type Reindex<'a> = &'a (dyn Fn() -> Option<Box<dyn Index + Send + Sync>> + Sync);
 
 /// What a run came to.
 #[derive(Clone, Debug)]
@@ -474,7 +475,7 @@ fn run_plan(
     let rechecking_options: Options;
     // The index the re-check plans over once the fixers changed the
     // tree; it outlives the context that borrows it.
-    let mut reread: Option<Box<dyn Index + Sync>> = None;
+    let mut reread: Option<Box<dyn Index + Send + Sync>> = None;
     let mut cx = exec::Cx {
         decls,
         index,
@@ -499,6 +500,8 @@ fn run_plan(
         vault: &vault,
         evidence: options.evidence.as_deref(),
         providers: providers::State::default(),
+        reindex: session.reindex,
+        after_writes: BTreeSet::new(),
     };
     // With the tools known, arguments that wait for a probed fact or a
     // tool's path expand.
@@ -517,6 +520,8 @@ fn run_plan(
     let arm = || options.tree_guard.as_ref().and_then(|TreeGuard(arm)| arm());
     let mut guarded: Vec<(TaskRecord, Vec<Finding>)> = Vec::new();
     let mut fix_tasks: Vec<Task> = plan.tasks.clone();
+    // The fixers a fix leaves out, their check having found nothing.
+    let mut left_out: Vec<String> = Vec::new();
     let mut read_first: Option<(engine::PassOutput, Vec<(Task, exec::Finished)>)> = None;
     if staged_fix && let Some((recheck_plan, _)) = &recheck {
         cx.options = &reading_options;
@@ -531,14 +536,10 @@ fn run_plan(
             guarded.push(suspected(changed, &recheck_plan.tasks, &read.records));
         }
         let finished = collected.finished();
-        let (kept, left_out) = fixers_called_for(&plan.tasks, &finished);
-        if !left_out.is_empty() {
-            cx.note(format!(
-                "fix: {} fixer(s) not run, their check found nothing to fix: {}",
-                left_out.len(),
-                shown(&left_out)
-            ));
-        }
+        let called = fixers_called_for(&plan.tasks, &finished, session.reindex.is_some());
+        cx.after_writes = called.after_writes.iter().cloned().collect();
+        left_out = called.left_out;
+        let kept = called.kept;
         fix_tasks = if signals::interrupted() {
             Vec::new()
         } else {
@@ -576,6 +577,15 @@ fn run_plan(
     }
     let mut tasks = first.records;
     let mut findings = first.findings;
+    // A fixer left out runs where a fixer before it wrote what it takes.
+    left_out.retain(|id| !tasks.iter().any(|record| &record.id == id));
+    if !left_out.is_empty() {
+        cx.note(format!(
+            "fix: {} fixer(s) not run, their check found nothing to fix: {}",
+            left_out.len(),
+            shown(&left_out)
+        ));
+    }
     let mut skips = plan.skips.clone();
     let mut unselected = plan.unselected.clone();
     let mut peak = first.peak;
@@ -969,13 +979,25 @@ fn resolve_tools(
     }
 }
 
-/// The fix tasks worth running after the check: every fixer whose
-/// group did not check clean, and what the kept fixers need or are
-/// gated by. Also the fixers left out.
+/// What a fix's write pass runs after its first check.
+struct CalledFor {
+    /// The tasks to run, in plan order.
+    kept: Vec<Task>,
+    /// The fixers whose check found nothing to fix.
+    left_out: Vec<String>,
+    /// The fixers of `left_out` that are kept all the same, to run over
+    /// what the fixers before them write, should they write any of it.
+    after_writes: Vec<String>,
+}
+
+/// The fixers whose group did not check clean, with what they need or
+/// are gated by. Where writers are planned anew (`replanned`), one left
+/// out after one kept is kept, to run over what they wrote.
 fn fixers_called_for(
     fix_tasks: &[Task],
     checked: &[(Task, exec::Finished)],
-) -> (Vec<Task>, Vec<String>) {
+    replanned: bool,
+) -> CalledFor {
     let called_for = |fixer: &Task| {
         let mut counterparts = checked
             .iter()
@@ -985,15 +1007,22 @@ fn fixers_called_for(
             || counterparts.any(|(_, finished)| finished.result.status != TaskStatus::Clean)
     };
     let mut left_out = Vec::new();
+    let mut after_writes = Vec::new();
     let mut wanted: BTreeSet<&str> = BTreeSet::new();
     let mut stack: Vec<&Task> = Vec::new();
+    let mut writer_called = false;
     for task in fix_tasks {
         if task.role != plan::Role::Requested {
             continue;
         }
         if task.writer && !called_for(task) {
             left_out.push(task.id.clone());
-            continue;
+            if !(replanned && writer_called) {
+                continue;
+            }
+            after_writes.push(task.id.clone());
+        } else if task.writer {
+            writer_called = true;
         }
         if wanted.insert(task.id.as_str()) {
             stack.push(task);
@@ -1013,7 +1042,11 @@ fn fixers_called_for(
         .filter(|task| wanted.contains(task.id.as_str()))
         .cloned()
         .collect();
-    (kept, left_out)
+    CalledFor {
+        kept,
+        left_out,
+        after_writes,
+    }
 }
 
 /// Whether the fixers' writes cannot have changed a check task's

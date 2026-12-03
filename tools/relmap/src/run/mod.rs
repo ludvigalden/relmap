@@ -1052,9 +1052,10 @@ fn execute_planned_to(
     } else {
         options
     };
-    // A fix whose fixers changed the tree re-checks over the index read
-    // again; a map that no longer reads has said why.
-    let reindex = || -> Option<Box<dyn run_model::index::Index + Sync>> {
+    // A writer after one that wrote is planned, and a fix whose fixers
+    // changed the tree re-checks, over the index read again; a map that
+    // no longer reads has said why.
+    let reindex = || -> Option<Box<dyn run_model::index::Index + Send + Sync>> {
         let mapped = vet::classified(Some(world.root.clone())).ok()?;
         Some(Box::new(MapIndex::owned(mapped.index, &world.root)))
     };

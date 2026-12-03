@@ -98,6 +98,44 @@ case run-fix-guard-after-removal {
     stdout-lacks "fix-reverted"
 }
 
+// Each writer of a fix is planned over the tree as the writers before
+// it left it. The formatter is not handed the file the linter before
+// it removed: it formats what is left, and the fix is clean.
+case run-fix-writer-after-removal {
+    layer "run/fix-writers"
+    layer "run/fix-writers-removed"
+    run "fix" "--json"
+    exit 0
+    no-file "src/stray.txt"
+    file-holds "src/a.txt" "GOOD a"
+    stdout "\"id\":\"demo.fmt@.\",\"action\":\"demo.fmt\",\"form\":\"fix\",\"status\":\"changed\",\"cause\":null,\"detail\":null,\"exit\":0,\"members\":[\"src/a.txt\"]"
+}
+
+// A file the linter before it created is a member of the formatter:
+// it is formatted, and the fix is clean.
+case run-fix-writer-formats-created {
+    layer "run/fix-writers"
+    layer "run/fix-writers-created"
+    run "fix" "--json"
+    exit 0
+    file-holds "src/split.txt" "GOOD split"
+    file-holds "src/a.txt" "GOOD a"
+    stdout "\"id\":\"demo.fmt@.\",\"action\":\"demo.fmt\",\"form\":\"fix\",\"status\":\"changed\",\"cause\":null,\"detail\":null,\"exit\":0,\"members\":[\"src/a.txt\",\"src/split.txt\"]"
+}
+
+// A formatter whose check found nothing to fix still runs over what
+// the linter before it wrote, and over that alone.
+case run-fix-writer-formats-created-alone {
+    layer "run/fix-writers"
+    layer "run/fix-writers-created"
+    step "stub" "write" "src/a.txt" "SPLIT a" "GOOD b"
+    run "fix" "--json"
+    exit 0
+    file-holds "src/split.txt" "GOOD split"
+    stdout "\"id\":\"demo.fmt@.\",\"action\":\"demo.fmt\",\"form\":\"fix\",\"status\":\"changed\",\"cause\":null,\"detail\":null,\"exit\":0,\"members\":[\"src/a.txt\",\"src/split.txt\"]"
+    stderr-lacks "not run, their check found nothing"
+}
+
 // ---- end run: tools and the store ----
 
 // ==== run: fix scope, the summary's map.local, the hook duty ====

@@ -286,7 +286,13 @@ The writing forms run one at a time over any file they share, in each
 library's `fix-order`, after their gates; a gate or prerequisite the
 first check already ran is taken as it ended there, not run again; a
 member that does not compile is handed to no fixer, and generated
-outputs are no fixer's to write. Then the check forms run again over
+outputs are no fixer's to write. Each fixer is planned over the tree as
+the fixers before it left it: once one of them wrote, the map is read
+again and the fix planned again, so a file an earlier fixer removed is
+no member of a later one, and a file it created is a member of every
+later fixer that selects it. A fixer whose check found nothing to fix
+still runs, after a fixer the check called for, over the files the
+fixers before it wrote, and only those. Then the check forms run again over
 the same request, planned over the tree as the fixers left it (a file
 a fixer removed is no member of a check, and a file it created is
 checked as any other), and that check is the verdict: where no fixer wrote
