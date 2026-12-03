@@ -132,8 +132,9 @@ struct Pass<'a, 'c> {
     /// When each task that was started ran, in the order they ended; a
     /// task started again after its gate failed has one per run.
     windows: Vec<Window>,
-    /// Each task's place in the queue: the longest expected first, plan
-    /// order for the rest and for ties.
+    /// Each task's place in the queue: the longest critical path to an
+    /// expected batch first, plan order for the rest and for ties
+    /// ([`run_model::expect::ranks`]).
     rank: Vec<usize>,
 }
 

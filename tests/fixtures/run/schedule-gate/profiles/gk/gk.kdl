@@ -1,0 +1,20 @@
+// A house library: the shell its actions run, and a typecheck of the
+// workspace's crates that gates the tests speaking for them.
+profile gk layer=structure {
+    tool sh {
+        version "sh" "-c" "echo sh 1" match=#"sh (?<version>\S+)"#
+        provide host
+    }
+    gate typecheck {
+        blocks test
+    }
+    action tc kind=typecheck tool=gk.sh {
+        on units {
+            kinds rust-crate
+        }
+        group rust-workspace
+        check "sh" "-c" "stub hold order.log tc 0.3" {
+            ok 0
+        }
+    }
+}

@@ -123,6 +123,36 @@ case run-max-tools-two kind=relmap {
 
 // ---- sched: dependency-driven scheduling ----
 
+// A gate over the critical path, and work it does not gate. Once a
+// finished green run measured the batches, the typecheck gating `crit`
+// ranks with the batch behind it, ahead of the fixture batches; when it
+// opens, the build `crit` needs and then `crit` take the slot first,
+// longest first, and the fixture batches follow.
+case sched-gate-critical-path-first kind=relmap {
+    layer "run/schedule-gate"
+    step "relmap" "test" "--max-tools" "2"
+    step "stub" "rm" "order.log"
+    run "test" "--max-tools" "1"
+    exit 0
+    errors
+    file-holds "order.log" "start tc\nend tc\nstart prep\nend prep\nstart crit-one\nend crit-one\nstart fx-a\nend fx-a\nstart fx-b\nend fx-b\nstart fx-c\nend fx-c"
+}
+
+// With two slots the fixture work no gate holds back goes ahead beside
+// the gate; the gated batch still runs beside the fixture batches once
+// its gate and its build are done.
+case sched-gate-ungated-work-goes-ahead kind=relmap {
+    layer "run/schedule-gate"
+    step "relmap" "test" "--max-tools" "2"
+    step "stub" "rm" "order.log"
+    run "test" "--max-tools" "2"
+    exit 0
+    errors
+    overlap "order.log" 2
+    beside "order.log" "tc" "fx-a"
+    beside "order.log" "crit-one" "fx-b"
+}
+
 // ---- end sched ----
 
 // The spill file holds no more than is read back: the rest of a stream
