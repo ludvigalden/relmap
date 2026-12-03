@@ -92,7 +92,7 @@ not run, is listed with a reason: `no-targets`, `disabled`,
 serve to another action; the evidence names it and its signals),
 `config-missing`, `cannot-narrow`, `blocked-by`, `opt-in`
 (declared `default=off`, or carrying a label not asked for with
-`--with`), `no-base` (an action on commits with no base), `unscoped`
+`--with`), `unscoped`
 (a `scoped` action no label holds back, on a request that names no
 path; asked for by its label or by name there, the request is refused,
 `RELMAP-REQ038`), a reason an
@@ -103,7 +103,9 @@ path; asked for by its label or by name there, the request is refused,
 source and its tool keeps no login: `RELMAP-EXE030` names the secret,
 each source tried and the tool's login hint) and `other-platform` (the
 action is bound to platforms this host is not one of:
-`RELMAP-EXE093`). Under `--platform`, an action bound to no platform is
+`RELMAP-EXE093`) and `no-base` (an action on commits, or the `commits`
+task, with no base: no `--base`, no upstream, and no default branch on
+`origin`; the detail says which). Under `--platform`, an action bound to no platform is
 the listed skip `unbound`. A prominent
 skip withholds the verdict (exit 3), except a `prerequisite-failed`
 whose prerequisite's findings fail the run by themselves (Gates, below);

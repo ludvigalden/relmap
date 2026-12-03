@@ -110,7 +110,8 @@ loosen it: a looser local line is refused (`RELMAP-TST013`,
   `HEAD`. The rule is part of the hook's checks duty, so `--no-checks`
   leaves it out.
 - In `relmap check` with a base (`--base REF`, else the merge base with
-  the branch's upstream, else with `origin/HEAD`): what the branch
+  the branch's upstream, else with the default branch on `origin` the
+  changelog's stable channel publishes from): what the branch
   added or modified since the merge base of that revision and `HEAD`,
   what is not committed, and the files git does not track yet and does
   not ignore.

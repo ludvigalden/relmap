@@ -1395,7 +1395,7 @@ impl Cx<'_> {
             skip(
                 action.name.clone(),
                 SkipReason::NoBase,
-                "no --base was given and the branch has no upstream or origin/HEAD to start from"
+                "no --base was given, and neither the branch's upstream nor the default branch on origin names a base to start from"
                     .to_string(),
             );
             return Vec::new();

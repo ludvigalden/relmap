@@ -448,6 +448,22 @@ pub(crate) fn settle(root: &Path, shown: &Shown) -> Result<Settled, Failure> {
     .settled()
 }
 
+/// As [`settle`], saying nothing: `None` where the configuration does
+/// not read, which `vet changelog` reports.
+pub(crate) fn settle_quietly(root: &Path) -> Option<Settled> {
+    DocumentSet {
+        dir: root.join(Family::Changelog.dir()),
+        root: root.to_path_buf(),
+        entries: Vec::new(),
+        draft: None,
+        local: Vec::new(),
+        shown: Shown::default(),
+        quiet: true,
+    }
+    .settled()
+    .ok()
+}
+
 /// Write `document` to stdout as the one JSON document of a verb, with
 /// the `map_local` member saying which local documents the map was
 /// read with (`mapped` is `None` for a verb that read no map).

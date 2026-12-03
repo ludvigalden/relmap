@@ -8,11 +8,14 @@ defaults kind=relmap fixture="commits/base" {
 // A repository whose variants/ hold the messages its cases commit; each
 // case builds its history with git itself, the floor naming main's tip
 // where a scenario says so, and the check is the `commits` task over
-// whatever else a map this small asks for.
+// whatever else a map this small asks for. `refs/remotes/origin/main`
+// stands in for the default branch on the remote: the base of a branch
+// with no upstream.
 // Each ruled rule refuses what breaks it: the subject too long.
 case commit-policy-long-subject-refused {
     overlay "policy"
     step "git" "commit" "-q" "-F" "variants/base-ok.txt"
+    step "git" "update-ref" "refs/remotes/origin/main" "HEAD"
     step "git" "switch" "-c" "work"
     step "stub" "write" "variants/track.txt" "two"
     step "git" "add" "-A"
@@ -27,6 +30,7 @@ case commit-policy-long-subject-refused {
 case commit-policy-uppercase-subject-refused {
     overlay "policy"
     step "git" "commit" "-q" "-F" "variants/base-ok.txt"
+    step "git" "update-ref" "refs/remotes/origin/main" "HEAD"
     step "git" "switch" "-c" "work"
     step "stub" "write" "variants/track.txt" "two"
     step "git" "add" "-A"
@@ -41,6 +45,7 @@ case commit-policy-uppercase-subject-refused {
 case commit-policy-trailing-period-refused {
     overlay "policy"
     step "git" "commit" "-q" "-F" "variants/base-ok.txt"
+    step "git" "update-ref" "refs/remotes/origin/main" "HEAD"
     step "git" "switch" "-c" "work"
     step "stub" "write" "variants/track.txt" "two"
     step "git" "add" "-A"
@@ -55,6 +60,7 @@ case commit-policy-trailing-period-refused {
 case commit-policy-body-refused {
     overlay "policy"
     step "git" "commit" "-q" "-F" "variants/base-ok.txt"
+    step "git" "update-ref" "refs/remotes/origin/main" "HEAD"
     step "git" "switch" "-c" "work"
     step "stub" "write" "variants/track.txt" "two"
     step "git" "add" "-A"
@@ -69,6 +75,7 @@ case commit-policy-body-refused {
 case commit-policy-trailers-refused {
     overlay "policy"
     step "git" "commit" "-q" "-F" "variants/base-ok.txt"
+    step "git" "update-ref" "refs/remotes/origin/main" "HEAD"
     step "git" "switch" "-c" "work"
     step "stub" "write" "variants/track.txt" "two"
     step "git" "add" "-A"
@@ -82,6 +89,7 @@ case commit-policy-trailers-refused {
 case commit-policy-open-type-refused-when-closed {
     overlay "policy"
     step "git" "commit" "-q" "-F" "variants/base-ok.txt"
+    step "git" "update-ref" "refs/remotes/origin/main" "HEAD"
     step "git" "switch" "-c" "work"
     step "stub" "write" "variants/track.txt" "two"
     step "git" "add" "-A"
@@ -96,6 +104,7 @@ case commit-policy-open-type-refused-when-closed {
 case commit-policy-floor-aside-from-head-refused {
     overlay "floor-side"
     step "git" "commit" "-q" "-F" "variants/base-ok.txt"
+    step "git" "update-ref" "refs/remotes/origin/main" "HEAD"
     step "git" "switch" "-c" "side"
     step "stub" "write" "variants/track.txt" "two"
     step "git" "add" "-A"
@@ -115,6 +124,7 @@ case commit-policy-floor-aside-from-head-refused {
 case commit-policy-conventional-subjects-pass {
     overlay "policy"
     step "git" "commit" "-q" "-F" "variants/base-ok.txt"
+    step "git" "update-ref" "refs/remotes/origin/main" "HEAD"
     step "git" "switch" "-c" "work"
     step "stub" "write" "variants/track.txt" "two"
     step "git" "add" "-A"
@@ -128,4 +138,64 @@ case commit-policy-conventional-subjects-pass {
     stderr "2 commit(s) since"
     stderr "(the floor)"
     stderr-lacks "RELMAP-COMMIT"
+}
+
+// ---- the window's base (commits/base) ---------------------------------
+
+// A branch with no upstream starts its window at the merge base with
+// the default branch on origin, the one the changelog's stable channel
+// publishes from: main's own commits after the floor are not the
+// branch's, and are not judged.
+case commit-policy-window-starts-at-default-branch {
+    overlay "floor-tag"
+    step "git" "commit" "-q" "-F" "variants/base-ok.txt"
+    step "git" "tag" "floor"
+    step "stub" "write" "variants/track.txt" "one"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-F" "variants/long.txt"
+    step "git" "update-ref" "refs/remotes/origin/main" "HEAD"
+    step "git" "switch" "-q" "-c" "work"
+    step "stub" "write" "variants/track.txt" "two"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-F" "variants/ok.txt"
+    run "check" "--only" "commits"
+    exit 0
+    stderr "commits  check clean"
+    stderr "1 commit(s) since"
+    stderr-lacks "RELMAP-COMMIT"
+}
+
+// With no upstream and no default branch on origin, nothing names a
+// base: the task says why, and the verdict is withheld. The floor is no
+// base, and neither is all of history.
+case commit-policy-no-base-withheld {
+    overlay "floor-tag"
+    step "git" "commit" "-q" "-F" "variants/base-ok.txt"
+    step "git" "tag" "floor"
+    step "stub" "write" "variants/track.txt" "one"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-F" "variants/long.txt"
+    step "git" "switch" "-q" "-c" "work"
+    step "stub" "write" "variants/track.txt" "two"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-F" "variants/ok.txt"
+    run "check" "--only" "commits"
+    exit 3
+    stderr "no-base"
+    stderr "origin/main, the default branch the changelog's stable channel names, is not here"
+    stderr-lacks "RELMAP-COMMIT"
+}
+
+// Without a floor too, a window with no base is withheld, not passed,
+// whatever else the check finds clean.
+case commit-policy-no-base-no-floor-withheld {
+    overlay "no-floor"
+    step "git" "commit" "-q" "-F" "variants/base-ok.txt"
+    step "git" "switch" "-q" "-c" "work"
+    step "stub" "write" "variants/track.txt" "two"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-F" "variants/ok.txt"
+    run "check"
+    exit 3
+    stderr "no-base"
 }
