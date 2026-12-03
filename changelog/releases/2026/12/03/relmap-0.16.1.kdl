@@ -1,0 +1,20 @@
+release relmap version="0.16.1" channel=stable {
+    summary "Moving latest pins, smarter batch order"
+    paragraph """
+        a `latest` pin follows a newer host or release by itself; batches are expected \
+        by runs whose store was in the same state; and a gate and the builds behind \
+        gated batches rank by the critical path behind them.
+        """
+    includes latest-pin-follows expectations-by-store critical-path-first
+    section changed {
+        item "Let a latest pin follow newer hosts and releases by itself" \
+                covers=latest-pin-follows
+        item "Order a run's batches by runs whose store was in the same state" \
+                covers=expectations-by-store
+    }
+    section performance {
+        item "Rank a gate and a gated batch's builds by the critical path behind them" \
+                covers=critical-path-first
+    }
+    sealed at="98d480ab0398048dfa9e78ff30ed326ab56bd1ad"
+}

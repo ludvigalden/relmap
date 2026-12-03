@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.16.1 (2026-12-03)
+
+Moving latest pins, smarter batch order
+
+a `latest` pin follows a newer host or release by itself; batches are expected
+by runs whose store was in the same state; and a gate and the builds behind
+gated batches rank by the critical path behind them.
+
+### Changed
+
+- Let a latest pin follow newer hosts and releases by itself
+- Order a run's batches by runs whose store was in the same state
+
+### Performance
+
+- Rank a gate and a gated batch's builds by the critical path behind them
+
 ## 0.16.0 (2026-12-03)
 
 Cargo pools, fixed options, safer upkeep
@@ -39,12 +56,6 @@ after each run.
 ## 0.14.1 (2026-12-01)
 
 decide plans past removed sealed paths
-
-decide no longer stops on a path the map dropped after a sealed release's change
-touched it, and its publish gate judges a release's records as vet changelog
-does.
-
-### Fixed
 
 - Let decide plan past a sealed change's path removed since
 
@@ -102,16 +113,9 @@ git lfs pre-push, op's cache kept between reads
 - Hand the push to git lfs pre-push where the root names filter=lfs
 - Give 1Password's op one TMPDIR per user, so its cache outlives a read
 
-## 0.10.1 (2026-11-29)
-
-Private release pins, built-tool shims, task PWD
-
-- Fetch a private repository's GitHub release through the API with a token
-- Give each task a PWD naming the directory it runs in
-- Keep the tools exec answer of a tool built from the repository's files
-
 ## Older releases
 
+- 0.10.1 (2026-11-29): Private release pins, built-tool shims, task PWD
 - 0.10.0 (2026-11-29): Select cases by a uses dependency's digest
 - 0.9.0 (2026-11-28): Exclusive batch claims; filter, pin, tool fixes
 - 0.8.1 (2026-11-27): Memory claims side by side; faster shims, plans
