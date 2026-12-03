@@ -61,6 +61,43 @@ case run-fix-guard-reverts {
     stdout "\"members\":[\"src/a.txt\",\"src/b.txt\"],\"widened\":false,\"blocked\":[{\"member\":\"src/c.txt\",\"by\":\"typecheck of src/c.txt\"}]"
 }
 
+// The check after the fixers reads the tree as they left it. A file
+// the generator removed is no member of it: the check that reads
+// every text file passes over what is there, and the fix is clean.
+case run-fix-checks-after-removal {
+    layer "run/fix-tree-changed"
+    layer "run/fix-tree-changed-stray"
+    run "fix" "--json"
+    exit 0
+    no-file "gen/stray.txt"
+    stdout-lacks "RELMAP-EXE001"
+    stdout-lacks "gen/stray.txt\",\"severity"
+}
+
+// A file the generator created is a member of it: the conflict
+// marker the generator wrote into a new file is found, and the fix
+// fails.
+case run-fix-checks-created-file {
+    layer "run/fix-tree-changed"
+    layer "run/fix-tree-changed-marker"
+    remove "gen/all.txt"
+    run "fix" "--json"
+    exit 1
+    file-holds "gen/all.txt" "<<<<<<< ours"
+    stdout "\"rule\":\"conflict-marker\""
+    stdout "\"path\":\"gen/all.txt\""
+}
+
+// The fix guard runs a gate again over what the fixer left: a member
+// the fixer removed is not handed to it, and nothing is put back.
+case run-fix-guard-after-removal {
+    layer "run/fix-guard-removed"
+    run "fix" "--json"
+    exit 0
+    no-file "src/a.txt"
+    stdout-lacks "fix-reverted"
+}
+
 // ---- end run: tools and the store ----
 
 // ==== run: fix scope, the summary's map.local, the hook duty ====

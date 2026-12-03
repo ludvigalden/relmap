@@ -2,6 +2,7 @@
 //! and units, units with their kinds and edges, workspaces, and what
 //! exists on disk beside them.
 
+use std::borrow::Cow;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
@@ -14,7 +15,7 @@ use crate::model::VarRead;
 /// A read-only view of a map's index for one repository root.
 #[derive(Clone, Debug)]
 pub struct MapIndex<'a> {
-    index: &'a map_model::Index,
+    index: Cow<'a, map_model::Index>,
     root: PathBuf,
     files: Vec<FileEntry>,
     units: Vec<Unit>,
@@ -37,6 +38,16 @@ pub const FIXTURE_TAG: &str = "fixture";
 impl<'a> MapIndex<'a> {
     /// The view of `index`, whose paths are read under `root`.
     pub fn new(index: &'a map_model::Index, root: &Path) -> Self {
+        Self::of(Cow::Borrowed(index), root)
+    }
+
+    /// The view of an index it keeps: one read again after the run
+    /// changed the tree.
+    pub fn owned(index: map_model::Index, root: &Path) -> MapIndex<'static> {
+        MapIndex::of(Cow::Owned(index), root)
+    }
+
+    fn of(index: Cow<'a, map_model::Index>, root: &Path) -> Self {
         let files = index
             .files()
             .map(|file| {

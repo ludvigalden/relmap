@@ -867,6 +867,11 @@ fn made_dirs(
     made
 }
 
+/// Whether something exists at `path` of the repository at `repo`.
+fn present(repo: &Path, path: &str) -> bool {
+    path == "." || std::fs::symlink_metadata(repo.join(path)).is_ok()
+}
+
 /// The fix guard: after a fixer changed members, its gates run again
 /// over them. A member that now fails is put back.
 fn guard(
@@ -885,6 +890,9 @@ fn guard(
             .members
             .iter()
             .filter(|member| changed.iter().any(|file| holds(gate.on, member, file)))
+            // A member the fixer removed is no member of the gate now:
+            // the gate reads the tree as the fixer left it.
+            .filter(|member| present(&cx.repo, member))
             .cloned()
             .collect();
         if gate.on != On::Repo && members.is_empty() {
