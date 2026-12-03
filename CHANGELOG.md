@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.16.2 (2026-12-03)
+
+A fix re-checks the tree its fixers left
+
+the check after a fix runs over the tree as the fixers left it: a file a fixer
+removed is no longer handed to a check, and a file it created is checked.
+
+### Fixed
+
+- Re-check a fix over the tree as its fixers left it
+
 ## 0.16.1 (2026-12-03)
 
 Moving latest pins, smarter batch order
@@ -43,13 +54,6 @@ a cache's size truly and leaves what a running tool uses.
 ## 0.15.0 (2026-12-02)
 
 Repository cache pools and store upkeep
-
-A cache can be scoped to a repository: its worktrees borrow a small pool of
-slots, a slot handed to another checkout rebuilds that checkout's own cargo
-units and keeps what came from registries, and relmap keeps the store to a bound
-after each run.
-
-### Added
 
 - Lend a repository's caches from a pool, and keep the store to a bound
 
@@ -106,15 +110,9 @@ Infrastructure edges, helm status, kubeconform
 - Run the pinned Rust toolchain from the store, not the host's proxies
 - Write a root component's version files where map --check finds them
 
-## 0.11.0 (2026-11-30)
-
-git lfs pre-push, op's cache kept between reads
-
-- Hand the push to git lfs pre-push where the root names filter=lfs
-- Give 1Password's op one TMPDIR per user, so its cache outlives a read
-
 ## Older releases
 
+- 0.11.0 (2026-11-30): git lfs pre-push, op's cache kept between reads
 - 0.10.1 (2026-11-29): Private release pins, built-tool shims, task PWD
 - 0.10.0 (2026-11-29): Select cases by a uses dependency's digest
 - 0.9.0 (2026-11-28): Exclusive batch claims; filter, pin, tool fixes
