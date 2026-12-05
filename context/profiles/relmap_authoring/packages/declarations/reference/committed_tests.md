@@ -200,3 +200,16 @@ at the end of the run. The pre-commit hook prints the same findings as
 diagnostics and refuses the commit on an error. Nothing is run: the
 rule reads file text, and what is allowed or was there before stays an
 ordinary target of its language's test action.
+
+## What `relmap test` concludes from it
+
+Under `strict` with no `tests allow` exception, both in the committed
+map, the tree holds no test for a test action outside a suite to run.
+A `relmap test` of the committed tree that executes none ends
+`no-committed-tests`, exit 0, instead of `vacuous`: its test tasks
+that found no test pass themselves by, and test actions that select
+nothing stay skipped as usual. A finding, a skipped test, a suite with
+nothing to run or anything else that withholds a verdict keeps it from
+that state (usage `reference/run_verdicts.md`). The policy is the
+gate's: the `committed-tests` task of `relmap check` is what holds the
+tree to it.

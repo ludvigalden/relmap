@@ -69,6 +69,15 @@ pub fn mode(declared: &Declarations) -> Stated<Mode> {
     }
 }
 
+/// The committed map holds the whole tree to no committed test code
+/// (`committed-tests strict`) and makes no exception to it: a test
+/// action that runs no suite can find no committed test to run. A
+/// local document's line counts for nothing here: what a repository's
+/// test run may conclude from the policy is the committed map's to say.
+pub fn holds_none(declared: &Declarations) -> bool {
+    committed_mode(declared).0 == Mode::Strict && exceptions(declared).is_empty()
+}
+
 /// What a `tests allow` line names.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Form {

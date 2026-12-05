@@ -52,6 +52,11 @@ pub struct RunInput<'a> {
     /// A test run whose every skip is an action the map disables: when
     /// nothing else planned, ran or withholds, the run is `disabled`.
     pub disabled_only: bool,
+    /// A test run of the committed tree (no `--work`) whose map holds it
+    /// to no committed test code: a run that executed no test, found
+    /// nothing and has nothing else withholding it is
+    /// `no-committed-tests`.
+    pub no_committed_tests: bool,
 }
 
 /// What a run over suites adds to its verdict, beside what its tasks
@@ -98,16 +103,16 @@ pub fn sort(findings: &mut [Finding]) {
 }
 
 /// The exit code that follows from a state and the counts: `0` complete
-/// and nothing at or above the threshold, or disabled; `1` complete with
-/// findings, or a findings exit the threshold does not judge; `3` any
-/// other state.
+/// and nothing at or above the threshold, disabled, or no committed
+/// tests; `1` complete with findings, or a findings exit the threshold
+/// does not judge; `3` any other state.
 pub fn exit_code(
     state: RunState,
     counts: &Counts,
     fail_on: Option<Severity>,
     failed_by_exit: bool,
 ) -> u8 {
-    if state == RunState::Disabled {
+    if matches!(state, RunState::Disabled | RunState::NoCommittedTests) {
         0
     } else if state != RunState::Complete {
         3
@@ -118,10 +123,29 @@ pub fn exit_code(
     }
 }
 
+/// A skip that leaves untested nothing of a tree holding no test code:
+/// no test found, nothing selected, no configuration, opt-in, given
+/// way, or disabled. Not a declared reason: `--allow-skip` makes those.
+fn finds_none(reason: &SkipReason) -> bool {
+    matches!(
+        reason,
+        SkipReason::NoCommittedTests
+            | SkipReason::NoTargets
+            | SkipReason::ConfigMissing
+            | SkipReason::OptIn
+            | SkipReason::Unscoped
+            | SkipReason::Subsumed
+            | SkipReason::Superseded
+            | SkipReason::Disabled
+    )
+}
+
 /// Derives the verdict. Precedence of states: an interrupted run is
 /// partial; a test run that planned no task because the map disables
-/// every test action asked for is disabled; a run in which no task got
-/// past "skipped" is vacuous; a
+/// every test action asked for is disabled; a test run that executed no
+/// test where the committed map holds the tree to none, with nothing
+/// found and nothing else withholding, is no-committed-tests; a run in
+/// which no task got past "skipped" is vacuous; a
 /// timeout makes it partial; a tool error, an unverified task, a
 /// prominent skip or (outside the hook) a request path nothing selects
 /// withholds it; otherwise it is complete. The cause is the first reason
@@ -226,10 +250,35 @@ pub fn derive(input: RunInput<'_>) -> Verdict {
         && input.cases.unrun.is_none()
         && !input.cases.empty;
 
+    // Under a map that holds the tree to no test code, a test run that
+    // executed no test, and that nothing else withholds or fails, found
+    // what the policy says is there.
+    let no_committed_tests = input.no_committed_tests
+        && (!test_records.is_empty() || !input.skips.is_empty())
+        && (!attempted || tested_nothing.is_some())
+        && test_records
+            .iter()
+            .all(|task| matches!(&task.cause, Some(Cause::Skip(reason)) if finds_none(reason)))
+        && input.skips.iter().all(|skip| finds_none(&skip.reason))
+        && tests.total() == 0
+        && counts.total() == 0
+        && withholding_task.is_none()
+        && withholding_skip.is_none()
+        && withheld_member.is_none()
+        && cut_short.is_none()
+        && unselected.is_none()
+        && unchecked.is_none()
+        && vacuous_work.is_none()
+        && input.cases.selection.is_none()
+        && input.cases.unrun.is_none()
+        && !input.cases.empty;
+
     let (state, cause) = if input.interrupted {
         (RunState::Partial, Some(Cause::Interrupted))
     } else if disabled {
         (RunState::Disabled, None)
+    } else if no_committed_tests {
+        (RunState::NoCommittedTests, None)
     } else if !attempted {
         let first_task = input.tasks.iter().find_map(|task| task.cause.clone());
         let first_skip = input

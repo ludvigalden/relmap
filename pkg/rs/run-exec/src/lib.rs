@@ -841,6 +841,19 @@ fn run_plan(
                         .get(&skip.action)
                         .is_some_and(|resolved| resolved.disabled)
             }),
+        // An action declared default=off and named but not enabled is
+        // skipped as disabled too, though the map did not take it out:
+        // what was asked for did not run.
+        no_committed_tests: session.request.verb == Verb::Test
+            && session.request.work.is_none()
+            && decls.no_committed_tests
+            && skips.iter().all(|skip| {
+                skip.reason != SkipReason::Disabled
+                    || decls
+                        .actions
+                        .get(&skip.action)
+                        .is_some_and(|resolved| resolved.disabled)
+            }),
     });
     let mut notes = cx
         .notes

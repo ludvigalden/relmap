@@ -781,6 +781,9 @@ pub(crate) fn run_form(
         roots,
         scope: &cx.request.scope,
         fail_on: cx.fail_on(),
+        no_committed_tests: cx.decls.no_committed_tests
+            && cx.request.verb == plan::Verb::Test
+            && cx.request.work.is_none(),
     };
     let mut result = outcome::interpret(&interpret, task, form, reading, &observed);
     if interrupted {

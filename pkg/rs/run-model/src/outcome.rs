@@ -45,6 +45,9 @@ pub struct Interpret<'a> {
     /// The run's threshold, which judges a findings exit by the findings
     /// the parsers read; absent: any finding fails.
     pub fail_on: Option<Severity>,
+    /// The run tests the committed tree (no `--work`) of a map that holds
+    /// it to no committed test code ([`Decls::no_committed_tests`]).
+    pub no_committed_tests: bool,
 }
 
 /// How the output is read.
@@ -556,6 +559,24 @@ pub fn interpret(
         .count();
     if action.kind == crate::model::ActionKind::Test && executed == 0 {
         let skipped = result.tests.len();
+        // Under a map that holds the tree to no test code, a test task
+        // outside a suite that found no test and reported nothing passes
+        // itself by, as a declared "no tests collected" does.
+        if cx.no_committed_tests
+            && reads_tests
+            && skipped == 0
+            && findings.is_empty()
+            && task.batch.is_none()
+            && !cx.decls.suite_actions.contains_key(&task.action)
+        {
+            result.status = TaskStatus::Skipped;
+            result.cause = Some(Cause::Skip(SkipReason::NoCommittedTests));
+            result.detail = Some(
+                "no test ran, and the map's committed-tests strict holds the tree to no test code"
+                    .to_string(),
+            );
+            return result;
+        }
         let mut what = if !reads_tests {
             "the parsers read no test verdict".to_string()
         } else if skipped > 0 {

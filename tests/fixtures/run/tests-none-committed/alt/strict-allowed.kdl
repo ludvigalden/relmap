@@ -1,0 +1,6 @@
+repo demo {
+    policy {
+        committed-tests strict
+    }
+    tests allow "src/**" reason="the sources keep their tests"
+}

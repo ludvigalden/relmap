@@ -144,6 +144,7 @@ pub fn decls(declared: &Declarations, catalog: &map_model::Catalog) -> Decls {
                 .collect()
         })
         .unwrap_or_default();
+    out.no_committed_tests = crate::committed::holds_none(declared);
     inherit(&mut out, catalog);
     out
 }

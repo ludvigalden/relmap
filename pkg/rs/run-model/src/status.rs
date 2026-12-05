@@ -84,6 +84,10 @@ pub enum SkipReason {
     Unscoped,
     /// An action bound to no platform, under `--platform`.
     Unbound,
+    /// A test task outside a suite that executed no test, in a
+    /// repository whose committed map holds the tree to no committed
+    /// test code: it found what the policy says is there.
+    NoCommittedTests,
     /// A reason an `outcome skip` rule declares.
     Declared(String),
 }
@@ -115,6 +119,7 @@ impl SkipReason {
             SkipReason::ResourceBusy => "resource-busy",
             SkipReason::Unscoped => "unscoped",
             SkipReason::Unbound => "unbound",
+            SkipReason::NoCommittedTests => "no-committed-tests",
             SkipReason::Declared(reason) => reason,
         }
     }
@@ -339,6 +344,10 @@ pub enum RunState {
     /// A test run in which the map disabled every test action asked
     /// for: nothing ran, and the repository said so.
     Disabled,
+    /// A test run that executed no test in a repository whose
+    /// committed map holds the tree to no committed test code: what
+    /// ran found what the policy says is there, and nothing withholds.
+    NoCommittedTests,
 }
 
 impl RunState {
@@ -349,6 +358,7 @@ impl RunState {
             RunState::Withheld => "withheld",
             RunState::Vacuous => "vacuous",
             RunState::Disabled => "disabled",
+            RunState::NoCommittedTests => "no-committed-tests",
         }
     }
 }

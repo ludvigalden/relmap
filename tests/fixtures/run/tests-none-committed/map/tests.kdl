@@ -1,0 +1,34 @@
+// A test action whose tool runs and executes no test, and two that are
+// off unless a document under alt/ enables them: one whose tool fails
+// to build before any test ran, and one that selects no file of the
+// tree. The other documents under alt/ hold the tree to no committed
+// test code, with or without an exception.
+repo demo {
+    action quiet kind=test tool=demo.stub {
+        on files {
+            classes text
+        }
+        run "stub" "exit" "0" {
+            parse demo.tap
+        }
+    }
+    action broken kind=test tool=demo.stub default=off {
+        on files {
+            classes text
+        }
+        run "stub" "exit" "1" "a.txt:1:1: error: cannot compile" {
+            ok 0
+            findings 1
+            parse demo.tap
+            parse demo.gcc
+        }
+    }
+    action lists kind=test tool=demo.stub default=off {
+        on files {
+            classes listing
+        }
+        run "stub" "exit" "0" "ok 1 - listed" {
+            parse demo.tap
+        }
+    }
+}
