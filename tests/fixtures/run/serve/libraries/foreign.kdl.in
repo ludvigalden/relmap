@@ -1,0 +1,19 @@
+// The download of browsers' 1.0.4, vouched for by a digest list the
+// upstream publishes, and a pinned 1.0.5.
+profile foreign layer=ecosystem {
+    tool lp {
+        versions recipes
+        provide recipe when="version = 1.0.4" {
+            fetch "file://@TREE@/dist/lp-{version}" as="bin/lp" {
+                sha256-from "file://@TREE@/dist/SHA256SUMS-1.0.4"
+            }
+            bin lp "bin/lp"
+        }
+        provide recipe when="version = 1.0.5" {
+            fetch "file://@TREE@/dist/lp-{version}" as="bin/lp" {
+                sha256 "cbb50d654e5ead3494af90ffa51c18e82b9fe6200e7c6ed304c83a7c1f833c02"
+            }
+            bin lp "bin/lp"
+        }
+    }
+}

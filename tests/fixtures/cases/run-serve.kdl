@@ -466,3 +466,20 @@ case serve-carried-map-vet kind=relmap {
     stderr "configure browsers.lp writes env, which a tool of a carried library does not take"
     stderr "tool demo.other carries-library names the profile demo, a namespace the map's own tools hold"
 }
+
+// ==== the store's entries of other libraries ====
+
+// An entry the store holds of another library's tool is confirmed from
+// the digest lists the store has read: a version this library vouches
+// for by a list never read is passed over, and nothing is fetched to
+// look a version up that this tool never had.
+case serve-installed-foreign-unkeyed kind=relmap {
+    step "sh" "fixtures/place.sh" "%tree%"
+    step "relmap" "tools" "path" "--library" "libraries/browsers.kdl" "browsers.lp@1.0.4"
+    run "tools" "path" "--library" "libraries/foreign.kdl" "foreign.lp"
+    exit 0
+    errors
+    stdout "exe lp tool foreign.lp version 1.0.5"
+    stderr "request * within accept * served 1.0.5 (listed)"
+    no-files-below "%case%/home/.cache/relmap/store/v1/downloads/lists"
+}

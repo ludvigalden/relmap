@@ -176,13 +176,19 @@ impl Store {
         }
 
         // 2. Installed: the newest version the store holds complete,
-        // confirmed by recomputing its key from this declaration.
+        // confirmed by its key from this declaration; no key, no match.
+        // Another tool's version is keyed from the lists already kept.
         if chosen.is_none() && !self.opts.refresh {
-            for version in self.served_versions() {
+            for (version, own) in self.served_versions(tool) {
                 if !allows(&version) {
                     continue;
                 }
-                if let Some(found) = self.served_entry(decl, &version).map_err(from)?
+                let found = if own {
+                    self.served_entry(decl, &version)
+                } else {
+                    crate::recipe::with_kept_lists(|| self.served_entry(decl, &version))
+                };
+                if let Ok(Some(found)) = found
                     && found.complete
                 {
                     chosen = Some((version, Chosen::Installed));
@@ -361,18 +367,29 @@ impl Store {
     }
 
     /// The versions the store holds served entries of on this platform,
-    /// newest first.
-    fn served_versions(&self) -> Vec<String> {
+    /// newest first, each with whether a mark of `tool` names it.
+    fn served_versions(&self, tool: &str) -> Vec<(String, bool)> {
         let dir = self.root.join("entries").join("served");
-        let mut found: Vec<String> = std::fs::read_dir(&dir)
-            .into_iter()
-            .flatten()
-            .flatten()
-            .filter(|entry| entry.path().join(self.platform.id()).is_dir())
-            .map(|entry| entry.file_name().to_string_lossy().into_owned())
-            .filter(|version| safe(version) == *version)
-            .collect();
-        found.sort_by(|a, b| versions::compare(b, a));
+        let mut found: Vec<(String, bool)> = Vec::new();
+        for entry in std::fs::read_dir(&dir).into_iter().flatten().flatten() {
+            let version = entry.file_name().to_string_lossy().into_owned();
+            if safe(&version) != version {
+                continue;
+            }
+            let marks = entry.path().join(self.platform.id());
+            if !marks.is_dir() {
+                continue;
+            }
+            let own = std::fs::read_dir(&marks)
+                .into_iter()
+                .flatten()
+                .flatten()
+                .filter(|mark| mark.path().extension().is_some_and(|ext| ext == "ok"))
+                .filter_map(|mark| Meta::read(&mark.path()))
+                .any(|meta| meta.tool == tool);
+            found.push((version, own));
+        }
+        found.sort_by(|(a, _), (b, _)| versions::compare(b, a));
         found
     }
 
