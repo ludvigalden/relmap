@@ -466,3 +466,122 @@ case serve-carried-map-vet kind=relmap {
     stderr "configure browsers.lp writes env, which a tool of a carried library does not take"
     stderr "tool demo.other carries-library names the profile demo, a namespace the map's own tools hold"
 }
+
+// ==== the store's entries of other libraries ====
+
+// An entry the store holds of another library's tool is confirmed from
+// the digest lists the store has read: a version this library vouches
+// for by a list never read is passed over, and nothing is fetched to
+// look a version up that this tool never had.
+case serve-installed-foreign-unkeyed kind=relmap {
+    step "sh" "fixtures/place.sh" "%tree%"
+    step "relmap" "tools" "path" "--library" "libraries/browsers.kdl" "browsers.lp@1.0.4"
+    run "tools" "path" "--library" "libraries/foreign.kdl" "foreign.lp"
+    exit 0
+    errors
+    stdout "exe lp tool foreign.lp version 1.0.5"
+    stderr "request * within accept * served 1.0.5 (listed)"
+    no-files-below "%case%/home/.cache/relmap/store/v1/downloads/lists"
+}
+
+// ==== --prefer-host ====
+
+// The executable on PATH, when its probe reports a version in range: no
+// download, no entry, nothing recorded, and the record says so.
+case serve-prefer-host kind=relmap {
+    step "sh" "fixtures/place.sh" "%tree%"
+    step "sh" "fixtures/host.sh" "%case%/bin" "lp" "lp 1.0.7"
+    run "tools" "path" "--prefer-host" "--json" "--library" "libraries/browsers.kdl" "browsers.lp"
+    exit 0
+    errors
+    stdout #""chosen":"host","library":{"name":"browsers","digest":"sha256:"#
+    stdout #""builtin":false},"used":false,"pin":"*","pin_source":"request","state":"ok","version":"1.0.7","provenance":"host:%case%/bin/lp","key":null,"prefix":null,"bins":[{"name":"lp","path":"%case%/bin/lp","sha256":null}],"fetches":[],"verified":null,"hold":null"#
+    stderr "request * within accept ^1.0 served 1.0.7 from the host (host)"
+    no-file "%case%/home/.cache/relmap/store/v1/entries"
+}
+
+// A host version out of range is passed over with a note, and the store
+// serves the request as it would without the flag.
+case serve-prefer-host-out-of-range kind=relmap {
+    step "sh" "fixtures/place.sh" "%tree%"
+    step "sh" "fixtures/host.sh" "%case%/bin" "lp" "lp 2.0.0"
+    run "tools" "path" "--prefer-host" "--library" "libraries/browsers.kdl" "browsers.lp@1.0.4"
+    exit 0
+    stdout "exe lp tool browsers.lp version 1.0.4 provenance store:"
+    stderr "not host: it is 2.0.0, not in the effective range ^1.0 1.0.4"
+    stderr "served 1.0.4 (listed)"
+}
+
+// The flags of serving still need a library to serve from.
+case serve-prefer-host-alone kind=relmap {
+    run "tools" "path" "--prefer-host" "core.grep"
+    exit 2
+    stderr "give --library or --builtin"
+}
+
+// ==== --builtin ====
+
+// A tool of relmap's built-in libraries, by its recipes alone: jq from
+// the host, as --prefer-host takes it, with the library named builtin.
+case serve-builtin-prefer-host kind=relmap {
+    step "sh" "fixtures/host.sh" "%case%/bin" "jq" "jq-1.7.1"
+    run "tools" "path" "--builtin" "--prefer-host" "--json" "utilities.jq@^1.7"
+    exit 0
+    errors
+    stdout #""request":"utilities.jq@^1.7","range":"^1.7","chosen":"host","library":{"name":"utilities","digest":"sha256:"#
+    stdout #""builtin":true}"#
+    stdout #""version":"1.7.1","provenance":"host:%case%/bin/jq""#
+}
+
+// A host version out of range, offline: neither the host nor the store
+// serves it, and the refusal names both.
+case serve-builtin-prefer-host-offline kind=relmap {
+    step "sh" "fixtures/host.sh" "%case%/bin" "jq" "jq-1.7.1"
+    run "tools" "path" "--builtin" "--prefer-host" "--offline" "utilities.jq@^1.8"
+    exit 3
+    errors "RELMAP-TOOL004"
+    stderr "not host: it is 1.7.1, not in the effective range ^1.8"
+    stdout-lacks "exe"
+}
+
+// Only what a carried library may do is served: a tool relmap only finds
+// on the host, and one whose downloads no digest vouches for, are
+// refused before anything is fetched.
+case serve-builtin-host-only kind=relmap {
+    run "tools" "path" "--builtin" "core.grep"
+    exit 3
+    errors "RELMAP-TOOL001"
+    stderr "core.grep: no recipe of relmap's built-in library serves it: it is had from the host"
+    no-file "%case%/home/.cache/relmap/store/v1/downloads"
+}
+
+case serve-builtin-no-digest kind=relmap {
+    run "tools" "path" "--builtin" "--offline" "node.pnpm"
+    exit 3
+    errors "RELMAP-TOOL021"
+    stderr "a recipe with a download no digest vouches for"
+}
+
+// A tool that needs another on PATH is refused before anything is fetched:
+// a served path brings only its own executable.
+case serve-builtin-needs kind=relmap {
+    run "tools" "path" "--builtin" "go.golangci-lint"
+    exit 3
+    errors "RELMAP-TOOL003"
+    stderr "go.golangci-lint: it needs go.go on PATH to run, which a served path does not bring"
+    no-file "%case%/home/.cache/relmap/store/v1/downloads"
+}
+
+// A namespace relmap has no built-in library of, and a tool its library
+// does not declare, are malformed requests.
+case serve-builtin-unknown kind=relmap {
+    run "tools" "path" "--builtin" "core.no-such-tool"
+    exit 2
+    stderr "the built-in library core declares no tool core.no-such-tool"
+}
+
+case serve-builtin-unknown-namespace kind=relmap {
+    run "tools" "path" "--builtin" "nowhere.tool"
+    exit 2
+    stderr "relmap has no built-in library of the namespace nowhere"
+}

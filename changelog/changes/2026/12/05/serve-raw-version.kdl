@@ -1,0 +1,12 @@
+change serve-raw-version {
+    summary "Fetch a served tool by the version its upstream publishes"
+    category fixed
+    impact public
+    touches "pkg/rs/tool-store"
+    commit "364a6013a53a8c52a63807645b46b5b48e0fbc9a"
+    detail """
+        A served tool whose upstream spells its versions otherwise (jq's jq-1.8.2) was \
+        fetched from an address built from the bare version. The version as listed, \
+        locked or stored is now carried to the recipe.
+        """
+}

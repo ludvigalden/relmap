@@ -1631,7 +1631,7 @@ pub fn gate_applies(gate: &Gate, task: &Task) -> bool {
 
 /// The form and mode a verb runs an action in; `None` when the verb has
 /// nothing to run for it.
-pub(crate) fn pick_form(verb: Verb, action: &Action) -> Option<(FormName, Mode)> {
+pub fn pick_form(verb: Verb, action: &Action) -> Option<(FormName, Mode)> {
     let read_form = || {
         if action.check.is_some() {
             Some((FormName::Check, Mode::Normal))

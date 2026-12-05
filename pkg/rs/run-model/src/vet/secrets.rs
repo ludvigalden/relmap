@@ -42,6 +42,12 @@ impl Vet<'_> {
                     .to_owned(),
             );
         }
+        if source.name.as_str() == "helper" {
+            problems.push(
+                "is named helper, which a binding reads as a credential helper it runs; name it otherwise"
+                    .to_owned(),
+            );
+        }
         if let Some(positional) = &source.positional {
             let positional = positional.as_str();
             if !Self::source_args(source).contains(positional) {
@@ -226,6 +232,37 @@ impl Vet<'_> {
                                     site,
                                 );
                             }
+                        }
+                        if named == "helper" {
+                            if used.value.is_none() {
+                                self.report(
+                                    &diagnostics::SECRET_DECLARATION,
+                                    format!("secret {name} reads from helper and names no program; write from helper \"PROGRAM\" \"ARG\"…"),
+                                    site,
+                                );
+                            }
+                            if !used.args.is_empty() {
+                                self.report(
+                                    &diagnostics::SECRET_DECLARATION,
+                                    format!("secret {name} gives helper an arg NAME; a helper's arguments are written after its program"),
+                                    site,
+                                );
+                            }
+                            continue;
+                        }
+                        if !used.helper_args.is_empty() {
+                            let reference = if named == "env" {
+                                named.to_owned()
+                            } else {
+                                source_ref(own, named)
+                            };
+                            self.report(
+                                &diagnostics::SECRET_DECLARATION,
+                                format!(
+                                    "secret {name} gives {reference} more than one value after its name; only from helper takes arguments"
+                                ),
+                                site,
+                            );
                         }
                         if named == "env" {
                             if used.value.is_some() {

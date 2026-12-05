@@ -8,6 +8,7 @@ mod comments;
 mod commits;
 mod committed;
 mod discover;
+mod env;
 mod exec;
 mod expected;
 mod guard;
@@ -47,6 +48,7 @@ pub(crate) use commits::{
     Bounds, git_ok, identity_problems, judged, message_problems, pending_ident, window_of,
 };
 pub(crate) use discover::{DiscoverFlags, discover};
+pub(crate) use env::{EnvArgs, env};
 pub(crate) use plan::plan;
 pub(crate) use probe::probe;
 pub(crate) use store::{StoreCommand, ToolsCommand, store, tools as tools_command};

@@ -149,6 +149,7 @@ object_type! {
         "source" => source: SourceName,
         "value" => value: ::core::option::Option<String>,
         "args" => args: ::std::collections::BTreeMap<Name, SourceArg>,
+        "helper-args" => helper_args: ::std::vec::Vec<String>,
     }
 }
 

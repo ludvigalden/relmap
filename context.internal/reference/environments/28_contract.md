@@ -73,6 +73,8 @@ records repeat them, they do not replace them.
   consumer can refuse a stream before it misreads one.
 - With E1 each record also carries `root`, added by the parent
   (`20_roots.md`); the header's `root` is the same value.
+- The header and each record also carry `repository`, the git common
+  directory of the root's checkout, added later (`29_env.md`).
 
 The fixture suite holds one golden stream per verb and a check that
 every record has exactly the fields of the table.

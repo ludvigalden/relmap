@@ -23,6 +23,7 @@ reference for what relmap does now.
 | `24_repositories.md`   | E3: the repositories a repository needs                            |
 | `26_host-tools.md`     | E4 and E5: hints for tools relmap does not install; toolchains     |
 | `28_contract.md`       | E6: the JSON records an environment reads                          |
+| `29_env.md`            | `relmap env`, `repository` in the tools records, `from helper`     |
 | `30_release.md`        | E7: getting relmap onto a machine                                  |
 | `40_changelog.md`      | E8 and E9: change records for a branch; shallow checkouts          |
 | `70_sequence.md`       | the order of work                                                  |
@@ -88,6 +89,9 @@ repositories to clone.
 | E7     | release binaries                                 | ruled                  | `30_release.md`      |
 | E8     | change records for a branch, and their placement | ruled                  | `40_changelog.md`    |
 | E9     | shallow checkouts                                | ruled                  | `40_changelog.md`    |
+| env    | `relmap env`: a repository's offer in one record | directed               | `29_env.md`          |
+| repo   | `repository` beside `root` in the tools records  | directed               | `29_env.md`          |
+| helper | `from helper`: a credential helper as a source   | directed               | `29_env.md`          |
 
 Numbers are stable identifiers, not an order; the order is in
 `70_sequence.md`.

@@ -257,6 +257,7 @@ impl<'a> Vault<'a> {
                     None => Err(format!("holds no {name}")),
                 }
             }
+            From::Helper(argv) => self.helper(argv, name),
             From::Source { source, args } => {
                 let Some(declared) = self.decls.secrets.sources.get(source) else {
                     return Err("no such source".to_owned());
@@ -274,7 +275,7 @@ impl<'a> Vault<'a> {
                 let ran = match ran {
                     Some(ran) => ran,
                     None => {
-                        let ran = self.run_source(declared, args, name);
+                        let ran = self.run_source(declared, args, name, false);
                         self.runs
                             .lock()
                             .unwrap_or_else(PoisonError::into_inner)
@@ -315,6 +316,64 @@ impl<'a> Vault<'a> {
                 Ok(found.value.clone())
             }
         }
+    }
+
+    /// `from helper PROGRAM ARG…`: the program's standard output,
+    /// trimmed, is the value; a failure or no output leaves the name
+    /// to the next source. The helper runs as a source with no tool
+    /// does, once per command line.
+    fn helper(&self, argv: &[String], name: &str) -> Result<String, String> {
+        let source = SecretSource {
+            name: "helper".to_owned(),
+            tool: None,
+            about: String::new(),
+            argv: argv.to_vec(),
+            format: secret::SourceFormat::Value,
+            value: None,
+            handle: None,
+            expires: None,
+            release: None,
+            vars: Vec::new(),
+            env: Vec::new(),
+            network: false,
+            timeout_secs: None,
+        };
+        let args: Vec<(String, String)> = argv
+            .iter()
+            .enumerate()
+            .map(|(at, arg)| (at.to_string(), arg.clone()))
+            .collect();
+        // Its output depends on the name only where it is written.
+        let for_name = argv
+            .iter()
+            .any(|arg| arg.contains("{name}"))
+            .then(|| name.to_owned());
+        let key: RunKey = ("helper".to_owned(), args, for_name);
+        let ran = {
+            let runs = self.runs.lock().unwrap_or_else(PoisonError::into_inner);
+            runs.get(&key).cloned()
+        };
+        let ran = match ran {
+            Some(ran) => ran,
+            None => {
+                let ran = self.run_source(&source, &[], name, true);
+                self.runs
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .insert(key, ran.clone());
+                ran
+            }
+        };
+        let yields = match ran {
+            Ran::Yielded(yields) => yields,
+            Ran::Failed(why) => return Err(why),
+        };
+        // run_source trimmed it, learnt it, and refused it empty.
+        yields
+            .values()
+            .next()
+            .map(|found| found.value.clone())
+            .ok_or_else(|| "it printed nothing".to_owned())
     }
 
     /// The values a source's command line expands.
@@ -373,7 +432,16 @@ impl<'a> Vault<'a> {
         env
     }
 
-    fn run_source(&self, source: &SecretSource, args: &[(String, String)], name: &str) -> Ran {
+    /// Runs a source's command and reads what it yields. A `trimmed`
+    /// source's values are trimmed of white space, and one left empty is
+    /// no value: neither yielded nor learnt for redaction.
+    fn run_source(
+        &self,
+        source: &SecretSource,
+        args: &[(String, String)],
+        name: &str,
+        trimmed: bool,
+    ) -> Ran {
         let values = self.values(source, args, name);
         let tools = match &source.tool {
             Some(tool) => match self.store.task_env(&[tool.as_str()], None) {
@@ -404,10 +472,19 @@ impl<'a> Vault<'a> {
             Ok(output) => output,
             Err(why) => return Ran::Failed(why),
         };
-        let yields = match secret::read_output(source, name, &output) {
+        let mut yields = match secret::read_output(source, name, &output) {
             Ok(yields) => yields,
             Err(why) => return Ran::Failed(why),
         };
+        if trimmed {
+            for found in yields.values_mut() {
+                found.value = found.value.trim().to_owned();
+            }
+            yields.retain(|_, found| !found.value.is_empty());
+            if yields.is_empty() {
+                return Ran::Failed("it printed nothing".to_owned());
+            }
+        }
         for found in yields.values() {
             self.learn(&found.value);
         }

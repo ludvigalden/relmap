@@ -100,16 +100,38 @@ account's daily limit, a cold read costs two requests and a warm one
 none, so a run's second credential from a vault, and the next run's,
 costs nothing.
 
-| In `secret NAME { … }`             | Looks in                                                                                                                                                                              |
-| ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `from env`                         | the caller's environment                                                                                                                                                              |
-| `dotenv "FILE"`                    | a dotenv file (`NAME=VALUE` lines, `export` and quotes allowed): from the repository root, absolute or `~/`. One inside the repository must be ignored by git (`RELMAP-RUN032`)       |
-| `from SOURCE { arg NAME "VALUE" }` | a `secret-source`: the repository's own by its name, a library's as `NS.NAME`; each `arg` is `{arg.NAME}` in its command and the value of its `var NAME`                              |
-| `from SOURCE "VALUE" { … }`        | the same, `VALUE` given as the arg the source names `positional`; giving that arg again as `arg` is `RELMAP-RUN031`, and so is a value after a source that names none, or after `env` |
+| In `secret NAME { … }`             | Looks in                                                                                                                                                                                                                                                                               |
+| ---------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `from env`                         | the caller's environment                                                                                                                                                                                                                                                               |
+| `dotenv "FILE"`                    | a dotenv file (`NAME=VALUE` lines, `export` and quotes allowed): from the repository root, absolute or `~/`. One inside the repository must be ignored by git (`RELMAP-RUN032`)                                                                                                        |
+| `from SOURCE { arg NAME "VALUE" }` | a `secret-source`: the repository's own by its name, a library's as `NS.NAME`; each `arg` is `{arg.NAME}` in its command and the value of its `var NAME`                                                                                                                               |
+| `from SOURCE "VALUE" { … }`        | the same, `VALUE` given as the arg the source names `positional`; giving that arg again as `arg` is `RELMAP-RUN031`, and so is a value after a source that names none, or after `env`                                                                                                  |
+| `from helper "PROGRAM" "ARG"…`     | a credential helper: the command as written, run from the repository root; its standard output, trimmed of white space at both ends, is the value. One that exits non-zero, times out, is not on `PATH` or prints nothing but white space yields nothing, and the next source is tried |
 
 The first that yields a value stands. A binding under `map.local/`
 replaces the committed one for that name, so a machine chooses its own
 store without the map naming it.
+
+A credential helper is a command a machine already has that prints
+one credential, where no source of a library fits or a `secret-source`
+would be one line:
+
+```kdl
+// map.local (this machine)
+secret NPM_TOKEN {
+    from env
+    from helper "pass" "show" "registry/npm"
+    from helper "./scripts/token.sh" "{name}"
+}
+```
+
+`helper` is no source a repository may declare, takes no `arg` and
+needs a program (`RELMAP-RUN031`); only `helper` takes arguments after
+its first value. Its arguments expand `{name}` and `{repo}` as a
+source's command does, and it runs as a `secret-source` with no tool
+does: with the caller's environment less the credentials withheld, for
+at most 60 seconds, its standard error redacted, once per run for one
+command line. Its value is redacted like every secret's.
 
 ```kdl
 secret-source cf-profile tool=cloudflare.cf {
@@ -241,11 +263,11 @@ need credentials. Credentialed actions are
 
 ## Diagnostics
 
-| Code          | Level   | Condition                                                                                                                                                                 |
-| ------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| RELMAP-RUN030 | error   | a placeholder or a shell expansion would put a secret's value into a command line; at run time, an argument carries one                                                   |
-| RELMAP-RUN031 | error   | a secret, source or binding cannot be carried out as written (a pointer its format does not read, an unknown source, an argument missing or not read, a name bound twice) |
-| RELMAP-RUN032 | error   | a dotenv file of a binding lies in the repository and git does not ignore it                                                                                              |
-| RELMAP-RUN033 | warning | an action in effect that check, fix or test would run requires a secret and carries no label                                                                              |
-| RELMAP-EXE030 | error   | `credentials-missing`                                                                                                                                                     |
-| RELMAP-EXE031 | warning | a source's release failed: what it minted may still be valid                                                                                                              |
+| Code          | Level   | Condition                                                                                                                                                                                           |
+| ------------- | ------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| RELMAP-RUN030 | error   | a placeholder or a shell expansion would put a secret's value into a command line; at run time, an argument carries one                                                                             |
+| RELMAP-RUN031 | error   | a secret, source or binding cannot be carried out as written (a pointer its format does not read, an unknown source, an argument missing or not read, a name bound twice, a helper with no program) |
+| RELMAP-RUN032 | error   | a dotenv file of a binding lies in the repository and git does not ignore it                                                                                                                        |
+| RELMAP-RUN033 | warning | an action in effect that check, fix or test would run requires a secret and carries no label                                                                                                        |
+| RELMAP-EXE030 | error   | `credentials-missing`                                                                                                                                                                               |
+| RELMAP-EXE031 | warning | a source's release failed: what it minted may still be valid                                                                                                                                        |

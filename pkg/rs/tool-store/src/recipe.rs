@@ -1,7 +1,7 @@
 //! The recipe provider: normalising a recipe, keying its entry, and
 //! building the entry under its lock.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
 use std::fs::{self, File};
 use std::io::Write as _;
@@ -1619,6 +1619,12 @@ impl Store {
         let kept = self.kept_list(&sums.url);
         let lists = kept.parent().unwrap_or(&self.root).to_path_buf();
         fs::create_dir_all(&lists).map_err(|e| io_failed("download cache", e))?;
+        if !kept.is_file() && KEPT_LISTS_ONLY.with(Cell::get) {
+            return Err(Fail::soft(
+                Failure::OfflineRefused,
+                format!("the digest list {} of {url} was never read", sums.url),
+            ));
+        }
         if !kept.is_file() {
             if self.opts.offline {
                 return Err(Fail::soft(
@@ -3290,4 +3296,21 @@ fn walk_files(base: &Path, dir: &Path, out: &mut std::collections::BTreeSet<Stri
             Err(_) => {}
         }
     }
+}
+
+thread_local! {
+    /// Set while a key is computed only to compare it with an entry the
+    /// store holds: a digest list never read is then no reason to fetch
+    /// one, and the key is unknown.
+    static KEPT_LISTS_ONLY: Cell<bool> = const { Cell::new(false) };
+}
+
+/// Runs `f` with the digest lists the download cache keeps and no
+/// other: a key that needs a list never read fails instead of fetching
+/// it.
+pub(crate) fn with_kept_lists<T>(f: impl FnOnce() -> T) -> T {
+    let before = KEPT_LISTS_ONLY.with(|only| only.replace(true));
+    let out = f();
+    KEPT_LISTS_ONLY.with(|only| only.set(before));
+    out
 }

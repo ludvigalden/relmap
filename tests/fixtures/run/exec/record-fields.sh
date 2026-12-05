@@ -9,7 +9,7 @@ set -u
     relmap tools path --json
     relmap tools path --json hosty
 } > all.jsonl 2> all.err
-fields="type name used pin pin_source state version provenance key bins installed size seconds cause detail notes inputs hints outside_runs"
+fields="type name used pin pin_source state version provenance key bins installed size seconds cause detail notes inputs hints outside_runs repository"
 bad=0
 tools=0
 while IFS= read -r line; do
@@ -28,11 +28,11 @@ while IFS= read -r line; do
         esac
     done
     count=$(printf '%s\n' "$line" | sed -e 's/"bins":\[[^]]*\]/"bins":0/' -e 's/"inputs":{[^}]*}/"inputs":0/' | grep -o '"[a-z_]*":' | wc -l)
-    if [ "$count" -ne 19 ]; then
+    if [ "$count" -ne 20 ]; then
         echo "$count fields: $line"
         bad=1
     fi
 done < all.jsonl
-if [ $bad -eq 0 ]; then echo "$tools tool records, each with exactly the 19 fields"; fi
+if [ $bad -eq 0 ]; then echo "$tools tool records, each with exactly the 20 fields"; fi
 echo "headers: $(grep -c '^{"type":"header","schema":"relmap-tools/1"' all.jsonl)"
 sed -n 's/.*"type":"tool","name":"\([^"]*\)".*"state":"\([^"]*\)".*/\1 \2/p' all.jsonl | sort -u

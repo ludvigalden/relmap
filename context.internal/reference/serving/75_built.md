@@ -204,6 +204,49 @@ NAME.TOOL` are a carried tool's. `vet map` refuses (`RELMAP-RUN046`)
 - **Proved for real** with a library generated from webprobe's
   `browsers.manifest.json` (PR #56).
 
+## Built later: relmap's own libraries, and the host on request
+
+Two additions, directed so that a consumer that reads relmap through
+its JSON, without linking it, can ask for a common tool by name.
+
+- **A10, `tools path --builtin`.** A request whose namespace no
+  `--library` declares is served from relmap's built-in library of that
+  namespace (`$relmap/profiles/NS/tools.kdl`), read as a carried
+  library over a map held in memory (`vet::builtin_library`). The
+  carried library's rules are kept by filtering, not by refusing the
+  library: a built-in library is written for maps and holds host
+  provides, recipes that run commands and downloads trusted on first
+  use. Of each requested tool only the recipes a carried library may
+  hold are kept (fetch and unpack, a digest on every download, no
+  `requires`, `inputs` or `bin … via=`), its hints and caches are
+  dropped, and a tool left with none is refused at the request:
+  `RELMAP-TOOL001` (only the host has it), `RELMAP-TOOL021` (a
+  download no digest vouches for) or `RELMAP-TOOL016` (a licence to
+  accept). A tool with `needs` is refused too (`RELMAP-TOOL003`): a
+  served path brings one executable, not the tools on its `PATH`. Only the requested tools are vetted, and the map does not
+  narrow them. Inside a root whose map declares the same tool, the
+  choice is not recorded: the lock's entry for that name is the map's.
+  The record's `library` gains `builtin`.
+- **A11, `--prefer-host`.** With `--library` or `--builtin`, the
+  executable on `PATH` is taken when the tool's version probe reports
+  a version in the effective range (`Store::serve_host`). The non-goal
+  above, "taking a program's dependency from the host", stands as the
+  default: nothing of a host executable can be checked, so the record
+  says `chosen: "host"`, `provenance: "host:PATH"`, `verified: null`
+  (the field is an object or null in `relmap-tools/1`, so it cannot be
+  `false`), and nothing is recorded. A host that does not qualify is a
+  `not host: …` note, and the store serves the request as before.
+- **The installed step** (A3 step 2) walked every version the store
+  holds served entries of, whoever's, and computed this declaration's
+  key at each: a version only another tool had needed a digest list
+  the upstream never published, and the failed fetch refused the whole
+  request. A key that cannot be computed is now no match; a version no
+  mark of this tool names is confirmed from the digest lists already
+  kept and never fetches one; and the version as its upstream spells it
+  (`{version.raw}`, `jq-1.8.2`) is carried from the mark, the lock and
+  the listing into the recipe, where served downloads had used the
+  bare version.
+
 ## Not built, by the design's own marks or conditions
 
 - **#54's deprecation.** `70_migration.md` deprecates

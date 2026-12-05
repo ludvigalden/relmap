@@ -1,0 +1,17 @@
+change tools-builtin-prefer-host {
+    summary "Serve built-in library tools to programs, and the host's on request"
+    category added
+    impact public
+    touches "@repo" "context" "context.internal" "pkg/rs/tool-store" "tools/relmap"
+    commit "6beb32e6224d20b543a0e58dbb84771b14dc5e17"
+    commit "4f8835a88a0948d416b3b28935621c1a9a673349"
+    detail """
+        tools path --builtin NS.TOOL@RANGE serves a tool of relmap's built-in \
+        libraries by the rules of a carried library, from any directory: only its \
+        recipes that fetch and unpack with a trusted digest serve it, and a tool only \
+        the host has, whose downloads have no digest, or that needs another tool on \
+        PATH, is refused. With --library or --builtin, --prefer-host takes the \
+        executable on PATH when its version probe is in range: the record says chosen \
+        host and provenance host:PATH, and nothing is recorded.
+        """
+}

@@ -41,8 +41,9 @@ Read on demand:
 
 - running conventions: the root, the index options, the exit strata,
   the diagnostic shape, and how git is read — `reference/invocation.md`
-- every verb and subcommand with its flags and output shape —
-  `reference/verbs.md`
+- every verb and subcommand with its flags and output shape, and
+  `relmap env`, what a repository offers in one read-only record
+  (`relmap-env/1`) — `reference/verbs.md`
 - the exit strata and the `RELMAP-*` error-code registry —
   `reference/exit_and_error_codes.md`
 - what the run verbs conclude: states, exit codes, tests, findings,
@@ -52,7 +53,8 @@ Read on demand:
   tree and the tracked-write guard — `reference/suite_runs.md`
 - how tools are provisioned: pins, the local tool lock, `--offline`,
   `--no-install` and `--frozen`, the tool store and its upkeep, a
-  task's environment, and installing relmap from a release —
+  task's environment, serving a tool to a program (`--library`,
+  `--builtin`, `--prefer-host`), and installing relmap from a release —
   `reference/tools_and_store.md`
 - the export targets, their files, scoping and determinism —
   `reference/exports.md`

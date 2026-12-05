@@ -28,7 +28,7 @@ case env-tools-json-path kind=relmap {
 case env-tools-json-fields kind=program {
     run "sh" "record-fields.sh"
     exit 0
-    stdout "tool records, each with exactly the 19 fields"
+    stdout "tool records, each with exactly the 20 fields"
     stdout "headers: 5"
     stdout "demo.rt installable"
     stdout "demo.rt ok"

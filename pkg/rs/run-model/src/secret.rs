@@ -110,6 +110,9 @@ pub enum From {
     },
     /// A dotenv file, as written.
     Dotenv(String),
+    /// A credential helper: a program and its arguments, run as
+    /// written; its trimmed standard output is the value.
+    Helper(Vec<String>),
 }
 
 impl From {
@@ -120,6 +123,10 @@ impl From {
             From::Env => "env".to_owned(),
             From::Source { source, .. } => source.clone(),
             From::Dotenv(path) => format!("dotenv {path}"),
+            From::Helper(argv) => format!(
+                "helper {}",
+                argv.first().map(String::as_str).unwrap_or_default()
+            ),
         }
     }
 }
@@ -518,7 +525,9 @@ fn url_encoded(value: &str, upper: bool, plus: bool) -> String {
 /// colon), and each of its lines on its own.
 pub fn encodings(value: &str) -> BTreeSet<String> {
     let mut out = BTreeSet::new();
-    if value.chars().count() < MIN_REDACTED {
+    // White space alone is no credential: masking it would mask every
+    // run of spaces in the output.
+    if value.chars().count() < MIN_REDACTED || value.trim().is_empty() {
         return out;
     }
     out.insert(value.to_owned());

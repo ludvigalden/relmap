@@ -36,6 +36,8 @@ Each was needed to make the design work on real input.
 
 - As designed. `tools list` records carry `state: "recorded"`.
 - A record's `hints` are empty when the tool resolved from the host.
+- Later, `repository` was added to the header and every record
+  (`29_env.md`), as the contract allows.
 
 ### Tools outside a run (E2, `22_tools.md`)
 

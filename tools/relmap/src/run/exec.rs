@@ -38,30 +38,43 @@ pub(crate) struct ToolsPathArgs {
     /// needed, and the requests are NS.TOOL[@RANGE][:EXE]
     #[arg(long, value_name = "FILE|-")]
     pub(super) library: Vec<String>,
-    /// With --library: serve from the store alone and record nothing,
+    /// Serve the requests from relmap's built-in libraries, each read as
+    /// a carried library is: a tool is served through its recipes that
+    /// only fetch and unpack, each download with a digest, from any
+    /// directory and with or without a map; the requests are
+    /// NS.TOOL[@RANGE][:EXE]
+    #[arg(long)]
+    pub(super) builtin: bool,
+    /// With --library or --builtin: take the executable on PATH where the
+    /// tool's version probe finds it in the effective range, unchecked by
+    /// any digest (provenance host:PATH); otherwise serve as without it
+    #[arg(long)]
+    pub(super) prefer_host: bool,
+    /// With --library or --builtin: serve from the store alone and record nothing,
     /// even inside a root
     #[arg(long)]
     pub(super) no_root: bool,
-    /// With --library: list the tool anew and serve the newest version
+    /// With --library or --builtin: list the tool anew and serve the newest version
     /// in range, past what the lock and the store hold
     #[arg(long)]
     pub(super) refresh: bool,
-    /// With --library: fetch nothing; serve what the store holds, or
+    /// With --library or --builtin: fetch nothing; serve what the store holds, or
     /// build from the download cache
     #[arg(long)]
     pub(super) offline: bool,
-    /// With --library: refuse a resolution that differs from what the
+    /// With --library or --builtin: refuse a resolution that differs from what the
     /// local lock records, before anything is fetched
     #[arg(long)]
     pub(super) frozen: bool,
-    /// With --library: `full` rehashes every file of the entry at the
+    /// With --library or --builtin: `full` rehashes every file of the entry at the
     /// serve, not only the executables served
     #[arg(long, value_name = "full")]
     pub(super) verify: Option<String>,
     /// The tools, each by its NS.NAME or by the name of an executable it
     /// provides (default: every tool in use: what a check, fix, test or
     /// install of the whole repository would use, and what the map
-    /// needs outside its runs); with --library, NS.TOOL[@RANGE][:EXE]
+    /// needs outside its runs); with --library or --builtin,
+    /// NS.TOOL[@RANGE][:EXE]
     #[arg(value_name = "NS.TOOL|EXE")]
     pub(super) names: Vec<String>,
 }
@@ -204,12 +217,18 @@ fn located(store: &Store, resolved: &Resolved, exe: Option<&str>) -> Result<Path
 /// P path PATH` line per executable of the named tools, or of every
 /// tool in use.
 pub(super) fn path(args: ToolsPathArgs) -> Exit {
-    if !args.library.is_empty() {
+    if !args.library.is_empty() || args.builtin {
         return super::serve::path(args);
     }
-    if args.no_root || args.refresh || args.offline || args.frozen || args.verify.is_some() {
+    if args.no_root
+        || args.refresh
+        || args.offline
+        || args.frozen
+        || args.verify.is_some()
+        || args.prefer_host
+    {
         eprintln!(
-            "relmap: --no-root, --refresh, --offline, --frozen and --verify serve a request; give --library"
+            "relmap: --no-root, --refresh, --offline, --frozen, --verify and --prefer-host serve a request; give --library or --builtin"
         );
         return Exit::Usage;
     }
@@ -247,6 +266,7 @@ pub(super) fn path(args: ToolsPathArgs) -> Exit {
             }
         }
     }
+    let repository = super::store::repository(&world.root);
     if args.json {
         outln!("{}", header("tools path", &world, &store));
     }
@@ -257,7 +277,8 @@ pub(super) fn path(args: ToolsPathArgs) -> Exit {
         if args.json && recorded.insert(tool.clone()) {
             outln!(
                 "{}",
-                Record::resolved(&store, &in_use, tool, &outcome).json(&store)
+                Record::resolved(&store, &in_use, tool, &outcome)
+                    .json(&store, repository.as_deref())
             );
         }
         let resolved = match outcome {

@@ -1313,7 +1313,12 @@ impl Store {
         }
     }
 
-    fn host(&self, decl: &ToolDecl, names: &[String], pin: Option<&Pin>) -> Result<Draft, Fail> {
+    pub(crate) fn host(
+        &self,
+        decl: &ToolDecl,
+        names: &[String],
+        pin: Option<&Pin>,
+    ) -> Result<Draft, Fail> {
         let own = [Self::exe_name(decl)];
         let names = if names.is_empty() { &own[..] } else { names };
         let mut bins = Vec::new();
