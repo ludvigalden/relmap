@@ -4,11 +4,13 @@ change serve-foreign-versions {
     impact public
     touches "@repo" "pkg/rs/tool-store"
     commit "dce7008dc91b874af934f940b5361259ddbbd8b5"
+    commit "ad52d150d5efc54d682d0190785d02d85d6f9644"
     detail """
         tools path --library computed the requested tool's store key at every version \
         the store held for any tool, and a version only another tool had could fetch a \
         digest list its upstream never published and refuse the whole request. Such a \
-        version is now looked up only in the digest lists the store has read, and one \
-        whose key cannot be had is passed over.
+        version is now looked up only in the digest lists the store has read, never \
+        through a recipe that resolves its downloads, and with the upstream spelling \
+        only of the tool's own versions; one whose key cannot be had is passed over.
         """
 }

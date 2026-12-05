@@ -2,16 +2,19 @@ change env-offer {
     summary "Describe what a repository offers in one read-only relmap env call"
     category added
     impact public
-    touches "@repo" "context" "pkg/rs/run-model" "tools/relmap"
+    touches "@repo" "context" "context.internal" "pkg/rs/run-model" "tools/relmap"
     commit "6345a97a69aacff70706f3ba8b97b25d022c7ce3"
+    commit "3bb4e2304c2ddb9cd776758e6a328607cc193ac1"
     detail """
         relmap env writes one relmap-env/1 record per root (--root, --roots, or the \
-        nearest root): the repository it is a checkout of and its origin, the map's \
-        fingerprint and the lock's digest, what check, fix, test and install plan, the \
-        actions run by name or behind a label with their options and the names of the \
-        secrets they need, the labels, the tools in use counted by state, and the \
-        repositories the map needs. It runs nothing: no task, source, probe, git or \
-        network. --resolve adds what tools doctor says of each tool; without --json it \
-        prints a summary.
+        nearest root): the repository it is a checkout of and its origin (without any \
+        user name or token), the map's fingerprint and the lock's digest, what check, \
+        fix, test and install plan, the actions run by name or behind a label with \
+        their options and the names of the secrets they need, the labels, the tools in \
+        use counted by state, and the repositories the map needs. It runs nothing: no \
+        task, source, probe, git or network, so the tools of carried libraries are not \
+        counted. --resolve adds what tools doctor says of each tool, carried ones \
+        included; without --json it prints a summary. A named root that is missing or \
+        holds no map/ exits 2.
         """
 }
