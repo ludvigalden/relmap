@@ -275,7 +275,7 @@ impl<'a> Vault<'a> {
                 let ran = match ran {
                     Some(ran) => ran,
                     None => {
-                        let ran = self.run_source(declared, args, name);
+                        let ran = self.run_source(declared, args, name, false);
                         self.runs
                             .lock()
                             .unwrap_or_else(PoisonError::into_inner)
@@ -356,7 +356,7 @@ impl<'a> Vault<'a> {
         let ran = match ran {
             Some(ran) => ran,
             None => {
-                let ran = self.run_source(&source, &[], name);
+                let ran = self.run_source(&source, &[], name, true);
                 self.runs
                     .lock()
                     .unwrap_or_else(PoisonError::into_inner)
@@ -368,16 +368,12 @@ impl<'a> Vault<'a> {
             Ran::Yielded(yields) => yields,
             Ran::Failed(why) => return Err(why),
         };
-        let value = yields
+        // run_source trimmed it, learnt it, and refused it empty.
+        yields
             .values()
             .next()
-            .map(|found| found.value.trim().to_owned())
-            .unwrap_or_default();
-        if value.is_empty() {
-            return Err("it printed nothing".to_owned());
-        }
-        self.learn(&value);
-        Ok(value)
+            .map(|found| found.value.clone())
+            .ok_or_else(|| "it printed nothing".to_owned())
     }
 
     /// The values a source's command line expands.
@@ -436,7 +432,16 @@ impl<'a> Vault<'a> {
         env
     }
 
-    fn run_source(&self, source: &SecretSource, args: &[(String, String)], name: &str) -> Ran {
+    /// Runs a source's command and reads what it yields. A `trimmed`
+    /// source's values are trimmed of white space, and one left empty is
+    /// no value: neither yielded nor learnt for redaction.
+    fn run_source(
+        &self,
+        source: &SecretSource,
+        args: &[(String, String)],
+        name: &str,
+        trimmed: bool,
+    ) -> Ran {
         let values = self.values(source, args, name);
         let tools = match &source.tool {
             Some(tool) => match self.store.task_env(&[tool.as_str()], None) {
@@ -467,10 +472,19 @@ impl<'a> Vault<'a> {
             Ok(output) => output,
             Err(why) => return Ran::Failed(why),
         };
-        let yields = match secret::read_output(source, name, &output) {
+        let mut yields = match secret::read_output(source, name, &output) {
             Ok(yields) => yields,
             Err(why) => return Ran::Failed(why),
         };
+        if trimmed {
+            for found in yields.values_mut() {
+                found.value = found.value.trim().to_owned();
+            }
+            yields.retain(|_, found| !found.value.is_empty());
+            if yields.is_empty() {
+                return Ran::Failed("it printed nothing".to_owned());
+            }
+        }
         for found in yields.values() {
             self.learn(&found.value);
         }

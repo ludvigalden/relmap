@@ -525,7 +525,9 @@ fn url_encoded(value: &str, upper: bool, plus: bool) -> String {
 /// colon), and each of its lines on its own.
 pub fn encodings(value: &str) -> BTreeSet<String> {
     let mut out = BTreeSet::new();
-    if value.chars().count() < MIN_REDACTED {
+    // White space alone is no credential: masking it would mask every
+    // run of spaces in the output.
+    if value.chars().count() < MIN_REDACTED || value.trim().is_empty() {
         return out;
     }
     out.insert(value.to_owned());
