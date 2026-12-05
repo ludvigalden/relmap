@@ -1,0 +1,19 @@
+change no-committed-tests-run {
+    summary "Pass a test run where the map commits no test code"
+    category changed
+    impact public
+    touches "context" "pkg/rs/run-exec" "pkg/rs/run-model"
+    commit "4fb4aaa4ffa974f2809da59d97cc45b56f14d90f"
+    detail """
+        A relmap test run of a map that holds the tree to no committed test code \
+        (committed-tests strict, no tests allow exception, in the committed map) ended \
+        vacuous, exit 3, wherever a test action ran and found no test, such as cargo \
+        test over crates without tests. Such a test task, outside a suite and \
+        reporting nothing, is now skipped as no-committed-tests, and a run that \
+        executed no test and that nothing else withholds ends no-committed-tests, exit \
+        0, with no cause. A finding, a skipped test, a suite with nothing to run, a \
+        request path nothing selects, a default=off action named but not enabled, a \
+        declared skip, a work run or a strict line only under map.local/ keeps the run \
+        vacuous, exit 3.
+        """
+}
