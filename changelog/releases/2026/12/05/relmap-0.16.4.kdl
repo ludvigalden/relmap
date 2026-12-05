@@ -1,0 +1,14 @@
+release relmap version="0.16.4" channel=stable {
+    summary "The commit floor bounds an explicit base"
+    paragraph """
+        the commit policy's floor bounds the messages the commits task reads in every \
+        window: an explicit `--base` older than the floor no longer judges the \
+        messages at or before it.
+        """
+    includes floor-bounds-explicit-base
+    section fixed {
+        item "Let the commit floor bound the messages of an explicit --base" \
+                covers=floor-bounds-explicit-base
+    }
+    sealed at="28d5e67fc0aef122451f676d8bf971132983ac04"
+}
