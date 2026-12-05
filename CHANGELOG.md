@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.16.4 (2026-12-05)
+
+The commit floor bounds an explicit base
+
+the commit policy's floor bounds the messages the commits task reads in every
+window: an explicit `--base` older than the floor no longer judges the messages
+at or before it.
+
+### Fixed
+
+- Let the commit floor bound the messages of an explicit --base
+
 ## 0.16.3 (2026-12-03)
 
 Fixers see the tree; the commit window's base
@@ -27,17 +39,8 @@ removed is no longer handed to a check, and a file it created is checked.
 
 Moving latest pins, smarter batch order
 
-a `latest` pin follows a newer host or release by itself; batches are expected
-by runs whose store was in the same state; and a gate and the builds behind
-gated batches rank by the critical path behind them.
-
-### Changed
-
 - Let a latest pin follow newer hosts and releases by itself
 - Order a run's batches by runs whose store was in the same state
-
-### Performance
-
 - Rank a gate and a gated batch's builds by the critical path behind them
 
 ## 0.16.0 (2026-12-03)
@@ -82,23 +85,9 @@ Sealed changes judged by their own commits
 
 - Judge what a sealed change names by its own commits once gone
 
-## 0.13.0 (2026-12-01)
-
-Counted run locks, cgroup memory, longest first
-
-- Let a run lock written count=N be held by N tasks of the run at once
-- Start the longest ready batches first, as green runs measured them
-- Bind an action to the platforms it runs on, and plan for another one
-- Add the apple profile and run library
-- Let a deploy probe answer pending for a build handed over, not yet live
-- Hand the release notes of the deployed version to the deploy forms
-- Declare a package artifact: a platform package file to deliver
-- Read versions from property lists and assignment files, or their core
-- Hold memory claims to the lesser of MemAvailable and the cgroup's room
-- Read yaml version files as YAML, not as JSON
-
 ## Older releases
 
+- 0.13.0 (2026-12-01): Counted run locks, cgroup memory, longest first
 - 0.12.0 (2026-11-30): Infrastructure edges, helm status, kubeconform
 - 0.11.0 (2026-11-30): git lfs pre-push, op's cache kept between reads
 - 0.10.1 (2026-11-29): Private release pins, built-tool shims, task PWD
