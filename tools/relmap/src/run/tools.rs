@@ -822,8 +822,16 @@ fn carried_tools(
             (text, true)
         }
     };
-    let carried = super::serve::carried(root, &text, &shown)
-        .map_err(|_| format!("{shown} printed no carried library relmap accepts"))?;
+    let carried = super::serve::carried(root, &text, &shown).map_err(|refusals| {
+        for refusal in &refusals {
+            if *refusal.code() == diagnostics::CARRIED_LIBRARY {
+                refusal.say();
+            } else {
+                eprintln!("relmap: {}", refusal.message());
+            }
+        }
+        format!("{shown} printed no carried library relmap accepts")
+    })?;
     if carried.library.name != profile {
         return Err(format!(
             "{shown} printed a library of the profile {}, not {profile}",

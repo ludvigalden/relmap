@@ -254,6 +254,10 @@ exit 2 unless the row says otherwise:
 | RELMAP-REQ037 | error | an option is given a value where an action takes it as a switch, or none where it carries one                                                              |
 | RELMAP-REQ038 | error | a `scoped` action is asked for (by its label or by name) on a request that names no path                                                                   |
 | RELMAP-REQ039 | error | a run verb is given `--platform` naming another platform than the host's: only `plan` plans for another platform                                           |
+| RELMAP-REQ040 | error | `tools path --library` or `--builtin` names a namespace no library passed, nor a built-in one, declares: `namespace-undeclared`                            |
+| RELMAP-REQ041 | error | `tools path --library` or `--builtin` names a tool its namespace's library does not declare: `tool-undeclared`                                             |
+| RELMAP-REQ042 | error | a served request is malformed: no `NS.TOOL[@RANGE][:EXE]`, a moving name or no range after `@`, flags that clash: `malformed-request`                      |
+| RELMAP-REQ043 | error | a `--library` that does not read, does not read as a carried library, or holds no single profile of tools: `library-unusable`                              |
 
 A task's cause, and a skip that withholds the verdict, are reported
 with these codes; the token after the colon is the cause or skip

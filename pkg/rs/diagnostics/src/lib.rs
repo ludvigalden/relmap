@@ -767,6 +767,26 @@ codes! {
     /// A run verb is asked to run another platform's actions.
     PLATFORM_NOT_HOST = "RELMAP-REQ039", "platform-not-host", Error,
         "--platform <platform> runs the actions bound to <platform>, and this host is <host>; relmap plan plans for another platform";
+    /// `tools path --library` or `--builtin` names a tool of a namespace
+    /// no library passed declares, and of which, with `--builtin`,
+    /// relmap has no built-in library.
+    NAMESPACE_UNDECLARED = "RELMAP-REQ040", "namespace-undeclared", Error,
+        "<request>: no carried library passed declares the namespace <namespace>";
+    /// `tools path --library` or `--builtin` names a tool its
+    /// namespace's library does not declare.
+    TOOL_UNDECLARED = "RELMAP-REQ041", "tool-undeclared", Error,
+        "<request>: the <carried|built-in> library <namespace> declares no tool <tool>";
+    /// A request to serve tools is malformed: a request that is no
+    /// `NS.TOOL[@RANGE][:EXE]`, an empty range, a moving name or no
+    /// range of versions after `@`, no request, two libraries of one
+    /// namespace, or flags that do not go together.
+    MALFORMED_REQUEST = "RELMAP-REQ042", "malformed-request", Error,
+        "<request>: <reason>";
+    /// A library passed to serve tools from cannot be used: it does not
+    /// read, does not read as a carried library, declares no tool or
+    /// tools of several namespaces.
+    LIBRARY_UNUSABLE = "RELMAP-REQ043", "library-unusable", Error,
+        "--library <library>: <reason>";
     /// A tool ended with an exit code its action lists neither as ok
     /// nor as findings.
     UNEXPECTED_EXIT = "RELMAP-EXE001", "unexpected-exit", Error,

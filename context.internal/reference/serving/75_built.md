@@ -221,7 +221,7 @@ its JSON, without linking it, can ask for a common tool by name.
   `requires`, `inputs` or `bin … via=`), its hints and caches are
   dropped, and a tool left with none is refused at the request:
   `RELMAP-TOOL001` (only the host has it), `RELMAP-TOOL021` (a
-  download no digest vouches for) or `RELMAP-TOOL016` (a licence to
+  download no digest vouches for) or `RELMAP-TOOL014` (a licence to
   accept). A tool with `needs` is refused too (`RELMAP-TOOL003`): a
   served path brings one executable, not the tools on its `PATH`. Only the requested tools are vetted, and the map does not
   narrow them. Inside a root whose map declares the same tool, the
@@ -246,6 +246,14 @@ its JSON, without linking it, can ask for a common tool by name.
   (`{version.raw}`, `jq-1.8.2`) is carried from the mark, the lock and
   the listing into the recipe, where served downloads had used the
   bare version.
+
+- **Refusals by code.** Each refusal of a served request carries a
+  `RELMAP-*` code, so a consumer reading `--json` never matches
+  wording: the requests refused before anything is served, which said
+  only prose at exit 2, are `RELMAP-REQ040` to `REQ043` and, under
+  `--json`, a header and `refusal` records (`Refusal` in `serve.rs`);
+  a `tool` record gains `code`, the code its stderr diagnostic carries
+  (`store::failure_code`). Exit codes are unchanged.
 
 ## Not built, by the design's own marks or conditions
 

@@ -1,0 +1,3 @@
+// A carried library that does not read: its profile is never closed.
+profile unread layer=ecosystem {
+    tool lp {

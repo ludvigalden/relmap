@@ -180,12 +180,52 @@ every other record, and a reader that predates them ignores them:
 | `fetches`  | array          | `{"url","sha256","bytes","origin"}` per download the entry was built from; `origin` is `pinned`, `upstream` or `signed`, never `tofu` |
 | `verified` | object or null | `{"paths","files","bytes","seconds"}`: the paths rehashed, the files compared, the bytes hashed and the time the check took           |
 | `hold`     | string or null | the entry's hold file                                                                                                                 |
+| `code`     | string or null | the code stderr says a request not served with (`RELMAP-TOOL021`, …); null when it was served                                         |
 
 and each element of `bins` has `"sha256"`, the executable's digest as
 the entry's mark records it. Where another request of the same call
 was not served, a served request's record has `state` `ok`, an empty
 `bins`, a null `prefix` and `hold`, and a note saying its path is
 withheld.
+
+A request refused before anything is served (exit 2, or 3 where the
+root's map or the store cannot be read) has no tool record. Under
+`--json` it is written as a header (`root` and `repository` null when
+the refusal came before the root was found) and one `refusal` record
+per diagnostic said on stderr, every field always present:
+
+    {"type":"refusal","code":"RELMAP-REQ041","rule":"tool-undeclared","message":"browsers.chrome@^1: the carried library browsers declares no tool browsers.chrome","request":"browsers.chrome@^1","tool":"browsers.chrome","library":"libraries/browsers.kdl","exit":2}
+
+| Field     | Type           | Meaning                                                                                                        |
+| --------- | -------------- | -------------------------------------------------------------------------------------------------------------- |
+| `type`    | `"refusal"`    |                                                                                                                |
+| `code`    | string         | the `RELMAP-*` code (below)                                                                                    |
+| `rule`    | string         | the code's kebab-case name                                                                                     |
+| `message` | string         | what stderr says, one line                                                                                     |
+| `request` | string or null | the request as written, where the refusal is of one                                                            |
+| `tool`    | string or null | the `NS.TOOL` it names, where it names one                                                                     |
+| `library` | string or null | the library concerned: the `--library` argument (`standard input` for `-`), or `$relmap/profiles/NS/tools.kdl` |
+| `exit`    | number         | the exit the call ends in                                                                                      |
+
+A reader tells the cases apart by `code` alone, never by `message`:
+
+| Code             | The request                                                                                                  | Exit |
+| ---------------- | ------------------------------------------------------------------------------------------------------------ | ---- |
+| `RELMAP-REQ040`  | names a namespace no library passed declares, nor (with `--builtin`) a built-in library: not declared        | 2    |
+| `RELMAP-REQ041`  | names a tool its namespace's library does not declare: not declared                                          | 2    |
+| `RELMAP-REQ042`  | is malformed: no `NS.TOOL[@RANGE][:EXE]`, a moving name or no range after `@`, no request, flags that clash  | 2    |
+| `RELMAP-REQ043`  | passes a library that does not read, does not read as a carried library, or holds no single profile of tools | 2    |
+| `RELMAP-RUN046`  | passes a carried library that breaks its restrictions, one record per breach                                 | 2    |
+| `RELMAP-TOOL011` | is made inside a root whose map or local lock does not read                                                  | 3    |
+| `RELMAP-TOOL010` | cannot open the store (`TOOL013` for tools that need each other in a circle)                                 | 3    |
+
+A request that was read and could not be served is its `tool` record,
+whose `state` names the failure and `code` its `RELMAP-TOOL*` code:
+`TOOL001` (none for this platform, or only the host has it), `TOOL003`
+(it needs another tool on `PATH`), `TOOL004`, `TOOL005`, `TOOL006`,
+`TOOL007`, `TOOL014` (a licence to accept), `TOOL017` and `TOOL021`
+(no trusted digest). A command line the parser refuses (an unknown
+flag) writes no record.
 
 `tools doctor` and `tools install` end the line of a tool so keyed with
 `inputs N digest HEX`, and a `note:` line says the same (`7 input
@@ -342,7 +382,9 @@ printed unless every request was served**:
 
 Under exit 3 stdout holds no line; stderr holds the diagnostic of each
 request not served. `--json` writes every record, served or not; a
-served record then withholds its path (above).
+served record then withholds its path (above). Every refusal, at exit 2
+or 3, carries a `RELMAP-*` code on stderr and, under `--json`, in its
+record (`Records`, above).
 
 A program holds an entry while it uses a path: it takes a shared lock
 (`flock`) on the record's `hold` file until it no longer needs the
@@ -371,13 +413,14 @@ kept; a recipe that runs commands, builds from inputs or takes the
 tool from elsewhere is left out. A tool with no such recipe for the
 platform is refused: `RELMAP-TOOL001` for one relmap only finds on the
 host (`core.grep`), `RELMAP-TOOL021` for one whose downloads carry no
-digest (`node.pnpm`), `RELMAP-TOOL016` for one whose licence must be
+digest (`node.pnpm`), `RELMAP-TOOL014` for one whose licence must be
 accepted. A tool that `needs` another on `PATH` to run
 (`go.golangci-lint` needs `go.go`) is refused with `RELMAP-TOOL003`
 before anything is fetched: a served path is one executable, and what
 it needs would not be there. Serve the needed tool too and put it on
 `PATH`, or have the tool through a map. A tool's hints and caches are
-dropped. An unknown namespace or tool exits 2. The map does not narrow
+dropped. An unknown namespace (`RELMAP-REQ040`) or tool
+(`RELMAP-REQ041`) exits 2. The map does not narrow
 a built-in tool. Inside a root whose map declares the same tool, the
 choice is not recorded in the local lock, whose entry for that name is
 the map's own; a note says so.

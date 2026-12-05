@@ -7,7 +7,7 @@ use std::collections::BTreeMap;
 use std::io::Read as _;
 use std::path::{Path, PathBuf};
 
-use diagnostics::Level;
+use diagnostics::{Code, Level};
 use map_kdl::types as read;
 use run_model::Declarations;
 use serde_json::{Value, json};
@@ -40,25 +40,158 @@ struct Request {
     exe: Option<String>,
 }
 
-/// A request malformed: said, exit 2.
-fn malformed(message: &str) -> Exit {
-    eprintln!("relmap: {message}");
-    Exit::Usage
+/// A request refused before anything is served: its code, what it
+/// says, where it is sited, the request, tool and library it concerns,
+/// and the exit it ends the call in.
+pub(super) struct Refusal {
+    code: &'static Code,
+    message: String,
+    at: String,
+    request: Option<String>,
+    tool: Option<String>,
+    library: Option<String>,
+    exit: Exit,
+}
+
+impl Refusal {
+    fn new(code: &'static Code, message: impl Into<String>, exit: Exit) -> Self {
+        Self {
+            code,
+            message: message.into(),
+            at: "tools path".to_owned(),
+            request: None,
+            tool: None,
+            library: None,
+            exit,
+        }
+    }
+
+    /// The refusal of the request `written`, of the tool `tool` where it
+    /// names one.
+    fn of_request(mut self, written: &str, tool: Option<&str>) -> Self {
+        self.at = written.to_owned();
+        self.request = Some(written.to_owned());
+        self.tool = tool.map(str::to_owned);
+        self
+    }
+
+    /// The refusal of the library `shown`, sited at `at`.
+    fn of_library(mut self, shown: &str, at: String) -> Self {
+        self.at = at;
+        self.library = Some(shown.to_owned());
+        self
+    }
+
+    pub(super) fn code(&self) -> &'static Code {
+        self.code
+    }
+
+    pub(super) fn message(&self) -> &str {
+        &self.message
+    }
+
+    /// The refusal as a diagnostic on stderr.
+    pub(super) fn say(&self) {
+        eprintln!(
+            "{}",
+            diagnostics::render(Level::Error, self.code, &self.message, &self.at, None)
+        );
+    }
+
+    /// The `refusal` record of the `relmap-tools/1` stream.
+    fn record(&self) -> Value {
+        json!({
+            "type": "refusal",
+            "code": self.code.code(),
+            "rule": self.code.label(),
+            "message": self.message,
+            "request": self.request,
+            "tool": self.tool,
+            "library": self.library,
+            "exit": self.exit.code(),
+        })
+    }
+}
+
+/// A request malformed: `RELMAP-REQ042`, exit 2.
+fn malformed(message: impl Into<String>) -> Refusal {
+    Refusal::new(&diagnostics::MALFORMED_REQUEST, message, Exit::Usage)
+}
+
+/// Each refusal said on stderr, and under `--json` a header and one
+/// `refusal` record each on stdout; the call ends in the first's exit.
+fn refuse(json: bool, refusals: &[Refusal]) -> Exit {
+    for refusal in refusals {
+        refusal.say();
+    }
+    if json {
+        let env: BTreeMap<String, String> = std::env::vars().collect();
+        outln!(
+            "{}",
+            header(
+                None,
+                None,
+                tool_store::Platform::detect()
+                    .ok()
+                    .map(|platform| platform.id()),
+                tool_store::location(None, &env)
+                    .ok()
+                    .map(|base| base.join("v1")),
+            )
+        );
+        for refusal in refusals {
+            outln!("{}", refusal.record());
+        }
+    }
+    refusals.first().map_or(Exit::Usage, |refusal| refusal.exit)
+}
+
+/// The first line of the stream.
+fn header(
+    root: Option<&Path>,
+    repository: Option<&Path>,
+    platform: Option<String>,
+    store: Option<PathBuf>,
+) -> Value {
+    json!({
+        "type": "header",
+        "schema": TOOLS_SCHEMA,
+        "query": "tools path",
+        "root": root,
+        "repository": repository,
+        "platform": platform,
+        "store": store,
+        "map_local": Vec::<String>::new(),
+    })
 }
 
 /// `tools path` with `--library`.
 pub(super) fn path(args: ToolsPathArgs) -> Exit {
+    let json = args.json;
     if let Some(verify) = &args.verify
         && verify != "full"
     {
-        return malformed(&format!("--verify takes full, not {verify}"));
+        return refuse(
+            json,
+            &[malformed(format!("--verify takes full, not {verify}"))],
+        );
     }
     if args.no_root && args.root.is_some() {
-        return malformed("--root and --no-root cannot be given together");
+        return refuse(
+            json,
+            &[malformed("--root and --no-root cannot be given together")],
+        );
     }
     let here = match std::env::current_dir() {
         Ok(here) => here,
-        Err(error) => return malformed(&format!("cannot read the current directory: {error}")),
+        Err(error) => {
+            return refuse(
+                json,
+                &[malformed(format!(
+                    "cannot read the current directory: {error}"
+                ))],
+            );
+        }
     };
     // The carried libraries, each read and vetted as one.
     let mut libraries: Vec<Carried> = Vec::new();
@@ -66,34 +199,47 @@ pub(super) fn path(args: ToolsPathArgs) -> Exit {
     for spelled in &args.library {
         let (text, shown) = if spelled == "-" {
             if stdin_read {
-                return malformed("--library - is given more than once");
+                return refuse(json, &[malformed("--library - is given more than once")]);
             }
             stdin_read = true;
             let mut text = String::new();
             if let Err(error) = std::io::stdin().read_to_string(&mut text) {
-                return malformed(&format!(
-                    "--library -: standard input does not read: {error}"
-                ));
+                return refuse(
+                    json,
+                    &[unusable(
+                        "standard input",
+                        format!("--library -: standard input does not read: {error}"),
+                    )],
+                );
             }
             (text, "standard input".to_owned())
         } else {
             match std::fs::read_to_string(spelled) {
                 Ok(text) => (text, spelled.clone()),
-                Err(error) => return malformed(&format!("--library {spelled}: {error}")),
+                Err(error) => {
+                    return refuse(
+                        json,
+                        &[unusable(spelled, format!("--library {spelled}: {error}"))],
+                    );
+                }
             }
         };
         let carried = match carried(&here, &text, &shown) {
             Ok(carried) => carried,
-            Err(exit) => return exit,
+            Err(refusals) => return refuse(json, &refusals),
         };
         if let Some(other) = libraries
             .iter()
             .find(|known| known.library.name == carried.library.name)
         {
-            return malformed(&format!(
-                "{} and {} are both carried libraries of the namespace {}",
-                other.shown, carried.shown, carried.library.name
-            ));
+            return refuse(
+                json,
+                &[malformed(format!(
+                    "{} and {} are both carried libraries of the namespace {}",
+                    other.shown, carried.shown, carried.library.name
+                ))
+                .of_library(&carried.shown, format!("--library {}", carried.shown))],
+            );
         }
         libraries.push(carried);
     }
@@ -103,7 +249,12 @@ pub(super) fn path(args: ToolsPathArgs) -> Exit {
     for written in &args.names {
         let request = match parse_request(written) {
             Ok(request) => request,
-            Err(why) => return malformed(&format!("{written}: {why}")),
+            Err((why, tool)) => {
+                return refuse(
+                    json,
+                    &[malformed(format!("{written}: {why}")).of_request(written, tool.as_deref())],
+                );
+            }
         };
         let namespace = request.tool.split('.').next().unwrap_or_default();
         if args.builtin
@@ -113,44 +264,77 @@ pub(super) fn path(args: ToolsPathArgs) -> Exit {
         {
             match builtin(&here, namespace) {
                 Ok(carried) => libraries.push(carried),
-                Err(exit) => return exit,
+                Err(refusal) => {
+                    let refusal = Refusal {
+                        message: format!("{written}: {}", refusal.message),
+                        ..*refusal
+                    };
+                    return refuse(json, &[refusal.of_request(written, Some(&request.tool))]);
+                }
             }
         }
         let Some(carried) = libraries
             .iter()
             .find(|known| known.library.name == namespace)
         else {
-            return malformed(&format!(
-                "{written}: no carried library passed declares the namespace {namespace}"
-            ));
+            return refuse(
+                json,
+                &[Refusal::new(
+                    &diagnostics::NAMESPACE_UNDECLARED,
+                    format!(
+                        "{written}: no carried library passed declares the namespace {namespace}"
+                    ),
+                    Exit::Usage,
+                )
+                .of_request(written, Some(&request.tool))],
+            );
         };
         if carried.declared.declared_tool(&request.tool).is_none() {
-            return malformed(&format!(
-                "{written}: the {} library {} declares no tool {}",
-                if carried.builtin {
-                    "built-in"
-                } else {
-                    "carried"
-                },
-                carried.library.name,
-                request.tool
-            ));
+            let refusal = Refusal::new(
+                &diagnostics::TOOL_UNDECLARED,
+                format!(
+                    "{written}: the {} library {} declares no tool {}",
+                    if carried.builtin {
+                        "built-in"
+                    } else {
+                        "carried"
+                    },
+                    carried.library.name,
+                    request.tool
+                ),
+                Exit::Usage,
+            )
+            .of_request(written, Some(&request.tool));
+            let refusal = Refusal {
+                library: Some(carried.shown.clone()),
+                ..refusal
+            };
+            return refuse(json, &[refusal]);
         }
         requests.push(request);
     }
     if requests.is_empty() {
-        return malformed(if args.builtin {
-            "name a request NS.TOOL[@RANGE] of a built-in library"
-        } else {
-            "name a request NS.TOOL[@RANGE] of a carried library passed"
-        });
+        return refuse(
+            json,
+            &[malformed(if args.builtin {
+                "name a request NS.TOOL[@RANGE] of a built-in library"
+            } else {
+                "name a request NS.TOOL[@RANGE] of a carried library passed"
+            })],
+        );
     }
     // The root: the lock's place, and nothing else of it is read.
     let root: Option<PathBuf> = if args.no_root {
         None
     } else if let Some(root) = &args.root {
         if !root.join("map").is_dir() {
-            return malformed(&format!("--root {}: it holds no map/", root.display()));
+            return refuse(
+                json,
+                &[malformed(format!(
+                    "--root {}: it holds no map/",
+                    root.display()
+                ))],
+            );
         }
         Some(root.clone())
     } else {
@@ -160,20 +344,16 @@ pub(super) fn path(args: ToolsPathArgs) -> Exit {
     };
     let root = match root.map(|root| root.canonicalize().unwrap_or(root)) {
         Some(root) if crate::vet::declarations(&root).is_none() => {
-            eprintln!(
-                "{}",
-                diagnostics::render(
-                    Level::Error,
-                    &diagnostics::TOOL_LOCK_UNREADABLE,
-                    &format!(
-                        "the map of {} does not read, so the lock a request would write there cannot be placed; nothing is served",
-                        root.display()
-                    ),
-                    "map",
-                    None,
-                )
+            let mut refusal = Refusal::new(
+                &diagnostics::TOOL_LOCK_UNREADABLE,
+                format!(
+                    "the map of {} does not read, so the lock a request would write there cannot be placed; nothing is served",
+                    root.display()
+                ),
+                Exit::Withheld,
             );
-            return Exit::Withheld;
+            refusal.at = "map".to_owned();
+            return refuse(json, &[refusal]);
         }
         root => root,
     };
@@ -231,7 +411,12 @@ pub(super) fn path(args: ToolsPathArgs) -> Exit {
     options.verify_full = args.verify.is_some();
     let store = match Store::open(options, tools) {
         Ok(store) => store,
-        Err(error) => return super::store_refusal(args.json, &error),
+        Err(error) => {
+            let (code, message, at) = super::store_refused(&error);
+            let mut refusal = Refusal::new(code, message, Exit::Withheld);
+            refusal.at = at.to_owned();
+            return refuse(json, &[refusal]);
+        }
     };
     let mut outcomes: Vec<Result<Served, Unresolved>> = Vec::new();
     for request in &requests {
@@ -316,16 +501,12 @@ pub(super) fn path(args: ToolsPathArgs) -> Exit {
     if args.json {
         outln!(
             "{}",
-            json!({
-                "type": "header",
-                "schema": TOOLS_SCHEMA,
-                "query": "tools path",
-                "root": root,
-                "repository": repository,
-                "platform": store.platform().id(),
-                "store": store.root(),
-                "map_local": Vec::<String>::new(),
-            })
+            header(
+                root.as_deref(),
+                repository.as_deref(),
+                Some(store.platform().id()),
+                Some(store.root().to_path_buf()),
+            )
         );
         for (request, outcome) in requests.iter().zip(&outcomes) {
             let carried = libraries.iter().find(|known| {
@@ -369,8 +550,9 @@ pub(super) fn path(args: ToolsPathArgs) -> Exit {
     if all { Exit::Clean } else { Exit::Withheld }
 }
 
-/// `NS.TOOL[@RANGE][:EXE]`, or why it is no request.
-fn parse_request(written: &str) -> Result<Request, String> {
+/// `NS.TOOL[@RANGE][:EXE]`, or why it is no request and the tool it
+/// names, where it names one.
+fn parse_request(written: &str) -> Result<Request, (String, Option<String>)> {
     let (head, exe) = match written.rsplit_once(':') {
         Some((head, exe)) if !exe.is_empty() && !exe.contains(['@', ' ']) => {
             (head, Some(exe.to_owned()))
@@ -391,22 +573,23 @@ fn parse_request(written: &str) -> Result<Request, String> {
         word(namespace) && word(name)
     });
     if !named {
-        return Err("a request is NS.TOOL[@RANGE][:EXE]".to_owned());
+        return Err(("a request is NS.TOOL[@RANGE][:EXE]".to_owned(), None));
     }
+    let named = |why: String| (why, Some(tool.to_owned()));
     if let Some(range) = &range {
         if range.is_empty() {
-            return Err("the range after @ is empty".to_owned());
+            return Err(named("the range after @ is empty".to_owned()));
         }
         let digits = range.strip_prefix('v').unwrap_or(range);
         let rangey = range.starts_with(['^', '~', '>', '<', '=', '*'])
             || digits.starts_with(|c: char| c.is_ascii_digit());
         if !rangey {
-            return Err(format!(
+            return Err(named(format!(
                 "{range} is a moving name, not a range of versions; leave the range out for the newest"
-            ));
+            )));
         }
         if !run_model::is_range(range) {
-            return Err(format!("{range} is not a range of versions"));
+            return Err(named(format!("{range} is not a range of versions")));
         }
     }
     Ok(Request {
@@ -417,11 +600,20 @@ fn parse_request(written: &str) -> Result<Request, String> {
     })
 }
 
-/// A carried library: read, its namespace found, its restrictions held.
-pub(super) fn carried(here: &Path, text: &str, shown: &str) -> Result<Carried, Exit> {
+/// A library that cannot be used: `RELMAP-REQ043`, exit 2.
+fn unusable(shown: &str, message: impl Into<String>) -> Refusal {
+    Refusal::new(&diagnostics::LIBRARY_UNUSABLE, message, Exit::Usage)
+        .of_library(shown, format!("--library {shown}"))
+}
+
+/// A carried library: read, its namespace found, its restrictions held;
+/// or why it is refused, nothing of it said yet.
+pub(super) fn carried(here: &Path, text: &str, shown: &str) -> Result<Carried, Vec<Refusal>> {
     let declared = crate::vet::carried_library(here, text).map_err(|_| {
-        eprintln!("relmap: --library {shown} does not read as a carried library");
-        Exit::Usage
+        vec![unusable(
+            shown,
+            format!("--library {shown} does not read as a carried library"),
+        )]
     })?;
     let mut namespaces: Vec<&str> = declared
         .tools()
@@ -432,33 +624,37 @@ pub(super) fn carried(here: &Path, text: &str, shown: &str) -> Result<Carried, E
     let name = match namespaces.as_slice() {
         [one] => (*one).to_owned(),
         [] => {
-            return Err(malformed(&format!(
-                "--library {shown} declares no tool; a carried library is a profile of tools"
-            )));
+            return Err(vec![unusable(
+                shown,
+                format!(
+                    "--library {shown} declares no tool; a carried library is a profile of tools"
+                ),
+            )]);
         }
         many => {
-            return Err(malformed(&format!(
-                "--library {shown} declares tools of {} namespaces ({}); a carried library is one profile",
-                many.len(),
-                many.join(", ")
-            )));
+            return Err(vec![unusable(
+                shown,
+                format!(
+                    "--library {shown} declares tools of {} namespaces ({}); a carried library is one profile",
+                    many.len(),
+                    many.join(", ")
+                ),
+            )]);
         }
     };
     let findings = restrictions(&declared);
     if !findings.is_empty() {
-        for (what, why) in &findings {
-            eprintln!(
-                "{}",
-                diagnostics::render(
-                    Level::Error,
+        return Err(findings
+            .iter()
+            .map(|(what, why)| {
+                Refusal::new(
                     &diagnostics::CARRIED_LIBRARY,
-                    &format!("carried library {name}: {what} {why}"),
-                    &format!("--library {shown}"),
-                    None,
+                    format!("carried library {name}: {what} {why}"),
+                    Exit::Usage,
                 )
-            );
-        }
-        return Err(Exit::Usage);
+                .of_library(shown, format!("--library {shown}"))
+            })
+            .collect());
     }
     Ok(Carried {
         library: Library {
@@ -473,17 +669,28 @@ pub(super) fn carried(here: &Path, text: &str, shown: &str) -> Result<Carried, E
 
 /// The built-in library of `namespace`, read alone as a carried library
 /// is: its name, the digest of its document's bytes and what it
-/// declares. A namespace relmap has no library of is malformed.
-fn builtin(here: &Path, namespace: &str) -> Result<Carried, Exit> {
+/// declares. A namespace relmap has no library of is undeclared.
+fn builtin(here: &Path, namespace: &str) -> Result<Carried, Box<Refusal>> {
     let path = format!("profiles/{namespace}/tools.kdl");
     let Some(text) = crate::library::file(&path) else {
-        return Err(malformed(&format!(
-            "--builtin: relmap has no built-in library of the namespace {namespace}"
+        return Err(Box::new(Refusal::new(
+            &diagnostics::NAMESPACE_UNDECLARED,
+            format!(
+                "relmap has no built-in library of the namespace {namespace}, and no carried library passed declares it"
+            ),
+            Exit::Usage,
         )));
     };
+    let shown = format!("$relmap/{path}");
     let declared = crate::vet::builtin_library(here, namespace).map_err(|_| {
-        eprintln!("relmap: --builtin: the built-in library {namespace} does not read alone");
-        Exit::Usage
+        Box::new(Refusal {
+            library: Some(shown.clone()),
+            ..Refusal::new(
+                &diagnostics::LIBRARY_UNUSABLE,
+                format!("the built-in library {namespace} does not read alone"),
+                Exit::Usage,
+            )
+        })
     })?;
     Ok(Carried {
         library: Library {
@@ -491,7 +698,7 @@ fn builtin(here: &Path, namespace: &str) -> Result<Carried, Exit> {
             digest: format!("sha256:{}", hex(&Sha256::digest(text.as_bytes()))),
         },
         declared,
-        shown: format!("$relmap/{path}"),
+        shown,
         builtin: true,
     })
 }
@@ -797,6 +1004,7 @@ fn record(
                 "size": resolved.size,
                 "seconds": resolved.seconds,
                 "cause": null,
+                "code": null,
                 "detail": null,
                 "notes": notes,
                 "inputs": null,
@@ -828,6 +1036,7 @@ fn record(
             "size": null,
             "seconds": null,
             "cause": error.cause,
+            "code": super::store::failure_code(error).code(),
             "detail": Some(&error.detail).filter(|detail| !detail.is_empty()),
             "notes": Vec::<String>::new(),
             "inputs": null,

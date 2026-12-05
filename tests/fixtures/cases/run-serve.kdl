@@ -174,6 +174,19 @@ case serve-carried-run-refused kind=relmap {
     stdout-lacks "exe"
 }
 
+// Under --json each restriction is a refusal record after the header,
+// with the code, the library as passed and the exit.
+case serve-carried-run-refused-json kind=relmap {
+    step "sh" "fixtures/place.sh" "%tree%"
+    run "tools" "path" "--json" "--library" "libraries/runs.kdl" "runs.lp"
+    exit 2
+    errors "RELMAP-RUN046"
+    stdout #"{"type":"header","schema":"relmap-tools/1","query":"tools path","root":null,"repository":null,"platform":"%platform%","#
+    stdout #"{"type":"refusal","code":"RELMAP-RUN046","rule":"carried-library","message":"carried library runs: tool runs.lp has a recipe with a run step"#
+    stdout #""request":null,"tool":null,"library":"libraries/runs.kdl","exit":2}"#
+    stdout-lacks #""type":"tool""#
+}
+
 case serve-carried-host-refused kind=relmap {
     step "sh" "fixtures/place.sh" "%tree%"
     run "tools" "path" "--library" "libraries/host.kdl" "hosted.lp"
@@ -246,23 +259,116 @@ case serve-all-or-nothing-json kind=relmap {
     stdout "\"prefix\":null,\"bins\":[]"
     stdout "withheld: another request was not served, so no path is given"
     stdout "\"state\":\"tool-checksum-mismatch\""
+    stdout #""cause":null,"code":null,"detail":null"#
+    stdout #""code":"RELMAP-TOOL006""#
     stdout-lacks #"/bin/lp""#
 }
 
-// A malformed request is exit 2: a moving name as a range, a tool the
-// library does not declare, a library that is not passed.
+// A request refused before anything is served is exit 2, each refusal
+// with a code of its own: a moving name or no range after @ is a
+// malformed request, a tool the library does not declare is
+// undeclared, a namespace no library passed declares is undeclared, a
+// library that cannot be used is unusable. Under --json the refusal is
+// a record after the header, naming the request and the tool.
 case serve-moving-name-refused kind=relmap {
     step "sh" "fixtures/place.sh" "%tree%"
     run "tools" "path" "--library" "libraries/browsers.kdl" "browsers.lp@latest"
     exit 2
+    errors "RELMAP-REQ042"
     stderr "latest is a moving name, not a range of versions"
+}
+
+case serve-moving-name-json kind=relmap {
+    step "sh" "fixtures/place.sh" "%tree%"
+    run "tools" "path" "--json" "--library" "libraries/browsers.kdl" "browsers.lp@latest"
+    exit 2
+    errors "RELMAP-REQ042"
+    stdout #"{"type":"header","schema":"relmap-tools/1","query":"tools path""#
+    stdout #"{"type":"refusal","code":"RELMAP-REQ042","rule":"malformed-request","message":"browsers.lp@latest: latest is a moving name, not a range of versions; leave the range out for the newest","request":"browsers.lp@latest","tool":"browsers.lp","library":null,"exit":2}"#
+}
+
+case serve-not-a-range-refused kind=relmap {
+    step "sh" "fixtures/place.sh" "%tree%"
+    run "tools" "path" "--json" "--library" "libraries/browsers.kdl" "browsers.lp@1.x.y.z"
+    exit 2
+    errors "RELMAP-REQ042"
+    stdout #""code":"RELMAP-REQ042","rule":"malformed-request","message":"browsers.lp@1.x.y.z: 1.x.y.z is not a range of versions""#
+}
+
+case serve-not-a-request-refused kind=relmap {
+    step "sh" "fixtures/place.sh" "%tree%"
+    run "tools" "path" "--json" "--library" "libraries/browsers.kdl" "Browsers"
+    exit 2
+    errors "RELMAP-REQ042"
+    stdout #""message":"Browsers: a request is NS.TOOL[@RANGE][:EXE]","request":"Browsers","tool":null,"library":null,"exit":2}"#
 }
 
 case serve-unknown-tool-refused kind=relmap {
     step "sh" "fixtures/place.sh" "%tree%"
     run "tools" "path" "--library" "libraries/browsers.kdl" "browsers.chrome"
     exit 2
+    errors "RELMAP-REQ041"
     stderr "the carried library browsers declares no tool browsers.chrome"
+    stdout-lacks "refusal"
+}
+
+case serve-unknown-tool-json kind=relmap {
+    step "sh" "fixtures/place.sh" "%tree%"
+    run "tools" "path" "--json" "--library" "libraries/browsers.kdl" "browsers.chrome@^1"
+    exit 2
+    errors "RELMAP-REQ041"
+    stdout #"{"type":"refusal","code":"RELMAP-REQ041","rule":"tool-undeclared","message":"browsers.chrome@^1: the carried library browsers declares no tool browsers.chrome","request":"browsers.chrome@^1","tool":"browsers.chrome","library":"libraries/browsers.kdl","exit":2}"#
+}
+
+case serve-unknown-namespace-json kind=relmap {
+    step "sh" "fixtures/place.sh" "%tree%"
+    run "tools" "path" "--json" "--library" "libraries/browsers.kdl" "agent.lightpanda"
+    exit 2
+    errors "RELMAP-REQ040"
+    stdout #"{"type":"refusal","code":"RELMAP-REQ040","rule":"namespace-undeclared","message":"agent.lightpanda: no carried library passed declares the namespace agent","request":"agent.lightpanda","tool":"agent.lightpanda","library":null,"exit":2}"#
+}
+
+case serve-library-missing-json kind=relmap {
+    step "sh" "fixtures/place.sh" "%tree%"
+    run "tools" "path" "--json" "--library" "libraries/missing.kdl" "browsers.lp"
+    exit 2
+    errors "RELMAP-REQ043"
+    stdout #"{"type":"refusal","code":"RELMAP-REQ043","rule":"library-unusable","message":"--library libraries/missing.kdl: "#
+    stdout #""request":null,"tool":null,"library":"libraries/missing.kdl","exit":2}"#
+}
+
+case serve-library-empty kind=relmap {
+    step "sh" "fixtures/place.sh" "%tree%"
+    run "tools" "path" "--json" "--library" "libraries/empty.kdl" "empty.lp"
+    exit 2
+    errors "RELMAP-REQ043"
+    stderr "--library libraries/empty.kdl declares no tool; a carried library is a profile of tools"
+    stdout #""code":"RELMAP-REQ043","rule":"library-unusable""#
+}
+
+// A library that does not read: what reading it found is said first,
+// then the refusal.
+case serve-library-unread kind=relmap {
+    step "sh" "fixtures/place.sh" "%tree%"
+    run "tools" "path" "--json" "--library" "libraries/unread.kdl" "unread.lp"
+    exit 2
+    stderr "error[RELMAP-REQ043]: --library libraries/unread.kdl does not read as a carried library"
+    stdout #"{"type":"refusal","code":"RELMAP-REQ043","rule":"library-unusable","message":"--library libraries/unread.kdl does not read as a carried library","request":null,"tool":null,"library":"libraries/unread.kdl","exit":2}"#
+}
+
+case serve-libraries-one-namespace kind=relmap {
+    step "sh" "fixtures/place.sh" "%tree%"
+    run "tools" "path" "--json" "--library" "libraries/browsers.kdl" "--library" "libraries/browsers.kdl" "browsers.lp"
+    exit 2
+    errors "RELMAP-REQ042"
+    stdout #""message":"libraries/browsers.kdl and libraries/browsers.kdl are both carried libraries of the namespace browsers""#
+}
+
+case serve-flags-refused-json kind=relmap {
+    run "tools" "path" "--json" "--builtin" "--verify" "some" "utilities.jq"
+    exit 2
+    errors "RELMAP-REQ042"
+    stdout #""code":"RELMAP-REQ042","rule":"malformed-request","message":"--verify takes full, not some","request":null,"tool":null,"library":null,"exit":2}"#
 }
 
 // Offline: an entry the store holds is served; nothing in the store and
@@ -562,6 +668,26 @@ case serve-builtin-no-digest kind=relmap {
     stderr "a recipe with a download no digest vouches for"
 }
 
+// Under --json a request that cannot be served is its tool record, its
+// state the failure and its code the one stderr says it with.
+case serve-builtin-no-digest-json kind=relmap {
+    run "tools" "path" "--json" "--builtin" "--offline" "node.pnpm"
+    exit 3
+    errors "RELMAP-TOOL021"
+    stdout #""type":"tool","name":"node.pnpm","request":"node.pnpm""#
+    stdout #""state":"tool-digest-untrusted""#
+    stdout #""code":"RELMAP-TOOL021""#
+    stdout-lacks #""type":"refusal""#
+}
+
+case serve-builtin-host-only-json kind=relmap {
+    run "tools" "path" "--json" "--builtin" "core.grep"
+    exit 3
+    errors "RELMAP-TOOL001"
+    stdout #""state":"tool-missing""#
+    stdout #""code":"RELMAP-TOOL001""#
+}
+
 // A tool that needs another on PATH is refused before anything is fetched:
 // a served path brings only its own executable.
 case serve-builtin-needs kind=relmap {
@@ -572,16 +698,40 @@ case serve-builtin-needs kind=relmap {
     no-file "%case%/home/.cache/relmap/store/v1/downloads"
 }
 
+case serve-builtin-needs-json kind=relmap {
+    run "tools" "path" "--json" "--builtin" "go.golangci-lint"
+    exit 3
+    errors "RELMAP-TOOL003"
+    stdout #""state":"tool-unusable""#
+    stdout #""code":"RELMAP-TOOL003""#
+}
+
 // A namespace relmap has no built-in library of, and a tool its library
 // does not declare, are malformed requests.
 case serve-builtin-unknown kind=relmap {
     run "tools" "path" "--builtin" "core.no-such-tool"
     exit 2
+    errors "RELMAP-REQ041"
     stderr "the built-in library core declares no tool core.no-such-tool"
+}
+
+case serve-builtin-unknown-json kind=relmap {
+    run "tools" "path" "--json" "--builtin" "core.no-such-tool"
+    exit 2
+    errors "RELMAP-REQ041"
+    stdout #"{"type":"refusal","code":"RELMAP-REQ041","rule":"tool-undeclared","message":"core.no-such-tool: the built-in library core declares no tool core.no-such-tool","request":"core.no-such-tool","tool":"core.no-such-tool","library":"$relmap/profiles/core/tools.kdl","exit":2}"#
 }
 
 case serve-builtin-unknown-namespace kind=relmap {
     run "tools" "path" "--builtin" "nowhere.tool"
     exit 2
+    errors "RELMAP-REQ040"
     stderr "relmap has no built-in library of the namespace nowhere"
+}
+
+case serve-builtin-unknown-namespace-json kind=relmap {
+    run "tools" "path" "--json" "--builtin" "nowhere.tool@^1"
+    exit 2
+    errors "RELMAP-REQ040"
+    stdout #"{"type":"refusal","code":"RELMAP-REQ040","rule":"namespace-undeclared","message":"nowhere.tool@^1: relmap has no built-in library of the namespace nowhere, and no carried library passed declares it","request":"nowhere.tool@^1","tool":"nowhere.tool","library":null,"exit":2}"#
 }
