@@ -1,0 +1,16 @@
+change floor-bounds-explicit-base {
+    summary "Let the commit floor bound the messages of an explicit --base"
+    category fixed
+    impact public
+    touches "context" "tools/relmap"
+    commit "8da0edf667434638ebf8b2f78d762a1049a4692e"
+    detail """
+        The commit policy's `floor` bounded the messages `relmap check` reads under \
+        `--from-root` and the default window, but an explicit `--base` older than the \
+        floor judged the messages at or before it again. The floor now bounds the \
+        messages in every window: a message is judged only if the floor does not reach \
+        its commit, and the task's row says `messages since <floor> (the floor)` under \
+        `--base` too. Identities are still judged across the whole window, bounded by \
+        `until` alone, and a broken floor is `RELMAP-COMMIT009` under `--base` as well.
+        """
+}
