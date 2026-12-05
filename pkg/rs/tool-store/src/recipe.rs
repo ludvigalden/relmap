@@ -2578,6 +2578,60 @@ impl Store {
         fetched
     }
 
+    /// Every tag of `repo`, listed through GitHub's API with `token`, a
+    /// page at a time; `out` names the scratch files. `Err` says what
+    /// failed.
+    pub(crate) fn github_tags(
+        &self,
+        tool: &str,
+        repo: &github::Repo,
+        token: &str,
+        out: &Path,
+    ) -> Result<Vec<String>, String> {
+        /// The pages read at most: 10,000 tags.
+        const PAGES: u32 = 100;
+        let mut header = out.as_os_str().to_owned();
+        header.push(".relmap-auth");
+        let header = PathBuf::from(header);
+        let _ = fs::remove_file(&header);
+        github::write_header(&header, token)
+            .map_err(|error| format!("cannot write the request's header: {error}"))?;
+        let listed = (|| {
+            let auth = format!("@{}", header.to_string_lossy());
+            let extra = [
+                "--header",
+                &auth,
+                "--header",
+                "X-GitHub-Api-Version: 2022-11-28",
+                "--header",
+                "Accept: application/vnd.github+json",
+            ];
+            let mut names = Vec::new();
+            for page in 1..=PAGES {
+                self.fetch_with(tool, Some(&extra), &repo.tags_url(page), out)
+                    .map_err(|failed| failed.cause)?;
+                let text = fs::read_to_string(out).map_err(|error| {
+                    format!("the tags of {}/{}: {error}", repo.owner, repo.repo)
+                })?;
+                let found = github::tag_names(&text)?;
+                let last = found.len() < github::TAGS_PER_PAGE;
+                names.extend(found);
+                if last {
+                    return Ok(names);
+                }
+            }
+            Err(format!(
+                "{}/{} lists more than {} tags",
+                repo.owner,
+                repo.repo,
+                PAGES as usize * github::TAGS_PER_PAGE
+            ))
+        })();
+        let _ = fs::remove_file(&header);
+        let _ = fs::remove_file(out);
+        listed
+    }
+
     /// Runs the fetcher for `url` into `out`. `extra`: arguments for the
     /// default fetcher, curl, placed before its `--output`; the fetcher
     /// is then curl whatever the store's options name.

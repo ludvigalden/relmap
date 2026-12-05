@@ -437,7 +437,13 @@ of the repository, or `$relmap/PATH` one the built-in library embeds.
 `versions` says where the versions a pin is resolved against are
 listed:
 
-- `versions git "URL"`: the tags `git ls-remote --tags --refs` lists;
+- `versions git "URL"`: the tags `git ls-remote --tags --refs` lists.
+  Where git cannot list them and the URL names a repository of the
+  GitHub server the environment names (`GITHUB_SERVER_URL`, default
+  github.com), the store lists them through GitHub's API
+  (`/repos/OWNER/REPO/tags`) with the token it fetches a private
+  release with (`GH_TOKEN`, `GITHUB_TOKEN` or `gh auth token`), so a
+  private repository's `latest` resolves with that token alone;
 - `versions json "URL" path="[*].version" { where …; alias NAME { where … } }`:
   the values at the path of a JSON document (the part through the last
   `[*]` names the records, which every `where` must hold); an `alias`
