@@ -66,7 +66,9 @@ this design removes:
 ## Non-goals
 
 - **Taking a program's dependency from the host.** A host copy cannot
-  be checked against the digest of a download (`40_integrity.md`).
+  be checked against the digest of a download (`40_integrity.md`). A
+  caller may still ask for it knowingly, with `--prefer-host` (A11,
+  `75_built.md`).
 - **Packages a repository's package manager installs** (a Spectral
   that pnpm resolves from the workspace's lockfile, run through
   `pnpm exec`). Their version and integrity belong to that lockfile and
@@ -83,6 +85,7 @@ this design removes:
 
 As in the other design trees:
 
+- **directed** — the owner's direction, taken as given.
 - **ruled** — the owner's ruling (`90_open-questions.md`).
 - **recommended** — a position awaiting the owner's ruling.
 - **deferred** — no consumer needs it yet; the trigger is stated.
@@ -104,6 +107,8 @@ As in the other design trees:
 | A7     | a task given `{relmap}` is given the run's store too                        | ruled    | `50_serving.md`   |
 | A8     | `carries-library`: a map reaches a tool's carried library                   | ruled    | `20_declaring.md` |
 | A9     | `file` beside `bin`: a served path that is no executable                    | deferred | `20_declaring.md` |
+| A10    | `tools path --builtin`: relmap's own libraries, by their recipes alone      | directed | `75_built.md`     |
+| A11    | `--prefer-host`: the host's executable when its version is in range         | directed | `75_built.md`     |
 
 `60_fit.md` says, change by change, what is reused and what is new.
 `70_migration.md` is what happens to #54, what webprobe adds and what
