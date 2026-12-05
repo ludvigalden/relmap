@@ -165,6 +165,33 @@ case commit-policy-window-starts-at-default-branch {
     stderr-lacks "RELMAP-COMMIT"
 }
 
+// An explicit base older than the floor widens the window, not the
+// messages read: the commits the floor reaches are judged by identity
+// alone, so their body and trailers are not refused, and the row says
+// where the messages start.
+case commit-policy-base-before-floor-reads-messages-after-it {
+    overlay "floor-tag"
+    step "git" "commit" "-q" "-F" "variants/base-ok.txt"
+    step "git" "tag" "start"
+    step "stub" "write" "variants/track.txt" "one"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-F" "variants/body.txt"
+    step "stub" "write" "variants/track.txt" "two"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-F" "variants/trailers.txt"
+    step "git" "tag" "floor"
+    step "git" "switch" "-q" "-c" "work"
+    step "stub" "write" "variants/track.txt" "three"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-F" "variants/ok.txt"
+    run "check" "--only" "commits" "--base" "start"
+    exit 0
+    stderr "commits  check clean"
+    stderr "3 commit(s) since"
+    stderr "(the floor)"
+    stderr-lacks "RELMAP-COMMIT"
+}
+
 // With no upstream and no default branch on origin, nothing names a
 // base: the task says why, and the verdict is withheld. The floor is no
 // base, and neither is all of history.

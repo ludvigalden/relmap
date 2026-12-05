@@ -347,7 +347,8 @@ pub(crate) fn judged(
 /// committer of each, merges included, against the committed lists. The
 /// window starts after the base ([`base`]); under `--from-root` it is
 /// every commit HEAD reaches. The declared floor bounds the messages
-/// read, unless `--base` names the window. An identity bounded by
+/// read in every window, an explicit `--base` included: a commit the
+/// floor reaches is judged by identity alone. An identity bounded by
 /// `until` names only the commits its bound reaches; a bound that does
 /// not read is a finding. A window git cannot read withholds the
 /// verdict. `None` when the map declares neither rules nor
@@ -387,12 +388,10 @@ pub(crate) fn policy_task(
             }
         }
     };
-    // The floor, which bounds the messages read, resolved unless --base
-    // names the window.
+    // The floor, which bounds the messages read in every window: a
+    // message is judged only if the floor does not reach its commit.
     let mut floor_at = None;
-    if let Some(declared) = declared_floor
-        && (options.from_root || options.base.is_none())
-    {
+    if let Some(declared) = declared_floor {
         match floor(root, declared) {
             Floor::At(sha) => floor_at = Some(sha),
             broken => {
