@@ -1,0 +1,12 @@
+change tools-record-repository {
+    summary "Name the repository beside the root in tool records"
+    category added
+    impact public
+    touches "@repo" "context" "tools/relmap"
+    commit "ec7664b56ecff6f1f5ba1f1b7bc55a2494f2209f"
+    detail """
+        The relmap-tools/1 header and every record carry repository, the git common \
+        directory of the root's checkout, the same for every work tree of one \
+        repository; null outside git. A reader that does not know the field ignores it.
+        """
+}

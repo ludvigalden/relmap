@@ -1,0 +1,14 @@
+change serve-foreign-versions {
+    summary "Stop a served request failing on another tool's stored version"
+    category fixed
+    impact public
+    touches "@repo" "pkg/rs/tool-store"
+    commit "dce7008dc91b874af934f940b5361259ddbbd8b5"
+    detail """
+        tools path --library computed the requested tool's store key at every version \
+        the store held for any tool, and a version only another tool had could fetch a \
+        digest list its upstream never published and refuse the whole request. Such a \
+        version is now looked up only in the digest lists the store has read, and one \
+        whose key cannot be had is passed over.
+        """
+}
