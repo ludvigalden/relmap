@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.19.0 (2026-12-05)
+
+Pass test runs of trees with no test code
+
+under committed-tests strict, a test run that executed no test and that nothing
+else withholds ends no-committed-tests, exit 0, instead of vacuous.
+
+### Changed
+
+- Pass a test run where the map commits no test code
+
 ## 0.18.0 (2026-12-05)
 
 Codes for served-request refusals
@@ -35,12 +46,6 @@ host's with --prefer-host; and a secret can come from a credential helper.
 ## 0.16.4 (2026-12-05)
 
 The commit floor bounds an explicit base
-
-the commit policy's floor bounds the messages the commits task reads in every
-window: an explicit `--base` older than the floor no longer judges the messages
-at or before it.
-
-### Fixed
 
 - Let the commit floor bound the messages of an explicit --base
 
@@ -88,15 +93,9 @@ decide plans past removed sealed paths
 
 - Let decide plan past a sealed change's path removed since
 
-## 0.14.0 (2026-12-01)
-
-Sealed releases pinned by their version files
-
-- Judge sealed releases by the evidence their version files froze
-- Fail at once when a tool's only candidate is a relmap shim
-
 ## Older releases
 
+- 0.14.0 (2026-12-01): Sealed releases pinned by their version files
 - 0.13.2 (2026-12-01): Every sealed record's names judged by history
 - 0.13.1 (2026-12-01): Sealed changes judged by their own commits
 - 0.13.0 (2026-12-01): Counted run locks, cgroup memory, longest first
