@@ -138,12 +138,17 @@ impl Store {
         // 1. Locked: the version the local lock records, still in range,
         // still accepted with the digests it recorded, entry complete.
         let locked = record.then(|| self.locked(tool)).flatten();
-        let mut chosen: Option<(String, Chosen)> = None;
+        // The version chosen, as the upstream publishes it where that
+        // differs (a tag such as `jq-1.8.1`), and the step that chose it.
+        let mut chosen: Option<(String, Option<String>, Chosen)> = None;
         if let Some(entry) = &locked {
             let why = if !allows(&entry.version) {
                 Some(format!("is not in the effective range {effective}"))
             } else {
-                match self.served_entry(decl, &entry.version).map_err(from)? {
+                match self
+                    .served_entry(decl, &entry.version, entry.raw.as_deref())
+                    .map_err(from)?
+                {
                     None => Some(format!(
                         "has no recipe in the carried library for {}",
                         self.platform.id()
@@ -159,7 +164,7 @@ impl Store {
             };
             match why {
                 None if !self.opts.refresh || self.opts.frozen => {
-                    chosen = Some((entry.version.clone(), Chosen::Locked));
+                    chosen = Some((entry.version.clone(), entry.raw.clone(), Chosen::Locked));
                 }
                 None => {}
                 Some(why) if self.opts.frozen => {
@@ -179,19 +184,21 @@ impl Store {
         // confirmed by its key from this declaration; no key, no match.
         // Another tool's version is keyed from the lists already kept.
         if chosen.is_none() && !self.opts.refresh {
-            for (version, own) in self.served_versions(tool) {
+            for (version, raw, own) in self.served_versions(tool) {
                 if !allows(&version) {
                     continue;
                 }
                 let found = if own {
-                    self.served_entry(decl, &version)
+                    self.served_entry(decl, &version, raw.as_deref())
                 } else {
-                    crate::recipe::with_kept_lists(|| self.served_entry(decl, &version))
+                    crate::recipe::with_kept_lists(|| {
+                        self.served_entry(decl, &version, raw.as_deref())
+                    })
                 };
                 if let Ok(Some(found)) = found
                     && found.complete
                 {
-                    chosen = Some((version, Chosen::Installed));
+                    chosen = Some((version, raw, Chosen::Installed));
                     break;
                 }
             }
@@ -207,12 +214,13 @@ impl Store {
                     continue;
                 }
                 in_range.push(listed.version.clone());
+                let raw = Some(listed.raw.clone()).filter(|raw| *raw != listed.version);
                 if self
-                    .served_entry(decl, &listed.version)
+                    .served_entry(decl, &listed.version, raw.as_deref())
                     .map_err(from)?
                     .is_some()
                 {
-                    chosen = Some((listed.version.clone(), Chosen::Listed));
+                    chosen = Some((listed.version.clone(), raw, Chosen::Listed));
                     break;
                 }
             }
@@ -236,7 +244,7 @@ impl Store {
                 });
             }
         }
-        let Some((version, chosen)) = chosen else {
+        let Some((version, raw, chosen)) = chosen else {
             unreachable!("every step that yields nothing returns above");
         };
         let Some(recipe) = self.recipe_for(decl, &version) else {
@@ -245,7 +253,8 @@ impl Store {
                 format!("no recipe serves {version} for {}", self.platform.id()),
             ));
         };
-        let pin = Pin::new(version.clone(), "request");
+        let mut pin = Pin::new(version.clone(), "request");
+        pin.raw.clone_from(&raw);
         let draft = self
             .recipe(decl, recipe, Some(&pin), &self.opts.options)
             .map_err(from)?;
@@ -313,7 +322,7 @@ impl Store {
                 recipe: draft.recipe.clone(),
                 fetches: draft.fetches.clone(),
                 listed: None,
-                raw: None,
+                raw: raw.clone(),
                 size: draft.size,
                 resolved: draft.resolved.clone(),
                 accept: Some(accept.clone()),
@@ -367,10 +376,11 @@ impl Store {
     }
 
     /// The versions the store holds served entries of on this platform,
-    /// newest first, each with whether a mark of `tool` names it.
-    fn served_versions(&self, tool: &str) -> Vec<(String, bool)> {
+    /// newest first: each with the version as its upstream spells it
+    /// where that differs, and whether a mark of `tool` names it.
+    fn served_versions(&self, tool: &str) -> Vec<(String, Option<String>, bool)> {
         let dir = self.root.join("entries").join("served");
-        let mut found: Vec<(String, bool)> = Vec::new();
+        let mut found: Vec<(String, Option<String>, bool)> = Vec::new();
         for entry in std::fs::read_dir(&dir).into_iter().flatten().flatten() {
             let version = entry.file_name().to_string_lossy().into_owned();
             if safe(&version) != version {
@@ -380,27 +390,38 @@ impl Store {
             if !marks.is_dir() {
                 continue;
             }
-            let own = std::fs::read_dir(&marks)
+            let metas: Vec<Meta> = std::fs::read_dir(&marks)
                 .into_iter()
                 .flatten()
                 .flatten()
                 .filter(|mark| mark.path().extension().is_some_and(|ext| ext == "ok"))
                 .filter_map(|mark| Meta::read(&mark.path()))
-                .any(|meta| meta.tool == tool);
-            found.push((version, own));
+                .collect();
+            let own = metas.iter().find(|meta| meta.tool == tool);
+            let raw = own
+                .or_else(|| metas.first())
+                .and_then(|meta| meta.raw.clone());
+            found.push((version, raw, own.is_some()));
         }
-        found.sort_by(|(a, _), (b, _)| versions::compare(b, a));
+        found.sort_by(|(a, ..), (b, ..)| versions::compare(b, a));
         found
     }
 
     /// The served entry this declaration would have at `version` on
     /// this platform: its key, and whether the store holds it complete.
     /// `None` when no recipe holds there.
-    fn served_entry(&self, decl: &ToolDecl, version: &str) -> Result<Option<ServedEntry>, Fail> {
+    fn served_entry(
+        &self,
+        decl: &ToolDecl,
+        version: &str,
+        raw: Option<&str>,
+    ) -> Result<Option<ServedEntry>, Fail> {
         let Some(recipe) = self.recipe_for(decl, version) else {
             return Ok(None);
         };
-        let (key, complete) = self.served_key_of(decl, recipe, &Pin::new(version, "request"))?;
+        let mut pin = Pin::new(version, "request");
+        pin.raw = raw.map(str::to_owned);
+        let (key, complete) = self.served_key_of(decl, recipe, &pin)?;
         Ok(Some(ServedEntry { key, complete }))
     }
 }
