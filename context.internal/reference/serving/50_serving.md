@@ -83,6 +83,24 @@ restrictions are `RELMAP-RUN046` (`carried-library`) and an untrusted
 digest `RELMAP-TOOL021` (`tool-digest-untrusted`), the numbers after
 main's.
 
+Every refusal carries a code, so a consumer never matches a message.
+One refused before anything is served (exit 2, or 3 for a root whose
+map or lock does not read and a store that cannot be opened) has no
+`tool` record; under `--json` it is a header and one `refusal` record
+per diagnostic: `{"type":"refusal","code","rule","message","request",
+"tool","library","exit"}`. Its codes: `RELMAP-REQ040`
+(`namespace-undeclared`: no library passed, nor a built-in one,
+declares the namespace), `RELMAP-REQ041` (`tool-undeclared`: the
+namespace's library does not declare the tool), `RELMAP-REQ042`
+(`malformed-request`: no `NS.TOOL[@RANGE][:EXE]`, a moving name or no
+range after `@`, no request, two libraries of one namespace, flags that
+clash), `RELMAP-REQ043` (`library-unusable`: a library that does not
+read, does not read as a carried library or holds no single profile)
+and `RELMAP-RUN046` (a restriction broken), at exit 2;
+`RELMAP-TOOL010`, `TOOL011` and `TOOL013` at exit 3. A request read and
+not served is its `tool` record, whose `code` is the `RELMAP-TOOL*`
+code stderr says it with, null when it was served.
+
 What a consumer does with each, recommended to every consumer and
 required of webprobe (`70_migration.md`):
 

@@ -525,6 +525,22 @@ impl World {
 
 /// A store that cannot be opened, through the registry.
 pub(crate) fn store_refusal(json: bool, error: &tool_store::StoreError) -> Exit {
+    let (code, message, at) = store_refused(error);
+    refuse(
+        json,
+        code,
+        &message,
+        at,
+        Cause::Skip(run_model::status::SkipReason::ToolMissing),
+        Exit::Withheld,
+    )
+}
+
+/// A store that cannot be opened: its code, the first line of what it
+/// says, and where it is sited.
+pub(crate) fn store_refused(
+    error: &tool_store::StoreError,
+) -> (&'static diagnostics::Code, String, &'static str) {
     let (code, at) = match error.code {
         "lock-unreadable" => (
             &diagnostics::TOOL_LOCK_UNREADABLE,
@@ -538,14 +554,8 @@ pub(crate) fn store_refusal(json: bool, error: &tool_store::StoreError) -> Exit 
         "tool-cycle" => error.message.clone(),
         _ => format!("the tool store cannot be used: {}", error.message),
     };
-    refuse(
-        json,
-        code,
-        message.lines().next().unwrap_or_default(),
-        at,
-        Cause::Skip(run_model::status::SkipReason::ToolMissing),
-        Exit::Withheld,
-    )
+    let message = message.lines().next().unwrap_or_default().to_owned();
+    (code, message, at)
 }
 
 /// How many bytes of member arguments one invocation may carry: an

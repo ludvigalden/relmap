@@ -231,8 +231,7 @@ fn store_alone(options: &Options, json: bool) -> Result<Store, Exit> {
 
 /// A tool that did not resolve, through the registry.
 pub(super) fn unresolved(error: &Unresolved) {
-    let code =
-        run_model::codes::of_tool_failure(error.kind.code()).unwrap_or(&diagnostics::TOOL_MISSING);
+    let code = failure_code(error);
     eprintln!(
         "{}",
         diagnostics::render(
@@ -248,6 +247,11 @@ pub(super) fn unresolved(error: &Unresolved) {
             eprintln!("  | {line}");
         }
     }
+}
+
+/// The code a tool that was not had is said with.
+pub(super) fn failure_code(error: &Unresolved) -> &'static diagnostics::Code {
+    run_model::codes::of_tool_failure(error.kind.code()).unwrap_or(&diagnostics::TOOL_MISSING)
 }
 
 /// The hints in effect of a tool that did not resolve from the host, one

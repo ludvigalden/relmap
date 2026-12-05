@@ -1,0 +1,3 @@
+// A carried library that declares no tool: nothing to serve from.
+profile empty layer=ecosystem {
+}
