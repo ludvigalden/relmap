@@ -686,6 +686,114 @@ case run-tests-all-disabled-path-selects-nothing kind=relmap {
     stdout-lacks "\"state\":\"disabled\""
 }
 
+// ---- verdict stream: a test run where the map commits no test code ----
+// The committed map holds the tree to no committed test code: a test
+// task that executes no test and reports nothing found what the policy
+// says is there. It passes itself by, and the run is
+// no-committed-tests, exit 0.
+case run-tests-none-committed-strict kind=relmap {
+    layer "run/tests-none-committed"
+    step "stub" "cp" "alt/strict.kdl" "map/policy.kdl"
+    run "test" "--json"
+    exit 0
+    errors
+    stdout "\"action\":\"demo.quiet\",\"form\":\"run\",\"status\":\"skipped\""
+    stdout "\"cause\":\"no-committed-tests\",\"detail\":\"no test ran, and the map's committed-tests strict holds the tree to no test code\""
+    stdout "\"state\":\"no-committed-tests\",\"cause\":null,\"exit\":0"
+}
+
+case run-tests-none-committed-strict-human kind=relmap {
+    layer "run/tests-none-committed"
+    step "stub" "cp" "alt/strict.kdl" "map/policy.kdl"
+    run "test"
+    exit 0
+    stderr "no-committed-tests: no test ran, and the map's committed-tests strict holds the tree to no test code"
+    stderr "1 task(s): 0 error(s), 0 warning(s), 0 info, 0 hint(s); no-committed-tests; exit 0"
+    stderr-lacks "RELMAP-EXE004"
+}
+
+// A test action that selects no file of the tree plans no task: under
+// the policy that is the same verdict.
+case run-tests-none-committed-no-targets kind=relmap {
+    layer "run/tests-none-committed"
+    step "stub" "cp" "alt/strict.kdl" "map/policy.kdl"
+    step "stub" "cp" "alt/lists.kdl" "map/lists.kdl"
+    run "test" "--only" "demo.lists" "--json"
+    exit 0
+    stdout "\"reason\":\"no-targets\""
+    stdout "\"tasks\":0,\"state\":\"no-committed-tests\",\"cause\":null,\"exit\":0"
+}
+
+// The default policy says nothing of what the tree holds: a test task
+// that executed no test is vacuous, exit 3.
+case run-tests-none-committed-changed kind=relmap {
+    layer "run/tests-none-committed"
+    run "test" "--json"
+    exit 3
+    errors "RELMAP-EXE004"
+    stdout "\"state\":\"withheld\",\"cause\":\"vacuous\",\"exit\":3"
+    stdout-lacks "no-committed-tests"
+}
+
+// An exception lets committed test code in: no test executed is
+// vacuous again.
+case run-tests-none-committed-exception kind=relmap {
+    layer "run/tests-none-committed"
+    step "stub" "cp" "alt/strict-allowed.kdl" "map/policy.kdl"
+    run "test" "--json"
+    exit 3
+    errors "RELMAP-EXE004"
+    stdout "\"state\":\"withheld\",\"cause\":\"vacuous\",\"exit\":3"
+    stdout-lacks "no-committed-tests"
+}
+
+// A local document's strict line tightens the check on its machine
+// only: the test verdict is the committed map's to give.
+case run-tests-none-committed-local-strict kind=relmap {
+    layer "run/tests-none-committed"
+    step "stub" "cp" "alt/strict.kdl" "map.local/policy.kdl"
+    run "test" "--json"
+    exit 3
+    errors "RELMAP-EXE004"
+    stdout "\"state\":\"withheld\",\"cause\":\"vacuous\",\"exit\":3,\"skipped\":[],\"map_local\":[\"map.local/policy.kdl\"]"
+    stdout-lacks "no-committed-tests"
+}
+
+// A test build that failed before any test ran is no pass: its
+// findings are kept, and the run stays vacuous.
+case run-tests-none-committed-build-failed kind=relmap {
+    layer "run/tests-none-committed"
+    step "stub" "cp" "alt/strict.kdl" "map/policy.kdl"
+    step "stub" "cp" "alt/broken.kdl" "map/broken.kdl"
+    run "test" "--only" "demo.broken" "--json"
+    exit 3
+    errors "RELMAP-EXE004"
+    stdout "\"rule\":\"diag\""
+    stdout "\"state\":\"withheld\",\"cause\":\"vacuous\",\"exit\":3"
+    stdout-lacks "\"state\":\"no-committed-tests\""
+}
+
+// --only naming an action declared default=off and not enabled: what
+// was asked for did not run, whatever the policy.
+case run-tests-none-committed-only-default-off kind=relmap {
+    layer "run/tests-none-committed"
+    step "stub" "cp" "alt/strict.kdl" "map/policy.kdl"
+    run "test" "--only" "demo.lists" "--json"
+    exit 3
+    stdout "\"reason\":\"disabled\",\"evidence\":\"declared default=off and not enabled\""
+    stdout "\"state\":\"vacuous\",\"cause\":\"disabled\",\"exit\":3"
+}
+
+// A request path no test action selects is not tested by anything.
+case run-tests-none-committed-path-selects-nothing kind=relmap {
+    layer "run/tests-none-committed"
+    step "stub" "cp" "alt/strict.kdl" "map/policy.kdl"
+    run "test" "src/b.dat" "--json"
+    exit 3
+    stdout "\"state\":\"vacuous\""
+    stdout-lacks "\"state\":\"no-committed-tests\""
+}
+
 // ---- environments: schema ----
 // A `when` that names no condition a provider's `when` takes fails
 // `vet map`, as a provider's does.

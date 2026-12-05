@@ -1339,6 +1339,10 @@ pub struct Decls {
     pub secret_files: Vec<String>,
     /// The suite bound to each suite-bound action, both by `NS.NAME`.
     pub suite_actions: BTreeMap<Ref, Ref>,
+    /// The committed map's `committed-tests strict`, with no `tests
+    /// allow` exception: the tree holds no test code for a test action
+    /// outside a suite to run.
+    pub no_committed_tests: bool,
 }
 
 impl Decls {

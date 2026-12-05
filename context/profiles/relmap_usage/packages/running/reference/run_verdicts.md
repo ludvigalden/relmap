@@ -5,13 +5,14 @@ they ran. Every run ends with one summary: the findings by severity,
 the tests by status, a **state**, a **cause** naming the first reason
 the state is not `complete`, and the exit code.
 
-| State      | Exit  | When                                                                                        |
-| ---------- | ----- | ------------------------------------------------------------------------------------------- |
-| `complete` | 0 / 1 | everything planned ran and vouches for the request; 1 when something fails at the threshold |
-| `partial`  | 3     | the run was interrupted, or a task was killed at its time limit                             |
-| `withheld` | 3     | a tool error, a prominent skip or a withheld member means the result cannot vouch for it    |
-| `vacuous`  | 3     | nothing ran, or no test action asked for executed a test                                    |
-| `disabled` | 0     | a `test` run planned nothing because the map disables every test action it asks for         |
+| State                | Exit  | When                                                                                        |
+| -------------------- | ----- | ------------------------------------------------------------------------------------------- |
+| `complete`           | 0 / 1 | everything planned ran and vouches for the request; 1 when something fails at the threshold |
+| `partial`            | 3     | the run was interrupted, or a task was killed at its time limit                             |
+| `withheld`           | 3     | a tool error, a prominent skip or a withheld member means the result cannot vouch for it    |
+| `vacuous`            | 3     | nothing ran, or no test action asked for executed a test                                    |
+| `disabled`           | 0     | a `test` run planned nothing because the map disables every test action it asks for         |
+| `no-committed-tests` | 0     | a `test` run executed no test where the committed map holds the tree to no test code        |
 
 A malformed request (an unknown flag, a path outside the repository or
 missing, an action that does not exist, a kind the verb does not run)
@@ -95,7 +96,9 @@ serve to another action; the evidence names it and its signals),
 `--with`), `unscoped`
 (a `scoped` action no label holds back, on a request that names no
 path; asked for by its label or by name there, the request is refused,
-`RELMAP-REQ038`), a reason an
+`RELMAP-REQ038`), `no-committed-tests` (a test task that executed no
+test where the map holds the tree to no test code; see below), a
+reason an
 `outcome skip` rule declares, or one of the prominent reasons:
 `prerequisite-failed`, `needs-install`, `tool-missing`,
 `tool-unusable`, `tool-pin-mismatch`, `network-denied`,
@@ -150,6 +153,35 @@ no test action at all, a request path or `--only` no test action in
 effect selects, an action declared `default=off` that nobody enabled,
 or a test task that passed itself by. Work runs (`--work`) and the
 other run verbs have no `disabled` state.
+
+Where the committed map holds the whole tree to no committed test code
+(`policy { committed-tests strict }`) and makes no `tests allow`
+exception, the tree has no test for a test action outside a suite to
+run, and `relmap check` refuses any that comes in (authoring
+`reference/committed_tests.md`). There a `relmap test` run of the
+committed tree that finds none is what the policy says, not a tool
+error:
+
+- A test task, not a suite's batch, whose parsers read the tool's
+  verdicts and found no test at all, and which reports no finding,
+  passes itself by: it is skipped as `no-committed-tests`. A test it
+  skipped, a finding (a test build that failed), or a parser that reads
+  no verdict keeps it `vacuous`, as anywhere.
+- A run that asked for test actions and executed no test is
+  `no-committed-tests`, exit 0, with no cause, when every test task
+  passed itself by so and every other test action was skipped as
+  `no-targets`, `config-missing`, `opt-in`, `unscoped`, `subsumed`,
+  `superseded` or by the map's own `disable`, and nothing else
+  withholds it: no tool error, prominent skip or timeout, no request
+  path nothing selects, no suite case selected or left unrun, and no
+  finding. A test that ran makes the run `complete` as usual.
+
+The policy line of a `map.local/` document does not count here, nor
+does it for a work run (`--work`), whose work tests are what it asked
+for: both stay `vacuous` where nothing ran. Neither do an action
+declared `default=off` and named but not enabled, or a reason an
+`outcome skip` rule declares (`--allow-skip` lets a prominent skip
+through as one).
 
 A failed test the output gives no place (no file) is one test of one
 task: the same test name failing in two units is two failures, in the

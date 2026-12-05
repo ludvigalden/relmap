@@ -1,0 +1,5 @@
+repo demo {
+    policy {
+        committed-tests strict
+    }
+}
