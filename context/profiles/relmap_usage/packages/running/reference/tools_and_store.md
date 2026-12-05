@@ -125,9 +125,11 @@ records repeat them, they do not replace them.
 
 The first line is a header:
 
-    {"type":"header","schema":"relmap-tools/1","query":"tools doctor","root":"/home/me/demo","platform":"linux-x64-gnu","store":"/home/me/.cache/relmap/store/v1","map_local":[]}
+    {"type":"header","schema":"relmap-tools/1","query":"tools doctor","root":"/home/me/demo","repository":"/home/me/demo/.git","platform":"linux-x64-gnu","store":"/home/me/.cache/relmap/store/v1","map_local":[]}
 
-`query` is the verb, `root` the repository root, `platform` the
+`query` is the verb, `root` the repository root, `repository` the git
+common directory of the checkout the root lies in (the same for every
+work tree of one repository; null outside git), `platform` the
 platform entries are built for, `store` the store's directory and
 `map_local` the local documents that applied. Then one record per
 tool, the same shape for every verb and every state:
@@ -153,6 +155,7 @@ tool, the same shape for every verb and every state:
 | `inputs`       | object or null  | for a store entry a recipe keys by repository files: `{"files","digest"}`, how many files its `inputs` select and the BLAKE3 digest over their paths and content, the tree state the entry was built from |
 | `hints`        | array of string | the hints in effect for the tool, when it did not resolve from the host                                                                                                                                   |
 | `outside_runs` | bool            | the map declares it `outside-runs #true`, or a tool so declared needs it; a relmap that predates the field writes none, which reads as `false`                                                            |
+| `repository`   | string or null  | the git common directory of the root's checkout, as in the header; null outside git or with no root; a relmap that predates the field writes none                                                         |
 
 Every field is always present. The failure codes are the ones the
 skips of a run carry: `tool-missing`, `tool-pin-mismatch`,

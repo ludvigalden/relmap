@@ -99,9 +99,9 @@ case run-tools-list-resolved {
     step "relmap" "tools" "install"
     run "tools" "list" "--json"
     exit 0
-    stdout #"{"type":"header","schema":"relmap-tools/1","query":"tools list","root":"%tree%","platform":"#
+    stdout #"{"type":"header","schema":"relmap-tools/1","query":"tools list","root":"%tree%","repository":null,"platform":"#
     stdout #"{"type":"tool","name":"demo.rt","used":true,"pin":"3.1","pin_source":"declared","state":"recorded","version":"3.1.4","provenance":"store:"#
-    stdout #"{"type":"tool","name":"demo.stub","used":false,"pin":null,"pin_source":null,"state":"recorded","version":null,"provenance":null,"key":null,"bins":[],"installed":false,"size":null,"seconds":null,"cause":null,"detail":null,"notes":[],"inputs":null,"hints":[],"outside_runs":false}"#
+    stdout #"{"type":"tool","name":"demo.stub","used":false,"pin":null,"pin_source":null,"state":"recorded","version":null,"provenance":null,"key":null,"bins":[],"installed":false,"size":null,"seconds":null,"cause":null,"detail":null,"notes":[],"inputs":null,"hints":[],"outside_runs":false,"repository":null}"#
 }
 
 // Without names it installs only what a whole-repository check, fix,

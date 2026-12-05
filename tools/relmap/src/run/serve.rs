@@ -312,6 +312,7 @@ pub(super) fn path(args: ToolsPathArgs) -> Exit {
         outcomes.push(outcome);
     }
     let all = outcomes.iter().all(Result::is_ok);
+    let repository = root.as_deref().and_then(super::store::repository);
     if args.json {
         outln!(
             "{}",
@@ -320,6 +321,7 @@ pub(super) fn path(args: ToolsPathArgs) -> Exit {
                 "schema": TOOLS_SCHEMA,
                 "query": "tools path",
                 "root": root,
+                "repository": repository,
                 "platform": store.platform().id(),
                 "store": store.root(),
                 "map_local": Vec::<String>::new(),
@@ -331,7 +333,10 @@ pub(super) fn path(args: ToolsPathArgs) -> Exit {
                     .tool
                     .starts_with(&format!("{}.", known.library.name))
             });
-            outln!("{}", record(request, carried, outcome, all));
+            outln!(
+                "{}",
+                record(request, carried, outcome, all, repository.as_deref())
+            );
         }
     }
     for (request, outcome) in requests.iter().zip(&outcomes) {
@@ -708,6 +713,7 @@ fn record(
     carried: Option<&Carried>,
     outcome: &Result<Served, Unresolved>,
     all: bool,
+    repository: Option<&Path>,
 ) -> Value {
     let library = carried.map(|carried| {
         json!({
@@ -785,6 +791,7 @@ fn record(
                 "inputs": null,
                 "hints": Vec::<String>::new(),
                 "outside_runs": false,
+                "repository": repository,
             })
         }
         Err(error) => json!({
@@ -815,6 +822,7 @@ fn record(
             "inputs": null,
             "hints": Vec::<String>::new(),
             "outside_runs": false,
+            "repository": repository,
         }),
     }
 }

@@ -266,6 +266,7 @@ pub(super) fn path(args: ToolsPathArgs) -> Exit {
             }
         }
     }
+    let repository = super::store::repository(&world.root);
     if args.json {
         outln!("{}", header("tools path", &world, &store));
     }
@@ -276,7 +277,8 @@ pub(super) fn path(args: ToolsPathArgs) -> Exit {
         if args.json && recorded.insert(tool.clone()) {
             outln!(
                 "{}",
-                Record::resolved(&store, &in_use, tool, &outcome).json(&store)
+                Record::resolved(&store, &in_use, tool, &outcome)
+                    .json(&store, repository.as_deref())
             );
         }
         let resolved = match outcome {

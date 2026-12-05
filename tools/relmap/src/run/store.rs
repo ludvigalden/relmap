@@ -396,6 +396,7 @@ fn list(args: ToolsArgs) -> Exit {
     };
     let in_use = InUse::of(&world).carrying(&carrying);
     let names: Vec<String> = store.tool_names().map(str::to_owned).collect();
+    let repository = repository(&world.root);
     if args.json {
         outln!("{}", header("tools list", &world, &store));
     }
@@ -414,22 +415,12 @@ fn list(args: ToolsArgs) -> Exit {
                 None
             }
         };
-        let locked = store.locked(&name);
-        let version = locked
-            .as_ref()
-            .map(|entry| entry.version.as_str())
-            .filter(|version| !version.is_empty());
-        let provenance = locked.as_ref().map(|entry| entry.provenance.as_str());
-        let size = locked
-            .as_ref()
-            .and_then(|entry| entry.size)
-            .or_else(|| store.declared_size(&name));
+        let record = Record::listed(&store, &in_use, &name);
+        let version = record.version.as_deref();
+        let provenance = record.provenance.as_deref();
+        let size = record.size;
         if args.json {
-            let mut record = Record::of(&store, &in_use, &name);
-            record.version = version.map(str::to_owned);
-            record.provenance = provenance.map(str::to_owned);
-            record.size = size;
-            outln!("{}", record.json(&store));
+            outln!("{}", record.json(&store, repository.as_deref()));
         } else {
             outln!(
                 "tool {name} pin {} from {} version {} provenance {} used {}{}{}",
@@ -462,10 +453,17 @@ pub(super) fn header(query: &str, world: &World, store: &Store) -> serde_json::V
         "schema": TOOLS_SCHEMA,
         "query": query,
         "root": world.root,
+        "repository": repository(&world.root),
         "platform": store.platform().id(),
         "store": store.root(),
         "map_local": world.decls.map_local,
     })
+}
+
+/// The git common directory of the checkout `root` lies in: what every
+/// work tree of one repository shares. `None` outside every checkout.
+pub(crate) fn repository(root: &std::path::Path) -> Option<PathBuf> {
+    tool_store::repository_of(root)
 }
 
 /// The hints in effect for a tool: what the map says to run where
@@ -520,6 +518,23 @@ impl Record {
         }
     }
 
+    /// The record of `name` as the local lock records it, resolving
+    /// nothing: what `tools list` writes.
+    pub(super) fn listed(store: &Store, in_use: &InUse, name: &str) -> Self {
+        let mut record = Self::of(store, in_use, name);
+        let locked = store.locked(name);
+        record.version = locked
+            .as_ref()
+            .map(|entry| entry.version.clone())
+            .filter(|version| !version.is_empty());
+        record.provenance = locked.as_ref().map(|entry| entry.provenance.clone());
+        record.size = locked
+            .as_ref()
+            .and_then(|entry| entry.size)
+            .or_else(|| store.declared_size(name));
+        record
+    }
+
     /// The record of what resolving `name` answered.
     pub(super) fn resolved(
         store: &Store,
@@ -560,8 +575,13 @@ impl Record {
         record
     }
 
-    /// The record as one JSON object, fields in the contract's order.
-    pub(super) fn json(&self, store: &Store) -> serde_json::Value {
+    /// The record as one JSON object, fields in the contract's order;
+    /// `repository` is the git common directory of the root.
+    pub(super) fn json(
+        &self,
+        store: &Store,
+        repository: Option<&std::path::Path>,
+    ) -> serde_json::Value {
         let from_host = self
             .provenance
             .as_deref()
@@ -590,6 +610,7 @@ impl Record {
             "inputs": self.inputs.as_ref().map(|key| json!({"files": key.files, "digest": key.digest})),
             "hints": if from_host { Vec::new() } else { hints(store, &self.name) },
             "outside_runs": self.outside_runs,
+            "repository": repository,
         })
     }
 }
@@ -597,14 +618,20 @@ impl Record {
 /// Resolve `names` one by one and print each; the exit is withheld when
 /// one does not resolve. `in_use` is what the records' `used` and
 /// `outside_runs` read.
-fn resolve_each(store: &Store, names: &[String], in_use: &InUse, json: bool) -> Exit {
+fn resolve_each(
+    store: &Store,
+    names: &[String],
+    in_use: &InUse,
+    json: bool,
+    repository: Option<&std::path::Path>,
+) -> Exit {
     let mut exit = Exit::Clean;
     for name in names {
         let outcome = store.resolve(name);
         if json {
             outln!(
                 "{}",
-                Record::resolved(store, in_use, name, &outcome).json(store)
+                Record::resolved(store, in_use, name, &outcome).json(store, repository)
             );
         }
         match outcome {
@@ -679,7 +706,8 @@ fn install(args: ToolsInstallArgs) -> Exit {
     if args.json {
         outln!("{}", header("tools install", &world, &store));
     }
-    let exit = resolve_each(&store, &names, &in_use, args.json);
+    let repository = repository(&world.root);
+    let exit = resolve_each(&store, &names, &in_use, args.json, repository.as_deref());
     write_lock(&store);
     if carrying.failed && exit == Exit::Clean {
         return Exit::Withheld;
@@ -742,7 +770,8 @@ fn doctor(args: ToolsDoctorArgs) -> Exit {
         outln!("store {}", store.root().display());
         outln!("platform {}", store.platform().id());
     }
-    let exit = resolve_each(&store, &names, &in_use, args.json);
+    let repository = repository(&world.root);
+    let exit = resolve_each(&store, &names, &in_use, args.json, repository.as_deref());
     if carrying.failed && exit == Exit::Clean {
         return Exit::Withheld;
     }
