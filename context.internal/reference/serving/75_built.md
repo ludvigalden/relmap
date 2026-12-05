@@ -218,11 +218,12 @@ its JSON, without linking it, can ask for a common tool by name.
   provides, recipes that run commands and downloads trusted on first
   use. Of each requested tool only the recipes a carried library may
   hold are kept (fetch and unpack, a digest on every download, no
-  `requires`, `inputs` or `bin … via=`), its hints, caches and needs
-  are dropped, and a tool left with none is refused at the request:
+  `requires`, `inputs` or `bin … via=`), its hints and caches are
+  dropped, and a tool left with none is refused at the request:
   `RELMAP-TOOL001` (only the host has it), `RELMAP-TOOL021` (a
   download no digest vouches for) or `RELMAP-TOOL016` (a licence to
-  accept). Only the requested tools are vetted, and the map does not
+  accept). A tool with `needs` is refused too (`RELMAP-TOOL003`): a
+  served path brings one executable, not the tools on its `PATH`. Only the requested tools are vetted, and the map does not
   narrow them. Inside a root whose map declares the same tool, the
   choice is not recorded: the lock's entry for that name is the map's.
   The record's `library` gains `builtin`.

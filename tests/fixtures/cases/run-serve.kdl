@@ -562,6 +562,16 @@ case serve-builtin-no-digest kind=relmap {
     stderr "a recipe with a download no digest vouches for"
 }
 
+// A tool that needs another on PATH is refused before anything is fetched:
+// a served path brings only its own executable.
+case serve-builtin-needs kind=relmap {
+    run "tools" "path" "--builtin" "go.golangci-lint"
+    exit 3
+    errors "RELMAP-TOOL003"
+    stderr "go.golangci-lint: it needs go.go on PATH to run, which a served path does not bring"
+    no-file "%case%/home/.cache/relmap/store/v1/downloads"
+}
+
 // A namespace relmap has no built-in library of, and a tool its library
 // does not declare, are malformed requests.
 case serve-builtin-unknown kind=relmap {

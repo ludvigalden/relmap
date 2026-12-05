@@ -372,7 +372,12 @@ tool from elsewhere is left out. A tool with no such recipe for the
 platform is refused: `RELMAP-TOOL001` for one relmap only finds on the
 host (`core.grep`), `RELMAP-TOOL021` for one whose downloads carry no
 digest (`node.pnpm`), `RELMAP-TOOL016` for one whose licence must be
-accepted. An unknown namespace or tool exits 2. The map does not narrow
+accepted. A tool that `needs` another on `PATH` to run
+(`go.golangci-lint` needs `go.go`) is refused with `RELMAP-TOOL003`
+before anything is fetched: a served path is one executable, and what
+it needs would not be there. Serve the needed tool too and put it on
+`PATH`, or have the tool through a map. A tool's hints and caches are
+dropped. An unknown namespace or tool exits 2. The map does not narrow
 a built-in tool. Inside a root whose map declares the same tool, the
 choice is not recorded in the local lock, whose entry for that name is
 the map's own; a note says so.

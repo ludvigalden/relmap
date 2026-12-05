@@ -497,8 +497,8 @@ fn builtin(here: &Path, namespace: &str) -> Result<Carried, Exit> {
 }
 
 /// A built-in tool as a carried library may declare it: only recipes
-/// that fetch and unpack with a trusted digest, and no hints, caches or
-/// needs. With no such recipe, why the request is refused.
+/// that fetch and unpack with a trusted digest, and no hints or caches.
+/// A tool that needs another, or has no such recipe, is refused.
 fn recipes_only(mut tool: tool_store::ToolDecl) -> (tool_store::ToolDecl, Option<Unresolved>) {
     use tool_store::{Provide, Step};
     let mut dropped: Vec<&'static str> = Vec::new();
@@ -567,6 +567,17 @@ fn recipes_only(mut tool: tool_store::ToolDecl) -> (tool_store::ToolDecl, Option
             )
         };
         Some((kind, cause))
+    } else if !tool.needs.is_empty() {
+        // A served path is one executable: what it needs on PATH to run
+        // would not be there, and serving it would hand out a tool that
+        // fails when it is run.
+        Some((
+            Failure::Unusable,
+            format!(
+                "it needs {} on PATH to run, which a served path does not bring; serve that too and put it on PATH, or have the tool through a map",
+                tool.needs.join(", ")
+            ),
+        ))
     } else {
         None
     };
