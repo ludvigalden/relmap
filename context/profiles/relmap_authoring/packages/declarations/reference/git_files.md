@@ -443,8 +443,10 @@ block with which value.
 
 - `floor REV`: the commit at or before which no message is checked;
   anything git resolves (a hash, a tag, a branch), read again at every
-  check. `RELMAP-COMMIT009` when it names no commit of the repository,
-  or one `HEAD` does not descend from.
+  check. It bounds the messages in every window, an explicit `--base`
+  older than it included: a commit the floor reaches is judged by its
+  identities alone. `RELMAP-COMMIT009` when it names no commit of the
+  repository, or one `HEAD` does not descend from.
 - Subjects git writes itself (its merge messages `Merge branch '…'`,
   `Merge branches '…'`, `Merge remote-tracking branch '…'`, `Merge
 commit '…'`, `Merge tag '…'`, a forge's `Merge pull request #N …`;
@@ -466,17 +468,21 @@ changelog's stable channels publish from (`channel stable
 branch="main"` in the core layer), which must be fetched. It never
 starts at the `floor` or the root on its own: without a base the task
 is skipped (`no-base`, which withholds the verdict) and its row says
-why. The `floor` bounds the messages read in that window.
-`relmap check --from-root` reads every
-commit `HEAD` reaches instead, its root included: each one's
-identities, and the messages after the `floor` where one is declared.
-The `floor` bounds the messages alone; an old identity is bounded by
-`until` on its own line (above).
+why. `relmap check --from-root` reads every commit `HEAD` reaches
+instead, its root included. Whichever window runs, the `floor` bounds
+its messages: a message is judged only if its commit is not reachable
+from the `floor`, so a window that starts before the `floor` (an older
+`--base`, or the root) judges no message at or before it. Identities
+are judged across the whole window; the `floor` bounds the messages
+alone, and an old identity is bounded by `until` on its own line
+(above).
 A window git cannot read (a `--base` naming nothing) withholds the
 verdict (exit 3, `incomplete`), never passes. The task's row names the
 window: `3 commit(s) since 1a2b3c4d5e6f, 1 merge(s) judged by identity
-alone`, `40 commit(s) from the root`, and how many of its commits only
-a bounded line names (`, 36 named by an identity bounded by until`).
+alone`, `40 commit(s) from the root`, with `, messages since
+5e19d7e00b96 (the floor)` after it where a `floor` is declared, and how
+many of its commits only a bounded line names (`, 36 named by an
+identity bounded by until`).
 
 The `commit-msg` hook checks the message being committed, and reads it
 with the map's scan patterns (`pattern_scans.md`); the `pre-commit`
