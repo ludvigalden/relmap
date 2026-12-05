@@ -11,6 +11,7 @@ mod out;
 mod affected;
 mod areas;
 mod changes;
+mod checkout;
 mod classify;
 mod commit;
 mod config;
@@ -269,6 +270,10 @@ enum Command {
     /// skip and why, and how many files in scope no action selects;
     /// runs no action
     Plan(PlanArgs),
+    /// Show what each repository offers, running nothing: what it is a
+    /// checkout of, its map and lock, what each verb plans, the actions
+    /// run by name or label, its tools and the repositories it needs
+    Env(run::EnvArgs),
     /// Show the tools the map pins and what this host resolved, install
     /// them, or say why one cannot be had
     #[command(subcommand)]
@@ -1500,6 +1505,7 @@ pub fn run(cli: Cli) -> Exit {
                 args.explain,
             )
         }
+        Command::Env(args) => run::env(args),
         Command::Tools(command) => run::tools_command(command),
         Command::Store(command) => run::store(command),
         Command::Lock(LockArgs {

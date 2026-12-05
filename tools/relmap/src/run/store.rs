@@ -535,6 +535,18 @@ impl Record {
         record
     }
 
+    /// The record's state.
+    pub(super) fn state(&self) -> &'static str {
+        self.state
+    }
+
+    /// The record with another state: `unrecorded`, a listed tool the
+    /// local lock records no version of.
+    pub(super) fn with_state(mut self, state: &'static str) -> Self {
+        self.state = state;
+        self
+    }
+
     /// The record of what resolving `name` answered.
     pub(super) fn resolved(
         store: &Store,
