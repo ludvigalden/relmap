@@ -1,0 +1,13 @@
+release relmap version="0.19.0" channel=stable {
+    summary "Pass test runs of trees with no test code"
+    paragraph """
+        under committed-tests strict, a test run that executed no test and that \
+        nothing else withholds ends no-committed-tests, exit 0, instead of vacuous.
+        """
+    includes no-committed-tests-run
+    section changed {
+        item "Pass a test run where the map commits no test code" \
+                covers=no-committed-tests-run
+    }
+    sealed at="32ce62672427527361d82c305d5f33bcba98829a"
+}
