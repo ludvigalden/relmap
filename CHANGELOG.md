@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.18.0 (2026-12-05)
+
+Codes for served-request refusals
+
+every refusal of tools path --library and --builtin carries a RELMAP code, and
+under --json it is a refusal record on stdout, so a caller tells an undeclared
+tool from a bad request without reading prose.
+
+### Added
+
+- Give every refusal of a served tools path request a code
+
 ## 0.17.0 (2026-12-05)
 
 Repository offers, built-in tools, helpers
@@ -35,11 +47,6 @@ at or before it.
 ## 0.16.3 (2026-12-03)
 
 Fixers see the tree; the commit window's base
-
-each fixer of a fix is planned over the tree the fixers before it left, and the
-commits task starts at the default branch, never at the floor or history.
-
-### Fixed
 
 - Plan each fixer of a fix over the tree the fixers before it left
 - Start the commit window at the default branch, never history
@@ -88,14 +95,9 @@ Sealed releases pinned by their version files
 - Judge sealed releases by the evidence their version files froze
 - Fail at once when a tool's only candidate is a relmap shim
 
-## 0.13.2 (2026-12-01)
-
-Every sealed record's names judged by history
-
-- Judge every name a sealed record uses at the commits it stands on
-
 ## Older releases
 
+- 0.13.2 (2026-12-01): Every sealed record's names judged by history
 - 0.13.1 (2026-12-01): Sealed changes judged by their own commits
 - 0.13.0 (2026-12-01): Counted run locks, cgroup memory, longest first
 - 0.12.0 (2026-11-30): Infrastructure edges, helm status, kubeconform
