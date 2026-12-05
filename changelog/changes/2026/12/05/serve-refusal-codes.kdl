@@ -1,0 +1,17 @@
+change serve-refusal-codes {
+    summary "Give every refusal of a served tools path request a code"
+    category added
+    impact public
+    touches "context" "context.internal" "pkg/rs/diagnostics" "tools/relmap"
+    commit "6072bb9bcfd09d57e7ba075fa2af392450c03fbe"
+    detail """
+        tools path --library and --builtin said a request refused before anything is \
+        served in prose only. Each such refusal now carries a code: RELMAP-REQ040 \
+        (namespace-undeclared), RELMAP-REQ041 (tool-undeclared), RELMAP-REQ042 \
+        (malformed-request) and RELMAP-REQ043 (library-unusable), beside RELMAP-RUN046 \
+        and the store's codes. Under --json it is written as a header and one refusal \
+        record per diagnostic, with code, rule, message, request, tool, library and \
+        exit, and a request not served has its tool record's new code field set to the \
+        RELMAP-TOOL code stderr says it with. Exit codes are unchanged.
+        """
+}
