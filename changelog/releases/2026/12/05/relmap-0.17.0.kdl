@@ -1,0 +1,27 @@
+release relmap version="0.17.0" channel=stable {
+    summary "Repository offers, built-in tools, helpers"
+    paragraph """
+        relmap env describes what a repository offers an agent in one read-only call; \
+        tools path --builtin serves a built-in library tool from any directory, the \
+        host's with --prefer-host; and a secret can come from a credential helper.
+        """
+    includes env-offer tools-builtin-prefer-host tools-record-repository \
+            secret-helper serve-raw-version serve-foreign-versions
+    section added {
+        item "Describe what a repository offers in one read-only relmap env call" \
+                covers=env-offer
+        item "Serve built-in library tools to programs, and the host's on request" \
+                covers=tools-builtin-prefer-host
+        item "Name the repository beside the root in tool records" \
+                covers=tools-record-repository
+        item "Take a secret from a credential helper with from helper" \
+                covers=secret-helper
+    }
+    section fixed {
+        item "Fetch a served tool by the version its upstream publishes" \
+                covers=serve-raw-version
+        item "Stop a served request failing on another tool's stored version" \
+                covers=serve-foreign-versions
+    }
+    sealed at="e9ff95335449ebff991e9a405d68d0673cb23763"
+}
