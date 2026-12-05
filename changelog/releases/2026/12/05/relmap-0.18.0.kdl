@@ -1,0 +1,14 @@
+release relmap version="0.18.0" channel=stable {
+    summary "Codes for served-request refusals"
+    paragraph """
+        every refusal of tools path --library and --builtin carries a RELMAP code, and \
+        under --json it is a refusal record on stdout, so a caller tells an undeclared \
+        tool from a bad request without reading prose.
+        """
+    includes serve-refusal-codes
+    section added {
+        item "Give every refusal of a served tools path request a code" \
+                covers=serve-refusal-codes
+    }
+    sealed at="01b70af3ca9728eef1c459d76934837447b0d3ed"
+}
