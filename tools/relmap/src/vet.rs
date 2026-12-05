@@ -255,21 +255,47 @@ pub(crate) const CARRIED_SOURCE: &str = "carried";
 /// `root` (the directory the request was made in; nothing under it is
 /// read). Every finding is written; `Err` when it does not read.
 pub(crate) fn carried_library(root: &Path, text: &str) -> Result<Declarations, Exit> {
+    library_alone(
+        root,
+        &format!("${CARRIED_SOURCE}/library.kdl"),
+        Some(kdlith_engine::SourceTree::embedded([("library.kdl", text)])),
+    )
+}
+
+/// The run declarations of relmap's built-in library of the namespace
+/// `namespace` (`$relmap/profiles/NAMESPACE/tools.kdl`), read on its
+/// own as a carried library is, over `root`. `Err` when relmap has no
+/// such library, or it does not read alone.
+pub(crate) fn builtin_library(root: &Path, namespace: &str) -> Result<Declarations, Exit> {
+    library::file(&format!("profiles/{namespace}/tools.kdl")).ok_or(Exit::Usage)?;
+    library_alone(
+        root,
+        &format!("${}/profiles/{namespace}/tools.kdl", library::SOURCE),
+        None,
+    )
+}
+
+/// A map held in memory that imports `import` alone, read over `root`
+/// with the embedded library and, where given, the carried source.
+fn library_alone(
+    root: &Path,
+    import: &str,
+    carried: Option<kdlith_engine::SourceTree>,
+) -> Result<Declarations, Exit> {
     let set = DocumentSet::draft(
         root.to_path_buf(),
         Source::new(
             "map/carried.kdl",
-            format!("repo carried {{\n    import \"${CARRIED_SOURCE}/library.kdl\"\n}}\n"),
+            format!("repo carried {{\n    import \"{import}\"\n}}\n"),
         ),
     );
     let definition = set.report_loaded(map_schema())?;
-    let options = ReadOptions::new()
+    let mut options = ReadOptions::new()
         .with_root(root)
-        .with_source(library::SOURCE, library::tree())
-        .with_source(
-            CARRIED_SOURCE,
-            kdlith_engine::SourceTree::embedded([("library.kdl", text)]),
-        );
+        .with_source(library::SOURCE, library::tree());
+    if let Some(carried) = carried {
+        options = options.with_source(CARRIED_SOURCE, carried);
+    }
     let draft = set.draft.clone().expect("a draft set holds its document");
     let map = set.report(read_with(
         &definition,

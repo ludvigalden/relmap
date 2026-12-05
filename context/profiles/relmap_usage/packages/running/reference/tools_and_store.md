@@ -171,8 +171,8 @@ every other record, and a reader that predates them ignores them:
 | ---------- | -------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
 | `request`  | string         | the request as written, `NS.TOOL@RANGE`                                                                                               |
 | `range`    | string or null | the effective range: what the carried library accepts and what the request asks, as one range                                         |
-| `chosen`   | string or null | `locked`, `installed` or `listed`: which step of the rule served it                                                                   |
-| `library`  | object         | `{"name","digest"}`: the carried library's profile name and the SHA-256 of its bytes                                                  |
+| `chosen`   | string or null | `locked`, `installed` or `listed`: which step of the rule served it; `host` for an executable `--prefer-host` took                    |
+| `library`  | object         | `{"name","digest","builtin"}`: the library's profile name, the SHA-256 of its bytes, and whether it is relmap's own (`--builtin`)     |
 | `prefix`   | string or null | the entry's directory                                                                                                                 |
 | `fetches`  | array          | `{"url","sha256","bytes","origin"}` per download the entry was built from; `origin` is `pinned`, `upstream` or `signed`, never `tofu` |
 | `verified` | object or null | `{"paths","files","bytes","seconds"}`: the paths rehashed, the files compared, the bytes hashed and the time the check took           |
@@ -350,6 +350,41 @@ used, as a run does.
 A program that relmap runs as a task asks the same relmap by
 `env RELMAP_BIN "{relmap}"`, and is given the run's store with it
 (`A task's environment`, below).
+
+### `tools path --builtin NS.TOOL[@RANGE][:EXE]...`
+
+`--builtin` serves a tool of relmap's own built-in libraries (the
+`$relmap/profiles/NS/tools.kdl` a map imports) by the same rules, for a
+program that needs a common tool (`utilities.jq`, `core.actionlint`)
+and carries no library of its own. It takes the other flags of
+`--library` and goes with it: a request whose namespace no `--library`
+declares is served from the built-in library of that namespace.
+
+    relmap tools path --builtin utilities.jq@^1.7 core.actionlint --json
+
+Only what a carried library may do is served. Of a tool's recipes,
+the ones that fetch and unpack, with a digest on every download, are
+kept; a recipe that runs commands, builds from inputs or takes the
+tool from elsewhere is left out. A tool with no such recipe for the
+platform is refused: `RELMAP-TOOL001` for one relmap only finds on the
+host (`core.grep`), `RELMAP-TOOL021` for one whose downloads carry no
+digest (`node.pnpm`), `RELMAP-TOOL016` for one whose licence must be
+accepted. An unknown namespace or tool exits 2. The map does not narrow
+a built-in tool. Inside a root whose map declares the same tool, the
+choice is not recorded in the local lock, whose entry for that name is
+the map's own; a note says so.
+
+### `--prefer-host`
+
+With `--library` or `--builtin`, `--prefer-host` takes the executable
+on `PATH` when the tool's version probe reports a version in the
+effective range: its record has `chosen` `host`, `provenance`
+`host:PATH`, `verified` null, no `prefix`, `hold` or `fetches`, and
+nothing is recorded in the lock. Nothing of a host executable is
+checked against a digest, so it is a choice a caller makes knowingly. A
+tool with no probe, or a host version out of range, is served from the
+store as without the flag, with a `not host: …` note; where the store
+cannot serve it either, the refusal names both.
 
 ### `tools exec [--plain] EXE [--] ARGS...`
 

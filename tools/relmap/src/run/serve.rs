@@ -1,7 +1,9 @@
-//! `relmap tools path --library FILE|- NS.TOOL@RANGE`: the tools a
-//! carried library declares, served from any directory; no path is
-//! printed unless every request was served.
+//! `relmap tools path --library FILE|- NS.TOOL@RANGE` (or `--builtin`,
+//! relmap's own libraries read as carried ones): tools served from any
+//! directory, or the host's with `--prefer-host`. No path is printed
+//! unless every request was served.
 
+use std::collections::BTreeMap;
 use std::io::Read as _;
 use std::path::{Path, PathBuf};
 
@@ -10,7 +12,7 @@ use map_kdl::types as read;
 use run_model::Declarations;
 use serde_json::{Value, json};
 use sha2::{Digest as _, Sha256};
-use tool_store::{Library, Served, Store, Unresolved};
+use tool_store::{Failure, Library, Served, Store, Unresolved};
 
 use super::exec::ToolsPathArgs;
 use super::store::unresolved;
@@ -25,6 +27,9 @@ pub(super) struct Carried {
     pub(super) library: Library,
     pub(super) declared: Declarations,
     shown: String,
+    /// One of relmap's built-in libraries, served through its recipes
+    /// alone.
+    builtin: bool,
 }
 
 /// One request: the tool, the range asked for and the executable named.
@@ -92,7 +97,8 @@ pub(super) fn path(args: ToolsPathArgs) -> Exit {
         }
         libraries.push(carried);
     }
-    // The requests, each of a tool a library passed declares.
+    // The requests, each of a tool a library passed declares, or with
+    // --builtin one of relmap's own libraries.
     let mut requests: Vec<Request> = Vec::new();
     for written in &args.names {
         let request = match parse_request(written) {
@@ -100,6 +106,16 @@ pub(super) fn path(args: ToolsPathArgs) -> Exit {
             Err(why) => return malformed(&format!("{written}: {why}")),
         };
         let namespace = request.tool.split('.').next().unwrap_or_default();
+        if args.builtin
+            && !libraries
+                .iter()
+                .any(|known| known.library.name == namespace)
+        {
+            match builtin(&here, namespace) {
+                Ok(carried) => libraries.push(carried),
+                Err(exit) => return exit,
+            }
+        }
         let Some(carried) = libraries
             .iter()
             .find(|known| known.library.name == namespace)
@@ -110,14 +126,24 @@ pub(super) fn path(args: ToolsPathArgs) -> Exit {
         };
         if carried.declared.declared_tool(&request.tool).is_none() {
             return malformed(&format!(
-                "{written}: the carried library {} declares no tool {}",
-                carried.library.name, request.tool
+                "{written}: the {} library {} declares no tool {}",
+                if carried.builtin {
+                    "built-in"
+                } else {
+                    "carried"
+                },
+                carried.library.name,
+                request.tool
             ));
         }
         requests.push(request);
     }
     if requests.is_empty() {
-        return malformed("name a request NS.TOOL[@RANGE] of a carried library passed");
+        return malformed(if args.builtin {
+            "name a request NS.TOOL[@RANGE] of a built-in library"
+        } else {
+            "name a request NS.TOOL[@RANGE] of a carried library passed"
+        });
     }
     // The root: the lock's place, and nothing else of it is read.
     let root: Option<PathBuf> = if args.no_root {
@@ -156,15 +182,30 @@ pub(super) fn path(args: ToolsPathArgs) -> Exit {
     // tool narrows what the library accepts.
     let map = root.as_deref().and_then(crate::vet::declarations);
     let mut tools = Vec::new();
+    // A built-in tool no recipe of its library may serve: why, by name.
+    let mut unservable: BTreeMap<String, Unresolved> = BTreeMap::new();
     for carried in &libraries {
-        let narrows = map.as_ref().is_some_and(|map| {
-            map.carried_profiles()
-                .contains_key(carried.library.name.as_str())
-        });
+        let narrows = !carried.builtin
+            && map.as_ref().is_some_and(|map| {
+                map.carried_profiles()
+                    .contains_key(carried.library.name.as_str())
+            });
+        let requested = |name: &str| requests.iter().any(|request| request.tool == name);
         tools.extend(
             super::tools::decls(&carried.declared, &repo, None)
                 .into_iter()
                 .filter(|tool| tool.name.split('.').next() == Some(carried.library.name.as_str()))
+                .filter(|tool| !carried.builtin || requested(&tool.name))
+                .map(|tool| {
+                    if !carried.builtin {
+                        return tool;
+                    }
+                    let (tool, refused) = recipes_only(tool);
+                    if let Some(refused) = refused {
+                        unservable.insert(refused.tool.clone(), refused);
+                    }
+                    tool
+                })
                 .map(|mut tool| {
                     tool.narrow = map
                         .as_ref()
@@ -195,18 +236,66 @@ pub(super) fn path(args: ToolsPathArgs) -> Exit {
     let mut outcomes: Vec<Result<Served, Unresolved>> = Vec::new();
     for request in &requests {
         let namespace = request.tool.split('.').next().unwrap_or_default();
-        let library = &libraries
+        let carried = libraries
             .iter()
             .find(|known| known.library.name == namespace)
-            .expect("each request's library was found above")
-            .library;
-        let outcome = store
-            .serve(
+            .expect("each request's library was found above");
+        let library = &carried.library;
+        // A built-in tool the map declares keeps the lock entry the map's
+        // resolution writes: a request for it is served unrecorded.
+        let record = root.is_some()
+            && !(carried.builtin
+                && map
+                    .as_ref()
+                    .is_some_and(|map| map.declared_tool(&request.tool).is_some()));
+        // The host's executable first, where asked for and in range; why
+        // it was not taken is a note of what the store serves instead.
+        let mut not_host = None;
+        if args.prefer_host {
+            match store.serve_host(
                 &request.tool,
                 request.range.as_deref(),
                 library,
-                root.is_some(),
-            )
+                request.exe.as_deref(),
+            ) {
+                Ok(Ok(served)) => {
+                    outcomes.push(Ok(served));
+                    continue;
+                }
+                Ok(Err(why)) => not_host = Some(format!("not host: {why}")),
+                Err(refused) => {
+                    outcomes.push(Err(refused));
+                    continue;
+                }
+            }
+        }
+        let outcome = match unservable.get(&request.tool) {
+            Some(refused) => Err(refused.clone()),
+            None => store.serve(&request.tool, request.range.as_deref(), library, record),
+        };
+        let outcome = outcome
+            .map(|mut served| {
+                if let Some(note) = &not_host {
+                    std::sync::Arc::make_mut(&mut served.resolved)
+                        .notes
+                        .push(note.clone());
+                }
+                if root.is_some() && !record {
+                    std::sync::Arc::make_mut(&mut served.resolved)
+                        .notes
+                        .push(format!(
+                            "not recorded: the map declares {}, whose lock entry is its own",
+                            request.tool
+                        ));
+                }
+                served
+            })
+            .map_err(|mut refused| {
+                if let Some(note) = &not_host {
+                    refused.cause = format!("{}; {note}", refused.cause);
+                }
+                refused
+            })
             .and_then(|served| match &request.exe {
                 Some(exe) if !served.resolved.bins.iter().any(|(name, _)| name == exe) => {
                     Err(Unresolved {
@@ -237,15 +326,12 @@ pub(super) fn path(args: ToolsPathArgs) -> Exit {
             })
         );
         for (request, outcome) in requests.iter().zip(&outcomes) {
-            let library = libraries
-                .iter()
-                .find(|known| {
-                    request
-                        .tool
-                        .starts_with(&format!("{}.", known.library.name))
-                })
-                .map(|known| &known.library);
-            outln!("{}", record(request, library, outcome, all));
+            let carried = libraries.iter().find(|known| {
+                request
+                    .tool
+                    .starts_with(&format!("{}.", known.library.name))
+            });
+            outln!("{}", record(request, carried, outcome, all));
         }
     }
     for (request, outcome) in requests.iter().zip(&outcomes) {
@@ -376,7 +462,121 @@ pub(super) fn carried(here: &Path, text: &str, shown: &str) -> Result<Carried, E
         },
         declared,
         shown: shown.to_owned(),
+        builtin: false,
     })
+}
+
+/// The built-in library of `namespace`, read alone as a carried library
+/// is: its name, the digest of its document's bytes and what it
+/// declares. A namespace relmap has no library of is malformed.
+fn builtin(here: &Path, namespace: &str) -> Result<Carried, Exit> {
+    let path = format!("profiles/{namespace}/tools.kdl");
+    let Some(text) = crate::library::file(&path) else {
+        return Err(malformed(&format!(
+            "--builtin: relmap has no built-in library of the namespace {namespace}"
+        )));
+    };
+    let declared = crate::vet::builtin_library(here, namespace).map_err(|_| {
+        eprintln!("relmap: --builtin: the built-in library {namespace} does not read alone");
+        Exit::Usage
+    })?;
+    Ok(Carried {
+        library: Library {
+            name: namespace.to_owned(),
+            digest: format!("sha256:{}", hex(&Sha256::digest(text.as_bytes()))),
+        },
+        declared,
+        shown: format!("$relmap/{path}"),
+        builtin: true,
+    })
+}
+
+/// A built-in tool as a carried library may declare it: only recipes
+/// that fetch and unpack with a trusted digest, and no hints, caches or
+/// needs. With no such recipe, why the request is refused.
+fn recipes_only(mut tool: tool_store::ToolDecl) -> (tool_store::ToolDecl, Option<Unresolved>) {
+    use tool_store::{Provide, Step};
+    let mut dropped: Vec<&'static str> = Vec::new();
+    let mut untrusted = false;
+    tool.provides.retain(|provide| {
+        let Provide::Recipe(recipe) = provide else {
+            dropped.push(match provide {
+                Provide::Host { .. } => "the host",
+                Provide::Env { .. } => "a variable",
+                _ => "a build of the checkout",
+            });
+            return false;
+        };
+        if recipe.steps.iter().any(|step| matches!(step, Step::Run(_))) {
+            dropped.push("a recipe that runs an installer");
+            return false;
+        }
+        if !recipe.inputs.is_empty()
+            || recipe.inputs_check.is_some()
+            || recipe.units
+            || !recipe.requires.is_empty()
+            || recipe.refused.is_some()
+            || recipe.bins.iter().any(|bin| bin.via.is_some())
+        {
+            dropped.push("a recipe that depends on a repository or another tool");
+            return false;
+        }
+        let trusted = recipe.steps.iter().all(|step| match step {
+            Step::Fetch(fetch) => {
+                !fetch.sha256.is_empty()
+                    || fetch.sha256_from.is_some()
+                    || fetch.sha512_from.is_some()
+                    || fetch.signature.is_some()
+            }
+            _ => true,
+        });
+        if !trusted {
+            untrusted = true;
+            dropped.push("a recipe with a download no digest vouches for");
+        }
+        trusted
+    });
+    let licence = tool
+        .licence
+        .as_ref()
+        .is_some_and(|licence| licence.required);
+    let refusal = if licence {
+        Some((
+            Failure::LicenceRefused,
+            "it needs its licence accepted, which only a repository does".to_owned(),
+        ))
+    } else if tool.provides.is_empty() {
+        let mut causes = dropped.clone();
+        causes.dedup();
+        let kind = if untrusted {
+            Failure::DigestUntrusted
+        } else {
+            Failure::Missing
+        };
+        let cause = if causes.is_empty() {
+            "its library gives no way to have it".to_owned()
+        } else {
+            format!(
+                "no recipe of relmap's built-in library serves it: it is had from {}",
+                causes.join(", ")
+            )
+        };
+        Some((kind, cause))
+    } else {
+        None
+    };
+    tool.hints.clear();
+    tool.caches.clear();
+    tool.needs.clear();
+    let refused = refusal.map(|(kind, cause)| Unresolved {
+        tool: tool.name.clone(),
+        kind,
+        cause,
+        detail: String::new(),
+        installable: false,
+        hints: Vec::new(),
+    });
+    (tool, refused)
 }
 
 fn hex(bytes: &[u8]) -> String {
@@ -505,11 +705,17 @@ fn from_name(provider: &read::Provider) -> String {
 /// not served, a served one's record says so and holds no path.
 fn record(
     request: &Request,
-    library: Option<&Library>,
+    carried: Option<&Carried>,
     outcome: &Result<Served, Unresolved>,
     all: bool,
 ) -> Value {
-    let library = library.map(|library| json!({"name": library.name, "digest": library.digest}));
+    let library = carried.map(|carried| {
+        json!({
+            "name": carried.library.name,
+            "digest": carried.library.digest,
+            "builtin": carried.builtin,
+        })
+    });
     match outcome {
         Ok(served) => {
             let resolved = &served.resolved;
@@ -569,7 +775,7 @@ fn record(
                     "rehashed": verified.rehashed,
                     "seconds": verified.seconds,
                 })),
-                "hold": if all { Some(served.hold.clone()) } else { None },
+                "hold": if all { served.hold.clone() } else { None },
                 "installed": resolved.installed,
                 "size": resolved.size,
                 "seconds": resolved.seconds,

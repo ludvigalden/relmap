@@ -31,6 +31,9 @@ pub enum Chosen {
     Installed,
     /// The newest version the tool lists, installed now.
     Listed,
+    /// The executable on PATH, its probed version in range: asked for
+    /// with `prefer_host`, and never checked against a digest.
+    Host,
 }
 
 impl Chosen {
@@ -40,6 +43,7 @@ impl Chosen {
             Self::Locked => "locked",
             Self::Installed => "installed",
             Self::Listed => "listed",
+            Self::Host => "host",
         }
     }
 }
@@ -56,8 +60,9 @@ pub struct Served {
     pub chosen: Chosen,
     /// What the check at this serve did.
     pub verified: Option<Verified>,
-    /// The file a consumer holds a shared lock on while it uses a path.
-    pub hold: PathBuf,
+    /// The file a consumer holds a shared lock on while it uses a path;
+    /// none for the host's executable, which the store does not keep.
+    pub hold: Option<PathBuf>,
     /// Each executable's SHA-256, by name.
     pub sha256: Vec<(String, String)>,
 }
@@ -93,43 +98,14 @@ impl Store {
                 format!("the carried library {} declares no such tool", library.name),
             ));
         };
-        let accept = decl.accept.clone().unwrap_or_else(|| "*".to_owned());
-        let request = range.unwrap_or("*");
-        let parse = |text: &str, what: &str| {
-            Range::parse(text).map_err(|why| fail(Failure::Declaration, format!("{what}: {why}")))
-        };
-        let mut ranges = vec![parse(&accept, "accept")?, parse(request, "the request")?];
-        // A map that reaches the carried library narrows what it accepts
-        // by its pin.
-        let narrow = decl.narrow.as_ref();
-        if let Some((pin, _)) = narrow {
-            ranges.push(parse(pin, "the map's pin")?);
-        }
-        // An empty intersection is refused before anything is listed or
-        // fetched.
-        if !Range::overlap(&ranges.iter().collect::<Vec<_>>()) {
-            let cause = match narrow {
-                None => format!(
-                    "no version is in both accept \"{accept}\" (carried library {}) and the request {request}",
-                    library.name
-                ),
-                Some((pin, site)) => format!(
-                    "no version is in accept \"{accept}\" (carried library {}), the request {request} and the pin \"{pin}\" ({site})",
-                    library.name
-                ),
-            };
-            return Err(fail(Failure::NoVersion, cause));
-        }
-        let mut written = vec![accept.as_str(), request];
-        written.extend(narrow.map(|(pin, _)| pin.as_str()));
-        let effective = versions::conjoin(&written);
-        // How a note or a refusal names the map's narrowing.
-        let narrowed = narrow.map_or_else(String::new, |(pin, site)| {
-            format!(" and the pin \"{pin}\" ({site})")
-        });
-        // What the lock and the record say was pinned: the map's pin of a
-        // carried tool, else the request.
-        let pinned = narrow.map_or(request, |(pin, _)| pin.as_str());
+        let Effective {
+            ranges,
+            accept,
+            request,
+            effective,
+            narrowed,
+            pinned,
+        } = self.effective(decl, tool, range, library)?;
         let allows = |version: &str| {
             let pre = versions::is_pre(version);
             ranges.iter().all(|range| range.allows(version, pre))
@@ -255,6 +231,7 @@ impl Store {
         };
         let mut pin = Pin::new(version.clone(), "request");
         pin.raw.clone_from(&raw);
+        let pinned = pinned.as_str();
         let draft = self
             .recipe(decl, recipe, Some(&pin), &self.opts.options)
             .map_err(from)?;
@@ -355,9 +332,166 @@ impl Store {
             range: effective,
             chosen,
             verified,
-            hold,
+            hold: Some(hold),
             sha256,
         })
+    }
+
+    /// What a request for `decl` may be served at: the carried library's
+    /// `accept`, the request's range and the map's narrowing pin, each
+    /// read, and refused before anything is listed or fetched when no
+    /// version can be in all of them.
+    fn effective(
+        &self,
+        decl: &ToolDecl,
+        tool: &str,
+        range: Option<&str>,
+        library: &Library,
+    ) -> Result<Effective, Unresolved> {
+        let fail = |kind: Failure, cause: String| Unresolved {
+            tool: tool.to_owned(),
+            kind,
+            cause,
+            detail: String::new(),
+            installable: false,
+            hints: Vec::new(),
+        };
+        let accept = decl.accept.clone().unwrap_or_else(|| "*".to_owned());
+        let request = range.unwrap_or("*");
+        let parse = |text: &str, what: &str| {
+            Range::parse(text).map_err(|why| fail(Failure::Declaration, format!("{what}: {why}")))
+        };
+        let mut ranges = vec![parse(&accept, "accept")?, parse(request, "the request")?];
+        // A map that reaches the carried library narrows what it accepts
+        // by its pin.
+        let narrow = decl.narrow.as_ref();
+        if let Some((pin, _)) = narrow {
+            ranges.push(parse(pin, "the map's pin")?);
+        }
+        // An empty intersection is refused before anything is listed or
+        // fetched.
+        if !Range::overlap(&ranges.iter().collect::<Vec<_>>()) {
+            let cause = match narrow {
+                None => format!(
+                    "no version is in both accept \"{accept}\" (carried library {}) and the request {request}",
+                    library.name
+                ),
+                Some((pin, site)) => format!(
+                    "no version is in accept \"{accept}\" (carried library {}), the request {request} and the pin \"{pin}\" ({site})",
+                    library.name
+                ),
+            };
+            return Err(fail(Failure::NoVersion, cause));
+        }
+        let mut written = vec![accept.as_str(), request];
+        written.extend(narrow.map(|(pin, _)| pin.as_str()));
+        let effective = versions::conjoin(&written);
+        // How a note or a refusal names the map's narrowing.
+        let narrowed = narrow.map_or_else(String::new, |(pin, site)| {
+            format!(" and the pin \"{pin}\" ({site})")
+        });
+        // What the lock and the record say was pinned: the map's pin of a
+        // carried tool, else the request.
+        let pinned = narrow.map_or(request, |(pin, _)| pin.as_str()).to_owned();
+        Ok(Effective {
+            ranges,
+            request: request.to_owned(),
+            accept,
+            effective,
+            narrowed,
+            pinned,
+        })
+    }
+
+    /// Serves `tool` from the executable on PATH, when the tool's version
+    /// probe finds it in the effective range (`prefer_host`). `Ok(None)`
+    /// with why not, when the host has none to take: the request is then
+    /// served from the store as ever. The executable is the one the probe
+    /// runs, and `exe` too when the request names another; nothing is
+    /// recorded, held or hashed, since the store does not keep it.
+    pub fn serve_host(
+        &self,
+        tool: &str,
+        range: Option<&str>,
+        library: &Library,
+        exe: Option<&str>,
+    ) -> Result<Result<Served, String>, Unresolved> {
+        let started = Instant::now();
+        let Some(decl) = self.tools.get(tool) else {
+            return Err(Unresolved {
+                tool: tool.to_owned(),
+                kind: Failure::Declaration,
+                cause: format!("the carried library {} declares no such tool", library.name),
+                detail: String::new(),
+                installable: false,
+                hints: Vec::new(),
+            });
+        };
+        let Effective {
+            ranges,
+            accept,
+            request,
+            effective,
+            narrowed,
+            pinned,
+        } = self.effective(decl, tool, range, library)?;
+        if decl.version.is_none() {
+            return Ok(Err(
+                "the library declares no version probe, so a host executable cannot be held to the range"
+                    .to_owned(),
+            ));
+        }
+        let mut names = vec![Self::exe_name(decl)];
+        if let Some(exe) = exe
+            && !names.iter().any(|name| name == exe)
+        {
+            names.push(exe.to_owned());
+        }
+        let draft = match self.host(decl, &names, None) {
+            Ok(draft) => draft,
+            Err(error) => return Ok(Err(error.cause)),
+        };
+        let Some(version) = draft.version.clone() else {
+            return Ok(Err("its version probe found no version".to_owned()));
+        };
+        let pre = versions::is_pre(&version);
+        if !ranges.iter().all(|range| range.allows(&version, pre)) {
+            return Ok(Err(format!(
+                "it is {version}, not in the effective range {effective}"
+            )));
+        }
+        let mut notes = draft.notes.clone();
+        notes.insert(
+            0,
+            format!(
+                "request {request} within accept {accept}{narrowed} served {version} from the host (host)"
+            ),
+        );
+        let resolved = Resolved {
+            tool: tool.to_owned(),
+            version: Some(version),
+            pin: Some(pinned),
+            provenance: draft.provenance,
+            bins: draft.bins,
+            facts: draft.facts,
+            prefix: None,
+            env: Vec::new(),
+            recipe: None,
+            installed: false,
+            fetches: Vec::new(),
+            notes,
+            size: None,
+            seconds: started.elapsed().as_secs_f64(),
+            inputs: None,
+        };
+        Ok(Ok(Served {
+            resolved: Arc::new(resolved),
+            range: effective,
+            chosen: Chosen::Host,
+            verified: None,
+            hold: None,
+            sha256: Vec::new(),
+        }))
     }
 
     /// The recipe of a tool that holds for `version` on this platform.
@@ -424,6 +558,20 @@ impl Store {
         let (key, complete) = self.served_key_of(decl, recipe, &pin)?;
         Ok(Some(ServedEntry { key, complete }))
     }
+}
+
+/// The ranges a request is held to, and how notes and the lock name
+/// them.
+struct Effective {
+    ranges: Vec<Range>,
+    accept: String,
+    request: String,
+    /// The ranges as one.
+    effective: String,
+    /// ` and the pin "P" (SITE)` where a map narrows the library.
+    narrowed: String,
+    /// What the lock and the record say was pinned.
+    pinned: String,
 }
 
 /// A served entry as a declaration would have it.
