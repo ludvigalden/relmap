@@ -110,6 +110,9 @@ pub enum From {
     },
     /// A dotenv file, as written.
     Dotenv(String),
+    /// A credential helper: a program and its arguments, run as
+    /// written; its trimmed standard output is the value.
+    Helper(Vec<String>),
 }
 
 impl From {
@@ -120,6 +123,10 @@ impl From {
             From::Env => "env".to_owned(),
             From::Source { source, .. } => source.clone(),
             From::Dotenv(path) => format!("dotenv {path}"),
+            From::Helper(argv) => format!(
+                "helper {}",
+                argv.first().map(String::as_str).unwrap_or_default()
+            ),
         }
     }
 }

@@ -240,6 +240,11 @@ fn secrets(declared: &Declarations) -> secret::Secrets {
                     let named = source.source.as_str();
                     if named == "env" {
                         secret::From::Env
+                    } else if named == "helper" {
+                        // vet refuses a helper without a program.
+                        let mut argv: Vec<String> = source.value.iter().cloned().collect();
+                        argv.extend(source.helper_args.iter().cloned());
+                        secret::From::Helper(argv)
                     } else {
                         let reference = source_ref(own, named);
                         let mut args: Vec<(String, String)> = source

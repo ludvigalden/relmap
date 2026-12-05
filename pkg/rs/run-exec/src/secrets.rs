@@ -257,6 +257,7 @@ impl<'a> Vault<'a> {
                     None => Err(format!("holds no {name}")),
                 }
             }
+            From::Helper(argv) => self.helper(argv, name),
             From::Source { source, args } => {
                 let Some(declared) = self.decls.secrets.sources.get(source) else {
                     return Err("no such source".to_owned());
@@ -315,6 +316,68 @@ impl<'a> Vault<'a> {
                 Ok(found.value.clone())
             }
         }
+    }
+
+    /// `from helper PROGRAM ARG…`: the program's standard output,
+    /// trimmed, is the value; a failure or no output leaves the name
+    /// to the next source. The helper runs as a source with no tool
+    /// does, once per command line.
+    fn helper(&self, argv: &[String], name: &str) -> Result<String, String> {
+        let source = SecretSource {
+            name: "helper".to_owned(),
+            tool: None,
+            about: String::new(),
+            argv: argv.to_vec(),
+            format: secret::SourceFormat::Value,
+            value: None,
+            handle: None,
+            expires: None,
+            release: None,
+            vars: Vec::new(),
+            env: Vec::new(),
+            network: false,
+            timeout_secs: None,
+        };
+        let args: Vec<(String, String)> = argv
+            .iter()
+            .enumerate()
+            .map(|(at, arg)| (at.to_string(), arg.clone()))
+            .collect();
+        // Its output depends on the name only where it is written.
+        let for_name = argv
+            .iter()
+            .any(|arg| arg.contains("{name}"))
+            .then(|| name.to_owned());
+        let key: RunKey = ("helper".to_owned(), args, for_name);
+        let ran = {
+            let runs = self.runs.lock().unwrap_or_else(PoisonError::into_inner);
+            runs.get(&key).cloned()
+        };
+        let ran = match ran {
+            Some(ran) => ran,
+            None => {
+                let ran = self.run_source(&source, &[], name);
+                self.runs
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .insert(key, ran.clone());
+                ran
+            }
+        };
+        let yields = match ran {
+            Ran::Yielded(yields) => yields,
+            Ran::Failed(why) => return Err(why),
+        };
+        let value = yields
+            .values()
+            .next()
+            .map(|found| found.value.trim().to_owned())
+            .unwrap_or_default();
+        if value.is_empty() {
+            return Err("it printed nothing".to_owned());
+        }
+        self.learn(&value);
+        Ok(value)
     }
 
     /// The values a source's command line expands.
