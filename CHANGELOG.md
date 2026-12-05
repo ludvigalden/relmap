@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.17.0 (2026-12-05)
+
+Repository offers, built-in tools, helpers
+
+relmap env describes what a repository offers an agent in one read-only call;
+tools path --builtin serves a built-in library tool from any directory, the
+host's with --prefer-host; and a secret can come from a credential helper.
+
+### Added
+
+- Describe what a repository offers in one read-only relmap env call
+- Serve built-in library tools to programs, and the host's on request
+- Name the repository beside the root in tool records
+- Take a secret from a credential helper with from helper
+
+### Fixed
+
+- Fetch a served tool by the version its upstream publishes
+- Stop a served request failing on another tool's stored version
+
 ## 0.16.4 (2026-12-05)
 
 The commit floor bounds an explicit base
@@ -27,11 +47,6 @@ commits task starts at the default branch, never at the floor or history.
 ## 0.16.2 (2026-12-03)
 
 A fix re-checks the tree its fixers left
-
-the check after a fix runs over the tree as the fixers left it: a file a fixer
-removed is no longer handed to a check, and a file it created is checked.
-
-### Fixed
 
 - Re-check a fix over the tree as its fixers left it
 
@@ -79,14 +94,9 @@ Every sealed record's names judged by history
 
 - Judge every name a sealed record uses at the commits it stands on
 
-## 0.13.1 (2026-12-01)
-
-Sealed changes judged by their own commits
-
-- Judge what a sealed change names by its own commits once gone
-
 ## Older releases
 
+- 0.13.1 (2026-12-01): Sealed changes judged by their own commits
 - 0.13.0 (2026-12-01): Counted run locks, cgroup memory, longest first
 - 0.12.0 (2026-11-30): Infrastructure edges, helm status, kubeconform
 - 0.11.0 (2026-11-30): git lfs pre-push, op's cache kept between reads
