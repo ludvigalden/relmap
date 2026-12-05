@@ -274,7 +274,7 @@ impl InUse {
     /// The tools in use, with the tools of the carried libraries the
     /// map reaches: the program that carries them uses them, outside the
     /// map's runs.
-    fn carrying(mut self, carrying: &super::tools::Carrying) -> Self {
+    pub(super) fn carrying(mut self, carrying: &super::tools::Carrying) -> Self {
         self.outside.extend(carrying.names.iter().cloned());
         self.outside.sort();
         self.outside.dedup();

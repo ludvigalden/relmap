@@ -77,6 +77,27 @@ pub(crate) fn env(args: EnvArgs) -> Exit {
             Err(exit) => return exit,
         }
     };
+    // A root named that is no directory holding map/ is a usage error;
+    // only a map that does not read is a root's own record.
+    let mut missing = false;
+    for root in &roots {
+        if !root.is_dir() {
+            eprintln!(
+                "relmap: cannot open root {}: no such directory",
+                root.display()
+            );
+            missing = true;
+        } else if !root.join("map").is_dir() {
+            eprintln!(
+                "relmap: {} holds no map/; name a repository root",
+                root.display()
+            );
+            missing = true;
+        }
+    }
+    if missing {
+        return Exit::Usage;
+    }
     if args.json {
         outln!("{}", header(args.resolve));
     }
@@ -365,11 +386,20 @@ fn tools(world: &World, resolve: bool, repository: Option<&Path>) -> Value {
             ..Options::default()
         }
     };
-    let store = match world.store(&options) {
-        Ok(store) => store,
-        Err(_) => return Value::Null,
+    // Resolving runs what tools doctor runs, the programs that carry a
+    // library included; a read alone runs none, so their tools are left
+    // out of it.
+    let (store, in_use) = if resolve {
+        match world.store_carrying(&options) {
+            Ok((store, carrying)) => (store, InUse::of(world).carrying(&carrying)),
+            Err(_) => return Value::Null,
+        }
+    } else {
+        match world.store(&options) {
+            Ok(store) => (store, InUse::of(world)),
+            Err(_) => return Value::Null,
+        }
     };
-    let in_use = InUse::of(world);
     let names = in_use.all();
     let mut counts: BTreeMap<&'static str, usize> = BTreeMap::new();
     let mut records = Vec::new();
@@ -438,7 +468,10 @@ fn needed(root: &Path, repository: &Repository) -> Value {
     };
     let mut object = Map::new();
     object.insert("name".into(), json!(repository.name));
-    object.insert("origin".into(), json!(repository.origin));
+    object.insert(
+        "origin".into(),
+        json!(crate::checkout::without_userinfo(&repository.origin)),
+    );
     object.insert("checkout".into(), json!(repository.checkout));
     object.insert("reason".into(), json!(repository.reason));
     object.insert("optional".into(), json!(repository.optional));

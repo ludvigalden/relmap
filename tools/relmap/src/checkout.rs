@@ -10,8 +10,8 @@ pub(crate) struct Checkout {
     /// The git common directory, canonical: the same for a main work
     /// tree and every work tree linked to it.
     pub(crate) repository: PathBuf,
-    /// The URL of the `origin` remote, as the repository's config
-    /// writes it.
+    /// The URL of the `origin` remote, without any user or password
+    /// its authority carries (`without_userinfo`).
     pub(crate) origin: Option<String>,
 }
 
@@ -21,7 +21,8 @@ pub(crate) fn of(dir: &Path) -> Option<Checkout> {
     let repository = tool_store::repository_of(dir)?;
     let origin = std::fs::read_to_string(repository.join("config"))
         .ok()
-        .and_then(|config| remote_url(&config, "origin"));
+        .and_then(|config| remote_url(&config, "origin"))
+        .map(|url| without_userinfo(&url));
     Some(Checkout { repository, origin })
 }
 
@@ -58,4 +59,19 @@ pub(crate) fn remote_url(config: &str, name: &str) -> Option<String> {
         }
     }
     found
+}
+
+/// A remote URL as relmap may print it: the user and password of its
+/// authority (`https://user:TOKEN@host/…`) left out. An scp-like
+/// address (`git@host:path`) has no authority and is kept.
+pub(crate) fn without_userinfo(url: &str) -> String {
+    let Some((scheme, rest)) = url.split_once("://") else {
+        return url.to_owned();
+    };
+    let end = rest.find(['/', '?', '#']).unwrap_or(rest.len());
+    let (authority, path) = rest.split_at(end);
+    match authority.rsplit_once('@') {
+        Some((_, host)) => format!("{scheme}://{host}{path}"),
+        None => url.to_owned(),
+    }
 }

@@ -102,8 +102,10 @@ lock is read, never written. It takes the roots as `--root DIR`
 (repeatable) and `--roots PATTERN` (as under Several roots), or the
 nearest directory at or above the current one that holds `map/`, and
 reads them side by side in one process. `--resolve` also resolves each
-tool in use as `tools doctor` does: it probes versions and installs
-nothing.
+tool in use as `tools doctor` does, the tools of the libraries a
+program carries included: it probes versions and installs nothing.
+Without `--resolve`, no carried program is run, so a carried library's
+tools are not among those in use.
 
 Under `--json` the stream opens with a header,
 
@@ -116,7 +118,7 @@ then one record per root, in root order:
 | `type`         | `"env"`         |                                                                                                                                                                                                                                     |
 | `root`         | string          | the root                                                                                                                                                                                                                            |
 | `repository`   | string or null  | the git common directory of the checkout the root lies in: the same for every work tree of one repository; null outside git                                                                                                         |
-| `origin`       | string or null  | the URL of its `origin` remote, as its git config writes it                                                                                                                                                                         |
+| `origin`       | string or null  | the URL of its `origin` remote, as its git config writes it but with any user name or token taken out of it                                                                                                                         |
 | `relmap`       | string          | the version of relmap that read it                                                                                                                                                                                                  |
 | `state`        | string          | `ok`, or `map-invalid` when the map does not read (its findings go to stderr; every member below is then null or empty, but `lock`)                                                                                                 |
 | `map`          | object or null  | `{"fingerprint","documents","map_local"}`: `blake3:HEX` over the path and bytes of every document under `map/` and of the `map.local/` documents that applied, how many there are, and those local documents                        |
@@ -155,8 +157,10 @@ fields are only added and no field's type or meaning changes. Without
     tools 9 in use: 9 recorded
     repository support-go present
 
-It exits 0, 2 when no root is found, and 3 when a root's map does not
-read (that root's record says `map-invalid`; the others are read all
+The `origin` of each repository the map declares is shown the same way,
+without a user name or token. It exits 0, 2 when no root is found or a
+named root does not exist or holds no `map/`, and 3 when a root's map
+does not read (that root's record says `map-invalid`; the others are read all
 the same).
 
 ## Shapes

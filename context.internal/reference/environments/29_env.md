@@ -22,7 +22,8 @@ script) without declaring a `secret-source` for each.
 
 One read-only call per set of roots, `relmap-env/1`: a header, then one
 record per root with the repository's identity (the git common
-directory and the origin URL, read from git's files), the map's
+directory and the origin URL, read from git's files and printed
+without the user name or token a URL may carry), the map's
 fingerprint and the lock's digest, each verb's plan size, the entry
 actions with their labels, options, network and secret names, the
 labels, the tools in use counted by state with the `relmap-tools/1`
@@ -34,7 +35,9 @@ Decisions:
 - **Nothing runs by default.** No task, no secret source, no version
   probe, no git process and no network; the lock is only read. A tool
   is `recorded` when the lock holds it and `unrecorded` otherwise.
-  `--resolve` resolves as `tools doctor` does, which probes. Measured
+  `--resolve` resolves as `tools doctor` does, which probes, the tools
+  of carried libraries included; without it no carried program runs,
+  so those tools are not counted. Measured
   on this machine: relmap's own repository in 0.37 s, a map of 40
   libraries in 2.2 s (one `check` plan is most of it, as it is for
   `tools list` there), fourteen roots in 6.5 s; `--resolve` over the
@@ -55,7 +58,8 @@ Decisions:
   document changes it, and two concatenations cannot collide.
 - **A root whose map does not read** still gets a record, `state:
 "map-invalid"`, with what is known without the map, and the call
-  exits 3.
+  exits 3. A named root that is missing or holds no `map/` is a
+  malformed request and exits 2: there is nothing to describe.
 
 ## `repository` in the tools records — built
 
