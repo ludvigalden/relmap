@@ -6,7 +6,7 @@ use std::path::PathBuf;
 use std::sync::{Arc, PoisonError};
 use std::time::Instant;
 
-use crate::decl::{Provide, Recipe, ToolDecl};
+use crate::decl::{Provide, Recipe, Step, ToolDecl};
 use crate::pin::Pin;
 use crate::recipe::{Meta, Verified};
 use crate::store::{Fail, Store, safe};
@@ -158,10 +158,21 @@ impl Store {
 
         // 2. Installed: the newest version the store holds complete,
         // confirmed by its key from this declaration; no key, no match.
-        // Another tool's version is keyed from the lists already kept.
+        // Another tool's version is keyed offline, from kept lists and
+        // never through a recipe that resolves.
         if chosen.is_none() && !self.opts.refresh {
             for (version, raw, own) in self.served_versions(tool) {
                 if !allows(&version) {
+                    continue;
+                }
+                if !own
+                    && self.recipe_for(decl, &version).is_some_and(|recipe| {
+                        recipe
+                            .steps
+                            .iter()
+                            .any(|step| matches!(step, Step::Resolve(_)))
+                    })
+                {
                     continue;
                 }
                 let found = if own {
@@ -510,8 +521,8 @@ impl Store {
     }
 
     /// The versions the store holds served entries of on this platform,
-    /// newest first: each with the version as its upstream spells it
-    /// where that differs, and whether a mark of `tool` names it.
+    /// newest first: each with whether a mark of `tool` names it and, if
+    /// so, the version as that mark says the upstream spells it.
     fn served_versions(&self, tool: &str) -> Vec<(String, Option<String>, bool)> {
         let dir = self.root.join("entries").join("served");
         let mut found: Vec<(String, Option<String>, bool)> = Vec::new();
@@ -531,10 +542,9 @@ impl Store {
                 .filter(|mark| mark.path().extension().is_some_and(|ext| ext == "ok"))
                 .filter_map(|mark| Meta::read(&mark.path()))
                 .collect();
+            // Another tool's spelling is no spelling of this one's.
             let own = metas.iter().find(|meta| meta.tool == tool);
-            let raw = own
-                .or_else(|| metas.first())
-                .and_then(|meta| meta.raw.clone());
+            let raw = own.and_then(|meta| meta.raw.clone());
             found.push((version, raw, own.is_some()));
         }
         found.sort_by(|(a, ..), (b, ..)| versions::compare(b, a));
