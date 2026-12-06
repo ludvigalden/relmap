@@ -1,0 +1,17 @@
+change store-entry-never-host {
+    summary "Lock a store entry by its key, never as a host path into the store"
+    category fixed
+    impact public
+    touches "context" "pkg/rs/tool-store"
+    commit "1acebb90e6ad52242e667f6a6a4205593691b2cd"
+    detail """
+        Where a store entry's directory led PATH, as it leads a task's, a tool that \
+        may come from the host resolved to that entry as a host tool, and the local \
+        lock recorded it as host:PATH into the store. A frozen run, such as relmap \
+        plan, resolved the same entry as store:KEY and failed with tool-lock-mismatch, \
+        so every task needing the tool was skipped. The host lookup now passes a store \
+        entry's directory by, so the entry is recorded by its key. A lock an earlier \
+        relmap wrote that way names the same entry: frozen, it holds at the same \
+        version and pin, with a note; unfrozen, it is rewritten as store:KEY.
+        """
+}
