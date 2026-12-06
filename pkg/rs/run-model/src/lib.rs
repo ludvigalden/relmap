@@ -20,6 +20,7 @@ pub mod glob;
 pub mod index;
 pub mod mapped;
 pub mod model;
+pub mod op_item;
 pub mod outcome;
 pub mod owned;
 pub mod parse;

@@ -145,11 +145,21 @@ pub(crate) struct ApplyArgs {
 
 /// Run one deploy verb.
 pub(crate) fn run(session: &Session<'_>, command: Command) -> Exit {
-    match command {
+    let exit = match command {
         Command::Plan(args) => plan(session, &args),
         Command::Probe(args) => probe(session, &args),
         Command::Apply(args) => apply::run(session, &args),
+    };
+    // What the forms' secret sources cost, every form of the command
+    // together: they share what any of them read.
+    let spending = run_exec::spending();
+    if let Some(note) = spending.note {
+        eprintln!("note: {note}");
     }
+    if let Some(warning) = spending.warning {
+        eprintln!("{warning}");
+    }
+    exit
 }
 
 /// One deployment as the map declares it, with its candidates read.
@@ -861,7 +871,15 @@ pub(crate) fn sorted(value: Value) -> Value {
 }
 
 /// Print `document` with its keys sorted.
-pub(crate) fn print(document: Value) -> Result<(), Exit> {
+pub(crate) fn print(mut document: Value) -> Result<(), Exit> {
+    // What the forms' secret sources cost so far, when any ran.
+    if let Some(spent) = run_exec::spending()
+        .json
+        .and_then(|json| serde_json::from_str::<Value>(&json).ok())
+        && let Some(object) = document.as_object_mut()
+    {
+        object.insert("secret_sources".into(), spent);
+    }
     crate::vet::print_document(&sorted(document))
 }
 

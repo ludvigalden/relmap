@@ -1,0 +1,46 @@
+// The deploy actions of the api's two deployment targets, each probe
+// receiving none of its action's secrets (`secrets` with no name). Both drive
+// the fixture's fake cloud: the stack's as OpenTofu would be driven
+// (output -json read through a parser, a saved plan applied), the
+// worker's as a CLI that prints the probe's answer itself.
+repo tern {
+    action api-tofu kind=deploy {
+        about "Plans and applies the api stack of a deployment in the fake cloud"
+        on repo
+        env FAKE_TF_KEY "run/{deploy.env}"
+        exclusive "fake-tf:{deploy.id}"
+        probe "sh" "fixtures/cloud/fake-tf" "output" "-json" {
+            parse tern.tofu-live
+            secrets
+        }
+        plan "sh" "fixtures/cloud/fake-tf" "plan" "-var-file={deploy.vars}" \
+                "-out={deploy.plan}"
+        apply "sh" "fixtures/cloud/fake-tf" "apply" "{deploy.plan}"
+        drift "sh" "fixtures/cloud/fake-tf" "plan" "-detailed-exitcode" \
+                "-var-file={deploy.vars}" {
+            ok 0
+            findings 2
+        }
+        // What the AWS login action leaves in the environment reaches
+        // this action's tasks, and no other's.
+        secret "AWS_*" {
+            optional #true
+        }
+    }
+    // `tofu output -json` of an empty state is {}: nothing deployed.
+    parser tofu-live format=json {
+        live "relmap.value" absent-when-missing=#true
+    }
+
+    action worker-deploy kind=deploy {
+        about "Deploys the api worker bundle of a deployment to the fake cloud"
+        on repo
+        env FAKE_TF_KEY "worker/{deploy.env}"
+        probe "sh" "fixtures/cloud/fake-tf" "answer" {
+            outcome absent exit=4 match="no such worker" stream=stderr
+            secrets
+        }
+        apply "sh" "fixtures/cloud/fake-tf" "deploy" "--message" \
+                "relmap {deploy.version} {deploy.build}"
+    }
+}

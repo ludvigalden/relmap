@@ -3,10 +3,11 @@
 //! Handlers for the items `secrets.kdl` declares.
 
 use super::Item;
-use crate::types::{SecretBinding, SecretSource, Withhold};
+use crate::types::{SecretBinding, SecretBudget, SecretSource, Withhold};
 
 pub(crate) const HANDLERS: &[::kdlith_engine::Handler<Item>] = &[
     ::kdlith_engine::Handler::declaration::<SecretSource>(),
     ::kdlith_engine::Handler::record::<SecretBinding>(),
+    ::kdlith_engine::Handler::record::<SecretBudget>(),
     ::kdlith_engine::Handler::record::<Withhold>(),
 ];

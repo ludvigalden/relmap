@@ -1,0 +1,8 @@
+{
+  "id": "ot1",
+  "title": "Other",
+  "vault": {"id": "v1", "name": "Demo"},
+  "fields": [
+    {"id": "SIGNING_KEY", "type": "CONCEALED", "label": "SIGNING_KEY", "value": "s1gning-key-demo-77", "reference": "op://Demo/Other/SIGNING_KEY"}
+  ]
+}

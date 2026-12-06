@@ -1,0 +1,13 @@
+{
+  "id": "dk1",
+  "title": "Deploy keys",
+  "vault": {"id": "v1", "name": "Demo"},
+  "category": "API_CREDENTIAL",
+  "sections": [{"id": "s1", "label": "Extra"}],
+  "fields": [
+    {"id": "API_TOKEN", "type": "CONCEALED", "label": "API_TOKEN", "value": "op-api-t0ken-9f2e", "reference": "op://Demo/Deploy keys/API_TOKEN"},
+    {"id": "f2", "type": "STRING", "label": "account", "value": "acct-0001-demo", "reference": "op://Demo/Deploy keys/account"},
+    {"id": "f3", "type": "STRING", "label": "region", "value": "eu-north-demo", "section": {"id": "s1", "label": "Extra"}, "reference": "op://Demo/Deploy keys/Extra/region"},
+    {"id": "f4", "type": "OTP", "label": "one-time password", "value": "otpauth://totp/demo?secret=DEMODEMO", "reference": "op://Demo/Deploy keys/one-time password"}
+  ]
+}

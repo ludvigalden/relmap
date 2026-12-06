@@ -1367,6 +1367,12 @@ codes! {
     OTHER_PLATFORM = "RELMAP-EXE093", "other-platform", Error,
         "<task>: <detail>";
 
+    // ---- what the secret sources cost (RELMAP-EXE094) ----------------------
+    /// The run's secret sources ran more commands than the map's
+    /// `secret-budget`: a warning naming the costliest reads.
+    SECRET_BUDGET_EXCEEDED = "RELMAP-EXE094", "secret-budget-exceeded", Warning,
+        "secret sources ran <n> command(s), over the map's secret-budget of <budget>; the costliest: <reads>";
+
     // ---- the test layer's declarations (RELMAP-TST0xx) ---------------------
     /// A suite binds an action no document declares.
     SUITE_ACTION_MISSING = "RELMAP-TST001", "suite-action-missing", Error,

@@ -783,10 +783,19 @@ schema map version="0" {
             field outcomes "list<Outcome>"
             // This form needs the network; offline, it is skipped.
             field network "optional<Bool>"
+            // The secrets of the action this form's tasks receive; absent,
+            // every one. Each secret is resolved when a task that receives
+            // it starts, so a form that names fewer reads fewer.
+            field secrets "optional<FormSecrets>"
             constraints {
                 bound ok min=0 max=255
                 bound findings min=0 max=255
             }
+        }
+        // `secrets NAME…` on a form: the secrets of its action it
+        // receives, by name; `secrets` with no name, none.
+        object FormSecrets {
+            field names "list<SecretName>"
         }
         // A parser reading the output, and what a finding carries where
         // the output does not say.
@@ -1995,10 +2004,21 @@ schema map version="0" {
                 }
             }
         }
+        field secrets child=secrets
         children network max-occurs=1
         children ok max-occurs=1
         children findings max-occurs=1
         children stream max-occurs=1
+        children secrets max-occurs=1
+    }
+
+    node secrets type=FormSecrets {
+        parents check fix run probe plan apply drift destroy
+        field names {
+            from {
+                args
+            }
+        }
     }
 
     node parse type=ParseUse {

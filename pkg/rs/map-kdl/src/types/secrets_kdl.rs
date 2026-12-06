@@ -25,6 +25,13 @@ enum_type! {
 
 enum_type! {
     exhaustive;
+    pub enum BatchKind {
+        "op-item" => OpItem,
+    }
+}
+
+enum_type! {
+    exhaustive;
     pub enum ReleaseInput {
         "handle" => Handle,
         "value" => Value,
@@ -79,6 +86,7 @@ object_type! {
         "positional" => positional: ::core::option::Option<Name>,
         "expires" => expires: ::core::option::Option<Expiry>,
         "release" => release: ::core::option::Option<Release>,
+        "batch" => batch: ::core::option::Option<SourceBatch>,
         "vars" => vars: ::std::collections::BTreeMap<Name, SourceVar>,
         "env" => env: ::std::collections::BTreeMap<EnvName, EnvValue>,
         "network" => network: bool,
@@ -99,6 +107,23 @@ object_type! {
         "format" => format: SourceFormat,
         "value" => value: ::core::option::Option<JsonPointer>,
         "handle" => handle: ::core::option::Option<JsonPointer>,
+    }
+}
+
+object_type! {
+    exhaustive;
+    pub struct SourceBatch {
+        "kind" => kind: BatchKind,
+        "program" => program: Arg,
+        "args" => args: ::std::vec::Vec<Arg>,
+    }
+}
+
+object_type! {
+    exhaustive;
+    pub struct SecretBudget {
+        "namespace" => namespace: Name,
+        "commands" => commands: i64,
     }
 }
 
@@ -179,6 +204,7 @@ object_type! {
 pub(crate) const TYPES: &[::kdlith_engine::TypeShape] = &[
     <SecretDelivery as ::kdlith_engine::Shaped>::SHAPE,
     <SourceFormat as ::kdlith_engine::Shaped>::SHAPE,
+    <BatchKind as ::kdlith_engine::Shaped>::SHAPE,
     <ReleaseInput as ::kdlith_engine::Shaped>::SHAPE,
     <SecretName as ::kdlith_engine::Shaped>::SHAPE,
     <JsonPointer as ::kdlith_engine::Shaped>::SHAPE,
@@ -189,6 +215,8 @@ pub(crate) const TYPES: &[::kdlith_engine::TypeShape] = &[
     <Login as ::kdlith_engine::Shaped>::SHAPE,
     <SecretSource as ::kdlith_engine::Shaped>::SHAPE,
     <SourceRun as ::kdlith_engine::Shaped>::SHAPE,
+    <SourceBatch as ::kdlith_engine::Shaped>::SHAPE,
+    <SecretBudget as ::kdlith_engine::Shaped>::SHAPE,
     <Expiry as ::kdlith_engine::Shaped>::SHAPE,
     <Release as ::kdlith_engine::Shaped>::SHAPE,
     <SourceVar as ::kdlith_engine::Shaped>::SHAPE,

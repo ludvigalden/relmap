@@ -1,0 +1,67 @@
+// Credentials from 1Password through the security library's op source,
+// over a fake op (fake/op, copied onto the case's PATH) that serves the
+// items under items/ and logs every request it makes. Two items hold
+// the fields; a third the map names is not there.
+repo demo {
+    import "$relmap/profiles/security/tools.kdl"
+
+    secret DEMO_API_TOKEN {
+        from env
+        from security.op "op://Demo/Deploy keys/API_TOKEN"
+    }
+    // The same item, written in other case: one request reads both.
+    secret DEMO_ACCOUNT {
+        from security.op "op://demo/deploy KEYS/account"
+    }
+    secret DEMO_REGION {
+        from security.op "op://Demo/Deploy keys/Extra/region"
+    }
+    // A one-time password field: the item's JSON holds its URI, not
+    // the code op read prints, so op read reads it.
+    secret DEMO_OTP {
+        from security.op "op://Demo/Deploy keys/one-time password"
+    }
+    secret DEMO_SIGNING {
+        from security.op "op://Demo/Other/SIGNING_KEY"
+    }
+    // A field the item does not hold, and two of an item the vault
+    // does not hold: each fails without a request of its own.
+    secret DEMO_GONE {
+        from security.op "op://Demo/Deploy keys/GONE"
+    }
+    secret DEMO_NONE_A {
+        from security.op "op://Demo/Nothing/A"
+    }
+    secret DEMO_NONE_B {
+        from security.op "op://Demo/Nothing/B"
+    }
+
+    action seen kind=run tool=demo.stub {
+        about "Writes the credentials it was given to seen.env"
+        on repo
+        run "sh" "-c" "env | grep '^DEMO_' | sort >seen.env"
+        secret DEMO_API_TOKEN
+        secret DEMO_ACCOUNT
+        secret DEMO_REGION
+        secret DEMO_OTP
+        secret DEMO_SIGNING
+        secret DEMO_GONE {
+            optional #true
+        }
+        secret DEMO_NONE_A {
+            optional #true
+        }
+        secret DEMO_NONE_B {
+            optional #true
+        }
+    }
+    // A second task of the run that needs what the first read.
+    action again kind=run tool=demo.stub {
+        about "Writes what it was given to again.env"
+        on repo
+        run "sh" "-c" "env | grep '^DEMO_' | sort >again.env"
+        needs demo.seen
+        secret DEMO_API_TOKEN
+        secret DEMO_SIGNING
+    }
+}

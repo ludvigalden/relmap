@@ -1,0 +1,9 @@
+{
+  "id": "cl1",
+  "title": "Cloud",
+  "vault": {"id": "v1", "name": "Tern"},
+  "fields": [
+    {"id": "token", "type": "CONCEALED", "label": "token", "value": "tern-cl0ud-token-31", "reference": "op://Tern/Cloud/token"},
+    {"id": "region", "type": "STRING", "label": "region", "value": "eu-tern-region", "reference": "op://Tern/Cloud/region"}
+  ]
+}

@@ -1,0 +1,12 @@
+// An action of three secrets whose run form receives one.
+repo demo {
+    action narrow kind=run tool=demo.stub {
+        on repo
+        run "sh" "-c" "env | grep '^DEMO_' | sort >narrow.env" {
+            secrets DEMO_SIGNING
+        }
+        secret DEMO_API_TOKEN
+        secret DEMO_ACCOUNT
+        secret DEMO_SIGNING
+    }
+}

@@ -1,0 +1,50 @@
+#!/bin/sh
+# A 1Password CLI that reaches no account: it serves the items under
+# items/VAULT/ITEM.json and the values reads.txt lists (REF<TAB>VALUE),
+# logs every request it makes to op.log, and counts them in op.count,
+# all in OP_FAKE_DIR (default: the directory it runs in). Its version is
+# answered without a request.
+if [ "$1" = --version ]; then
+    echo 2.42.0
+    exit 0
+fi
+cd "${OP_FAKE_DIR:-.}" || exit 2
+echo "$*" >>op.log
+calls=$(( $(wc -l <op.log) ))
+echo "calls=$calls;" >op.count
+case "$1 $2" in
+"item get")
+    item=$3 vault=
+    shift 3
+    while [ $# -gt 0 ]; do
+        case $1 in
+        --vault) vault=$2; shift 2 ;;
+        *) shift ;;
+        esac
+    done
+    # Vaults and items are matched by name, case ignored, as op does.
+    lower() { echo "$1" | tr 'A-Z' 'a-z'; }
+    for file in items/*/*.json; do
+        name=$(basename "$file" .json)
+        dir=$(basename "$(dirname "$file")")
+        if [ "$(lower "$dir")" = "$(lower "$vault")" ] && [ "$(lower "$name")" = "$(lower "$item")" ]; then
+            cat "$file"
+            exit 0
+        fi
+    done
+    echo "[ERROR] 2026/12/06 16:00:00 \"$item\" isn't an item in the \"$vault\" vault. Specify the item with its UUID, name, or domain." >&2
+    exit 1
+    ;;
+"read --no-newline")
+    value=$(awk -F'\t' -v ref="$3" '$1 == ref { print $2 }' reads.txt)
+    if [ -z "$value" ]; then
+        echo "[ERROR] 2026/12/06 16:00:00 could not read secret '$3': no such field" >&2
+        exit 1
+    fi
+    printf %s "$value"
+    ;;
+*)
+    echo "op: unexpected request: $*" >&2
+    exit 2
+    ;;
+esac

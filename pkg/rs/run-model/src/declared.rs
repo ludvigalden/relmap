@@ -7,8 +7,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use map_kdl::types::{
     Action, Choose, Comments, Commits, Configure, ConfigureLayer, File, FixOrder, Gate,
     GitAttributes, Gitignore, Ignore, IgnoreSet, Level, Lfs, Parser, PatternSet, Policy, Prefer,
-    RecipeTemplate, Scan, SecretBinding, SecretSource, SignalSource, Style, Suite, Switch,
-    TestProvider, TestsAllow, Tool, Track, Untested, Withhold, Work,
+    RecipeTemplate, Scan, SecretBinding, SecretBudget, SecretSource, SignalSource, Style, Suite,
+    Switch, TestProvider, TestsAllow, Tool, Track, Untested, Withhold, Work,
 };
 use map_kdl::{Item, Reading, TypedItem};
 use map_model::Site;
@@ -130,6 +130,7 @@ pub struct Declarations {
     /// or one under `map.local/`.
     bindings: Vec<(Layer, Declared<SecretBinding>)>,
     withholds: Vec<Declared<Withhold>>,
+    secret_budgets: Vec<Declared<SecretBudget>>,
     /// The map's choices of tool, in the order read.
     chooses: Vec<Declared<Choose>>,
     /// Library and map preferences, in the order read.
@@ -317,6 +318,10 @@ impl Declarations {
                 Item::Withhold(withhold) => {
                     let value = withhold.clone();
                     declared.withholds.push(Declared { value, site });
+                }
+                Item::SecretBudget(budget) => {
+                    let value = budget.clone();
+                    declared.secret_budgets.push(Declared { value, site });
                 }
                 Item::Choose(choose) => declared.chooses.push(Declared {
                     value: choose.clone(),
@@ -690,6 +695,11 @@ impl Declarations {
         self.bindings
             .iter()
             .map(|(layer, binding)| (*layer, binding))
+    }
+
+    /// Every `secret-budget` of the map.
+    pub fn secret_budgets(&self) -> impl Iterator<Item = &Declared<SecretBudget>> {
+        self.secret_budgets.iter()
     }
 
     /// Every `withhold`, of the libraries and of the map.

@@ -156,16 +156,17 @@ secret-source cf-profile tool=cloudflare.cf {
 }
 ```
 
-| In `secret-source NAME tool=NS.T { … }` | Means                                                                                                                                                                                                                                                                                      |
-| --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `positional NAME`                       | the arg a binding may give right after the source's name, `from SOURCE "VALUE"`; the command must read `{arg.NAME}` (`RELMAP-RUN031`)                                                                                                                                                      |
-| `run PROGRAM ARG… { format … }`         | the command whose standard output is the value: `format value` (the output, less one trailing line break; the default), `format dotenv` (`NAME=VALUE` lines: every name it prints, from one run), `format json` with `value "/POINTER"` and optionally `handle "/POINTER"` (JSON pointers) |
-| `expires "/POINTER" { min-left "60s" }` | json: when the value stops working (RFC 3339, or seconds since the epoch); a value with less than `min-left` to live is not taken, and the next source is tried                                                                                                                            |
-| `release PROGRAM ARG… { stdin handle }` | run once when the run ends, and when it is interrupted (SIGINT, SIGTERM, SIGHUP), for what the source yielded; `stdin handle` or `stdin value` hands it the handle or the value on standard input, never in its arguments. A release that fails is `RELMAP-EXE031`, a warning              |
-| `var NAME { default "V" }`              | `{var.NAME}`: the binding's `arg NAME`, else the default                                                                                                                                                                                                                                   |
-| `env NAME "VALUE"`                      | set for the command and its release; placeholders allowed                                                                                                                                                                                                                                  |
-| `network #true`                         | under `--offline` the source is skipped, and the next tried                                                                                                                                                                                                                                |
-| `timeout "30s"`                         | how long the command, and its release, may run (default 60s)                                                                                                                                                                                                                               |
+| In `secret-source NAME tool=NS.T { … }` | Means                                                                                                                                                                                                                                                                                                                                       |
+| --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `positional NAME`                       | the arg a binding may give right after the source's name, `from SOURCE "VALUE"`; the command must read `{arg.NAME}` (`RELMAP-RUN031`)                                                                                                                                                                                                       |
+| `run PROGRAM ARG… { format … }`         | the command whose standard output is the value: `format value` (the output, less one trailing line break; the default), `format dotenv` (`NAME=VALUE` lines: every name it prints, from one run), `format json` with `value "/POINTER"` and optionally `handle "/POINTER"` (JSON pointers)                                                  |
+| `expires "/POINTER" { min-left "60s" }` | json: when the value stops working (RFC 3339, or seconds since the epoch); a value with less than `min-left` to live is not taken, and the next source is tried                                                                                                                                                                             |
+| `release PROGRAM ARG… { stdin handle }` | run once when the run ends, and when it is interrupted (SIGINT, SIGTERM, SIGHUP), for what the source yielded; `stdin handle` or `stdin value` hands it the handle or the value on standard input, never in its arguments. A release that fails is `RELMAP-EXE031`, a warning                                                               |
+| `batch KIND PROGRAM ARG…`               | reads many bindings with one command: `op-item` groups `op://VAULT/ITEM/…` references by vault and item, runs the command once per item with `{batch.vault}` and `{batch.item}`, and takes each field from the JSON it prints. A binding it cannot settle runs `run`. Needs `positional`, `format value` and no `release` (`RELMAP-RUN031`) |
+| `var NAME { default "V" }`              | `{var.NAME}`: the binding's `arg NAME`, else the default                                                                                                                                                                                                                                                                                    |
+| `env NAME "VALUE"`                      | set for the command and its release; placeholders allowed                                                                                                                                                                                                                                                                                   |
+| `network #true`                         | under `--offline` the source is skipped, and the next tried                                                                                                                                                                                                                                                                                 |
+| `timeout "30s"`                         | how long the command, and its release, may run (default 60s)                                                                                                                                                                                                                                                                                |
 
 A source's command and release expand `{name}` (the secret being
 resolved), `{repo}`, `{arg.NAME}` and `{var.NAME}`. They run with the
@@ -176,11 +177,65 @@ what they print on standard error is redacted.
 
 Resolution is lazy: a name is resolved when the first task that needs
 it is about to start, once per run, and held in memory only. A source
-runs once per run for one set of arguments. `relmap plan` resolves
-nothing.
+runs once per run for one set of arguments, and a batch once per
+group; a source that releases nothing is shared by every run of one
+relmap process, so the forms of one `relmap deploy` command (each
+deployment's probe, plan and apply) read a credential once between
+them. Nothing is kept on disk or past the process. `relmap plan`
+resolves nothing; a deploy command resolves what the forms it runs
+receive.
 
-The libraries ship sources as data: `security.op` (`op read`,
-`from security.op "op://…"`, positional `ref`), `security.sops` (a
+A form names the secrets of its action it receives with `secrets
+NAME…` (a pattern matches as in `secret`); `secrets` with no name
+receives none. Without it a form receives every secret of its action.
+Each secret is resolved only when a task that receives it starts, so
+a probe that reads one token resolves that one:
+
+```kdl
+action deliver kind=deploy tool=cloudflare.wrangler {
+    probe "sh" "scripts/probe.sh" "{deploy.line}" {
+        secrets CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID
+    }
+    apply "sh" "scripts/deploy.sh" "{deploy.line}"
+    secrets-of app.deploy
+}
+```
+
+A name a form's `secrets` gives that its action does not receive is
+`RELMAP-RUN031`.
+
+### What a run costs
+
+A run counts every command its sources ran: one per batch group, one
+per `op read` or other source command, cached ones not again. When
+any ran, the run notes it (`secret sources ran N command(s) for M
+read(s): …`, the costliest first), `--json`'s summary carries
+`secret_sources` (`{"commands":N,"budget":B,"over":BOOL,"reads":[{"source":…,"read":…,"commands":…,"names":[…]}]}`,
+names and references only, never a value), and so does each `relmap
+deploy` document. A map sets a budget:
+
+```kdl
+repo app {
+    secret-budget 40
+}
+```
+
+A run whose sources ran more commands than the budget warns
+(`RELMAP-EXE094`), naming the costliest reads; the warning changes no
+verdict. A 1Password service account's requests count against the
+whole account's daily limit, so the budget is the map's say in how
+much of that limit one run may take.
+
+The libraries ship sources as data: `security.op` (`from security.op
+"op://…"`, positional `ref`; each item a run needs is read once with
+`op item get ITEM --vault VAULT --format json`, and each field taken
+from it as `op read` would print it: names and IDs, case ignored, a
+section where the reference names one. A reference with a query
+(`?attribute=otp`), one naming a file, one whose field several fields
+match or that only a field in a section the reference does not name
+matches, and a field that is not text are read by `op read` alone. A
+missing item or field is remembered for the run, and not asked for
+again), `security.sops` (a
 SOPS file decrypted as dotenv, positional `file`), `security.vault`
 (`vault kv get`, positional `key`, vars `mount` and `field`), `cloud.gcloud-token` (`gcloud auth print-access-token`)
 and `cloudflare.cf-profile` (an account token minted through the cf
@@ -272,3 +327,4 @@ need credentials. Credentialed actions are
 | RELMAP-RUN033 | warning | an action in effect that check, fix or test would run requires a secret and carries no label                                                                                                        |
 | RELMAP-EXE030 | error   | `credentials-missing`                                                                                                                                                                               |
 | RELMAP-EXE031 | warning | a source's release failed: what it minted may still be valid                                                                                                                                        |
+| RELMAP-EXE094 | warning | the run's secret sources ran more commands than the map's `secret-budget`; it names the costliest reads                                                                                             |

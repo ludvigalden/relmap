@@ -276,6 +276,11 @@ fn secrets(declared: &Declarations) -> secret::Secrets {
             .collect();
         out.bindings.insert(name, froms);
     }
+    // The map's own budget; a library declares none.
+    out.budget = declared
+        .secret_budgets()
+        .map(|budget| u64::try_from(budget.value.commands).unwrap_or(0))
+        .min();
     for withhold in declared.withholds() {
         for pattern in &withhold.value.patterns {
             let pattern = pattern.as_str().to_owned();
@@ -339,6 +344,22 @@ fn secret_source(name: &str, declared: &read::SecretSource) -> secret::SecretSou
                 }),
             }
         }),
+        // vet refuses a batch without a positional arg.
+        batch: declared
+            .batch
+            .as_ref()
+            .zip(declared.positional.as_ref())
+            .map(|(batch, arg)| {
+                let mut argv = vec![batch.program.as_str().to_owned()];
+                argv.extend(batch.args.iter().map(|arg| arg.as_str().to_owned()));
+                secret::Batch {
+                    kind: match batch.kind {
+                        read::BatchKind::OpItem => secret::BatchKind::OpItem,
+                    },
+                    argv,
+                    arg: arg.as_str().to_owned(),
+                }
+            }),
         vars: declared
             .vars
             .iter()
@@ -708,6 +729,13 @@ fn form(invocation: &read::Invocation) -> Form {
             })
             .collect(),
         network: invocation.network.unwrap_or(false),
+        secrets: invocation.secrets.as_ref().map(|secrets| {
+            secrets
+                .names
+                .iter()
+                .map(|name| name.as_str().to_owned())
+                .collect()
+        }),
     }
 }
 

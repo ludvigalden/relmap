@@ -6,8 +6,8 @@ use kdlith_engine::{enum_type, object_type, reference_type, string_type, union_t
 
 use super::{
     Claim, ClassRef, Concern, ConfigKey, ContentSha256, Extractor, FileEdit, FileUnit,
-    HostPlatform, JsonPath, KindRef, Login, Name, Parser, RepoPath, SecretUse, TagRef, Text, Where,
-    WorkSpec,
+    HostPlatform, JsonPath, KindRef, Login, Name, Parser, RepoPath, SecretName, SecretUse, TagRef,
+    Text, Where, WorkSpec,
 };
 
 enum_type! {
@@ -756,6 +756,14 @@ object_type! {
         "captures" => captures: ::std::vec::Vec<CaptureSpec>,
         "outcomes" => outcomes: ::std::vec::Vec<Outcome>,
         "network" => network: ::core::option::Option<bool>,
+        "secrets" => secrets: ::core::option::Option<FormSecrets>,
+    }
+}
+
+object_type! {
+    exhaustive;
+    pub struct FormSecrets {
+        "names" => names: ::std::vec::Vec<SecretName>,
     }
 }
 
@@ -1003,6 +1011,7 @@ pub(crate) const TYPES: &[::kdlith_engine::TypeShape] = &[
     <Attach as ::kdlith_engine::Shaped>::SHAPE,
     <ArgGroup as ::kdlith_engine::Shaped>::SHAPE,
     <Invocation as ::kdlith_engine::Shaped>::SHAPE,
+    <FormSecrets as ::kdlith_engine::Shaped>::SHAPE,
     <ParseUse as ::kdlith_engine::Shaped>::SHAPE,
     <CaptureSpec as ::kdlith_engine::Shaped>::SHAPE,
     <Outcome as ::kdlith_engine::Shaped>::SHAPE,

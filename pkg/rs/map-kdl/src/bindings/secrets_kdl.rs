@@ -24,6 +24,9 @@ pub(crate) const NODES: &[NodeShape] = &[
     NodeShape::new("release")
         .under(&["secret-source"])
         .ty("Release"),
+    NodeShape::new("batch")
+        .under(&["secret-source"])
+        .ty("SourceBatch"),
     NodeShape::new("var")
         .under(&["secret-source"])
         .ty("SourceVar"),
@@ -37,6 +40,10 @@ pub(crate) const NODES: &[NodeShape] = &[
     NodeShape::new("from").under(&["secret"]).ty("SourceUse"),
     NodeShape::new("arg").under(&["from"]).ty("SourceArg"),
     NodeShape::new("dotenv").under(&["secret"]).ty("Dotenv"),
+    NodeShape::new("secret-budget")
+        .under(&["repo"])
+        .record()
+        .ty("SecretBudget"),
     NodeShape::new("withhold")
         .under(&["profile", "repo"])
         .record()
