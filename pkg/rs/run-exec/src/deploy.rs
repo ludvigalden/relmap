@@ -119,6 +119,7 @@ pub fn run_after(
         limits,
         vault: &vault,
         evidence: None,
+        outputs: None,
         providers: providers::State::default(),
         reindex: None,
         after_writes: std::collections::BTreeSet::new(),

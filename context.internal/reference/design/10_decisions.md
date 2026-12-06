@@ -263,6 +263,26 @@ every new worktree compiling its dependencies from nothing.
   walks. The caches every checkout shares (`scope=user`) are their
   tools' to trim and are left out.
 
+## Task output, kept after the run
+
+What a task prints is read to judge it and was gone when the run ended,
+so a passing run's measurements, or a failing one's context beyond the
+excerpt, could only be had by running the tool again outside relmap.
+
+- **Kept in the store, per run.** Each run verb writes every process's
+  two streams to `log/runs/<run-id>/<task>/FORM.stdout|stderr`, the
+  same bytes the run judged (bounded by `--output-limit`, redacted
+  with the run's secrets), and names the place in a note of the human
+  view, which `--json` prints on stderr too; the JSON records are
+  unchanged. `store log` reads it back by run id and task id.
+- **Beside the evidence tree, not in it.** The evidence tree is a
+  test run's record of its suites and is never pruned; kept output is
+  for every run verb, so it is bounded instead.
+- **Bounded by count.** A run that makes its directory removes the
+  runs past the newest twenty that have finished, or that nothing was
+  written to for a day; an unfinished one written to lately may be
+  running and stays. A run that starts no process makes no directory.
+
 ## Committed content
 
 - `context/` is public and user-facing; `context.internal/` (this

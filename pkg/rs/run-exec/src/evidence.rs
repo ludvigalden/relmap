@@ -58,7 +58,7 @@ fn utc(seconds: u64) -> (i64, u32, u32, u32, u32, u32) {
 
 /// `<UTC yyyymmddThhmmssZ>-<pid>-<8 hex>`: sortable by time, and not
 /// repeated by two runs of one second.
-fn run_id() -> String {
+pub(crate) fn run_id() -> String {
     use std::hash::{BuildHasher as _, Hasher as _};
     let now = SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -75,14 +75,14 @@ fn run_id() -> String {
     )
 }
 
-fn private_dir(path: &Path) -> io::Result<()> {
+pub(crate) fn private_dir(path: &Path) -> io::Result<()> {
     use std::os::unix::fs::DirBuilderExt as _;
     fs::DirBuilder::new().mode(0o700).create(path)
 }
 
 /// A name that is one path segment: a task id or a suite name with what
 /// a file system would read as structure replaced.
-fn segment(name: &str) -> String {
+pub(crate) fn segment(name: &str) -> String {
     name.chars()
         .map(|ch| {
             if ch.is_ascii_alphanumeric() || "._-@#".contains(ch) {

@@ -910,7 +910,9 @@ selects is `no-targets` (exit 3).
 
 The human view goes to stderr: one row per task with its form, status,
 member count, findings, tests and seconds, then the skips with their
-reasons, the findings, and one summary line. More than three skips of
+reasons, the findings, and one summary line; a note before it says
+where what each task printed is kept, which `relmap store log RUN-ID
+TASK` prints back (`reference/tools_and_store.md`). More than three skips of
 one action for one reason that withholds nothing (the same
 `config-missing` in many modules) are one row, named by the action,
 with the first one's evidence and how many more there are; `plan`

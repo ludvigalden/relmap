@@ -903,3 +903,104 @@ case env-outside-runs-configure-action kind=relmap {
     errors "RELMAP-RUN008"
     stderr "configure demo.lint writes outside-runs, which an action does not have"
 }
+
+// ---- kept output ----
+// A run keeps what each task printed in the store, and says where; `store
+// log` prints it back, each stream of each form under a header.
+case run-output-kept kind=relmap {
+    layer "run/output-log"
+    run "run" "demo.measure"
+    exit 0
+    stderr "note: each task's output is kept in %case%/home/.cache/relmap/store/v1/log/runs/"
+    stderr "`relmap store log "
+}
+
+case run-output-read-back kind=relmap {
+    layer "run/output-log"
+    step "relmap" "run" "demo.measure"
+    run "store" "log" "last" "demo.measure@."
+    exit 0
+    stdout "==> run.stdout <==\nmeasured ratio=1.5\n==> run.stderr <==\nremark: warm cache\n"
+}
+
+// One stream alone is printed as it was kept, with no header.
+case run-output-read-back-stream kind=relmap {
+    layer "run/output-log"
+    step "relmap" "run" "demo.measure"
+    run "store" "log" "last" "demo.measure@." "--stream" "stderr"
+    exit 0
+    stdout "remark: warm cache"
+    stdout-lacks "==>"
+    stdout-lacks "measured"
+}
+
+// The runs kept are listed newest first, then the files of one run.
+case run-output-list kind=relmap {
+    layer "run/output-log"
+    step "relmap" "run" "demo.measure"
+    run "store" "log"
+    exit 0
+    stdout "verb=run exit=0 tasks=1 repository=%tree%"
+    stdout "store: runs=1"
+}
+
+case run-output-list-run kind=relmap {
+    layer "run/output-log"
+    step "relmap" "run" "demo.measure"
+    run "store" "log" "last"
+    exit 0
+    stdout "demo.measure@. run.stdout bytes=19 "
+    stdout "demo.measure@. run.stderr bytes=19 "
+    stdout "files=2"
+}
+
+// Under --json the records are unchanged and the note is on stderr, with
+// the human view.
+case run-output-json-note kind=relmap {
+    layer "run/output-log"
+    run "run" "demo.measure" "--json"
+    exit 0
+    stdout-lacks "log/runs/"
+    stderr "note: each task's output is kept in %case%/home/.cache/relmap/store/v1/log/runs/"
+}
+
+// What is kept is redacted as the run's own output is: a task's secret
+// is never written to the store.
+case run-output-redacted kind=relmap {
+    layer "run/output-log"
+    env "DEMO_SHOWN_TOKEN" "sh0wn-t0ken-value-4242"
+    step "relmap" "run" "demo.shout"
+    run "store" "log" "last" "demo.shout@." "--stream" "stdout"
+    exit 0
+    stdout "token=***"
+    stdout-lacks "sh0wn-t0ken"
+}
+
+// A run or a task nothing was kept of is a usage error.
+case run-output-unknown-run kind=relmap {
+    layer "run/output-log"
+    run "store" "log" "20000101T000000Z-1-00000000"
+    exit 2
+    stderr "relmap: no run 20000101T000000Z-1-00000000 is kept in"
+}
+
+case run-output-unknown-task kind=relmap {
+    layer "run/output-log"
+    step "relmap" "run" "demo.measure"
+    run "store" "log" "last" "demo.other@."
+    exit 2
+    stderr "kept no output of demo.other@."
+}
+
+// A new run removes the finished runs past the newest twenty, oldest
+// first; one that never finished and was written to lately may still
+// be going, and stays.
+case run-output-pruned kind=relmap {
+    layer "run/output-log"
+    step "sh" "-c" "r=%case%/home/.cache/relmap/store/v1/log/runs; for i in 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30; do mkdir -p $r/20000101T0000${i}Z-1-0 && echo '{\"summary\":{}}' >$r/20000101T0000${i}Z-1-0/run.json; done; mkdir -p $r/20000101T000009Z-1-0 && echo '{}' >$r/20000101T000009Z-1-0/run.json"
+    run "run" "demo.measure"
+    exit 0
+    file-holds "%case%/home/.cache/relmap/store/v1/log/runs/20000101T000009Z-1-0/run.json" "{}"
+    no-file "%case%/home/.cache/relmap/store/v1/log/runs/20000101T000010Z-1-0"
+    file-holds "%case%/home/.cache/relmap/store/v1/log/runs/20000101T000011Z-1-0/run.json" "summary"
+}

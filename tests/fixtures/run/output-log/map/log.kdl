@@ -1,0 +1,18 @@
+// Actions whose output a run keeps in the store: one that prints to
+// both streams and one that prints the token it is given.
+repo demo {
+    secret DEMO_SHOWN_TOKEN {
+        from env
+    }
+    action measure kind=lint tool=demo.stub {
+        about "Prints a measurement on stdout and a remark on stderr"
+        on repo
+        check "sh" "-c" "echo 'measured ratio=1.5'; echo 'remark: warm cache' >&2"
+    }
+    action shout kind=run tool=demo.stub {
+        about "Prints the token it is given"
+        on repo
+        run "sh" "-c" #"echo "token=$DEMO_SHOWN_TOKEN""#
+        secret DEMO_SHOWN_TOKEN
+    }
+}
