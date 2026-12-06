@@ -75,3 +75,21 @@ case releases-not-a-directory {
     exit 1
     stderr "changelog/releases: no directory"
 }
+
+// An input that names a marker file unmakes the unit the file marks:
+// vet map says so, since outside fixture data it is seldom meant.
+case vet-input-names-marker-file {
+    step "stub" "subst" "map/repo.kdl" "    area \".\"" "    area \".\"\n    input lock kind=data {\n        path \"Cargo.toml\"\n    }"
+    run "vet" "map"
+    exit 0
+    stderr "warning[RELMAP-MAP029]: input lock names Cargo.toml, a marker file of rust-crate, rust-workspace at ., and none of its consumers lies there, so it marks no unit"
+}
+
+// An input that names the marker file of the unit its consumers lie in
+// names that unit's own files: the marker still marks, and nothing is said.
+case vet-input-names-own-marker-file {
+    step "stub" "subst" "map/repo.kdl" "    area \".\"" "    area \".\"\n    input lock kind=data {\n        path \"Cargo.toml\"\n        consumers \".\"\n    }"
+    run "vet" "map"
+    exit 0
+    stderr-lacks "RELMAP-MAP029"
+}

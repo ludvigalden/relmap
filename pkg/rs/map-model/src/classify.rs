@@ -288,6 +288,47 @@ pub fn classify(model: &Model, catalog: &Catalog, tree: &Tree) -> Classification
                 BTreeSet::from([component.kind.written().to_owned()]);
         }
     }
+    // An input that names a marker file for consumers elsewhere unmakes
+    // the unit it marks, as fixture data does; outside fixture areas and
+    // test classes that is seldom meant, so it is said.
+    for (input, site) in model.input_sites() {
+        for path in &input.paths {
+            let file = path.as_str();
+            if tree.fixture(file)
+                || classes
+                    .of(file, &mut Vec::new())
+                    .is_some_and(|class| catalog.tests(&class))
+            {
+                continue;
+            }
+            let kinds: Vec<&str> = enabled()
+                .filter(|(_, kind)| {
+                    kind.markers.iter().any(|marker| {
+                        marker.unless.is_none()
+                            && marks(marker, file.rsplit('/').next().unwrap_or(file))
+                    })
+                })
+                .map(|(name, _)| name.as_str())
+                .collect();
+            let dir = glob::parent(file);
+            let own = input
+                .consumers
+                .iter()
+                .any(|consumer| glob::at_or_below(consumer, dir));
+            if own || kinds.is_empty() || !tree.markers().any(|marker| marker == file) {
+                continue;
+            }
+            findings.push(Finding::new(
+                &diagnostics::INPUT_COVERS_MARKER,
+                format!(
+                    "input {} names {file}, a marker file of {} at {dir}, and none of its consumers lies there, so it marks no unit; name what the input reads beside it instead",
+                    input.name.as_str(),
+                    kinds.join(", "),
+                ),
+                site.clone(),
+            ));
+        }
+    }
     // A path the map names as a component is one only where the tree
     // holds it; a name that matches nothing is a link error, never an
     // empty component.

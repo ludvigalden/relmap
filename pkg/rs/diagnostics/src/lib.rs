@@ -184,6 +184,9 @@ codes! {
     /// that takes no package file.
     PACKAGE_DECLARATION = "RELMAP-MAP028", "package-declaration", Error,
         "artifact <name> is a package <reason>";
+    /// An input names a marker file, which then marks no unit.
+    INPUT_COVERS_MARKER = "RELMAP-MAP029", "input-covers-marker", Warning,
+        "input <name> names <file>, a marker file of <kinds>: an input's file marks no unit";
     /// A unit reference names no component, or a part path no file.
     UNKNOWN_UNIT = "RELMAP-LINK001", "unknown-unit", Error,
         "<what> names unit \"<path>\", which the map does not hold";

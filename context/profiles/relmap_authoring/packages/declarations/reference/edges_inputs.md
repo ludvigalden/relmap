@@ -40,6 +40,10 @@ fixture corpus never become components (see
 `reference/profile_documents.md`). One the input's own consumers lie
 at or below still marks its directory: a workspace's lockfile and root
 manifest, named as an input its members consume, keep the workspace.
+An input that names a marker file for consumers elsewhere unmakes the
+workspace or component it marks; outside fixture data `vet map` warns
+of it (`RELMAP-MAP029`). Name the files the input reads beside the
+manifest instead.
 
 ```kdl
 repo demo {

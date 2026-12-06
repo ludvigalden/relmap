@@ -189,6 +189,13 @@ impl Model {
             .map(|target| (&target.value, &target.site))
     }
 
+    /// Each input with where it is declared, by name.
+    pub fn input_sites(&self) -> impl Iterator<Item = (&Input, &Site)> {
+        self.inputs
+            .values()
+            .map(|input| (&input.value, &input.site))
+    }
+
     /// Each artifact with where it is declared, in declaration order.
     pub fn artifact_sites(&self) -> impl Iterator<Item = (&Artifact, &Site)> {
         self.artifacts
