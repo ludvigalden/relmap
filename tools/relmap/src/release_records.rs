@@ -332,7 +332,7 @@ pub(crate) fn seal(session: &Session<'_>, args: &SealArgs) -> Exit {
     let mut sealing: Vec<(String, String, String)> = Vec::new();
     let mut refused: Vec<String> = Vec::new();
     for (line, records) in declared.records.lines() {
-        for (at, record) in records.iter().enumerate() {
+        for record in records {
             if record.sealed().is_some() {
                 continue;
             }
@@ -345,8 +345,10 @@ pub(crate) fn seal(session: &Session<'_>, args: &SealArgs) -> Exit {
                 continue;
             }
             let mut accounted: BTreeSet<String> = record.deferred().iter().cloned().collect();
-            for below in &records[at..] {
-                match state.carried(below) {
+            // The records decide counts: this one and those below it.
+            let below = state.below(line, record.version(), |_| true);
+            for counted in std::iter::once(record).chain(below) {
+                match state.carried(counted) {
                     Ok(carried) => accounted.extend(carried),
                     Err(message) => {
                         eprintln!("relmap: {message}");
