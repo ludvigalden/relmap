@@ -1,0 +1,14 @@
+release relmap version="0.20.1" channel=stable {
+    summary "Lock store entries by key"
+    paragraph """
+        a tool resolved from a store entry that leads PATH is recorded in the local \
+        lock by its key, so a frozen run such as relmap plan no longer skips its tasks \
+        with tool-lock-mismatch.
+        """
+    includes store-entry-never-host
+    section fixed {
+        item "Lock a store entry by its key, never as a host path into the store" \
+                covers=store-entry-never-host
+    }
+    sealed at="6f9ec1249c6c240e06fd2450a70e1ad3d1d52afc"
+}

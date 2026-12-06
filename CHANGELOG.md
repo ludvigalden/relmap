@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.20.1 (2026-12-06)
+
+Lock store entries by key
+
+a tool resolved from a store entry that leads PATH is recorded in the local lock
+by its key, so a frozen run such as relmap plan no longer skips its tasks with
+tool-lock-mismatch.
+
+### Fixed
+
+- Lock a store entry by its key, never as a host path into the store
+
 ## 0.20.0 (2026-12-06)
 
 Publish source tags from a session
@@ -38,12 +50,6 @@ else withholds ends no-committed-tests, exit 0, instead of vacuous.
 ## 0.18.0 (2026-12-05)
 
 Codes for served-request refusals
-
-every refusal of tools path --library and --builtin carries a RELMAP code, and
-under --json it is a refusal record on stdout, so a caller tells an undeclared
-tool from a bad request without reading prose.
-
-### Added
 
 - Give every refusal of a served tools path request a code
 
@@ -96,14 +102,9 @@ Cargo pools, fixed options, safer upkeep
 - Resolve a tool again once its executable changed
 - Judge pinned texts by the limits their files froze
 
-## 0.15.0 (2026-12-02)
-
-Repository cache pools and store upkeep
-
-- Lend a repository's caches from a pool, and keep the store to a bound
-
 ## Older releases
 
+- 0.15.0 (2026-12-02): Repository cache pools and store upkeep
 - 0.14.1 (2026-12-01): decide plans past removed sealed paths
 - 0.14.0 (2026-12-01): Sealed releases pinned by their version files
 - 0.13.2 (2026-12-01): Every sealed record's names judged by history

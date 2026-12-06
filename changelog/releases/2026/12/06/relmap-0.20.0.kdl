@@ -28,4 +28,7 @@ release relmap version="0.20.0" channel=stable {
                 covers=whole-allow-settles-topology
     }
     sealed at="cc89cba6b1f3cc94b2ee91c020466f19da125739"
+    yanked reason="""
+        never published: a fix merged after its seal reached relmap, so 0.20.1 follows
+        """
 }
