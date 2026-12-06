@@ -4,6 +4,8 @@ change publish-verb {
     impact public
     touches "@repo" "context" "context.internal" "pkg/rs/diagnostics" "tools/relmap"
     commit "8d5e3393bbf138dcfd0ee39fa2aa70b5f4922aa2"
+    commit "0859ef16873bd7e1541c5cb7c120dd49c9eae08a"
+    commit "6eb53153c8912781e77191e423b242f887cc1365"
     detail """
         relmap publish runs the steps of the relmap workflow's plan and mint jobs \
         without GitHub Actions. It refuses a dirty tree (RELMAP-PUB001) and a HEAD \
@@ -11,7 +13,7 @@ change publish-verb {
         on an error), refuses a release that ships files (PUB005), gates the commit \
         with install, check and test (PUB004; a vacuous test is no pass), and then \
         mints and pushes each due tag with the annotated message decide gives, \
-        verifying it on the remote (PUB006). --dry-run stops before minting; --json \
-        prints the tags.
+        verifying it on the remote (PUB006). --with LABEL also runs a label's actions \
+        in the gate, --dry-run stops before minting, and --json prints the tags.
         """
 }
