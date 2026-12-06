@@ -1,0 +1,9 @@
+change private-tool-tags {
+    summary """
+        List a private GitHub repository's tags through the API when git cannot
+        """
+    category fixed
+    impact public
+    touches "context" "pkg/rs/tool-store"
+    commit "940023d7b6b37a6768068a4cda9f0f3ca1d2bd81"
+}

@@ -1,0 +1,7 @@
+change input-marker-warning {
+    summary "Warn (RELMAP-MAP029) of an input that names a marker file"
+    category added
+    impact public
+    touches "context" "pkg/rs/diagnostics" "pkg/rs/map-model"
+    commit "32d1e487f3d948fd6ee74e350ed3718af65beb98"
+}
