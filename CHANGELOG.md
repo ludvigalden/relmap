@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.23.0 (2026-12-06)
+
+Read 1Password an item at a time
+
+security.op reads each item a run needs once, the forms of one deploy command
+share their reads, a form may name the secrets it receives, and a run counts its
+secret sources' commands against a map's secret-budget.
+
+### Added
+
+- Read 1Password an item at a time, and count and budget what a run reads
+
 ## 0.22.0 (2026-12-06)
 
 Publish mints tags through GitHub's API
@@ -29,10 +41,6 @@ runs again; and --with takes a comma list and refuses a label nothing carries.
 ## 0.21.3 (2026-12-06)
 
 Publish with heavy past scoped mutation tests
-
-A scoped mutation-testing action that --with heavy opts in is skipped on a
-whole-repository run instead of refusing it, so relmap publish --with heavy
-gates a release in repositories with the node or go profile.
 
 ## 0.21.2 (2026-12-06)
 
@@ -77,14 +85,9 @@ Pass test runs of trees with no test code
 
 - Pass a test run where the map commits no test code
 
-## 0.18.0 (2026-12-05)
-
-Codes for served-request refusals
-
-- Give every refusal of a served tools path request a code
-
 ## Older releases
 
+- 0.18.0 (2026-12-05): Codes for served-request refusals
 - 0.17.0 (2026-12-05): Repository offers, built-in tools, helpers
 - 0.16.4 (2026-12-05): The commit floor bounds an explicit base
 - 0.16.3 (2026-12-03): Fixers see the tree; the commit window's base
