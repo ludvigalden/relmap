@@ -184,7 +184,10 @@ suite not discovered (`RELMAP-EXE040`, naming the action and what
 became of it): relmap does not guess where a program might be. The
 action runs once per invocation: a test run's batches take it as it
 ended before the listing, and the run reports it where it reports any
-prerequisite.
+prerequisite. One that captured an absolute path where nothing is any
+more by then is not taken: it runs again, with a note naming the key
+and the path (`not taken as it ended before: what it captured under
+KEY is gone (PATH)`).
 
 The command executes repository code. relmap starts it in `relmap test`
 and `relmap discover` and nowhere else: never while planning, listing

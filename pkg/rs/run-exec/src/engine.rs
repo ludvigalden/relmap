@@ -628,11 +628,22 @@ impl Pass<'_, '_> {
         let cx = self.cx;
         // A task an earlier run of the invocation finished is taken as
         // it ended there.
-        let earlier = cx
+        let earlier = match cx
             .options
             .earlier
             .as_ref()
-            .and_then(|earlier| earlier.take(&task));
+            .and_then(|earlier| earlier.take(&task))
+        {
+            Some(Ok(finished)) => Some(finished),
+            Some(Err(gone)) => {
+                cx.note(format!(
+                    "{}: not taken as it ended before: {gone}; it runs again",
+                    task.id
+                ));
+                None
+            }
+            None => None,
+        };
         let origin = self.origin;
         let planned_over = self.planned_over[at].clone();
         scope.spawn(move || {
