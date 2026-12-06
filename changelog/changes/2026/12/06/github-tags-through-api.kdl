@@ -1,0 +1,16 @@
+change github-tags-through-api {
+    summary "List a GitHub repository's versions through its API with a token"
+    category fixed
+    impact public
+    touches "context" "pkg/rs/tool-store"
+    commit "3771a13eab6393dd0b986568ed14ebe862792935"
+    detail """
+        A versions git listing of a repository on the GitHub server ran only git \
+        ls-remote, which carries no token, so the versions of a private repository \
+        such as relmap's own could not be listed and its pin could not resolve. With a \
+        token (GH_TOKEN, GITHUB_TOKEN, or gh signed in), the store now lists the \
+        repository's tags through GitHub's API, with the token in a header file only \
+        its owner can read. Without one, or where the API fails, git lists them, and a \
+        listing git cannot have says what it needs.
+        """
+}
