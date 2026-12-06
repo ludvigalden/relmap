@@ -1,0 +1,16 @@
+change kept-task-output {
+    summary "Keep each task's output in the store, read back by store log"
+    category added
+    impact public
+    touches "context" "context.internal" "pkg/rs/run-exec" "tools/relmap"
+    commit "4bb2bab78b99e35572e750a3e2ab5f64638ede87"
+    detail """
+        A run kept no task's own stdout or stderr once it ended: a harness's \
+        measurements, or a failure's context beyond the excerpt, had to be had by \
+        running the tool again. Every run verb now writes each process's two streams, \
+        redacted as the run redacts, to log/runs/RUN-ID/TASK/FORM.stdout and .stderr \
+        in the store, and a note before the summary line names the directory. relmap \
+        store log lists the kept runs, the files of one, or prints what one task \
+        printed (--stream for one stream). The newest twenty finished runs are kept.
+        """
+}
