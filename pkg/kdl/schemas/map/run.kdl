@@ -682,6 +682,9 @@ schema map version="0" {
             field cwd "optional<WorkDir>"
             // The secrets its tasks receive.
             field secrets "list<SecretUse>"
+            // Another action whose secrets, bindings and all, its tasks
+            // also receive; a secret of its own of the same name wins.
+            field secrets-of "optional<ActionRef>"
             // How a work test is placed for this test action.
             field work "optional<WorkSpec>"
             constraints {
@@ -1715,6 +1718,13 @@ schema map version="0" {
                 children secret
             }
         }
+        field secrets-of {
+            from {
+                child secrets-of {
+                    argument 0
+                }
+            }
+        }
         field work child=work
         identity {
             domain actions
@@ -1744,6 +1754,7 @@ schema map version="0" {
         children cwd max-occurs=1
         children scoped max-occurs=1
         children work max-occurs=1
+        children secrets-of max-occurs=1
     }
 
     // Singular nodes declare (class, tag); plural nodes refer, as

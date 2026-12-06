@@ -40,11 +40,8 @@ impl Asset {
     /// The asset `url` names, when it is a release download URL of the
     /// GitHub server the environment names.
     pub(crate) fn of(url: &str, env: &BTreeMap<String, String>) -> Option<Self> {
-        let server = env
-            .get("GITHUB_SERVER_URL")
-            .map_or(SERVER, String::as_str)
-            .trim_end_matches('/');
-        let rest = url.strip_prefix(server)?.strip_prefix('/')?;
+        let (api, host, server) = server(env);
+        let rest = url.strip_prefix(server.as_str())?.strip_prefix('/')?;
         let (owner, rest) = rest.split_once('/')?;
         let (repo, rest) = rest.split_once('/')?;
         let rest = rest.strip_prefix("releases/download/")?;
@@ -52,18 +49,6 @@ impl Asset {
         if [owner, repo, tag, name].iter().any(|part| part.is_empty()) {
             return None;
         }
-        let api = match env.get("GITHUB_API_URL") {
-            Some(api) => api.trim_end_matches('/').to_owned(),
-            None if server == SERVER => API.to_owned(),
-            None => format!("{server}/api/v3"),
-        };
-        let host = server
-            .split_once("://")
-            .map_or(server, |(_, host)| host)
-            .split('/')
-            .next()
-            .unwrap_or_default()
-            .to_owned();
         Some(Self {
             api,
             host,
@@ -112,6 +97,87 @@ impl Asset {
                 )
             })
     }
+}
+
+/// A repository of the GitHub server the environment names, as a git
+/// URL names it (`SERVER/OWNER/REPO`, `.git` optional): its tags are
+/// listed through the API when git cannot list them, as a private
+/// repository's cannot without git credentials.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Repo {
+    /// The server's API, without a trailing `/`.
+    pub(crate) api: String,
+    /// The host the server is at, as `gh` names it.
+    pub(crate) host: String,
+    pub(crate) owner: String,
+    pub(crate) repo: String,
+}
+
+impl Repo {
+    /// The repository `url` names, when it is one of the GitHub server
+    /// the environment names.
+    pub(crate) fn of(url: &str, env: &BTreeMap<String, String>) -> Option<Self> {
+        let (api, host, server) = server(env);
+        let rest = url.strip_prefix(server.as_str())?.strip_prefix('/')?;
+        let rest = rest.trim_end_matches('/');
+        let (owner, repo) = rest.split_once('/')?;
+        let repo = repo.strip_suffix(".git").unwrap_or(repo);
+        if owner.is_empty() || repo.is_empty() || repo.contains('/') {
+            return None;
+        }
+        Some(Self {
+            api,
+            host,
+            owner: owner.to_owned(),
+            repo: repo.to_owned(),
+        })
+    }
+
+    /// The API URL of one page of the repository's tags.
+    pub(crate) fn tags_url(&self, page: u32) -> String {
+        format!(
+            "{}/repos/{}/{}/tags?per_page={TAGS_PER_PAGE}&page={page}",
+            self.api, self.owner, self.repo
+        )
+    }
+}
+
+/// The tags a page of the API lists at most.
+pub(crate) const TAGS_PER_PAGE: usize = 100;
+
+/// The names of the tags a page of `/repos/O/R/tags` lists.
+pub(crate) fn tag_names(text: &str) -> Result<Vec<String>, String> {
+    let page: Value =
+        serde_json::from_str(text).map_err(|error| format!("the tags do not read: {error}"))?;
+    let tags = page
+        .as_array()
+        .ok_or_else(|| "the tags are no list".to_owned())?;
+    Ok(tags
+        .iter()
+        .filter_map(|tag| tag.get("name").and_then(Value::as_str))
+        .map(str::to_owned)
+        .collect())
+}
+
+/// The API, the host and the server URL the environment names.
+fn server(env: &BTreeMap<String, String>) -> (String, String, String) {
+    let server = env
+        .get("GITHUB_SERVER_URL")
+        .map_or(SERVER, String::as_str)
+        .trim_end_matches('/');
+    let api = match env.get("GITHUB_API_URL") {
+        Some(api) => api.trim_end_matches('/').to_owned(),
+        None if server == SERVER => API.to_owned(),
+        None => format!("{server}/api/v3"),
+    };
+    let host = server
+        .split_once("://")
+        .map_or(server, |(_, host)| host)
+        .split('/')
+        .next()
+        .unwrap_or_default()
+        .to_owned();
+    (api, host, server.to_owned())
 }
 
 /// A token for the API and where it came from: the first of `tokens`

@@ -635,19 +635,31 @@ impl Store {
                     .stdin(Stdio::null());
                 let done = proc::run(command, proc::limit::LIST)
                     .map_err(|e| unavailable(format!("git ls-remote {location}: {e}")))?;
-                if !done.ok() {
-                    return Err(unavailable(format!(
-                        "git ls-remote {location}: {}",
-                        done.status()
-                    ))
-                    .detail(done.tail(600)));
-                }
-                for line in String::from_utf8_lossy(&done.stdout).lines() {
-                    let Some(name) = line.split('\t').nth(1) else {
-                        continue;
-                    };
-                    let name = name.strip_prefix("refs/tags/").unwrap_or(name);
-                    listing.versions.extend(read(name));
+                if done.ok() {
+                    for line in String::from_utf8_lossy(&done.stdout).lines() {
+                        let Some(name) = line.split('\t').nth(1) else {
+                            continue;
+                        };
+                        let name = name.strip_prefix("refs/tags/").unwrap_or(name);
+                        listing.versions.extend(read(name));
+                    }
+                } else {
+                    // A private GitHub repository's tags are listed by
+                    // git only with git credentials; the API lists them
+                    // with the token a release fetch uses.
+                    let failed = format!("git ls-remote {location}: {}", done.status());
+                    let names = self
+                        .tags_through_api(&decl.name, &location)
+                        .map_err(|why| {
+                            unavailable(match why {
+                                Some(why) => format!("{failed}; {why}"),
+                                None => failed.clone(),
+                            })
+                            .detail(done.tail(600))
+                        })?;
+                    for name in names {
+                        listing.versions.extend(read(&name));
+                    }
                 }
             }
             VersionMethod::Json => {
@@ -730,6 +742,39 @@ impl Store {
             return Err(unavailable(format!("{location} lists no version")));
         }
         Ok(listing)
+    }
+
+    /// The tags of the GitHub repository `location` names, through the
+    /// API with the store's token. `Err(None)`: no such repository, or a
+    /// fetcher of the store's own; `Err(Some)` says why none were listed.
+    fn tags_through_api(&self, tool: &str, location: &str) -> Result<Vec<String>, Option<String>> {
+        if self.opts.fetcher.is_some() || self.opts.offline {
+            return Err(None);
+        }
+        let repo = crate::github::Repo::of(location, &self.opts.env).ok_or(None)?;
+        let Some((token, source)) = crate::github::token(
+            &self.opts.github_tokens,
+            &self.opts.env,
+            &self.path,
+            &repo.host,
+        ) else {
+            return Err(Some(format!(
+                "a private GitHub repository's tags are listed only with git credentials or, through GitHub's API, with a token: set {} or sign gh in (`gh auth login`)",
+                crate::github::TOKEN_VARIABLES.join(" or ")
+            )));
+        };
+        let tmp = self.root.join("tmp");
+        std::fs::create_dir_all(&tmp).map_err(|e| Some(format!("staging: {e}")))?;
+        let out = tmp.join(format!(
+            "tags.{}.{}",
+            crate::store::writer(),
+            crate::hash::blake3_text(location).get(..12).unwrap_or("x")
+        ));
+        self.github_tags(tool, &repo, &token, &out).map_err(|why| {
+            Some(format!(
+                "through GitHub's API with the token of {source}: {why}"
+            ))
+        })
     }
 
     /// A JSON document, downloaded.

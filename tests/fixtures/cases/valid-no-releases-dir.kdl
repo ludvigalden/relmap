@@ -75,3 +75,65 @@ case releases-not-a-directory {
     exit 1
     stderr "changelog/releases: no directory"
 }
+
+// publish mints nothing from a working tree that differs from HEAD: a
+// tag vouches for a commit, and checks of other files vouch for none.
+case publish-refuses-unclean-tree {
+    step "git" "init" "-q" "-b" "main"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "one"
+    step "git" "commit" "-q" "--allow-empty" "-m" "two"
+    step "stub" "write" "stray.txt" "stray"
+    run "publish" "--branch" "main"
+    exit 1
+    errors "RELMAP-PUB001"
+    stderr "the working tree differs from HEAD (stray.txt): commit or remove it, then publish"
+}
+
+// publish runs at the tip of the remote's branch, which must exist.
+case publish-refuses-missing-remote-branch {
+    step "git" "init" "-q" "-b" "main"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "one"
+    step "git" "commit" "-q" "--allow-empty" "-m" "two"
+    step "git" "init" "-q" "--bare" ".git/fixture-remote.git"
+    step "git" "remote" "add" "origin" ".git/fixture-remote.git"
+    run "publish" "--branch" "main"
+    exit 1
+    errors "RELMAP-PUB002"
+    stderr "origin has no branch main"
+}
+
+// HEAD behind or beside the remote's tip publishes nothing: the
+// workflow publishes what the branch holds, and so does publish.
+case publish-refuses-head-off-the-tip {
+    step "git" "init" "-q" "-b" "main"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "one"
+    step "git" "commit" "-q" "--allow-empty" "-m" "two"
+    step "git" "init" "-q" "--bare" ".git/fixture-remote.git"
+    step "git" "remote" "add" "origin" ".git/fixture-remote.git"
+    step "git" "push" "-q" "origin" "HEAD~1:refs/heads/main"
+    run "publish" "--branch" "main"
+    exit 1
+    errors "RELMAP-PUB002"
+    stderr "but origin main is at"
+}
+
+// An input that names a marker file unmakes the unit the file marks:
+// vet map says so, since outside fixture data it is seldom meant.
+case vet-input-names-marker-file {
+    step "stub" "subst" "map/repo.kdl" "    area \".\"" "    area \".\"\n    input lock kind=data {\n        path \"Cargo.toml\"\n    }"
+    run "vet" "map"
+    exit 0
+    stderr "warning[RELMAP-MAP029]: input lock names Cargo.toml, a marker file of rust-crate, rust-workspace at ., and none of its consumers lies there, so it marks no unit"
+}
+
+// An input that names the marker file of the unit its consumers lie in
+// names that unit's own files: the marker still marks, and nothing is said.
+case vet-input-names-own-marker-file {
+    step "stub" "subst" "map/repo.kdl" "    area \".\"" "    area \".\"\n    input lock kind=data {\n        path \"Cargo.toml\"\n        consumers \".\"\n    }"
+    run "vet" "map"
+    exit 0
+    stderr-lacks "RELMAP-MAP029"
+}

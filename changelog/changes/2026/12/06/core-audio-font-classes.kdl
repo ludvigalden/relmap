@@ -1,0 +1,9 @@
+change core-audio-font-classes {
+    summary """
+        Class m4a, aac, flac and opus as media and OFL licences as licence text
+        """
+    category changed
+    impact public
+    touches "input:library"
+    commit "793cd2d320cdc05bbcafeb6a57aed12ab9f32b41"
+}

@@ -1,0 +1,17 @@
+rewrite rebase-17d23d233404 mode=hook {
+    reason "rewritten by git rebase"
+    replace from="0859ef16873bd7e1541c5cb7c120dd49c9eae08a" \
+            to="17d23d233404ea06582a963ea13eae293b0d5b4e" committed="2026-12-06T00:29:21Z"
+    replace from="32d1e487f3d948fd6ee74e350ed3718af65beb98" \
+            to="70edd544da7d98821b531d20ed5acdf273390384" committed="2026-12-06T00:21:33Z"
+    replace from="6eb53153c8912781e77191e423b242f887cc1365" \
+            to="3e8a5f0097dea5e06caf9a0336834e601ab06804" committed="2026-12-06T00:36:46Z"
+    replace from="793cd2d320cdc05bbcafeb6a57aed12ab9f32b41" \
+            to="7a5c1bd5e0196b345efb44759b940ac45b767097" committed="2026-12-06T00:21:35Z"
+    replace from="8d5e3393bbf138dcfd0ee39fa2aa70b5f4922aa2" \
+            to="dac1895e63a2cafb871159cc384317b4213fc7fe" committed="2026-12-06T00:21:36Z"
+    replace from="940023d7b6b37a6768068a4cda9f0f3ca1d2bd81" \
+            to="dc5b54cee1634a1fbc90688ed25a562db300e565" committed="2026-12-06T00:21:32Z"
+    replace from="e2365e2211abb85b62a9f6f2e377c69564010da1" \
+            to="d36239dd1121c784573dd07c287b78964e2371bc" committed="2026-12-06T00:21:32Z"
+}

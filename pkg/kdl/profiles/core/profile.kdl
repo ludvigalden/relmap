@@ -74,7 +74,7 @@ profile core layer=core {
     class license-text {
         tags docs
         glob "LICENSE" "LICENSE.*" "LICENSE-*" "LICENCE" "LICENCE.*" "LICENCE-*" \
-                "COPYING" "COPYING.*" "OFL.txt" "OFL-*.txt"
+                "COPYING" "COPYING.*" "OFL.txt" "OFL-*.txt" "*-OFL.txt"
         overrides markdown
     }
     class csv-data {
@@ -209,8 +209,8 @@ profile core layer=core {
     class media {
         tags asset
         glob "*.png" "*.jpg" "*.jpeg" "*.gif" "*.webp" "*.avif" "*.ico" "*.bmp" "*.tif" \
-                "*.tiff" "*.svg" "*.mp4" "*.webm" "*.mov" "*.mp3" "*.wav" "*.ogg" "*.woff" \
-                "*.woff2" "*.ttf" "*.otf" "*.eot" "*.pdf"
+                "*.tiff" "*.svg" "*.mp4" "*.webm" "*.mov" "*.mp3" "*.m4a" "*.aac" "*.flac" \
+                "*.opus" "*.wav" "*.ogg" "*.woff" "*.woff2" "*.ttf" "*.otf" "*.eot" "*.pdf"
     }
 
     // ---- credentials ------------------------------------------------------

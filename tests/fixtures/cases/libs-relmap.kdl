@@ -46,6 +46,40 @@ case env-release-tool-default-versions {
     stdout-lacks "nightly"
 }
 
+// git cannot list a private repository's tags without git credentials:
+// with a token, the store lists them through GitHub's API instead, page
+// by page, the way it fetches a private release. The token is never
+// said.
+case env-release-tool-versions-github-api {
+    step "stub" "write" "api/repos/ludvigalden/relmap/tags" #"[{"name":"v9.9.10"},{"name":"v9.9.9"},{"name":"nightly"}]"#
+    env "GIT_CONFIG_COUNT" "1"
+    env "GIT_CONFIG_KEY_0" "url.file://%tree%/missing.insteadOf"
+    env "GIT_CONFIG_VALUE_0" "https://github.com/ludvigalden/relmap"
+    env "GITHUB_API_URL" "file://%tree%/api"
+    env "GH_TOKEN" "fixture-token"
+    unset "GITHUB_TOKEN" "GITHUB_SERVER_URL"
+    run "tools" "versions" "relmap.relmap"
+    exit 0
+    errors
+    stdout "9.9.10 raw v9.9.10"
+    stdout "9.9.9 raw v9.9.9"
+    stdout-lacks "nightly"
+    stderr-lacks "fixture-token"
+}
+
+// Without a token, the failure says that git could not list the tags
+// and how the API would.
+case env-release-tool-versions-github-no-token {
+    env "GIT_CONFIG_COUNT" "1"
+    env "GIT_CONFIG_KEY_0" "url.file://%tree%/missing.insteadOf"
+    env "GIT_CONFIG_VALUE_0" "https://github.com/ludvigalden/relmap"
+    env "GITHUB_API_URL" "file://%tree%/api"
+    unset "GH_TOKEN" "GITHUB_TOKEN" "GITHUB_SERVER_URL"
+    run "tools" "versions" "relmap.relmap"
+    exit 3
+    stderr "git ls-remote https://github.com/ludvigalden/relmap: exit 128; a private GitHub repository's tags are listed only with git credentials or, through GitHub's API, with a token: set GH_TOKEN or GITHUB_TOKEN"
+}
+
 // Where the relmap a repository pins cannot be had, a verb that only
 // reads still runs, with the relmap the shim calls, and says the pin is
 // not met and how to meet it: the map can be read and its pin corrected
