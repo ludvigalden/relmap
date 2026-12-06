@@ -537,6 +537,11 @@ So `provide host` never resolves to a shim, `tools doctor` reports the
 host's own executable, and a `host:` provenance never names a shim
 directory.
 
+Nor does `provide host` resolve to a store entry: where an entry's
+directory leads `PATH`, as it leads a task's, the host lookup passes it
+by, and the tool resolves to the entry by its key (`store:KEY`). A
+`host:` provenance never names a store entry.
+
 No tool resolves to a shim by any other route either. A shim is any
 file of a directory holding the marker, as written or as its links
 resolve. A `provide env` variable that names one fails the tool, with a
@@ -638,6 +643,12 @@ download whose declaration writes `bytes` is held to that size before
 it is hashed. A served tool's record adds `accept`, the range its
 carried library accepts, `library`, the SHA-256 of that library, and
 `chosen`, the step of the rule that first chose the version.
+
+A lock an earlier relmap wrote may name a store entry by the host path
+into it (`host:STORE/entries/…/KEY/bin/NAME`), where the entry's
+directory led `PATH`. That is the same entry as `store:KEY`: with
+`--frozen` it holds at the same version and pin, with a note saying
+so; without, the lock is rewritten to `store:KEY`.
 
 ## Offline, no-install and frozen
 

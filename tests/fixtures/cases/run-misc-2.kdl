@@ -373,6 +373,49 @@ case shared-earlier-lock-moved kind=relmap {
     stderr-lacks "the frozen lock records this entry by its key before"
 }
 
+// A store entry's directory that leads PATH, as a task's PATH is led by
+// its tool's, holds the store's executable, not the host's: a tool the
+// host may provide resolves to the entry by its key, and the lock
+// records it so.
+case shared-entry-on-path-is-no-host-tool kind=program {
+    layer "registry/shared"
+    step "stub" "subst" "map/tools.kdl" "pin \"1.2.7\"\n        provide recipe" \
+            "pin \"1.2.7\"\n        provide host\n        provide recipe"
+    step "relmap" "tools" "install" "demo.fs"
+    run "sh" "entry-on-path.sh" "tools" "install" "demo.fs"
+    exit 0
+    errors
+    stdout "tool demo.fs ok version 1.2.7 provenance store:"
+    file-holds "map.local/tools.lock.kdl" "provenance=\"store:"
+    file-lacks "map.local/tools.lock.kdl" "host:"
+}
+
+// A lock an earlier relmap wrote with a store entry spelled as the host
+// path into it names the same entry: frozen, it holds and is left as it
+// was; unfrozen, it is rewritten by the entry's key.
+case shared-host-spelled-entry-frozen kind=program {
+    layer "registry/shared"
+    step "relmap" "tools" "install" "demo.fs"
+    step "sh" "host-spelled.sh"
+    step "stub" "cp" "map.local/tools.lock.kdl" "lock.before"
+    run "sh" "same-lock.sh" "tools" "install" "--frozen" "demo.fs"
+    exit 0
+    errors
+    stdout "tool demo.fs ok version 1.2.7 provenance store:"
+    stderr "the frozen lock records this store entry by the host path into it"
+}
+
+case shared-host-spelled-entry-moved kind=relmap {
+    layer "registry/shared"
+    step "relmap" "tools" "install" "demo.fs"
+    step "sh" "host-spelled.sh"
+    run "tools" "install" "demo.fs"
+    exit 0
+    errors
+    file-holds "map.local/tools.lock.kdl" "provenance=\"store:"
+    file-lacks "map.local/tools.lock.kdl" "host:"
+}
+
 // A map's range the lock does not settle takes the newest version the
 // store holds in it before a newer one listed, as another repository
 // allowing the range would; --refresh lists anew.
