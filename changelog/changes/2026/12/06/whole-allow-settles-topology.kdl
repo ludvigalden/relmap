@@ -1,0 +1,16 @@
+change whole-allow-settles-topology {
+    summary "Run a whole-allow suite whole when the map changed or a path is gone"
+    category fixed
+    impact public
+    touches "context" "pkg/rs/test-model"
+    commit "e3aa0672e3b78e9dc9c494b2715cf3f4dd04829e"
+    detail """
+        A suite declared whole allow ran every case for a scope-only path, but a \
+        changed map document (topology-changed) or a path in its scope that is gone \
+        (base-unknown), with no cases filed under the base, still left it unresolved, \
+        so relmap test --changed ended withheld, selection-unresolved, exit 3. Such a \
+        suite now runs every case for those too, with the reason scope, and keeps the \
+        entry marked resolved-by-whole-run, so the record says why it ran whole. A \
+        suite declared whole deny is unresolved as before.
+        """
+}
