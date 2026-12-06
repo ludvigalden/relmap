@@ -8,6 +8,7 @@ use std::sync::Mutex;
 use run_model::expand::Arg;
 use run_model::plan::Task;
 use run_model::secret::Redactor;
+use run_model::status::TaskStatus;
 
 use crate::exec::{self, Cx};
 use crate::proc::{Cancel, Limits};
@@ -37,6 +38,18 @@ pub struct FormRun {
 /// after the action's own environment. The task's tool is provisioned
 /// for it alone, and its secrets are released when it ends.
 pub fn run(session: &Session<'_>, task: &Task, env: &[(String, String)]) -> FormRun {
+    run_after(session, &[], task, env)
+}
+
+/// [`run`] after the tasks the form's action needs, which run first as
+/// any task does, in one run so their captures reach the form: one that
+/// does not pass refuses the form, naming it.
+pub fn run_after(
+    session: &Session<'_>,
+    needs: &[Task],
+    task: &Task,
+    env: &[(String, String)],
+) -> FormRun {
     // A signal while the form runs ends its process group and is
     // answered here, after its secrets are released: never by leaving
     // the tool running and what it was handed unreleased.
@@ -64,7 +77,9 @@ pub fn run(session: &Session<'_>, task: &Task, env: &[(String, String)]) -> Form
             };
         }
     };
-    let tools = engine::provision(decls, store, &[task], options.max_tools);
+    let mut provided: Vec<&Task> = needs.iter().collect();
+    provided.push(task);
+    let tools = engine::provision(decls, store, &provided, options.max_tools);
     let limits = Limits {
         spill: options.spill_limit,
         read: options.output_limit,
@@ -108,6 +123,29 @@ pub fn run(session: &Session<'_>, task: &Task, env: &[(String, String)]) -> Form
         reindex: None,
         after_writes: std::collections::BTreeSet::new(),
     };
+    for needed in needs {
+        let finished = exec::execute(&cx, needed, &[], &Cancel::default());
+        let status = finished.result.status;
+        if !matches!(status, TaskStatus::Clean | TaskStatus::Changed) || finished.discarded {
+            let _ = vault.release();
+            let redactor = vault.redactor();
+            let why = finished
+                .result
+                .detail
+                .map(|detail| format!(": {}", redactor.text(&detail)))
+                .unwrap_or_default();
+            return FormRun {
+                refused: Some(format!(
+                    "{}, which the {} form needs, ended {}{why}",
+                    needed.id,
+                    task.form.as_str(),
+                    status.as_str()
+                )),
+                redactor,
+                ..FormRun::default()
+            };
+        }
+    }
     let mut task = task.clone();
     for (name, value) in env {
         task.env.retain(|(held, _)| held != name);

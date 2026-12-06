@@ -147,7 +147,14 @@ pub(super) fn run(
     request.deploy = values;
     request.byte_limit = usize::MAX / 2;
     let plan_made = run_model::plan::plan(&decls, &index, &request);
-    let Some(task) = plan_made.tasks.first() else {
+    // The plan holds the action's needs before its own task: those run
+    // first and must pass, and the form is the action's own task, never
+    // the first one planned.
+    let Some(task) = plan_made
+        .tasks
+        .iter()
+        .find(|task| task.action == deployment.action)
+    else {
         let why = plan_made
             .errors
             .iter()
@@ -166,19 +173,22 @@ pub(super) fn run(
             }
         )));
     };
-    let ran = run_exec::deploy::run(
-        &run_exec::Session {
-            decls: &decls,
-            index: &index,
-            store,
-            request: &request,
-            repo_root: world.root,
-            options: &world.options,
-            reindex: None,
-        },
-        task,
-        &env,
-    );
+    let session = run_exec::Session {
+        decls: &decls,
+        index: &index,
+        store,
+        request: &request,
+        repo_root: world.root,
+        options: &world.options,
+        reindex: None,
+    };
+    let needs: Vec<run_model::plan::Task> = plan_made
+        .tasks
+        .iter()
+        .filter(|needed| needed.action != deployment.action)
+        .cloned()
+        .collect();
+    let ran = run_exec::deploy::run_after(&session, &needs, task, &env);
     drop(dir);
     if let Some(why) = ran.refused {
         return Err(refused(why));
