@@ -1258,9 +1258,24 @@ impl Store {
                             ..entry.clone()
                         }
             });
+            // A lock an earlier relmap wrote where the entry's directory
+            // led PATH spells the entry as the host path into it: the
+            // same entry, at the same version and pin.
+            let spelled = recorded.is_some_and(|old| {
+                old.provenance.starts_with("host:")
+                    && matches!(&draft.provenance, Provenance::Store(key)
+                        if self.entry_key(&old.provenance).as_deref() == Some(key.as_str()))
+                    && old.version == entry.version
+                    && old.pin == entry.pin
+            });
             if same && self.opts.frozen {
                 draft.notes.push(format!(
                     "the frozen lock records this entry by its key before entries were keyed by their downloads' digests ({})",
+                    recorded.map_or("", |old| old.provenance.as_str())
+                ));
+            } else if spelled && self.opts.frozen {
+                draft.notes.push(format!(
+                    "the frozen lock records this store entry by the host path into it ({})",
                     recorded.map_or("", |old| old.provenance.as_str())
                 ));
             } else if recorded != Some(&entry) {
@@ -1321,9 +1336,18 @@ impl Store {
     ) -> Result<Draft, Fail> {
         let own = [Self::exe_name(decl)];
         let names = if names.is_empty() { &own[..] } else { names };
+        // A store entry's directory on PATH, as a task's PATH is led by
+        // its tool's, holds the store's executable, never the host's.
+        let entries = self.root.join("entries");
+        let path: Vec<&str> = self
+            .path
+            .split(':')
+            .filter(|dir| !Path::new(dir).starts_with(&entries))
+            .collect();
+        let path = path.join(":");
         let mut bins = Vec::new();
         for name in names {
-            match sys::which(name, &self.path) {
+            match sys::which(name, &path) {
                 // A shim linked from outside its directory is still one.
                 Some(path) if is_shim(&path) => {
                     return Err(Fail::soft(
@@ -1575,6 +1599,23 @@ impl Store {
         self.locked(tool)
             .filter(|entry| entry.pin.as_deref() == Some(pin) && !entry.version.is_empty())
             .map(|entry| entry.version)
+    }
+
+    /// The key of the store entry a lock's provenance names: `store:KEY`,
+    /// or a `host:` path into one of this store's entries, as a relmap
+    /// that took an entry leading PATH for a host tool recorded it.
+    pub(crate) fn entry_key(&self, provenance: &str) -> Option<String> {
+        if let Some(key) = provenance.strip_prefix("store:") {
+            return Some(key.to_owned());
+        }
+        let path = Path::new(provenance.strip_prefix("host:")?);
+        // entries/OWNER/VERSION/PLATFORM/KEY/…
+        let key = path
+            .strip_prefix(self.root.join("entries"))
+            .ok()?
+            .components()
+            .nth(3)?;
+        Some(key.as_os_str().to_string_lossy().into_owned())
     }
 
     /// The lock's entry for a tool on this platform, as read at open.

@@ -129,7 +129,10 @@ impl Store {
                         "has no recipe in the carried library for {}",
                         self.platform.id()
                     )),
-                    Some(found) if entry.provenance != format!("store:{}", found.key) => {
+                    Some(found)
+                        if self.entry_key(&entry.provenance).as_deref()
+                            != Some(found.key.as_str()) =>
+                    {
                         Some("is no longer accepted with the digests it recorded".to_owned())
                     }
                     Some(found) if !found.complete && !self.opts.frozen => {
