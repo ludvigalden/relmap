@@ -958,6 +958,10 @@ pub fn select<'a>(
         let coarse = index.source == Some(Source::Coarse);
         let complete = GlobSet::new(&suite.complete);
         let mut scope_only: Vec<&str> = Vec::new();
+        // A path that is gone or a changed map, which only a whole-suite
+        // run settles: a suite declared `whole allow` runs every case for
+        // it, as for a scope-only path, and keeps the entry.
+        let mut needs_whole = false;
         // The changed paths some case's own relation names, and where
         // the cases are defined: asked of every seed, gathered once.
         let claims: BTreeSet<&str> = reasons
@@ -1007,6 +1011,7 @@ pub fn select<'a>(
                     case: false,
                     resolved_by_whole_run: false,
                 });
+                needs_whole = true;
             }
         }
         if !scope_only.is_empty() {
@@ -1043,13 +1048,20 @@ pub fn select<'a>(
                         }
                     }
                 }
-                None => out.undecided.push(Undecided {
-                    subject: suite.name.clone(),
-                    why: "topology-changed",
-                    case: false,
-                    resolved_by_whole_run: false,
-                }),
+                None => {
+                    out.undecided.push(Undecided {
+                        subject: suite.name.clone(),
+                        why: "topology-changed",
+                        case: false,
+                        resolved_by_whole_run: false,
+                    });
+                    needs_whole = true;
+                }
             }
+        }
+        // The whole run below marks the entries settled.
+        if needs_whole && suite.whole == Whole::Allow {
+            all(index, "scope", &mut reasons);
         }
         // A file the engine could not load may hold cases nobody
         // knows: a request that reaches the suite cannot be decided

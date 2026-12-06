@@ -215,8 +215,8 @@ it.
 | --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------- |
 | `scope-only`          | a changed path lies in the suite's roots, its action's `inputs` or its `uses`, is no case's definition and under no `complete` promise, and the cases' relations are partial | a `complete` promise for the path, or a whole-suite run |
 | `scope-only`          | the same, of a suite known by its ids alone (`coarse`, in a plan)                                                                                                            | `relmap discover NS.SUITE`, then the same request       |
-| `base-unknown`        | a path in the suite's scope is gone, and no cases are filed under the base: nothing recorded what depended on it                                                             | a whole-suite run                                       |
-| `topology-changed`    | a document under `map/` changed, and no cases are filed under the base: nothing recorded how the suite read before                                                           | a whole-suite run                                       |
+| `base-unknown`        | a path in the suite's scope is gone, and no cases are filed under the base: nothing recorded what depended on it                                                             | a whole-suite run, or `whole allow`                     |
+| `topology-changed`    | a document under `map/` changed, and no cases are filed under the base: nothing recorded how the suite read before                                                           | a whole-suite run, or `whole allow`                     |
 | `opaque`              | the request reaches a suite that declares no discovery and may not run whole unasked                                                                                         | a whole-suite run, or `whole allow`                     |
 | `not-discovered`      | the suite's discovery failed or was refused; the run's cause is the discovery's own (`discovery-failed`, `protocol-violation`, …)                                            | fixing the discovery                                    |
 | `dangling-dependency` | a case depends on a path that is not there; the case still runs when a source reaches it                                                                                     | fixing the case or what it names                        |
@@ -233,7 +233,10 @@ unless the suite promises, with `complete "GLOB"…`, that for such paths
 the stated relations are all there is. Under a `complete` promise a
 changed path no case claims affects none, and the suite's record notes
 it (`unclaimed-in-scope`). A suite declared `whole allow` selects every
-case with the reason `scope` instead of leaving an entry.
+case with the reason `scope` instead of leaving an entry. It does the
+same for a `base-unknown` or `topology-changed` entry, which it keeps,
+marked `resolved-by-whole-run` once every case runs, so the record says
+why the suite ran whole.
 
 A **whole-suite run** is one that selects every case the suite's labels
 and exclusions leave. The suite's record and the summary's
