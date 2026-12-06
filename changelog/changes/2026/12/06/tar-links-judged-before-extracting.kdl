@@ -1,0 +1,18 @@
+change tar-links-judged-before-extracting {
+    summary """
+        Refuse a tar archive's escaping link from its listing, before extracting
+        """
+    category fixed
+    impact public
+    touches "pkg/rs/tool-store"
+    commit "38aa3785ede34c8b4fe745038eb4231bd1b229e0"
+    detail """
+        An unpacked archive was judged only after extraction, by a walk over the links \
+        it wrote. A host whose tar writes a link that leaves the entry as a plain \
+        file, as a Claude Code cloud container's does, left nothing to find, so the \
+        archive installed and the fixture case that holds the refusal failed there. \
+        relmap now reads tar's listing first and refuses a link that leaves the entry, \
+        followed through the archive's other links, with RELMAP-TOOL008 before \
+        anything is written. The walk after extraction stays.
+        """
+}
