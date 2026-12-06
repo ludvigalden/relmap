@@ -413,9 +413,9 @@ fn relmap(root: &Path) -> Command {
     command
 }
 
-/// Creates the annotated tag locally, or accepts the one there when it
-/// names the commit with the message, and pushes it without force: a
-/// tag made on the remote meanwhile is never taken over.
+/// Creates the annotated tag, or accepts a local one of the commit and
+/// message, and pushes it without force. A refused push falls back to
+/// GitHub's API (`publish_github`), as a session's git proxy refuses it.
 fn mint_one(root: &Path, remote: &str, mint: &Mint) -> Option<Exit> {
     let local = crate::git::command(root)
         .args(["cat-file", "-p", &format!("refs/tags/{}", mint.tag)])
@@ -477,12 +477,22 @@ fn mint_one(root: &Path, remote: &str, mint: &Mint) -> Option<Exit> {
         .status()
         .ok()?;
     if !status.success() {
+        let why =
+            match crate::publish_github::mint(root, remote, &mint.tag, &mint.commit, &mint.message)
+            {
+                Some(Ok(())) => {
+                    eprintln!(
+                        "relmap: {remote} refused the push of {}; minted it through GitHub's API",
+                        mint.tag
+                    );
+                    return None;
+                }
+                Some(Err(why)) => format!("; GitHub's API did not take it either: {why}"),
+                None => "; it may have been created meanwhile: run again to check it".to_owned(),
+            };
         refuse(
             &diagnostics::PUBLISH_TAG_FAILED,
-            &format!(
-                "{remote} refused the tag {} ({status}); it may have been created meanwhile: run again to check it",
-                mint.tag
-            ),
+            &format!("{remote} refused the tag {} ({status}){why}", mint.tag),
             &mint.tag,
         );
         return Some(Exit::Findings);

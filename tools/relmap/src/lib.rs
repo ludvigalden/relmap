@@ -35,6 +35,7 @@ mod map;
 mod paths;
 mod pending;
 mod publish;
+mod publish_github;
 mod reach;
 mod refs;
 mod release_records;
