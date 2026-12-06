@@ -6,4 +6,5 @@ release relmap version="0.22.0" channel=stable {
         reads it back, so a session can publish.
         """
     includes publish-mints-through-the-api
+    sealed at="78b40e6ce7cd840458e6451d9d7296868fdd635e"
 }
