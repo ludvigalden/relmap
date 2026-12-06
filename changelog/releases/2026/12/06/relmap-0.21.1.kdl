@@ -5,4 +5,5 @@ release relmap version="0.21.1" channel=stable {
         with their captures, instead of the first needed task in its place.
         """
     includes deploy-form-after-needs
+    sealed at="31289d4c53da327f332f55fa936b2e565b9e6a09"
 }
