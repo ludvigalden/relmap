@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.22.0 (2026-12-06)
+
+Publish mints tags through GitHub's API
+
+When the remote refuses a tag's push, as a cloud session's git proxy does,
+relmap publish creates the same annotated tag through GitHub's REST API and
+reads it back, so a session can publish.
+
+### Added
+
+- Mint a tag through GitHub's API when the remote refuses its push
+
 ## 0.21.3 (2026-12-06)
 
 Publish with heavy past scoped mutation tests
@@ -23,11 +35,6 @@ gates a release in repositories with the node or go profile.
 ## 0.21.1 (2026-12-06)
 
 Deploy forms run after their needs
-
-A deploy form runs its action's own task after the tasks the action needs, with
-their captures, instead of the first needed task in its place.
-
-### Fixed
 
 - Run a deploy form after the tasks its action needs, never in their place
 
@@ -79,14 +86,9 @@ Repository offers, built-in tools, helpers
 - Fetch a served tool by the version its upstream publishes
 - Stop a served request failing on another tool's stored version
 
-## 0.16.4 (2026-12-05)
-
-The commit floor bounds an explicit base
-
-- Let the commit floor bound the messages of an explicit --base
-
 ## Older releases
 
+- 0.16.4 (2026-12-05): The commit floor bounds an explicit base
 - 0.16.3 (2026-12-03): Fixers see the tree; the commit window's base
 - 0.16.2 (2026-12-03): A fix re-checks the tree its fixers left
 - 0.16.1 (2026-12-03): Moving latest pins, smarter batch order
