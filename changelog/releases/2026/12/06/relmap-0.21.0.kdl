@@ -1,0 +1,9 @@
+release relmap version="0.21.0" channel=stable {
+    summary "Write and seal release records"
+    paragraph """
+        changes release writes the next release record of each line with its includes, \
+        changes seal seals it and refuses one that leaves a change unaccounted, and a \
+        tar archive's escaping link is refused from its listing before extraction.
+        """
+    includes changes-release-and-seal tar-links-judged-before-extracting
+}

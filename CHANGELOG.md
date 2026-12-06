@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.21.0 (2026-12-06)
+
+Write and seal release records
+
+changes release writes the next release record of each line with its includes,
+changes seal seals it and refuses one that leaves a change unaccounted, and a
+tar archive's escaping link is refused from its listing before extraction.
+
+### Added
+
+- Write and seal release records: changes release and changes seal
+
+### Fixed
+
+- Refuse a tar archive's escaping link from its listing, before extracting
+
 ## 0.20.1 (2026-12-06)
 
 Lock store entries by key
@@ -39,11 +55,6 @@ publishes without tagging by hand.
 ## 0.19.0 (2026-12-05)
 
 Pass test runs of trees with no test code
-
-under committed-tests strict, a test run that executed no test and that nothing
-else withholds ends no-committed-tests, exit 0, instead of vacuous.
-
-### Changed
 
 - Pass a test run where the map commits no test code
 
@@ -91,19 +102,9 @@ Moving latest pins, smarter batch order
 - Order a run's batches by runs whose store was in the same state
 - Rank a gate and a gated batch's builds by the critical path behind them
 
-## 0.16.0 (2026-12-03)
-
-Cargo pools, fixed options, safer upkeep
-
-- Let an action fix an option for its own tasks
-- Build cargo targets in the repository's pool
-- Count a linked file once in a cache's size
-- Hold the entries and relmap caches in use against upkeep
-- Resolve a tool again once its executable changed
-- Judge pinned texts by the limits their files froze
-
 ## Older releases
 
+- 0.16.0 (2026-12-03): Cargo pools, fixed options, safer upkeep
 - 0.15.0 (2026-12-02): Repository cache pools and store upkeep
 - 0.14.1 (2026-12-01): decide plans past removed sealed paths
 - 0.14.0 (2026-12-01): Sealed releases pinned by their version files
