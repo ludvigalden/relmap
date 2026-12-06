@@ -114,6 +114,18 @@ as a merge pushed as the branch whose other parent held it, does not
 move a published release. Any other tag is `tag-moved`
 (`RELMAP-DEP017`), for `decide` and for a deployment alike.
 
+## Writing and sealing records
+
+`relmap changes release --write` writes the next open record of each
+line whose changes wait, with `includes` naming every change the line
+needs that no release of it carries, at the version the largest bump
+gives. Write its `summary` and `paragraph` (or pass `--summary` and
+`--paragraph`), commit it, then `relmap changes seal --write` adds
+`sealed at=` with the commit that recorded it. `seal` refuses a record
+that leaves a change its line needs unaccounted: a sealed record with
+no `includes` is a release `relmap decide` refuses as `unreleased-code`
+for every commit it holds.
+
 ## Notes files
 
 In the directory form, `notes UNIT` files beside `release.kdl` curate

@@ -37,6 +37,7 @@ mod pending;
 mod publish;
 mod reach;
 mod refs;
+mod release_records;
 mod repositories;
 mod rewrites;
 mod roots;
@@ -846,6 +847,61 @@ enum ChangesCommand {
     /// with --write, move them and re-create the standing locks of the
     /// periods they moved between; reads git
     Place(ChangesPlaceArgs),
+    /// Write the next open release record of each line whose changes
+    /// wait: the version its largest bump gives, including every change
+    /// the line needs and no release of it carries; summary and
+    /// paragraph empty unless given
+    Release(ChangesReleaseArgs),
+    /// Seal the open release records HEAD committed at HEAD, refusing a
+    /// dirty changelog/, a record another commit wrote and one that
+    /// leaves a change its line needs unaccounted; reads git
+    Seal(ChangesSealArgs),
+}
+
+#[derive(Debug, clap::Args)]
+struct ChangesReleaseArgs {
+    /// The repository root holding map/ and changelog/ (default: the
+    /// current directory)
+    #[arg(long, value_name = "DIR")]
+    root: Option<PathBuf>,
+    /// Write records for this line only; repeat for several (default:
+    /// every line)
+    #[arg(long = "line", value_name = "LINE")]
+    lines: Vec<String>,
+    /// The channel to release on, for a line with several channels
+    #[arg(long, value_name = "CHANNEL")]
+    channel: Option<String>,
+    /// The summary of every record written
+    #[arg(long, value_name = "TEXT")]
+    summary: Option<String>,
+    /// The paragraph of every record written
+    #[arg(long, value_name = "TEXT")]
+    paragraph: Option<String>,
+    /// The YYYY/MM/DD date directory (default: today, UTC)
+    #[arg(long, value_name = "DATE")]
+    date: Option<String>,
+    /// Write each record; a path that exists is refused and nothing is
+    /// written. With --summary and --paragraph the version files are
+    /// regenerated too
+    #[arg(long)]
+    write: bool,
+    /// Write one JSON document instead of the records as text
+    #[arg(long)]
+    json: bool,
+}
+
+#[derive(Debug, clap::Args)]
+struct ChangesSealArgs {
+    /// The repository root holding map/ and changelog/ (default: the
+    /// current directory)
+    #[arg(long, value_name = "DIR")]
+    root: Option<PathBuf>,
+    /// Seal each record; without it, list what would be sealed
+    #[arg(long)]
+    write: bool,
+    /// Write one JSON document instead of one line per record
+    #[arg(long)]
+    json: bool,
 }
 
 #[derive(Debug, clap::Args)]
@@ -1588,6 +1644,8 @@ fn session_of(command: &Command) -> Option<(Option<PathBuf>, Families)> {
         Command::Refs(RefsCommand::Check(args)) => (args.root.clone(), all),
         Command::Changes(ChangesCommand::Draft(args)) => (args.root.clone(), all),
         Command::Changes(ChangesCommand::Place(args)) => (args.root.clone(), all),
+        Command::Changes(ChangesCommand::Release(args)) => (args.root.clone(), all),
+        Command::Changes(ChangesCommand::Seal(args)) => (args.root.clone(), all),
         Command::Rewrites(RewritesCommand::Add(args)) => (args.root.clone(), all),
         Command::Classify(args) => (args.root.clone(), all),
         Command::Identity(args) => (args.root.clone(), all),
@@ -1672,6 +1730,25 @@ fn decide_verb(command: Command, session: &session::Session<'_>) -> Exit {
         Command::Changes(ChangesCommand::Place(args)) => changes::place(
             session,
             &changes::PlaceArgs {
+                write: args.write,
+                json: args.json,
+            },
+        ),
+        Command::Changes(ChangesCommand::Release(args)) => release_records::release(
+            session,
+            &release_records::ReleaseArgs {
+                lines: args.lines,
+                channel: args.channel,
+                summary: args.summary,
+                paragraph: args.paragraph,
+                date: args.date,
+                write: args.write,
+                json: args.json,
+            },
+        ),
+        Command::Changes(ChangesCommand::Seal(args)) => release_records::seal(
+            session,
+            &release_records::SealArgs {
                 write: args.write,
                 json: args.json,
             },

@@ -213,3 +213,67 @@ case changes-draft-write-is-formatted kind=relmap {
     errors
     stderr "core.kdl-format@.  check clean"
 }
+
+// `changes release`: the next open record of each line whose changes
+// wait, including every change the line needs and no release carries,
+// at the version its largest bump gives. tern has an open record, so it
+// is named and left alone.
+case changes-release-includes-waiting kind=relmap {
+    run "changes" "release" "--channel" "stable" "--date" "2026/10/30"
+    exit 0
+    errors
+    stdout "open tern changelog/releases/2026/10/18/tern-0.4.0-rc.2.kdl"
+    stdout "release changelog/releases/2026/10/30/api-3.0.0.kdl api 3.0.0 (major, 2 change(s))"
+    stdout "includes api-contract-pagination tern-gen-theme-tokens"
+    stdout "release changelog/releases/2026/10/30/site-docs-1.6.0.kdl site-docs 1.6.0 (minor, 2 change(s))"
+    no-files-below "changelog/releases/2026/10/30"
+}
+
+// Written with a summary and a paragraph, the records vet and the
+// version files are regenerated, so the lines have nothing pending.
+case changes-release-write kind=relmap {
+    in-history
+    step "relmap" "changes" "release" "--channel" "stable" "--date" "2026/10/30" \
+            "--summary" "Pagination and theme tokens" "--paragraph" "Two changes." "--write"
+    run "pending" "--line" "api"
+    exit 0
+    stdout "pending 0 changes"
+    file-holds "changelog/releases/2026/10/30/api-3.0.0.kdl" "includes api-contract-pagination tern-gen-theme-tokens"
+    file-holds "changelog/versions/services-api/3.0.0.json" "api-contract-pagination"
+}
+
+// `changes seal`: the open record HEAD committed is sealed at HEAD.
+case changes-seal kind=relmap {
+    step "git" "init" "-q" "-b" "main"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "base"
+    run "changes" "seal" "--write"
+    exit 0
+    stdout "sealed changelog/releases/2026/10/18/tern-0.4.0-rc.2.kdl tern 0.4.0-rc.2 at "
+    file-holds "changelog/releases/2026/10/18/tern-0.4.0-rc.2.kdl" "sealed at="
+}
+
+// A record that leaves a change its line needs unaccounted is refused,
+// and nothing is sealed: the empty release decide would refuse later.
+case changes-seal-unaccounted kind=relmap {
+    step "stub" "subst" "changelog/releases/2026/10/18/tern-0.4.0-rc.2.kdl" "    includes report-csv-escape" ""
+    step "git" "init" "-q" "-b" "main"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "base"
+    run "changes" "seal" "--write"
+    exit 1
+    stderr "leaves 1 change(s) its line needs unaccounted: report-csv-escape"
+    stderr "nothing was sealed"
+    file-lacks "changelog/releases/2026/10/18/tern-0.4.0-rc.2.kdl" "sealed at="
+}
+
+// A dirty changelog/ is refused.
+case changes-seal-dirty kind=relmap {
+    step "git" "init" "-q" "-b" "main"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "base"
+    step "stub" "subst" "changelog/releases/2026/10/18/tern-0.4.0-rc.2.kdl" "Second release" "The second release"
+    run "changes" "seal" "--write"
+    exit 1
+    stderr "changelog/ has changes that are not committed"
+}
