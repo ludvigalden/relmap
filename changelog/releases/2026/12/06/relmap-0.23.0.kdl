@@ -6,4 +6,5 @@ release relmap version="0.23.0" channel=stable {
         its secret sources' commands against a map's secret-budget.
         """
     includes op-item-reads
+    sealed at="6435ad218b0b27a467079b0d7cb742708162cf62"
 }
