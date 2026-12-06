@@ -165,3 +165,21 @@ case deploy-probe-unreadable {
     errors "RELMAP-DEP001"
     stderr "api-bundle@api-worker/staging: the probe printed no JSON document"
 }
+
+// A deploy action's needs run before its form, and the form's answer
+// is its own: the needed task, whose output is no probe document, is
+// never read as the worker's probe.
+case deploy-plan-form-after-needs {
+    overlay "sealed-releases"
+    layer "contract/deploy" at="expected/contract"
+    in-history
+    remote-tags "fixtures/deploy-tags.txt"
+    step "stub" "subst" "map/deploy.kdl" "        env FAKE_TF_KEY \"worker/{deploy.env}\"" "        env FAKE_TF_KEY \"worker/{deploy.env}\"\n        needs tern.worker-ready"
+    step "stub" "subst" "map/deploy.kdl" "    action worker-deploy kind=deploy {" "    action worker-ready kind=run {\n        about \"Says the worker can be reached\"\n        on repo\n        run \"sh\" \"-c\" \"echo ready\" {\n            ok 0\n            parse core.exit\n        }\n    }\n\n    action worker-deploy kind=deploy {"
+    step "sh" "fixtures/cloud/seed-plan"
+    run "deploy" "plan" "--branch" "main" "--env" "staging" "--now" "2026-11-22T12:00:00Z" "--json"
+    exit 0
+    errors
+    json-at "expected/contract/plan.json" "/deployments/0/state"
+    json-at "expected/contract/plan.json" "/deployments/1/state"
+}

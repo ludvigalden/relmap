@@ -517,13 +517,16 @@ fn launch(
         spill_dir: &dirs.out,
         spill_stem: stem,
         // A run action is a tool the user runs by hand: its output is
-        // shown as it comes (stdout beside the records under --json on
-        // stderr) and it reads the caller's input.
-        echo: (task.kind == ActionKind::Run).then_some(if cx.options.json {
-            Echo::Stderr
-        } else {
-            Echo::Stdout
-        }),
+        // shown as it comes (on stderr under --json, or when a deploy
+        // form needs it, where stdout is relmap's) and it reads the
+        // caller's input.
+        echo: (task.kind == ActionKind::Run).then_some(
+            if cx.options.json || cx.request.verb == plan::Verb::Deploy {
+                Echo::Stderr
+            } else {
+                Echo::Stdout
+            },
+        ),
         redact: (!redactor.is_empty()).then_some(&redactor),
         interruptible: true,
     };
