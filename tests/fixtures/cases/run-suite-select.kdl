@@ -111,6 +111,46 @@ case suite-select-directory-of-every-case-is-a-reasoned-whole kind=relmap {
     stdout "\"selection\":{\"complete\":true,\"selected\":3,"
 }
 
+// What nothing filed under a base can decide: a changed map, or a path
+// a `complete` promise covers that is gone. A suite that does not run
+// whole unasked leaves it unresolved; one declared `whole allow` runs
+// every case for it instead, and keeps the entry, settled by the whole
+// run.
+case suite-select-map-changed-is-unresolved kind=relmap {
+    run "test" "--paths-from" "changes/map.tsv" "--json" "--no-evidence"
+    exit 3
+    errors "RELMAP-EXE051"
+    stdout "\"subject\":\"demo.scenarios\",\"state\":\"unresolved\",\"why\":\"topology-changed\",\"resolved\":null"
+    stdout "\"cause\":\"selection-unresolved\",\"exit\":3"
+}
+
+case suite-select-map-changed-runs-an-allowed-suite-whole kind=relmap {
+    step "stub" "subst" "map/select.kdl" "complete \"worlds/**\"" \
+            "complete \"worlds/**\"\n        whole allow"
+    run "test" "--paths-from" "changes/map.tsv" "--json" "--no-evidence"
+    exit 0
+    errors
+    stdout "\"whole\":\"scope\""
+    stdout "\"subject\":\"demo.scenarios\",\"state\":\"unresolved\",\"why\":\"topology-changed\",\"resolved\":\"resolved-by-whole-run\""
+}
+
+case suite-select-promised-path-gone-is-unresolved kind=relmap {
+    run "test" "--paths-from" "changes/world-deleted.tsv" "--json" "--no-evidence"
+    exit 3
+    errors "RELMAP-EXE051"
+    stdout "\"subject\":\"worlds/gone.yaml\",\"state\":\"unresolved\",\"why\":\"base-unknown\",\"resolved\":null"
+}
+
+case suite-select-promised-path-gone-runs-an-allowed-suite-whole kind=relmap {
+    step "stub" "subst" "map/select.kdl" "complete \"worlds/**\"" \
+            "complete \"worlds/**\"\n        whole allow"
+    run "test" "--paths-from" "changes/world-deleted.tsv" "--json" "--no-evidence"
+    exit 0
+    errors
+    stdout "\"whole\":\"scope\""
+    stdout "\"subject\":\"worlds/gone.yaml\",\"state\":\"unresolved\",\"why\":\"base-unknown\",\"resolved\":\"resolved-by-whole-run\""
+}
+
 case suite-select-change-across-a-tooling-edge kind=relmap {
     run "test" "--paths-from" "changes/tooling-edge.tsv" "--json" "--no-evidence"
     exit 3
