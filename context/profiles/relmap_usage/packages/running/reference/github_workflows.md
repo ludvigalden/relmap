@@ -39,6 +39,23 @@ file lists each one commented out with its default. The common ones:
   need no dependencies or whose install cannot run on a runner.
 - `tests: false`: `relmap check` alone.
 
+## The same steps without Actions
+
+A repository that runs no workflow on a push, to spend no Actions
+minutes, runs the same steps in a session. `relmap install`, `relmap
+check` and `relmap test` are the check job. `relmap publish` is the
+plan and publish jobs for a release of source tags. It refuses a
+working tree that differs from HEAD, a shallow checkout and a HEAD
+that is not the remote branch's tip. It runs the check job's steps,
+asks `relmap decide`, and mints each release's annotated tag at its
+build commit with the message `release-mint` writes, then pushes it.
+Where `release-plan` waits for a green run of an older build commit,
+`publish` relies on `decide`, which refuses a line that any commit
+after its release reaches. A release that ships files (GitHub
+releases, npm, OCI, object stores, Homebrew) stays the workflow's:
+its tag lists the digests only a build makes. `relmap deploy probe`
+is the verify job.
+
 ## Actions bound to macOS
 
 An action with `platform macos` runs only on a Mac; on the Linux

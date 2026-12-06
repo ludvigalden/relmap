@@ -316,6 +316,25 @@ codes! {
     /// The runtime edges between lines order them in a cycle.
     DELIVERY_CYCLE = "RELMAP-DEC003", "delivery-cycle", Error,
         "the lines cannot be delivered in order: <cycle>";
+    /// `publish` runs on a working tree that differs from HEAD.
+    PUBLISH_UNCLEAN = "RELMAP-PUB001", "publish-unclean", Error,
+        "the working tree differs from HEAD (<paths>): commit or remove it, then publish";
+    /// `publish` runs elsewhere than at the tip of the remote's branch,
+    /// or in a shallow checkout.
+    PUBLISH_NOT_AT_REMOTE = "RELMAP-PUB002", "publish-not-at-remote", Error,
+        "HEAD is <commit>, but <remote> <branch> is at <tip>: publish what the branch holds, from its tip";
+    /// A decision of what the branch releases is an error.
+    PUBLISH_DECIDE_ERROR = "RELMAP-PUB003", "publish-decide-error", Error,
+        "decide finds an error in <release>: <error>";
+    /// A gate step (`install`, `check`, `test`) did not pass.
+    PUBLISH_GATE_FAILED = "RELMAP-PUB004", "publish-gate-failed", Error,
+        "relmap <verb> did not pass: the commit is not gated, and nothing was minted";
+    /// A release ships files, which the release workflow builds.
+    PUBLISH_SHIPS_FILES = "RELMAP-PUB005", "publish-ships-files", Error,
+        "<release> ships <n> file(s): the release workflow publishes it";
+    /// A tag could not be minted, pushed or found on the remote after.
+    PUBLISH_TAG_FAILED = "RELMAP-PUB006", "publish-tag-failed", Error,
+        "<remote> refused the tag <tag>";
     /// A deploy probe answered nothing relmap can read.
     PROBE_UNREADABLE = "RELMAP-DEP001", "probe-unreadable", Error,
         "<deployment>: the probe <reason>";

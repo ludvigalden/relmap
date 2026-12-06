@@ -76,6 +76,50 @@ case releases-not-a-directory {
     stderr "changelog/releases: no directory"
 }
 
+// publish mints nothing from a working tree that differs from HEAD: a
+// tag vouches for a commit, and checks of other files vouch for none.
+case publish-refuses-unclean-tree {
+    step "git" "init" "-q" "-b" "main"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "one"
+    step "git" "commit" "-q" "--allow-empty" "-m" "two"
+    step "stub" "write" "stray.txt" "stray"
+    run "publish" "--branch" "main"
+    exit 1
+    errors "RELMAP-PUB001"
+    stderr "the working tree differs from HEAD (stray.txt): commit or remove it, then publish"
+}
+
+// publish runs at the tip of the remote's branch, which must exist.
+case publish-refuses-missing-remote-branch {
+    step "git" "init" "-q" "-b" "main"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "one"
+    step "git" "commit" "-q" "--allow-empty" "-m" "two"
+    step "git" "init" "-q" "--bare" ".git/fixture-remote.git"
+    step "git" "remote" "add" "origin" ".git/fixture-remote.git"
+    run "publish" "--branch" "main"
+    exit 1
+    errors "RELMAP-PUB002"
+    stderr "origin has no branch main"
+}
+
+// HEAD behind or beside the remote's tip publishes nothing: the
+// workflow publishes what the branch holds, and so does publish.
+case publish-refuses-head-off-the-tip {
+    step "git" "init" "-q" "-b" "main"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "one"
+    step "git" "commit" "-q" "--allow-empty" "-m" "two"
+    step "git" "init" "-q" "--bare" ".git/fixture-remote.git"
+    step "git" "remote" "add" "origin" ".git/fixture-remote.git"
+    step "git" "push" "-q" "origin" "HEAD~1:refs/heads/main"
+    run "publish" "--branch" "main"
+    exit 1
+    errors "RELMAP-PUB002"
+    stderr "but origin main is at"
+}
+
 // An input that names a marker file unmakes the unit the file marks:
 // vet map says so, since outside fixture data it is seldom meant.
 case vet-input-names-marker-file {

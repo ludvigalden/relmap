@@ -34,6 +34,7 @@ mod lock;
 mod map;
 mod paths;
 mod pending;
+mod publish;
 mod reach;
 mod refs;
 mod repositories;
@@ -235,6 +236,12 @@ enum Command {
     /// blocked; reads git and the remote's tags, and never fetches,
     /// tags, builds or publishes
     Decide(DecideArgs),
+    /// Publish what the branch releases as the release workflow does
+    /// for source tags: gate HEAD with install, check and test, ask
+    /// decide, then mint each release's annotated tag at its build
+    /// commit and push it; a release that ships files stays the
+    /// workflow's
+    Publish(PublishArgs),
     /// Judge, probe and apply deployments: for each artifact delivered
     /// to an environment of a deployment target, the published release
     /// it should run, what is live, and whether to deploy it now
@@ -655,6 +662,31 @@ struct DecideArgs {
     #[arg(long, value_name = "COMMIT")]
     assume_covered: Option<String>,
     /// Write one JSON document instead of one line per decision
+    #[arg(long)]
+    json: bool,
+}
+
+#[derive(Debug, clap::Args)]
+struct PublishArgs {
+    /// The repository root holding map/ and changelog/ (default: the
+    /// current directory)
+    #[arg(long, value_name = "DIR")]
+    root: Option<PathBuf>,
+    /// The branch whose releases are published (default: the branch
+    /// checked out); HEAD must be its tip on the remote
+    #[arg(long, value_name = "BRANCH")]
+    branch: Option<String>,
+    /// The remote the tags are read from and pushed to
+    #[arg(long, value_name = "REMOTE", default_value = "origin")]
+    remote: String,
+    /// Passed to check and test, as the workflow passes the platforms
+    /// its host cannot run
+    #[arg(long, value_name = "PLATFORMS")]
+    allow_skip: Option<String>,
+    /// Gate and decide, and say what would be minted; mint nothing
+    #[arg(long)]
+    dry_run: bool,
+    /// Write one JSON document instead of one line per tag
     #[arg(long)]
     json: bool,
 }
@@ -1227,6 +1259,7 @@ fn indexes(command: &Command) -> bool {
         | Command::Version(_)
         | Command::Coverage(_)
         | Command::Decide(_)
+        | Command::Publish(_)
         | Command::Deploy(_)
         | Command::Explain(_)
         | Command::Export(_) => true,
@@ -1573,6 +1606,7 @@ fn session_of(command: &Command) -> Option<(Option<PathBuf>, Families)> {
         }) => return None,
         Command::Map(args) => (args.root.clone(), all),
         Command::Decide(args) => (args.root.clone(), all),
+        Command::Publish(args) => (args.root.clone(), all),
         Command::Deploy(command) => (
             match command {
                 deploy::Command::Plan(args) => args.common.root.clone(),
@@ -1705,6 +1739,16 @@ fn decide_verb(command: Command, session: &session::Session<'_>) -> Exit {
                 branch: args.branch,
                 remote: args.remote,
                 assume_covered: args.assume_covered,
+                json: args.json,
+            },
+        ),
+        Command::Publish(args) => publish::run(
+            session,
+            publish::Args {
+                branch: args.branch,
+                remote: args.remote,
+                allow_skip: args.allow_skip,
+                dry_run: args.dry_run,
                 json: args.json,
             },
         ),

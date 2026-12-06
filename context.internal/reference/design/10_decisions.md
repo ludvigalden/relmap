@@ -29,7 +29,19 @@ rulings beside their designs.
 ## Scope
 
 - relmap decides, provisions and runs checks, fixers and tests, and
-  deploys. It tags and publishes no release itself.
+  deploys. It publishes no release that ships files itself: the
+  reusable workflow builds and publishes those.
+- Source tags are minted by relmap too (2026-12-05). This supersedes
+  the ruling that relmap tags no release itself, on the owner's word:
+  a repository that runs no workflow on a push, to spend no Actions
+  minutes, still gets relmap's tags, never a hand-made one.
+  `relmap publish` runs the workflow's gate (`install`, `check`,
+  `test`) at the branch tip, asks `decide`, and mints each release's
+  annotated tag with `release-mint`'s message. Where the workflow
+  needs a green run of an older build commit, `publish` relies on
+  `decide`'s `unreleased-code` refusal: no commit after the release
+  reaches its line, so the gate at the tip covers what the tag names.
+  A release that ships files stays the workflow's.
 - Deployment stays (2026-11-30). This supersedes the earlier ruling
   that relmap never deploys. `relmap deploy`, shipped in 0.4.0,
   judges, probes and applies deployments through the `kind=deploy`
