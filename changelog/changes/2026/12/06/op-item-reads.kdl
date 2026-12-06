@@ -1,0 +1,23 @@
+change op-item-reads {
+    summary """
+        Read 1Password an item at a time, and count and budget what a run reads
+        """
+    category added
+    impact public
+    touches "context" "input:library" "pkg/rs/diagnostics" "pkg/rs/map-kdl" \
+            "pkg/rs/run-exec" "pkg/rs/run-model" "tools/relmap"
+    commit "63dc7048ea1d3bdb3219f154f197f05b12e1beae"
+    detail """
+        security.op ran one op read per secret, and each counts against the account's \
+        daily 1Password limit. A secret source may now batch its bindings: security.op \
+        groups the references a run needs by vault and item, reads each item once with \
+        op item get, and takes every field from it as op read would print it, leaving \
+        a reference the item cannot settle to op read; a missing item or field is not \
+        asked for again. A source that releases nothing is read once per relmap \
+        process, so the forms of one relmap deploy command share their reads. A form \
+        may name the secrets it receives (secrets NAME…), and is resolved no others. \
+        Every run notes how many commands its sources ran (secret_sources in --json), \
+        and a map's secret-budget N makes going over it a warning, RELMAP-EXE094, \
+        naming the costliest reads.
+        """
+}
