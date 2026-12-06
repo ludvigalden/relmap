@@ -74,3 +74,33 @@ case run-dirs-batched kind=relmap fixture="run/base" {
     stdout "\"id\":\"demo.dirs-one@crates/app#1\""
     stdout "\"id\":\"demo.dirs-one@crates/app#3\""
 }
+
+// `--with` takes a comma list as it takes the flag repeated: the
+// labelled test is planned, not left out as opt-in.
+case run-world-with-comma-list kind=relmap fixture="run/base" {
+    layer "run/world"
+    run "plan" "test" "--with" "heavy,heavy" "--json"
+    exit 0
+    errors
+    stdout "\"action\":\"demo.soak\""
+    stdout-lacks "opt-in"
+}
+
+// A label no action or suite carries is refused, naming the ones the
+// map declares, instead of matching nothing and leaving every opt-in
+// action skipped.
+case run-world-with-unknown-label kind=relmap fixture="run/base" {
+    layer "run/world"
+    run "test" "--with" "heavy,heavvy" "--json"
+    exit 2
+    errors "RELMAP-REQ044"
+    stderr #"no action or suite carries the label "heavvy"; the labels are heavy"#
+    stdout "\"state\":\"vacuous\",\"cause\":\"usage\",\"exit\":2"
+}
+
+case run-world-plan-with-unknown-label kind=relmap fixture="run/base" {
+    layer "run/world"
+    run "plan" "test" "--with" "nothing"
+    exit 2
+    errors "RELMAP-REQ044"
+}

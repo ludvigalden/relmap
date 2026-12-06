@@ -1,0 +1,19 @@
+release relmap version="0.21.4" channel=stable {
+    summary "Held pool slots and checked --with labels"
+    paragraph """
+        A run holds the pool slots it was lent until it ends, so no other process \
+        collects what a later task of it still runs; a build whose captured path is \
+        gone runs again; and --with takes a comma list and refuses a label nothing \
+        carries.
+        """
+    includes with-label-list slot-held-until-run-ends gone-capture-builds-again
+    section fixed {
+        item "Hold a lent pool slot until the run that used it ends" \
+                covers=slot-held-until-run-ends
+        item "Build again where a taken-over capture names a path that is gone" \
+                covers=gone-capture-builds-again
+        item "Take a comma list in --with and refuse a label nothing carries" \
+                covers=with-label-list
+    }
+    sealed at="649e507d2359a820434b1386ab24bc8e708432dc"
+}

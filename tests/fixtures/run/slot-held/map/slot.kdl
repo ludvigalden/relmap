@@ -1,0 +1,27 @@
+// A tool with a build directory of the repository's pool; a build that
+// makes a program in the slot it is lent and captures its path, and an
+// action, of a tool with no cache, that runs that program once the
+// build has ended (use.sh).
+repo demo {
+    tool sh {
+        version "sh" "-c" "echo sh 1" match=#"sh (?<version>\S+)"#
+        provide host
+    }
+    configure demo.stub {
+        cache target env=STUB_TARGET scope=repository
+    }
+    action build kind=build tool=demo.stub {
+        on repo
+        run "sh" "build.sh" {
+            ok 0
+            capture key="name" value="path"
+        }
+    }
+    action use kind=build tool=demo.sh {
+        on repo
+        run "sh" "use.sh" "{capture.build.program}" {
+            ok 0
+        }
+        needs demo.build
+    }
+}

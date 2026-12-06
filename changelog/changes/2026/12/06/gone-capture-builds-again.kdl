@@ -1,0 +1,14 @@
+change gone-capture-builds-again {
+    summary "Build again where a taken-over capture names a path that is gone"
+    category fixed
+    impact public
+    touches "context" "pkg/rs/run-exec"
+    commit "8fbc408b80b0ff0a104ea5680f66685f92b556b1"
+    detail """
+        A test run takes over the build that ran before a suite's listing, with what \
+        it captured. A captured path that was gone by then, in a slot collected or \
+        handed over meanwhile, reached the dependent action, which exited 127. Such a \
+        build is no longer taken: it runs again, with a note naming the key and the \
+        path.
+        """
+}

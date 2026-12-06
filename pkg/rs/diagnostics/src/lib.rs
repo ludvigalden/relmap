@@ -809,6 +809,10 @@ codes! {
     /// tools of several namespaces.
     LIBRARY_UNUSABLE = "RELMAP-REQ043", "library-unusable", Error,
         "--library <library>: <reason>";
+    /// `--with` names a label no action and no suite of the map
+    /// carries.
+    UNKNOWN_LABEL = "RELMAP-REQ044", "unknown-label", Error,
+        "no action or suite carries the label <label>; <known>";
     /// A tool ended with an exit code its action lists neither as ok
     /// nor as findings.
     UNEXPECTED_EXIT = "RELMAP-EXE001", "unexpected-exit", Error,

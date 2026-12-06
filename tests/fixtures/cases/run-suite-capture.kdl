@@ -90,3 +90,16 @@ case suite-capture-discovery-takes-no-case-placeholder kind=relmap {
     errors "RELMAP-TST030"
     stderr "discover engine of demo.scenarios names {cases}; its command takes {repo}, {relmap}, {scratch} and {capture.ACTION.KEY} of an action demo.scenarios needs"
 }
+
+// A capture taken over from the run before the listing names a path
+// that is gone by the time the suite runs (here the lister removes the
+// engine, as a collected pool slot would lose it): the build is not
+// taken as it ended, it runs again, and the suite runs what it makes.
+case suite-capture-gone-path-builds-again kind=relmap {
+    step "stub" "subst" "tools/build.sh" "artifact engine out/engine" "artifact engine \"$PWD/out/engine\""
+    step "stub" "append" "src/list.sh" "rm -f out/engine"
+    run "test" "--no-evidence"
+    exit 0
+    stderr "demo.build@.: not taken as it ended before: what it captured under engine is gone"
+    file-holds "built.txt" "build 2"
+}

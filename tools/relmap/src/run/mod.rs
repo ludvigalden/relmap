@@ -143,8 +143,9 @@ pub(crate) struct RunFlags {
     /// Run only actions of this kind; repeatable
     #[arg(long = "kind", value_name = "KIND")]
     pub(crate) kinds: Vec<KindArg>,
-    /// Also run the actions that carry this label; repeatable
-    #[arg(long = "with", value_name = "LABEL")]
+    /// Also run the actions that carry this label; repeatable, or
+    /// comma-separated. A label no action or suite carries is refused
+    #[arg(long = "with", value_name = "LABEL", value_delimiter = ',')]
     pub(crate) with: Vec<String>,
     /// Give the actions that take it this option: NAME for a switch,
     /// NAME=VALUE for one that carries a value (`race`, `tags=a,b`,
@@ -387,6 +388,44 @@ pub(crate) fn refusal_record(json: bool, cause: Cause, exit: Exit) {
         unchecked: None,
     };
     outln!("{}", summary.to_json());
+}
+
+/// Refuses a `--with` label no declared action and no suite carries: a
+/// label that matches nothing would leave every opt-in action skipped
+/// and the run passing, as though it had run them. `None` when every
+/// label is known.
+pub(crate) fn refuse_unknown_labels(world: &World, with: &[String], json: bool) -> Option<Exit> {
+    let mut known: BTreeSet<&str> = world
+        .decls
+        .actions
+        .values()
+        .flat_map(|resolved| resolved.action.labels.iter().map(String::as_str))
+        .collect();
+    known.extend(
+        world
+            .mapped
+            .tests
+            .suites
+            .values()
+            .flat_map(|suite| suite.labels.iter().map(|label| label.name.as_str())),
+    );
+    let label = with.iter().find(|label| !known.contains(label.as_str()))?;
+    let known = if known.is_empty() {
+        "the map declares no label".to_owned()
+    } else {
+        format!(
+            "the labels are {}",
+            known.into_iter().collect::<Vec<_>>().join(", ")
+        )
+    };
+    Some(refuse(
+        json,
+        &diagnostics::UNKNOWN_LABEL,
+        &format!("no action or suite carries the label {label:?}; {known}"),
+        "--with",
+        Cause::Usage,
+        Exit::Usage,
+    ))
 }
 
 impl World {
@@ -665,6 +704,9 @@ fn run_verb(flags: &RunFlags, request: Request, strict_tests: bool) -> Exit {
         Ok(world) => world,
         Err(exit) => return exit,
     };
+    if let Some(exit) = refuse_unknown_labels(&world, &options.with, flags.json) {
+        return exit;
+    }
     // A deploy action runs once per deployment, from relmap deploy only.
     if let Some(name) = request
         .action

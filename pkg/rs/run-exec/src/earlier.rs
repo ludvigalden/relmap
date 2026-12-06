@@ -118,12 +118,36 @@ impl Earlier {
     }
 
     /// The finished task that is `task`, once: it is not run again.
-    pub(crate) fn take(&self, task: &Task) -> Option<Finished> {
+    /// One whose action captured a path that is gone since is not
+    /// taken: `Err` says which, and the task runs again, so what needs
+    /// it is never handed a path to nothing (a slot of a repository's
+    /// pool collected or handed over since, say).
+    pub(crate) fn take(&self, task: &Task) -> Option<Result<Finished, String>> {
         if self.open.load(Ordering::SeqCst) {
             return None;
         }
         let mut tasks = self.tasks.lock().unwrap_or_else(PoisonError::into_inner);
         let at = tasks.iter().position(|(kept, _)| same(kept, task))?;
-        Some(tasks.remove(at).1)
+        if let Some((key, path)) = self.gone(&task.action) {
+            return Some(Err(format!(
+                "what it captured under {key} is gone ({path})"
+            )));
+        }
+        Some(Ok(tasks.remove(at).1))
+    }
+
+    /// A capture of `action` that names an absolute path where nothing
+    /// is any more: its key and the path.
+    fn gone(&self, action: &Ref) -> Option<(String, String)> {
+        self.captures
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .iter()
+            .filter(|((of, _), _)| of == action)
+            .find(|(_, value)| {
+                let path = std::path::Path::new(value.as_str());
+                path.is_absolute() && !path.exists()
+            })
+            .map(|((_, key), value)| (key.clone(), value.clone()))
     }
 }

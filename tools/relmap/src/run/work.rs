@@ -821,6 +821,9 @@ pub(crate) fn run(flags: &RunFlags, request: Request) -> Exit {
         Ok(world) => world,
         Err(exit) => return exit,
     };
+    if let Some(exit) = super::refuse_unknown_labels(&world, &options.with, flags.json) {
+        return exit;
+    }
     let store = match world.store(&options) {
         Ok(store) => store,
         Err(exit) => return exit,
