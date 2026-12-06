@@ -1,0 +1,117 @@
+{
+  "artifacts": [
+    "relmap-archive"
+  ],
+  "bump": "minor",
+  "changes": [
+    {
+      "commits": [
+        "7a5c1bd5e0196b345efb44759b940ac45b767097"
+      ],
+      "id": "core-audio-font-classes",
+      "via": [
+        "input:library",
+        "data",
+        "tools/relmap"
+      ]
+    },
+    {
+      "commits": [
+        "b2e1bb4e5381d66e82afee69490a561e5b61fb29"
+      ],
+      "id": "input-keeps-own-workspace",
+      "via": [
+        "pkg/rs/map-model",
+        "build",
+        "tools/relmap"
+      ]
+    },
+    {
+      "commits": [
+        "70edd544da7d98821b531d20ed5acdf273390384"
+      ],
+      "id": "input-marker-warning",
+      "via": [
+        "pkg/rs/diagnostics",
+        "build",
+        "tools/relmap"
+      ]
+    },
+    {
+      "commits": [
+        "dc5b54cee1634a1fbc90688ed25a562db300e565"
+      ],
+      "id": "private-tool-tags",
+      "via": [
+        "pkg/rs/tool-store",
+        "build",
+        "tools/relmap"
+      ]
+    },
+    {
+      "commits": [
+        "17d23d233404ea06582a963ea13eae293b0d5b4e",
+        "3e8a5f0097dea5e06caf9a0336834e601ab06804",
+        "dac1895e63a2cafb871159cc384317b4213fc7fe"
+      ],
+      "id": "publish-verb",
+      "via": [
+        "tools/relmap"
+      ]
+    },
+    {
+      "commits": [
+        "d36239dd1121c784573dd07c287b78964e2371bc"
+      ],
+      "id": "secrets-of",
+      "via": [
+        "input:library",
+        "data",
+        "tools/relmap"
+      ]
+    },
+    {
+      "commits": [
+        "e3aa0672e3b78e9dc9c494b2715cf3f4dd04829e"
+      ],
+      "id": "whole-allow-settles-topology",
+      "via": [
+        "pkg/rs/test-model",
+        "build",
+        "tools/relmap"
+      ]
+    }
+  ],
+  "channel": "stable",
+  "component": "tools-relmap",
+  "evidence": "blake3:d88fe331a5738432340d14cd8bc1a7b0d41c8bbdf805430c6820905cfc3e7c46",
+  "heads": [
+    "3e8a5f0097dea5e06caf9a0336834e601ab06804"
+  ],
+  "id": "relmap",
+  "identity": "blake3:4fbedf517ce5db6e6279aecd9709edad9831389b55d5528bf4decd6394307a1f",
+  "library": {
+    "core-changelog": "blake3:b8f525bac9ed09c5809b979d6596a7ab6c14240eb1acdfbd3a2ab4d2d8956f22"
+  },
+  "limits": {
+    "change-summary": {
+      "max": 72
+    },
+    "release-paragraph": {
+      "max": 249
+    },
+    "release-summary": {
+      "max": 49
+    },
+    "unit": "graphemes"
+  },
+  "line": "relmap",
+  "notes": null,
+  "path": "tools/relmap",
+  "promotes": null,
+  "reason": "affected",
+  "rebuilt_at": "3e8a5f0097dea5e06caf9a0336834e601ab06804",
+  "release": "changelog/releases/2026/12/06/relmap-0.20.0.kdl",
+  "schema": 2,
+  "version": "0.20.0"
+}

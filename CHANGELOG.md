@@ -1,5 +1,29 @@
 # Changelog
 
+## 0.20.0 (2026-12-06)
+
+Publish source tags from a session
+
+relmap publish mints a release's source tags in a session, gated by install,
+check and test as the release workflow is, so a repository with no workflow
+publishes without tagging by hand.
+
+### Added
+
+- Mint a release's source tags in a session with relmap publish
+- Let an action take the secrets of another action with secrets-of
+- Warn of an input that names another unit's marker file
+
+### Changed
+
+- Class audio files as media and OFL licences as licence text
+
+### Fixed
+
+- List a private GitHub repository's tool tags through the API
+- Keep a workspace whose own files an input names for its members
+- Run a whole-allow suite whole on a changed map or a gone path
+
 ## 0.19.0 (2026-12-05)
 
 Pass test runs of trees with no test code
@@ -27,19 +51,10 @@ tool from a bad request without reading prose.
 
 Repository offers, built-in tools, helpers
 
-relmap env describes what a repository offers an agent in one read-only call;
-tools path --builtin serves a built-in library tool from any directory, the
-host's with --prefer-host; and a secret can come from a credential helper.
-
-### Added
-
 - Describe what a repository offers in one read-only relmap env call
 - Serve built-in library tools to programs, and the host's on request
 - Name the repository beside the root in tool records
 - Take a secret from a credential helper with from helper
-
-### Fixed
-
 - Fetch a served tool by the version its upstream publishes
 - Stop a served request failing on another tool's stored version
 
@@ -87,14 +102,9 @@ Repository cache pools and store upkeep
 
 - Lend a repository's caches from a pool, and keep the store to a bound
 
-## 0.14.1 (2026-12-01)
-
-decide plans past removed sealed paths
-
-- Let decide plan past a sealed change's path removed since
-
 ## Older releases
 
+- 0.14.1 (2026-12-01): decide plans past removed sealed paths
 - 0.14.0 (2026-12-01): Sealed releases pinned by their version files
 - 0.13.2 (2026-12-01): Every sealed record's names judged by history
 - 0.13.1 (2026-12-01): Sealed changes judged by their own commits

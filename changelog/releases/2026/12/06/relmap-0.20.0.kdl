@@ -1,0 +1,31 @@
+release relmap version="0.20.0" channel=stable {
+    summary "Publish source tags from a session"
+    paragraph """
+        relmap publish mints a release's source tags in a session, gated by install, \
+        check and test as the release workflow is, so a repository with no workflow \
+        publishes without tagging by hand.
+        """
+    includes publish-verb secrets-of input-marker-warning core-audio-font-classes \
+            private-tool-tags input-keeps-own-workspace whole-allow-settles-topology
+    section added {
+        item "Mint a release's source tags in a session with relmap publish" \
+                covers=publish-verb
+        item "Let an action take the secrets of another action with secrets-of" \
+                covers=secrets-of
+        item "Warn of an input that names another unit's marker file" \
+                covers=input-marker-warning
+    }
+    section changed {
+        item "Class audio files as media and OFL licences as licence text" \
+                covers=core-audio-font-classes
+    }
+    section fixed {
+        item "List a private GitHub repository's tool tags through the API" \
+                covers=private-tool-tags
+        item "Keep a workspace whose own files an input names for its members" \
+                covers=input-keeps-own-workspace
+        item "Run a whole-allow suite whole on a changed map or a gone path" \
+                covers=whole-allow-settles-topology
+    }
+    sealed at="cc89cba6b1f3cc94b2ee91c020466f19da125739"
+}
