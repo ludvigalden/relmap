@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.21.2 (2026-12-06)
+
+Publish with heavy past scoped mutation tests
+
+A scoped mutation-testing action that --with heavy opts in is skipped on a
+whole-repository run instead of refusing it, so relmap publish --with heavy
+gates a release in repositories with the node or go profile.
+
+### Fixed
+
+- Skip a scoped action that --with opts in on a whole-repository run
+
 ## 0.21.1 (2026-12-06)
 
 Deploy forms run after their needs
@@ -30,12 +42,6 @@ tar archive's escaping link is refused from its listing before extraction.
 ## 0.20.1 (2026-12-06)
 
 Lock store entries by key
-
-a tool resolved from a store entry that leads PATH is recorded in the local lock
-by its key, so a frozen run such as relmap plan no longer skips its tasks with
-tool-lock-mismatch.
-
-### Fixed
 
 - Lock a store entry by its key, never as a host path into the store
 
@@ -87,14 +93,9 @@ Fixers see the tree; the commit window's base
 - Plan each fixer of a fix over the tree the fixers before it left
 - Start the commit window at the default branch, never history
 
-## 0.16.2 (2026-12-03)
-
-A fix re-checks the tree its fixers left
-
-- Re-check a fix over the tree as its fixers left it
-
 ## Older releases
 
+- 0.16.2 (2026-12-03): A fix re-checks the tree its fixers left
 - 0.16.1 (2026-12-03): Moving latest pins, smarter batch order
 - 0.16.0 (2026-12-03): Cargo pools, fixed options, safer upkeep
 - 0.15.0 (2026-12-02): Repository cache pools and store upkeep
