@@ -12,6 +12,7 @@ mod env;
 mod exec;
 mod expected;
 mod guard;
+mod log;
 mod plan;
 mod prerequisites;
 mod probe;

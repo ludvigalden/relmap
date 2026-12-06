@@ -12,6 +12,7 @@ pub mod evidence;
 mod exec;
 mod memo;
 pub mod options;
+pub mod outputs;
 pub mod proc;
 mod providers;
 pub mod scratch;
@@ -463,6 +464,22 @@ fn run_plan(
         linger: options.linger,
     };
     let vault = secrets::Vault::new(decls, options, store, &repo, &scratch, limits);
+    // What each process of the run prints is kept in the store, so a
+    // reader can see it after the run has ended.
+    let outputs = outputs::Outputs::new(
+        outputs::parent(store.root()),
+        serde_json::Map::from_iter([
+            (
+                "verb".to_owned(),
+                session.request.verb.as_str().to_owned().into(),
+            ),
+            (
+                "repository".to_owned(),
+                repo.to_string_lossy().into_owned().into(),
+            ),
+            ("relmap".to_owned(), env!("CARGO_PKG_VERSION").into()),
+        ]),
+    );
     // A fix checks, runs only the fixers the check calls for, and
     // re-checks what they may have changed, each pass told what the
     // earlier ones finished. A caller with finished tasks of its own
@@ -501,6 +518,7 @@ fn run_plan(
         limits,
         vault: &vault,
         evidence: options.evidence.as_deref(),
+        outputs: Some(&outputs),
         providers: providers::State::default(),
         reindex: session.reindex,
         after_writes: BTreeSet::new(),
@@ -921,6 +939,13 @@ fn run_plan(
     }
     let redactor = vault.redactor();
     drop(vault);
+    if outputs.kept() {
+        notes.push(format!(
+            "each task's output is kept in {}; `relmap store log {}` lists it",
+            outputs.root().display(),
+            outputs.id()
+        ));
+    }
     let kept = scratch.kept().then(|| scratch.root().to_path_buf());
     if let Some(path) = &kept {
         notes.push(format!("scratch kept at {}", path.display()));
@@ -950,6 +975,7 @@ fn run_plan(
         },
     };
     emit(session, &outcome, &unselected, &redactor, stdout, stderr);
+    outputs.finish(&redactor.text(&outcome.summary.to_json()));
     if let Some(evidence) = &options.evidence {
         for case in &outcome.unrun {
             evidence.journal(&redactor.text(&case.to_json()));

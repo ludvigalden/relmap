@@ -57,6 +57,8 @@ pub(crate) struct Cx<'a> {
     pub vault: &'a Vault<'a>,
     /// The run's evidence tree, for a run over suites.
     pub evidence: Option<&'a crate::evidence::Evidence>,
+    /// Where each process's output is kept after the run.
+    pub outputs: Option<&'a crate::outputs::Outputs>,
     /// What the run knows of its providers and of the host's memory.
     pub providers: crate::providers::State,
     /// Reads the repository's index again, as the tree is now: a writer
@@ -545,6 +547,18 @@ fn launch(
         proc::run(spec, limits, cancel)
     }
     .map_err(|error| TaskResult::spawn_failed(&format!("{program}: {error}")))?;
+    // An interactive process's output went to the caller's terminal
+    // and was not read: there is nothing of it to keep.
+    if !interactive
+        && let Some(outputs) = cx.outputs
+        && let Err(error) = outputs.keep(&task.id, stem, &output.stdout, &output.stderr)
+    {
+        cx.note(format!(
+            "{}: its output could not be kept in {}: {error}",
+            task.id,
+            outputs.root().display()
+        ));
+    }
     if output.spilled {
         cx.note(format!(
             "{}: {} byte(s) of output went through a spill file",

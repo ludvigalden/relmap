@@ -1,6 +1,7 @@
 //! `relmap tools list|install|doctor` and `relmap store path|ls|gc|verify`:
 //! what the map pins, what this host installed, and the store's upkeep.
-//! `tools path`, `tools exec` and `tools shims` are in `exec.rs`.
+//! `tools path`, `tools exec` and `tools shims` are in `exec.rs`, `store
+//! log` in `log.rs`.
 
 use std::collections::BTreeSet;
 use std::path::PathBuf;
@@ -134,6 +135,9 @@ pub(crate) enum StoreCommand {
     /// file and its executables otherwise, and fail when an entry is no
     /// longer what was installed
     Verify(StoreArgs),
+    /// Show what the tasks of recent runs printed: the runs kept, newest
+    /// first; the files one run kept; or what one task printed
+    Log(super::log::StoreLogArgs),
 }
 
 #[derive(Debug, clap::Args)]
@@ -1077,6 +1081,13 @@ pub(crate) fn store(command: StoreCommand) -> Exit {
             } else {
                 Exit::Findings
             }
+        }
+        StoreCommand::Log(args) => {
+            let store = match store_alone(&options, args.json()) {
+                Ok(store) => store,
+                Err(exit) => return exit,
+            };
+            super::log::log(store.root(), &args)
         }
         StoreCommand::Gc(args) => {
             let store = match store_alone(&options, args.json) {
