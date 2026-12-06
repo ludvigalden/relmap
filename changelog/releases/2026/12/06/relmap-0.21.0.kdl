@@ -6,4 +6,5 @@ release relmap version="0.21.0" channel=stable {
         tar archive's escaping link is refused from its listing before extraction.
         """
     includes changes-release-and-seal tar-links-judged-before-extracting
+    sealed at="dec96797ce89ba0f20896254146a80f0d2a199fd"
 }
