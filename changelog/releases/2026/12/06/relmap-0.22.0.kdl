@@ -1,0 +1,9 @@
+release relmap version="0.22.0" channel=stable {
+    summary "Publish mints tags through GitHub's API"
+    paragraph """
+        When the remote refuses a tag's push, as a cloud session's git proxy does, \
+        relmap publish creates the same annotated tag through GitHub's REST API and \
+        reads it back, so a session can publish.
+        """
+    includes publish-mints-through-the-api
+}
