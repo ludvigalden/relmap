@@ -1,0 +1,14 @@
+change with-label-list {
+    summary "Take a comma list in --with and refuse a label nothing carries"
+    category fixed
+    impact public
+    touches "context" "pkg/rs/diagnostics" "tools/relmap"
+    commit "2de80e2b3a4344fa3188044b08434d9ca78a6e16"
+    detail """
+        relmap test --with wasi,cloudflare took the whole text as one label, matched \
+        no opt-in group and ran none of them, exiting 0. --with now splits a comma \
+        list in the run verbs, plan and publish, as --env-allow does, and a label no \
+        action and no suite carries is refused with RELMAP-REQ044 (unknown-label), \
+        exit 2, naming the labels the map declares.
+        """
+}

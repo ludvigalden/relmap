@@ -1,0 +1,17 @@
+change slot-held-until-run-ends {
+    summary "Hold a lent pool slot until the run that used it ends"
+    category fixed
+    impact public
+    touches "context" "pkg/rs/tool-store" "tools/relmap"
+    commit "3c788bfe8431ce5e2aaf7519a4c336b6f036c3a1"
+    detail """
+        A task held its slot of a repository's pool only while it ran, so once a build \
+        ended, another relmap process's upkeep could collect the slot (gc-cache … \
+        reason=size) or lend it to another checkout while a later task of the run \
+        still executed what the build captured there. The store now holds each slot it \
+        lends until it is dropped at the end of the run. Upkeep and store gc \
+        --max-size skip a held slot, and where that keeps the store over its bound \
+        they say so: an over-limit line in the event log, and store: over the bound in \
+        store gc.
+        """
+}
