@@ -6,4 +6,5 @@ release relmap version="0.21.3" channel=stable {
         gates a release in repositories with the node or go profile.
         """
     includes scoped-label-passes-by
+    sealed at="604a3e9facec5ae9371e651889810628e952ddf4"
 }
