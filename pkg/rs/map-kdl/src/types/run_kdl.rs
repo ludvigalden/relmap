@@ -660,6 +660,7 @@ object_type! {
         "interactive" => interactive: ::core::option::Option<bool>,
         "cwd" => cwd: ::core::option::Option<WorkDir>,
         "secrets" => secrets: ::std::vec::Vec<SecretUse>,
+        "secrets-of" => secrets_of: ::core::option::Option<ActionRef>,
         "work" => work: ::core::option::Option<WorkSpec>,
     }
 }

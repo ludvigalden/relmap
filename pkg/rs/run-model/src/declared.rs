@@ -850,7 +850,36 @@ impl Declarations {
     /// `except` and `env` add to the action's and `needs` to its
     /// prerequisites; every other field written replaces the action's,
     /// a form (`check`, `fix`, `run`) as a whole.
+    ///
+    /// `secrets-of OTHER` adds the secrets OTHER receives once its own
+    /// configures are laid over it (not those OTHER takes from a third
+    /// action), each one of the action's own of the same name winning.
     pub fn action(&self, name: &str) -> Option<EffectiveAction> {
+        let mut effective = self.configured_action(name)?;
+        let borrowed = effective
+            .action
+            .secrets_of
+            .as_ref()
+            .map(|other| other.written().to_owned())
+            .filter(|other| other != name)
+            .and_then(|other| self.configured_action(&other));
+        if let Some(other) = borrowed {
+            let own = std::mem::take(&mut effective.action.secrets);
+            let mut secrets: Vec<_> = other
+                .action
+                .secrets
+                .into_iter()
+                .filter(|secret| !own.iter().any(|held| held.name == secret.name))
+                .collect();
+            secrets.extend(own);
+            effective.action.secrets = secrets;
+        }
+        Some(effective)
+    }
+
+    /// The action `NS.NAME` with its configures laid over it, before
+    /// any `secrets-of`.
+    fn configured_action(&self, name: &str) -> Option<EffectiveAction> {
         let declared = self.actions.get(name)?;
         let mut effective = EffectiveAction {
             name: name.to_owned(),
