@@ -1,0 +1,9 @@
+release relmap version="0.21.1" channel=stable {
+    summary "Deploy forms run after their needs"
+    paragraph """
+        A deploy form runs its action's own task after the tasks the action needs, \
+        with their captures, instead of the first needed task in its place.
+        """
+    includes deploy-form-after-needs
+    sealed at="31289d4c53da327f332f55fa936b2e565b9e6a09"
+}
