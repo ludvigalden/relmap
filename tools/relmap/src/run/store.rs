@@ -1112,6 +1112,7 @@ pub(crate) fn store(command: StoreCommand) -> Exit {
                         "busy_work_copies": report.busy_work,
                         "exec": report.answers.iter().map(|(name, checkout)| json!({"file": name, "checkout_gone": checkout})).collect::<Vec<_>>(),
                         "bytes": report.bytes,
+                        "over_limit": report.over_limit,
                     })
                 );
             } else {
@@ -1144,6 +1145,11 @@ pub(crate) fn store(command: StoreCommand) -> Exit {
                 }
                 for (name, checkout) in &report.answers {
                     outln!("{verb} exec {name} checkout-gone={checkout}");
+                }
+                if let (Some(left), Some(limit)) = (report.over_limit, args.max_size) {
+                    outln!(
+                        "store: over the bound: bytes={left} max-size={limit}; what is in use stays"
+                    );
                 }
                 outln!(
                     "store: {verb}={} busy={} downloads={} leftovers={} bytes={} caches={} busy-caches={} work-copies={} busy-work-copies={} exec={}",

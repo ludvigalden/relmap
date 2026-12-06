@@ -259,6 +259,10 @@ pub(crate) struct Request<'a> {
     pub handover: Option<CacheHandover>,
     /// How long to wait for a free slot once the pool is full.
     pub wait: Duration,
+    /// The slots this process holds already, for other borrowers: none
+    /// of them comes free while it runs, so a pool they fill is not
+    /// waited on.
+    pub held: &'a [PathBuf],
 }
 
 /// Lends `request.borrower` a slot of its pool, held shared: the slot it
@@ -268,8 +272,9 @@ pub(crate) struct Request<'a> {
 /// room; else the least recently used free slot of another checkout.
 /// A slot another checkout had is handed over. The checkouts in use
 /// keep theirs, and a new worktree starts from what another built. A pool whose every slot is busy
-/// is waited on for `request.wait`; then a slot past its size is made,
-/// which `store gc` removes again once it is free.
+/// is waited on for `request.wait`, unless this process holds every
+/// slot of it; then a slot past its size is made, which `store gc`
+/// removes again once it is free.
 pub(crate) fn lend(request: &Request<'_>) -> io::Result<Lent> {
     fs::create_dir_all(request.base)?;
     let pool_file = pool_path(request.base, request.prefix);
@@ -348,7 +353,8 @@ pub(crate) fn lend(request: &Request<'_>) -> io::Result<Lent> {
                 note: Some(format!("taken-over from={from} reset={reset}")),
             });
         }
-        let waited = started.elapsed() >= request.wait;
+        let waited = started.elapsed() >= request.wait
+            || all.iter().all(|slot| request.held.contains(&slot.dir));
         if room || waited {
             let number = (0..)
                 .find(|number| !all.iter().any(|slot| slot.number == *number))
@@ -396,6 +402,7 @@ pub fn lend_again(dir: &Path, checkout: &Path, size: usize) -> Option<Lent> {
         size,
         handover,
         wait: SLOT_WAIT,
+        held: &[],
     })
     .ok()
 }

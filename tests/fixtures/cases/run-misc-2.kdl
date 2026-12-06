@@ -239,6 +239,20 @@ case store-entry-held-while-running kind=relmap {
     file-holds "gc.log" "busy entry demo.rt"
 }
 
+// A slot a build was lent stays held by the run once the build has
+// ended, while a later task of the run executes what it built there: a
+// collection from another process, however hard, leaves it (busy), and
+// says that the store stays over its bound.
+case store-pool-slot-held-after-its-task kind=program {
+    layer "run/slot-held"
+    run "sh" "slot-held.sh"
+    exit 0
+    stdout "ran"
+    stdout "busy cache demo.stub/target/rp-SLOT"
+    stdout "store: over the bound: bytes=N max-size=1; what is in use stays"
+    stdout " over-limit store "
+}
+
 // A repository that is gone takes its pool with it.
 case store-pool-repository-gone kind=program {
     layer "run/cache-pool"

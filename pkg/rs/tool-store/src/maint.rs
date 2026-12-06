@@ -106,6 +106,10 @@ pub struct GcReport {
     /// What the entries and the caches the collection weighs came to
     /// before it removed anything.
     pub total: u64,
+    /// What the store still weighs where it stays over the bound
+    /// (`max_bytes`): what it would have to give up is held by a task,
+    /// by a running process or by the local lock, and stays.
+    pub over_limit: Option<u64>,
 }
 
 /// One tool cache in the store.
@@ -596,6 +600,25 @@ impl Store {
                 sys::remove_tree(&path).map_err(io)?;
             }
             report.leftovers += 1;
+        }
+        // A cache or an entry in use is never taken to keep the bound:
+        // the store then stays over it, and the event log says so.
+        if let Some(limit) = options.max_bytes {
+            let left = left_bytes + report.busy.iter().map(|entry| entry.bytes).sum::<u64>();
+            if left > limit {
+                report.over_limit = Some(left);
+                if !options.dry_run {
+                    self.event(
+                        "over-limit",
+                        "store",
+                        &format!(
+                            "left={left} max-size={limit} busy-caches={} busy-entries={}",
+                            report.busy_caches.len(),
+                            report.busy.len()
+                        ),
+                    );
+                }
+            }
         }
         Ok(report)
     }

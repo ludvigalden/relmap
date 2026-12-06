@@ -312,6 +312,10 @@ pub struct Store {
     pub(crate) lock: Mutex<LockState>,
     /// What the serve-time check of each served entry did, by key.
     pub(crate) verified: Mutex<HashMap<String, crate::recipe::Verified>>,
+    /// The pool slots lent to this store's tasks, each held (shared)
+    /// until the store is dropped: a later task of the run may still
+    /// run what an ended one built there, by a path it captured.
+    slots: Mutex<BTreeMap<PathBuf, Arc<File>>>,
 }
 
 impl Store {
@@ -391,6 +395,7 @@ impl Store {
                 dirty: BTreeMap::new(),
             }),
             verified: Mutex::new(HashMap::new()),
+            slots: Mutex::new(BTreeMap::new()),
         })
     }
 
@@ -2043,7 +2048,13 @@ impl Store {
                 };
                 let dir = match lent {
                     Some(lent) => {
-                        env.held.push(Arc::new(lent.lock));
+                        let lock = Arc::new(lent.lock);
+                        self.slots
+                            .lock()
+                            .unwrap_or_else(PoisonError::into_inner)
+                            .entry(lent.dir.clone())
+                            .or_insert_with(|| Arc::clone(&lock));
+                        env.held.push(lock);
                         env.caches.push(lent.dir.clone());
                         lent.dir
                     }
@@ -2109,6 +2120,13 @@ impl Store {
             path: self.repo.clone(),
             key: key.map(str::to_owned),
         };
+        let held: Vec<PathBuf> = self
+            .slots
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .keys()
+            .cloned()
+            .collect();
         let lent = crate::pool::lend(&crate::pool::Request {
             base: &base,
             repository: &repository,
@@ -2117,6 +2135,7 @@ impl Store {
             size: crate::pool::pool_size(&self.opts.env),
             handover: cache.handover,
             wait: crate::pool::SLOT_WAIT,
+            held: &held,
         })
         .map_err(|e| StoreError::new("cache-dir", format!("{}: {e}", base.display())))?;
         if let Some(note) = &lent.note {
