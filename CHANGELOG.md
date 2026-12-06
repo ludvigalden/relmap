@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.21.4 (2026-12-06)
+
+Held pool slots and checked --with labels
+
+A run holds the pool slots it was lent until it ends, so no other process
+collects what a later task of it still runs; a build whose captured path is gone
+runs again; and --with takes a comma list and refuses a label nothing carries.
+
+### Fixed
+
+- Hold a lent pool slot until the run that used it ends
+- Build again where a taken-over capture names a path that is gone
+- Take a comma list in --with and refuse a label nothing carries
+
 ## 0.21.3 (2026-12-06)
 
 Publish with heavy past scoped mutation tests
@@ -23,11 +37,6 @@ gates a release in repositories with the node or go profile.
 ## 0.21.1 (2026-12-06)
 
 Deploy forms run after their needs
-
-A deploy form runs its action's own task after the tasks the action needs, with
-their captures, instead of the first needed task in its place.
-
-### Fixed
 
 - Run a deploy form after the tasks its action needs, never in their place
 
@@ -79,14 +88,9 @@ Repository offers, built-in tools, helpers
 - Fetch a served tool by the version its upstream publishes
 - Stop a served request failing on another tool's stored version
 
-## 0.16.4 (2026-12-05)
-
-The commit floor bounds an explicit base
-
-- Let the commit floor bound the messages of an explicit --base
-
 ## Older releases
 
+- 0.16.4 (2026-12-05): The commit floor bounds an explicit base
 - 0.16.3 (2026-12-03): Fixers see the tree; the commit window's base
 - 0.16.2 (2026-12-03): A fix re-checks the tree its fixers left
 - 0.16.1 (2026-12-03): Moving latest pins, smarter batch order

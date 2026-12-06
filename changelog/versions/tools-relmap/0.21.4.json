@@ -1,0 +1,69 @@
+{
+  "artifacts": [
+    "relmap-archive"
+  ],
+  "bump": "patch",
+  "changes": [
+    {
+      "commits": [
+        "13875772d7fa443995df83c230c1c6a646fc571c"
+      ],
+      "id": "gone-capture-builds-again",
+      "via": [
+        "pkg/rs/run-exec",
+        "build",
+        "tools/relmap"
+      ]
+    },
+    {
+      "commits": [
+        "08e38d16656b55e1b95528ec3e2410aa85e8c69f"
+      ],
+      "id": "slot-held-until-run-ends",
+      "via": [
+        "tools/relmap"
+      ]
+    },
+    {
+      "commits": [
+        "74fabccd2663a2348ce885ede40a25940a50937a"
+      ],
+      "id": "with-label-list",
+      "via": [
+        "tools/relmap"
+      ]
+    }
+  ],
+  "channel": "stable",
+  "component": "tools-relmap",
+  "evidence": "blake3:f52ae108ab81fe626b4f7306f6db80ac426e4283c83c7d1f4879d39c353606de",
+  "heads": [
+    "13875772d7fa443995df83c230c1c6a646fc571c"
+  ],
+  "id": "relmap",
+  "identity": "blake3:7bc562a204f8f16fe693da25e3ac28078353d6e98b1601aac0a3024d18cfb115",
+  "library": {
+    "core-changelog": "blake3:b8f525bac9ed09c5809b979d6596a7ab6c14240eb1acdfbd3a2ab4d2d8956f22"
+  },
+  "limits": {
+    "change-summary": {
+      "max": 72
+    },
+    "release-paragraph": {
+      "max": 249
+    },
+    "release-summary": {
+      "max": 49
+    },
+    "unit": "graphemes"
+  },
+  "line": "relmap",
+  "notes": null,
+  "path": "tools/relmap",
+  "promotes": null,
+  "reason": "affected",
+  "rebuilt_at": "13875772d7fa443995df83c230c1c6a646fc571c",
+  "release": "changelog/releases/2026/12/06/relmap-0.21.4.kdl",
+  "schema": 2,
+  "version": "0.21.4"
+}
