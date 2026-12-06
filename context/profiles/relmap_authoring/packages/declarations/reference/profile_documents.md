@@ -81,7 +81,12 @@ that a class carrying the `test` tag (directly or through a tag's
 `parent`) claims, selects no workspace and no component, whatever its
 kind. So a Cargo crate inside a declared fixture corpus is data of the
 input, not a crate of the map; the same crate elsewhere is one. A
-component the map declares by path stays one.
+component the map declares by path stays one. An input covers a marker
+file as data only for other units: where one of its `consumers` lies at
+or below the directory the file would mark, the file is that unit's
+own and marks it, as a pnpm workspace's `pnpm-workspace.yaml` and root
+`package.json`, named in an input its packages consume, still mark the
+workspace.
 
 ## Identity extractors
 

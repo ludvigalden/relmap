@@ -4,7 +4,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use map_kdl::types::{Marker, Severity};
+use map_kdl::types::{Input, Marker, Severity};
 use regex::Regex;
 
 use crate::catalog::{BASE_PROFILE, Catalog, KindDecl, Role, Tier};
@@ -183,13 +183,13 @@ pub fn classify(model: &Model, catalog: &Catalog, tree: &Tree) -> Classification
     let mut components: BTreeMap<String, Component> = BTreeMap::new();
     let mut workspaces: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
     let enabled = || catalog.kinds.iter().filter(|(_, kind)| on(kind));
-    // Fixture data selects no unit: a marker file in an area declared
-    // as fixture data, one a declared input covers, or one a class
-    // carrying the test tag claims, marks nothing, for any kind. The
-    // map's own declarations still stand.
+    // Fixture data selects no unit: a marker file in a fixture area,
+    // one an input covers as other units' data, or one a class with the
+    // test tag claims, marks nothing, for any kind. The map's own
+    // declarations still stand.
     let fixture = |file: &str| {
         tree.fixture(file)
-            || !inputs_of(model, file).is_empty()
+            || foreign_input(model, file)
             || classes
                 .of(file, &mut Vec::new())
                 .is_some_and(|class| catalog.tests(&class))
@@ -766,20 +766,37 @@ impl Placer<'_> {
 fn inputs_of(model: &Model, path: &str) -> BTreeSet<String> {
     model
         .inputs()
-        .filter(|input| {
-            input
-                .paths
-                .iter()
-                .any(|root| glob::at_or_below(path, root.as_str()))
-                || input.globs.iter().any(|glob| {
-                    let anchor = glob.in_dir.as_ref().map_or(".", |dir| dir.as_str());
-                    glob.patterns
-                        .iter()
-                        .any(|pattern| glob::file(pattern, anchor, path))
-                })
-        })
+        .filter(|input| covers(input, path))
         .map(|input| input.name.as_str().to_owned())
         .collect()
+}
+
+/// Whether the globs or paths of `input` name the file.
+fn covers(input: &Input, path: &str) -> bool {
+    input
+        .paths
+        .iter()
+        .any(|root| glob::at_or_below(path, root.as_str()))
+        || input.globs.iter().any(|glob| {
+            let anchor = glob.in_dir.as_ref().map_or(".", |dir| dir.as_str());
+            glob.patterns
+                .iter()
+                .any(|pattern| glob::file(pattern, anchor, path))
+        })
+}
+
+/// Whether an input covers the marker file `file` as other units' data:
+/// none of its consumers lies at or below the directory the file would
+/// mark. One consumed there names that unit's own files.
+fn foreign_input(model: &Model, file: &str) -> bool {
+    let dir = glob::parent(file);
+    model.inputs().any(|input| {
+        covers(input, file)
+            && !input
+                .consumers
+                .iter()
+                .any(|consumer| glob::at_or_below(consumer, dir))
+    })
 }
 
 /// Each class's content expression, compiled; one that does not

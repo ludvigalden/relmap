@@ -1,0 +1,16 @@
+change input-keeps-own-workspace {
+    summary "Keep a workspace whose own files an input names for its members"
+    category fixed
+    impact public
+    touches "context" "pkg/rs/map-model"
+    commit "b2e1bb4e5381d66e82afee69490a561e5b61fb29"
+    detail """
+        A marker file a map input covers marked no unit, so a pnpm workspace whose \
+        lockfile, package.json and pnpm-workspace.yaml a map declared as an input its \
+        packages consume was no workspace: relmap install skipped node.install as \
+        no-targets and installed nothing. An input now covers a marker file as fixture \
+        data only when none of its consumers lies at or below the directory the file \
+        would mark; the manifests of a fixture corpus consumed elsewhere still mark \
+        nothing.
+        """
+}

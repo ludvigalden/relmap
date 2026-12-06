@@ -33,6 +33,23 @@ case libs-web-install-locked {
     stdout "pnpm install --frozen-lockfile"
 }
 
+// An input that names the workspace's own files, which its packages
+// consume, leaves them the workspace's: the workspace is still found,
+// and its install planned.
+case libs-web-install-workspace-files-in-an-input {
+    env "STUB_TOOLS" "%tree%/rec/versions"
+    env "STUB_ROOT" "%tree%"
+    step "stub" "link" "%case%/bin" "node" "pnpm" "biome" "sh"
+    step "stub" "write" "map/inputs.kdl" "repo sample {" "    input workspace kind=data {" \
+            "        path \"pnpm-lock.yaml\" \"package.json\" \"pnpm-workspace.yaml\"" \
+            "        consumers \"apps/site\"" "    }" "}"
+    run "plan" "install" "--only" "node.install"
+    exit 0
+    stdout "node.install@."
+    stdout "pnpm install --frozen-lockfile"
+    stdout-lacks "node.install@apps/shop"
+}
+
 // node.syncpack-lint: syncpack 15's nested report, an error and a note,
 // on standard error, where syncpack 15 writes it.
 case libs-web-syncpack {
