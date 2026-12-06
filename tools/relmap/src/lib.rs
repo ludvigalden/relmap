@@ -236,11 +236,9 @@ enum Command {
     /// blocked; reads git and the remote's tags, and never fetches,
     /// tags, builds or publishes
     Decide(DecideArgs),
-    /// Publish what the branch releases as the release workflow does
-    /// for source tags: gate HEAD with install, check and test, ask
-    /// decide, then mint each release's annotated tag at its build
-    /// commit and push it; a release that ships files stays the
-    /// workflow's
+    /// Publish source-tag releases as the release workflow does: gate
+    /// HEAD with install, check and test, ask decide, then mint and
+    /// push each release's annotated tag
     Publish(PublishArgs),
     /// Judge, probe and apply deployments: for each artifact delivered
     /// to an environment of a deployment target, the published release

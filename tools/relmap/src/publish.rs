@@ -1,10 +1,7 @@
-//! `relmap publish`: what the release workflow does on a push for a
-//! release of source tags, run here. It gates the commit with the
-//! workflow's own steps (`install`, `check`, `test`), asks `decide`
-//! what the branch releases, and mints each release's annotated tag at
-//! its build commit with the message `release-mint` writes, then pushes
-//! it. A release that ships files stays the workflow's: their digests
-//! belong in the tag, and only the build makes them.
+//! `relmap publish`: the release workflow's steps for a release of
+//! source tags, run here: gate, `decide`, then mint and push each tag
+//! with the message `release-mint` writes. A release that ships files
+//! stays the workflow's, as only its build makes their digests.
 
 use std::io::Write as _;
 use std::path::Path;
