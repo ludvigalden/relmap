@@ -1,0 +1,15 @@
+change publish-mints-through-the-api {
+    summary "Mint a tag through GitHub's API when the remote refuses its push"
+    category added
+    impact public
+    touches "tools/relmap"
+    commit "937df97e83408235fa60cc0b3271a7993fbb15a4"
+    detail """
+        A cloud session's git proxy takes pushes to the session's own branch alone, so \
+        relmap publish could not mint a single tag from there (#162). When the push is \
+        refused and the remote is a github.com repository with a token at hand \
+        (GH_TOKEN, GITHUB_TOKEN or gh auth token), publish creates the same annotated \
+        tag through the REST API, accepting one already there only with the same \
+        commit and message, and reads it back as before.
+        """
+}

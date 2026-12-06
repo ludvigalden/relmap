@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.22.0 (2026-12-06)
+
+Publish mints tags through GitHub's API
+
+When the remote refuses a tag's push, as a cloud session's git proxy does,
+relmap publish creates the same annotated tag through GitHub's REST API and
+reads it back, so a session can publish.
+
+### Added
+
+- Mint a tag through GitHub's API when the remote refuses its push
+
 ## 0.21.4 (2026-12-06)
 
 Held pool slots and checked --with labels
@@ -25,12 +37,6 @@ gates a release in repositories with the node or go profile.
 ## 0.21.2 (2026-12-06)
 
 Publish with heavy past scoped mutation tests
-
-A scoped mutation-testing action that --with heavy opts in is skipped on a
-whole-repository run instead of refusing it, so relmap publish --with heavy
-gates a release in repositories with the node or go profile.
-
-### Fixed
 
 - Skip a scoped action that --with opts in on a whole-repository run
 
@@ -77,19 +83,9 @@ Codes for served-request refusals
 
 - Give every refusal of a served tools path request a code
 
-## 0.17.0 (2026-12-05)
-
-Repository offers, built-in tools, helpers
-
-- Describe what a repository offers in one read-only relmap env call
-- Serve built-in library tools to programs, and the host's on request
-- Name the repository beside the root in tool records
-- Take a secret from a credential helper with from helper
-- Fetch a served tool by the version its upstream publishes
-- Stop a served request failing on another tool's stored version
-
 ## Older releases
 
+- 0.17.0 (2026-12-05): Repository offers, built-in tools, helpers
 - 0.16.4 (2026-12-05): The commit floor bounds an explicit base
 - 0.16.3 (2026-12-03): Fixers see the tree; the commit window's base
 - 0.16.2 (2026-12-03): A fix re-checks the tree its fixers left
