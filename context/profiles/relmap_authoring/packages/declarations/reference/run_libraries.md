@@ -891,7 +891,7 @@ The recipe is the template `relmap.release`, whose `base` argument is
 `https://github.com/ludvigalden/relmap/releases/download`, the releases
 of relmap's own repository. The versions are the `vX.Y.Z` tags of that
 repository. While that repository is private, GitHub serves its
-release assets only through its API, which the store reaches with a
+release assets and lists its tags only through its API, which the store reaches with a
 read-only token where the host has one (`GH_TOKEN`, `GITHUB_TOKEN`, or
 `gh` signed in; the usage profile's tools page, Installing relmap from
 a release); without one, install the release by hand and the host's

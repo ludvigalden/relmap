@@ -38,6 +38,7 @@ case env-release-tool-default-versions {
     env "GIT_CONFIG_COUNT" "1"
     env "GIT_CONFIG_KEY_0" "url.file://%tree%/origin.insteadOf"
     env "GIT_CONFIG_VALUE_0" "https://github.com/ludvigalden/relmap"
+    unset "GH_TOKEN" "GITHUB_TOKEN"
     run "tools" "versions" "relmap.relmap"
     exit 0
     errors
@@ -119,6 +120,57 @@ case env-release-tool-github-no-token {
     errors "RELMAP-TOOL008"
     stdout "tool relmap.relmap tool-install-failed"
     stderr "/server/ludvigalden/relmap/releases/download/v9.9.9/SHA256SUMS failed: exit 37: curl: (37)"
+}
+
+// The versions of a repository on the GitHub server are the tags its
+// API lists, with the token GH_TOKEN holds, where git, which carries no
+// token, has nothing to list: a pin of latest resolves, and the release
+// it names is fetched through the API. The token is never said.
+case env-release-tool-github-api-versions {
+    layer "run/libs/relmap-github"
+    layer "run/libs/relmap-github-tags"
+    step "sh" "github.sh" "9.9.9"
+    step "stub" "subst" "map/repo.kdl" "pin \"9.9.9\"" "pin \"latest\""
+    env "GITHUB_SERVER_URL" "file://%tree%/server"
+    env "GITHUB_API_URL" "file://%tree%/api"
+    env "GH_TOKEN" "fixture-token"
+    unset "GITHUB_TOKEN"
+    run "tools" "install"
+    exit 0
+    errors
+    stdout "tool relmap.relmap ok version 9.9.9"
+    stderr "pin latest from"
+    stderr-lacks "fixture-token"
+}
+
+case env-release-tool-github-api-versions-listed {
+    layer "run/libs/relmap-github-tags"
+    env "GITHUB_SERVER_URL" "file://%tree%/server"
+    env "GITHUB_API_URL" "file://%tree%/api"
+    env "GITHUB_TOKEN" "fixture-token"
+    unset "GH_TOKEN"
+    run "tools" "versions" "relmap.relmap"
+    exit 0
+    errors
+    stdout "9.9.9 raw v9.9.9"
+    stdout "9.9.8 raw v9.9.8"
+    stdout-lacks "nightly"
+    stderr-lacks "fixture-token"
+}
+
+// Without a token, git lists them; where it cannot, the failure says
+// what the listing needs.
+case env-release-tool-github-versions-no-token {
+    layer "run/libs/relmap-github-tags"
+    step "stub" "subst" "map/repo.kdl" "pin \"9.9.9\"" "pin \"latest\""
+    env "GITHUB_SERVER_URL" "file://%tree%/server"
+    env "GITHUB_API_URL" "file://%tree%/api"
+    unset "GH_TOKEN" "GITHUB_TOKEN"
+    run "tools" "install"
+    exit 3
+    errors "RELMAP-TOOL017"
+    stderr "git ls-remote file://%tree%/server/ludvigalden/relmap: exit 128"
+    stderr "listing a GitHub repository's tags needs git access to it, or a token for GitHub's API: set GH_TOKEN or GITHUB_TOKEN or sign gh in"
 }
 
 // With a token, a release without the asset says so, after what the

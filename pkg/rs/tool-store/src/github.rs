@@ -1,7 +1,7 @@
-//! A release asset of a GitHub repository, fetched through the API:
-//! the release by its tag, the asset by its id. A private one's assets
-//! are served only there. curl sends the token to the API alone, never
-//! to the host a redirect leads to.
+//! A GitHub repository through the API: a release asset, by its tag
+//! and id, and the repository's tags, which a private repository serves
+//! only there. curl sends the token to the API alone, never to the host
+//! a redirect leads to.
 
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -36,15 +36,102 @@ pub(crate) struct Asset {
     pub(crate) name: String,
 }
 
+/// A repository of the GitHub server the environment names.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Repo {
+    /// The server's API, without a trailing `/`.
+    pub(crate) api: String,
+    /// The host the server is at, as `gh` names it.
+    pub(crate) host: String,
+    pub(crate) owner: String,
+    pub(crate) repo: String,
+}
+
+impl Repo {
+    /// The repository `url` names, `SERVER/OWNER/REPO` with or without
+    /// `.git`, when the server is the one the environment names.
+    pub(crate) fn of(url: &str, env: &BTreeMap<String, String>) -> Option<Self> {
+        let (rest, at) = on_server(url, env)?;
+        let rest = rest.trim_end_matches('/');
+        let rest = rest.strip_suffix(".git").unwrap_or(rest);
+        let (owner, repo) = rest.split_once('/')?;
+        if owner.is_empty() || repo.is_empty() || repo.contains('/') {
+            return None;
+        }
+        Some(Self {
+            api: at.api,
+            host: at.host,
+            owner: owner.to_owned(),
+            repo: repo.to_owned(),
+        })
+    }
+
+    /// The API URL that lists the repository's tags: every ref under
+    /// `refs/tags`, as `git ls-remote --tags --refs` lists them.
+    pub(crate) fn tags_url(&self) -> String {
+        format!(
+            "{}/repos/{}/{}/git/matching-refs/tags",
+            self.api, self.owner, self.repo
+        )
+    }
+
+    /// The tag names of the refs document `text`.
+    pub(crate) fn tags_in(&self, text: &str) -> Result<Vec<String>, String> {
+        let refs: Value = serde_json::from_str(text).map_err(|error| {
+            format!(
+                "the tags of {}/{} do not read: {error}",
+                self.owner, self.repo
+            )
+        })?;
+        let refs = refs.as_array().ok_or_else(|| {
+            format!(
+                "the tags of {}/{} are not a list of refs",
+                self.owner, self.repo
+            )
+        })?;
+        Ok(refs
+            .iter()
+            .filter_map(|found| found.get("ref").and_then(Value::as_str))
+            .filter_map(|name| name.strip_prefix("refs/tags/"))
+            .map(str::to_owned)
+            .collect())
+    }
+}
+
+/// The server the environment names, its API and its host.
+struct Server {
+    api: String,
+    host: String,
+}
+
+/// What follows the server in `url`, after its `/`, when `url` is on
+/// the GitHub server the environment names; and that server.
+fn on_server<'u>(url: &'u str, env: &BTreeMap<String, String>) -> Option<(&'u str, Server)> {
+    let server = env
+        .get("GITHUB_SERVER_URL")
+        .map_or(SERVER, String::as_str)
+        .trim_end_matches('/');
+    let rest = url.strip_prefix(server)?.strip_prefix('/')?;
+    let api = match env.get("GITHUB_API_URL") {
+        Some(api) => api.trim_end_matches('/').to_owned(),
+        None if server == SERVER => API.to_owned(),
+        None => format!("{server}/api/v3"),
+    };
+    let host = server
+        .split_once("://")
+        .map_or(server, |(_, host)| host)
+        .split('/')
+        .next()
+        .unwrap_or_default()
+        .to_owned();
+    Some((rest, Server { api, host }))
+}
+
 impl Asset {
     /// The asset `url` names, when it is a release download URL of the
     /// GitHub server the environment names.
     pub(crate) fn of(url: &str, env: &BTreeMap<String, String>) -> Option<Self> {
-        let server = env
-            .get("GITHUB_SERVER_URL")
-            .map_or(SERVER, String::as_str)
-            .trim_end_matches('/');
-        let rest = url.strip_prefix(server)?.strip_prefix('/')?;
+        let (rest, at) = on_server(url, env)?;
         let (owner, rest) = rest.split_once('/')?;
         let (repo, rest) = rest.split_once('/')?;
         let rest = rest.strip_prefix("releases/download/")?;
@@ -52,21 +139,9 @@ impl Asset {
         if [owner, repo, tag, name].iter().any(|part| part.is_empty()) {
             return None;
         }
-        let api = match env.get("GITHUB_API_URL") {
-            Some(api) => api.trim_end_matches('/').to_owned(),
-            None if server == SERVER => API.to_owned(),
-            None => format!("{server}/api/v3"),
-        };
-        let host = server
-            .split_once("://")
-            .map_or(server, |(_, host)| host)
-            .split('/')
-            .next()
-            .unwrap_or_default()
-            .to_owned();
         Some(Self {
-            api,
-            host,
+            api: at.api,
+            host: at.host,
             owner: owner.to_owned(),
             repo: repo.to_owned(),
             tag: decoded(tag),

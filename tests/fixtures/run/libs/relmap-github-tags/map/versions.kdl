@@ -1,0 +1,10 @@
+// relmap's versions listed from the GitHub server the environment names
+// (GITHUB_SERVER_URL), which has no git repository to list them from:
+// the tags its API (GITHUB_API_URL) lists, as GitHub lists a private
+// repository's for a token git does not carry.
+repo demo {
+    configure relmap.relmap {
+        versions git "file://{repo}/server/ludvigalden/relmap" \
+                tag=#"^v(?<version>\d+\.\d+\.\d+)$"#
+    }
+}

@@ -2578,6 +2578,49 @@ impl Store {
         fetched
     }
 
+    /// The tag names of `repo`, listed through GitHub's API with
+    /// `token`. `Err` says why they could not be had.
+    pub(crate) fn github_tags(
+        &self,
+        tool: &str,
+        repo: &github::Repo,
+        token: &str,
+    ) -> Result<Vec<String>, String> {
+        let url = repo.tags_url();
+        let tmp = self.root.join("tmp");
+        fs::create_dir_all(&tmp).map_err(|error| format!("staging: {error}"))?;
+        let out = tmp.join(format!(
+            "tags.{}.{}",
+            crate::store::writer(),
+            crate::hash::blake3_text(&url).get(..12).unwrap_or("x")
+        ));
+        let mut header = out.as_os_str().to_owned();
+        header.push(".relmap-auth");
+        let header = PathBuf::from(header);
+        let _ = fs::remove_file(&header);
+        github::write_header(&header, token)
+            .map_err(|error| format!("cannot write the request's header: {error}"))?;
+        let auth = format!("@{}", header.to_string_lossy());
+        let extra = [
+            "--header",
+            &auth,
+            "--header",
+            "X-GitHub-Api-Version: 2022-11-28",
+            "--header",
+            "Accept: application/vnd.github+json",
+        ];
+        let fetched = self
+            .fetch_with(tool, Some(&extra), &url, &out)
+            .map_err(|failed| failed.cause)
+            .and_then(|()| {
+                fs::read_to_string(&out)
+                    .map_err(|error| format!("the tags of {}/{}: {error}", repo.owner, repo.repo))
+            });
+        let _ = fs::remove_file(&header);
+        let _ = fs::remove_file(&out);
+        repo.tags_in(&fetched?)
+    }
+
     /// Runs the fetcher for `url` into `out`. `extra`: arguments for the
     /// default fetcher, curl, placed before its `--output`; the fetcher
     /// is then curl whatever the store's options name.

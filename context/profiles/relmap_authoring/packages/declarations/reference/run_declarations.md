@@ -438,6 +438,9 @@ of the repository, or `$relmap/PATH` one the built-in library embeds.
 listed:
 
 - `versions git "URL"`: the tags `git ls-remote --tags --refs` lists;
+  a repository of the GitHub server (`SERVER/OWNER/REPO`) is listed
+  through GitHub's API instead where the host has a token for it (the
+  usage profile's tools page, Installing relmap from a release);
 - `versions json "URL" path="[*].version" { where …; alias NAME { where … } }`:
   the values at the path of a JSON document (the part through the last
   `[*]` names the records, which every `where` must hold); an `alias`

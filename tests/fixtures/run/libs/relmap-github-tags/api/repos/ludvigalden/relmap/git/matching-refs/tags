@@ -1,0 +1,5 @@
+[
+  {"ref": "refs/tags/nightly", "object": {"type": "commit"}},
+  {"ref": "refs/tags/v9.9.8", "object": {"type": "tag"}},
+  {"ref": "refs/tags/v9.9.9", "object": {"type": "tag"}}
+]

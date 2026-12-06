@@ -856,7 +856,13 @@ and is never an argument or a variable of anything the store runs (a
 task's environment, above). A failed download says what the fetcher
 said (`curl: (22) The requested URL returned error: 404`), then what
 the API answered, or, with no token where the URL answered 404, that
-a private repository's release assets need one. Once the pinned version is on PATH, a map that
+a private repository's release assets need one. The versions of a
+`versions git` repository on that server (`SERVER/OWNER/REPO`, with or
+without `.git`) are listed the same way where there is a token: the
+tags `/repos/OWNER/REPO/git/matching-refs/tags` returns, with the
+token in the same header file. Without a token, or where the API
+fails, `git ls-remote` lists them, and a listing git cannot have says
+what it needs: git access to the repository, or a token. Once the pinned version is on PATH, a map that
 pins it (`configure relmap.relmap { pin "0.2.0" }`) takes the host's
 relmap and installs nothing.
 

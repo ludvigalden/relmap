@@ -12,7 +12,7 @@ use serde_json::Value;
 use crate::decl::{ToolDecl, ValueWhere, VersionMethod, VersionSource};
 use crate::store::{Fail, Store};
 use crate::template::Template;
-use crate::{Failure, proc, sys, values};
+use crate::{Failure, github, proc, sys, values};
 
 /// The tag pattern a `versions` node that writes none uses.
 const DEFAULT_TAG: &str = r"^v?(?<version>\d+(?:\.\d+)*(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?)$";
@@ -620,34 +620,75 @@ impl Store {
         match source.method {
             VersionMethod::Recipes => {}
             VersionMethod::Git => {
-                let Some(git) = sys::which("git", &self.path) else {
-                    return Err(unavailable(
-                        "git is not on PATH; listing tags needs it".to_owned(),
-                    ));
-                };
-                self.event("list", &decl.name, &location);
-                let mut command = Command::new(git);
-                command
-                    .args(["ls-remote", "--tags", "--refs", &location])
-                    .env_clear()
-                    .envs(&self.opts.env)
-                    .env("GIT_TERMINAL_PROMPT", "0")
-                    .stdin(Stdio::null());
-                let done = proc::run(command, proc::limit::LIST)
-                    .map_err(|e| unavailable(format!("git ls-remote {location}: {e}")))?;
-                if !done.ok() {
-                    return Err(unavailable(format!(
-                        "git ls-remote {location}: {}",
-                        done.status()
-                    ))
-                    .detail(done.tail(600)));
+                // A repository of the GitHub server is listed through its
+                // API where there is a token for it, as a private one's
+                // release assets are fetched: git carries no such token.
+                let github = github::Repo::of(&location, &self.opts.env);
+                let token = github.as_ref().and_then(|repo| {
+                    github::token(
+                        &self.opts.github_tokens,
+                        &self.opts.env,
+                        &self.path,
+                        &repo.host,
+                    )
+                });
+                let mut api_failed = None;
+                if let (Some(repo), Some((token, source))) = (&github, &token) {
+                    self.event("list", &decl.name, &repo.tags_url());
+                    match self.github_tags(&decl.name, repo, token) {
+                        Ok(names) => {
+                            for name in &names {
+                                listing.versions.extend(read(name));
+                            }
+                        }
+                        Err(why) => {
+                            api_failed = Some(format!(
+                                "through GitHub's API with the token of {source}: {why}"
+                            ));
+                        }
+                    }
                 }
-                for line in String::from_utf8_lossy(&done.stdout).lines() {
-                    let Some(name) = line.split('\t').nth(1) else {
-                        continue;
+                // Without a token, or where the API failed, git lists them.
+                if token.is_none() || api_failed.is_some() {
+                    // What the listing needs where git cannot have it.
+                    let needs = match (&github, &api_failed) {
+                        (_, Some(why)) => format!("; {why}"),
+                        (Some(_), None) => format!(
+                            "; listing a GitHub repository's tags needs git access to it, or a token for GitHub's API: set {} or sign gh in (`gh auth login`)",
+                            github::TOKEN_VARIABLES.join(" or ")
+                        ),
+                        (None, None) => String::new(),
                     };
-                    let name = name.strip_prefix("refs/tags/").unwrap_or(name);
-                    listing.versions.extend(read(name));
+                    let Some(git) = sys::which("git", &self.path) else {
+                        return Err(unavailable(format!(
+                            "git is not on PATH; listing tags needs it{needs}"
+                        )));
+                    };
+                    self.event("list", &decl.name, &location);
+                    let mut command = Command::new(git);
+                    command
+                        .args(["ls-remote", "--tags", "--refs", &location])
+                        .env_clear()
+                        .envs(&self.opts.env)
+                        .env("GIT_TERMINAL_PROMPT", "0")
+                        .stdin(Stdio::null());
+                    let done = proc::run(command, proc::limit::LIST).map_err(|e| {
+                        unavailable(format!("git ls-remote {location}: {e}{needs}"))
+                    })?;
+                    if !done.ok() {
+                        return Err(unavailable(format!(
+                            "git ls-remote {location}: {}{needs}",
+                            done.status()
+                        ))
+                        .detail(done.tail(600)));
+                    }
+                    for line in String::from_utf8_lossy(&done.stdout).lines() {
+                        let Some(name) = line.split('\t').nth(1) else {
+                            continue;
+                        };
+                        let name = name.strip_prefix("refs/tags/").unwrap_or(name);
+                        listing.versions.extend(read(name));
+                    }
                 }
             }
             VersionMethod::Json => {
