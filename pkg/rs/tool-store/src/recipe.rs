@@ -3167,6 +3167,30 @@ impl Store {
                             UnpackKind::TarBz2 => "-xjf",
                             _ => "-xf",
                         };
+                        // The links are judged from the archive's listing
+                        // before anything is written: a host's tar may
+                        // write a link that leads out as something else,
+                        // which the walk after extraction cannot see.
+                        let list = flag.replacen('x', "t", 1);
+                        let mut names = tool("tar")?;
+                        names.arg(&list).arg(source);
+                        let names = proc::run(names, proc::limit::UNPACK).map_err(io)?;
+                        check_captured(&names, "tar")?;
+                        let mut verbose = tool("tar")?;
+                        verbose.arg(list.replacen('t', "tv", 1)).arg(source);
+                        let verbose = proc::run(verbose, proc::limit::UNPACK).map_err(io)?;
+                        check_captured(&verbose, "tar")?;
+                        let skip = if how.strip_prefix.is_some() {
+                            how.strip_prefix
+                                .map_or(0, |prefix| Path::new(prefix).components().count())
+                        } else {
+                            how.strip as usize
+                        };
+                        listed_links_stay_inside(
+                            &String::from_utf8_lossy(&names.stdout),
+                            &String::from_utf8_lossy(&verbose.stdout),
+                            skip,
+                        )?;
                         let mut command = tool("tar")?;
                         command
                             .arg(flag)
@@ -3300,6 +3324,95 @@ fn links_stay_inside(build: &Path) -> Result<(), Fail> {
         }
     }
     Ok(())
+}
+
+fn check_captured(done: &proc::Captured, what: &str) -> Result<(), Fail> {
+    if done.ok() {
+        Ok(())
+    } else {
+        Err(install_failed(format!("{what} failed: {}", done.status())).detail(done.tail(600)))
+    }
+}
+
+/// Refuses a tar listing (`tar -t` beside `tar -tv`) with a link that
+/// leaves the entry once `skip` components are dropped, followed through
+/// the archive's other links; a listing that does not pair is refused.
+fn listed_links_stay_inside(names: &str, verbose: &str, skip: usize) -> Result<(), Fail> {
+    let names: Vec<&str> = names.lines().collect();
+    let verbose: Vec<&str> = verbose.lines().collect();
+    if names.len() != verbose.len() {
+        return Err(install_failed(
+            "the archive's listing could not be read: tar -t and tar -tv list different members",
+        ));
+    }
+    let mut links: BTreeMap<Vec<String>, String> = BTreeMap::new();
+    for (name, line) in names.iter().zip(&verbose) {
+        if !line.starts_with('l') {
+            continue;
+        }
+        let marker = format!("{} -> ", name.trim_end_matches('/'));
+        let Some(at) = line.find(&marker) else {
+            return Err(install_failed(format!(
+                "the archive's listing could not be read: no link target for {name}"
+            )));
+        };
+        let parts: Vec<String> = Path::new(name)
+            .components()
+            .filter_map(|part| match part {
+                Component::Normal(part) => Some(part.to_string_lossy().into_owned()),
+                _ => None,
+            })
+            .collect();
+        if parts.len() <= skip {
+            continue;
+        }
+        links.insert(parts[skip..].to_vec(), line[at + marker.len()..].to_owned());
+    }
+    for (path, target) in &links {
+        let dir = &path[..path.len() - 1];
+        if listed_resolve(&links, dir, target, &mut 0).is_none() {
+            return Err(install_failed(format!(
+                "the archive has a link that leads out of the entry: {}",
+                path.join("/")
+            )));
+        }
+    }
+    Ok(())
+}
+
+/// Where `target`, a link's text in `dir`, leads among the archive's
+/// `links`, relative to the entry; `None` when it rises above the entry,
+/// is absolute or passes 40 links.
+fn listed_resolve(
+    links: &BTreeMap<Vec<String>, String>,
+    dir: &[String],
+    target: &str,
+    hops: &mut u32,
+) -> Option<Vec<String>> {
+    if target.starts_with('/') {
+        return None;
+    }
+    let mut at = dir.to_vec();
+    for part in target.split('/') {
+        match part {
+            "" | "." => {}
+            ".." => {
+                at.pop()?;
+            }
+            name => {
+                at.push(name.to_owned());
+                if let Some(inner) = links.get(&at) {
+                    *hops += 1;
+                    if *hops > 40 {
+                        return None;
+                    }
+                    at.pop();
+                    at = listed_resolve(links, &at, inner, hops)?;
+                }
+            }
+        }
+    }
+    Some(at)
 }
 
 /// The mark of every regular file of a served entry: its path relative
