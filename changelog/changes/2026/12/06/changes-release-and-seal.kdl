@@ -1,0 +1,16 @@
+change changes-release-and-seal {
+    summary "Write and seal release records: changes release and changes seal"
+    category added
+    impact public
+    touches "context" "tools/relmap"
+    commit "fdf2f9e51e04644a42af0bd37a55c1c1626687c1"
+    detail """
+        relmap computed a line's next version but wrote no release record and sealed \
+        none, so each repository kept a script for both, and a script that wrote no \
+        includes sealed releases decide then refused as unreleased-code. changes \
+        release writes the next open record of each line whose changes wait, including \
+        every change the line needs and no release carries, at the version the largest \
+        bump gives. changes seal seals the open records HEAD committed and refuses one \
+        that leaves a change its line needs unaccounted.
+        """
+}
