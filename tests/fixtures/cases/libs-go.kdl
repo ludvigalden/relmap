@@ -169,16 +169,27 @@ case libs-go-filter-work {
     stderr "--filter does not go with --work"
 }
 
-// go.gremlins-test is scoped: asked for on a request that names no path,
+// go.gremlins-test is scoped: named on a request that names no path,
 // the request is refused.
 case libs-go-gremlins-unscoped {
     env "STUB_TOOLS" "%tree%/rec/test-clean:%tree%/rec/versions"
     env "STUB_ROOT" "%tree%"
     step "stub" "link" "%case%/bin" "go" "gofmt" "gofumpt" "golangci-lint"
-    run "test" "--with" "heavy"
+    run "test" "--only" "go.gremlins-test"
     exit 2
     errors "RELMAP-REQ038"
     stderr "go.gremlins-test runs only on a request that names its paths (scoped)"
+}
+
+// Opted in by its label over the whole repository, as a release gate's
+// --with heavy does, it passes by and the rest of the run is judged.
+case libs-go-gremlins-unscoped-label {
+    env "STUB_TOOLS" "%tree%/rec/test-clean:%tree%/rec/versions"
+    env "STUB_ROOT" "%tree%"
+    step "stub" "link" "%case%/bin" "go" "gofmt" "gofumpt" "golangci-lint"
+    run "test" "--with" "heavy"
+    exit 0
+    stderr "unscoped: runs only on a request that names its paths"
 }
 
 // The built-in libraries' work tests, each over its library's sample

@@ -259,7 +259,7 @@ exit 2 unless the row says otherwise:
 | RELMAP-REQ035 | error | `relmap run` names a deploy action, which only `relmap deploy` runs                                                                                        |
 | RELMAP-REQ036 | error | an option of the request (`--option`, `--filter`) is taken by no action in effect, or by none the request plans (the message names those that take it)     |
 | RELMAP-REQ037 | error | an option is given a value where an action takes it as a switch, or none where it carries one                                                              |
-| RELMAP-REQ038 | error | a `scoped` action is asked for (by its label or by name) on a request that names no path                                                                   |
+| RELMAP-REQ038 | error | a `scoped` action is named (`--only`) on a request that names no path; opted in by its label, it is skipped `unscoped`                                     |
 | RELMAP-REQ039 | error | a run verb is given `--platform` naming another platform than the host's: only `plan` plans for another platform                                           |
 | RELMAP-REQ040 | error | `tools path --library` or `--builtin` names a namespace no library passed, nor a built-in one, declares: `namespace-undeclared`                            |
 | RELMAP-REQ041 | error | `tools path --library` or `--builtin` names a tool its namespace's library does not declare: `tool-undeclared`                                             |

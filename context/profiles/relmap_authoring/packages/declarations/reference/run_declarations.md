@@ -997,8 +997,10 @@ go.vet given the same.
 
 `scoped #true` keeps an action off a request that names no path (a
 whole repository): a mutation run re-runs a package's tests once per
-mutant. Asked for there, by its label or by name, the request is
-refused (`RELMAP-REQ038`); otherwise the action is skipped `unscoped`.
+mutant. Named there (`--only`), the request is refused
+(`RELMAP-REQ038`); otherwise, opted in by its label (`--with heavy`, as
+`relmap publish` gates a release) or not, the action is skipped
+`unscoped`.
 
 ## Gates and fix order
 
