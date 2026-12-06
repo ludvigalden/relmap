@@ -1,0 +1,25 @@
+// The deploy actions' credentials from a 1Password vault, read through
+// a source shaped as the security library's op source, over the fake op
+// the case puts on PATH: the stack's action receives the token and the
+// region, the worker's the token.
+repo tern {
+    secret-source op {
+        run "op" "read" "--no-newline" "{arg.ref}"
+        positional ref
+        batch op-item "op" "item" "get" "{batch.item}" "--vault" "{batch.vault}" \
+                "--format" "json"
+    }
+    secret TERN_CLOUD_TOKEN {
+        from op "op://Tern/Cloud/token"
+    }
+    secret TERN_CLOUD_REGION {
+        from op "op://Tern/Cloud/region"
+    }
+    configure tern.api-tofu {
+        secret TERN_CLOUD_TOKEN
+        secret TERN_CLOUD_REGION
+    }
+    configure tern.worker-deploy {
+        secret TERN_CLOUD_TOKEN
+    }
+}

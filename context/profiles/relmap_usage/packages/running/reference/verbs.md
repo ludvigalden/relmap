@@ -933,7 +933,11 @@ With `--json`, stdout carries a `task` record per task (`id`,
 record (`counts`, `tests`, `tasks`, `state`, `cause`, `exit`,
 `skipped`, `map_local`, and for `check` and `fix` `unchecked`, the
 number of files of the request no action in effect selects or an
-action that selects them holds under no target);
+action that selects them holds under no target; and, when a secret
+source ran, `secret_sources`: how many commands the sources ran, the
+map's `secret-budget` and whether the run went over it, and each read
+with its source, what it read and the names it served, never a
+value);
 `reference/run_verdicts.md` says how the summary is reached. Where
 that number is not 0 the human view says so in a note naming the first
 few, as `plan`'s `unchecked=` does: those files were checked by

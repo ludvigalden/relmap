@@ -90,6 +90,15 @@ them. Only `relmap deploy` runs it, once per deployment and form;
 | `plan`  | no       | writes a plan to `$RELMAP_DEPLOY_PLAN` for `apply` to apply; `deploy probe --prepare` runs it ahead, `deploy apply` when none is prepared |
 | `drift` | no       | `deploy probe --drift`: exit `ok` is no drift, `findings` a drift                                                                         |
 
+Each form receives every secret of its action unless it names the ones
+it receives: `secrets NAME…` in the form's block, `secrets` alone for
+none (`reference/credentials.md`). A probe that only asks what is live
+needs no more than the cloud's token, and a secret is resolved only
+for a form that receives it. The forms of one `relmap deploy` command
+share what their secret sources read: every deployment's probe, plan
+and apply read a credential once between them, and the command notes
+how many commands its sources ran (`secret_sources` in `--json`).
+
 A task of a deploy form receives, after relmap removes the caller's
 `RELMAP_*` (a `RELMAP_*` the action's `env` declares is set):
 

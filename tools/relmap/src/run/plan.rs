@@ -39,9 +39,13 @@ fn secrets(decls: &run_model::model::Decls, task: &Task) -> Vec<serde_json::Valu
     let Some(action) = decls.action(&task.action) else {
         return Vec::new();
     };
+    let form = action
+        .form(task.form)
+        .and_then(|form| form.secrets.as_deref());
     action
         .secrets
         .iter()
+        .filter(|secret| run_model::secret::form_receives(form, &secret.name))
         .map(|secret| {
             json!({
                 "name": secret.name,

@@ -366,11 +366,21 @@ profile security layer=ecosystem {
     // when the first task that needs the name starts. Each names the
     // arg a binding may give right after it.
 
-    // A field 1Password holds, read by its secret reference.
+    // A field 1Password holds, read by its secret reference. Every
+    // request counts against the account's daily limit, so the
+    // references a run needs are read an item at a time: op item get
+    // reads the item once, and each field of it is taken from that one
+    // document. A reference the item cannot settle as op read would (a
+    // query such as ?attribute=otp, a file, a field several fields
+    // match, one only found in a section the reference does not name,
+    // a field that is no text) is read by op read alone. A missing item
+    // or field is remembered for the run and not read again.
     secret-source op tool=security.op {
-        about "A value 1Password holds, read by op read from a secret reference"
+        about "A value 1Password holds, read by its secret reference an item at a time"
         run "op" "read" "--no-newline" "{arg.ref}"
         positional ref
+        batch op-item "op" "item" "get" "{batch.item}" "--vault" "{batch.vault}" \
+                "--format" "json"
         network #true
     }
     // Every value of a file SOPS encrypted, decrypted as NAME=VALUE

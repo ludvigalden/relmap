@@ -4,7 +4,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use map_kdl::types::{ActionKind, ReleaseInput, SecretFrom, SecretSource, SourceFormat};
+use map_kdl::types::{ActionKind, BatchKind, ReleaseInput, SecretFrom, SecretSource, SourceFormat};
 use map_model::Site;
 
 use super::{Vet, placeholders};
@@ -92,6 +92,26 @@ impl Vet<'_> {
                     .to_owned(),
             );
         }
+        if let Some(batch) = &source.batch {
+            if source.positional.is_none() {
+                problems.push(format!(
+                    "batches its bindings ({}), which it groups by its positional arg; it names none",
+                    batch.kind.member()
+                ));
+            }
+            if source.run.format != SourceFormat::Value {
+                problems.push(format!(
+                    "batches its bindings, which only a source of format value does; its format is {}",
+                    source.run.format.member()
+                ));
+            }
+            if source.release.is_some() {
+                problems.push(
+                    "batches its bindings and releases what it yields; a batch reads a group once for the whole run, so it releases nothing"
+                        .to_owned(),
+                );
+            }
+        }
         for problem in problems {
             self.report(
                 &diagnostics::SECRET_DECLARATION,
@@ -120,6 +140,19 @@ impl Vet<'_> {
         for (key, value) in &source.env {
             texts.push((format!("env {key} of {what}"), value.value.clone()));
         }
+        let mut batch_keys: &[&str] = &[];
+        if let Some(batch) = &source.batch {
+            batch_keys = match batch.kind {
+                BatchKind::OpItem => &["vault", "item"],
+            };
+            texts.push((
+                format!("the batch of {what}"),
+                batch.program.as_str().to_owned(),
+            ));
+            for arg in &batch.args {
+                texts.push((format!("the batch of {what}"), arg.as_str().to_owned()));
+            }
+        }
         for (place, text) in texts {
             for placeholder in placeholders(&text) {
                 if let Some(secret) = placeholder
@@ -135,16 +168,38 @@ impl Vet<'_> {
                     );
                     continue;
                 }
-                let known = SOURCE_PLACEHOLDERS.contains(&placeholder)
-                    || placeholder
-                        .strip_prefix("arg.")
-                        .is_some_and(|arg| !arg.is_empty() && !arg.contains('.'))
-                    || placeholder
-                        .strip_prefix("var.")
-                        .is_some_and(|var| vars.contains(var));
+                let in_batch = place.starts_with("the batch of ");
+                let known = if in_batch {
+                    placeholder == "repo"
+                        || placeholder
+                            .strip_prefix("var.")
+                            .is_some_and(|var| vars.contains(var))
+                        || placeholder
+                            .strip_prefix("batch.")
+                            .is_some_and(|key| batch_keys.contains(&key))
+                } else {
+                    SOURCE_PLACEHOLDERS.contains(&placeholder)
+                        || placeholder
+                            .strip_prefix("arg.")
+                            .is_some_and(|arg| !arg.is_empty() && !arg.contains('.'))
+                        || placeholder
+                            .strip_prefix("var.")
+                            .is_some_and(|var| vars.contains(var))
+                };
                 if !known {
-                    let reason = if placeholder.starts_with("var.") {
+                    let reason = if placeholder.starts_with("var.")
+                        && !vars.contains(&placeholder[4..])
+                    {
                         "names no var the source declares".to_owned()
+                    } else if in_batch {
+                        format!(
+                            "names nothing a batch expands; it expands {{repo}}, {{var.NAME}} and {}",
+                            batch_keys
+                                .iter()
+                                .map(|key| format!("{{batch.{key}}}"))
+                                .collect::<Vec<_>>()
+                                .join(", ")
+                        )
                     } else {
                         "names nothing a source expands; it expands {name}, {repo}, {arg.NAME} and {var.NAME}".to_owned()
                     };
@@ -437,6 +492,38 @@ impl Vet<'_> {
                     ),
                     site,
                 );
+            }
+        }
+        // A form's `secrets` names secrets its action receives: a name
+        // it does not is a misspelling the form would quietly go without.
+        let forms = [
+            ("check", &action.check),
+            ("fix", &action.fix),
+            ("run", &action.run),
+            ("probe", &action.probe),
+            ("plan", &action.plan),
+            ("apply", &action.apply),
+            ("drift", &action.drift),
+            ("destroy", &action.destroy),
+        ];
+        for (form, invocation) in forms {
+            let Some(selected) = invocation.as_ref().and_then(|form| form.secrets.as_ref()) else {
+                continue;
+            };
+            for named in &selected.names {
+                let named = named.as_str();
+                if !names
+                    .iter()
+                    .any(|secret| crate::secret::name_matches(named, secret))
+                {
+                    self.report(
+                        &diagnostics::SECRET_DECLARATION,
+                        format!(
+                            "the {form} form of action {name} receives secret {named}, which the action does not receive; name one of its secrets, or declare it on the action"
+                        ),
+                        site,
+                    );
+                }
             }
         }
         // The names a shell in the command line could expand to a

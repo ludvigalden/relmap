@@ -1,0 +1,10 @@
+release relmap version="0.23.0" channel=stable {
+    summary "Read 1Password an item at a time"
+    paragraph """
+        security.op reads each item a run needs once, the forms of one deploy command \
+        share their reads, a form may name the secrets it receives, and a run counts \
+        its secret sources' commands against a map's secret-budget.
+        """
+    includes op-item-reads
+    sealed at="6435ad218b0b27a467079b0d7cb742708162cf62"
+}

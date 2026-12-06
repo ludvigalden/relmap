@@ -229,6 +229,7 @@ schema map version="0" {
         children include
         children secret
         children secret-source
+        children secret-budget max-occurs=1
         children withhold
         children work max-occurs=1
         // owned files (files.kdl)

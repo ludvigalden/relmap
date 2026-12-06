@@ -148,6 +148,9 @@ pub(crate) const NODES: &[NodeShape] = &[
     NodeShape::new("destroy")
         .under(&["action", "configure"])
         .ty("Invocation"),
+    NodeShape::new("secrets")
+        .under(CHECK_FIX_RUN_PROBE_PLAN_APPLY_DRIFT_DESTROY_PARENTS)
+        .ty("FormSecrets"),
     NodeShape::new("parse")
         .under(&[
             "check", "fix", "run", "probe", "plan", "apply", "drift", "destroy", "claim",

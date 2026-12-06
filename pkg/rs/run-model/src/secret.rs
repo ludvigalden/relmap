@@ -87,11 +87,46 @@ pub struct SecretSource {
     pub handle: Option<String>,
     pub expires: Option<Expiry>,
     pub release: Option<Release>,
+    /// `batch KIND PROGRAM ARG…`: many bindings read by one command.
+    pub batch: Option<Batch>,
     /// Parameters and their defaults, `{var.NAME}`.
     pub vars: Vec<(String, String)>,
     pub env: Vec<(String, String)>,
     pub network: bool,
     pub timeout_secs: Option<u64>,
+}
+
+/// How a batch groups a source's bindings.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum BatchKind {
+    /// 1Password secret references, grouped by vault and item
+    /// ([`crate::op_item`]).
+    OpItem,
+}
+
+impl BatchKind {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            BatchKind::OpItem => "op-item",
+        }
+    }
+
+    /// The `{batch.KEY}` placeholders its command may name.
+    pub fn keys(self) -> &'static [&'static str] {
+        match self {
+            BatchKind::OpItem => &["vault", "item"],
+        }
+    }
+}
+
+/// `batch KIND PROGRAM ARG…` on a source: the command that reads one
+/// group of its bindings at once.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Batch {
+    pub kind: BatchKind,
+    pub argv: Vec<String>,
+    /// The source's positional arg, which the kind groups by.
+    pub arg: String,
 }
 
 /// The time a source's command and its release get when the source
@@ -140,6 +175,9 @@ pub struct Secrets {
     pub bindings: BTreeMap<String, Vec<From>>,
     /// Patterns of names withheld from tasks that do not declare them.
     pub withhold: Vec<String>,
+    /// `secret-budget N`: the commands the run's sources may run before
+    /// it warns.
+    pub budget: Option<u64>,
 }
 
 impl Secrets {
@@ -180,6 +218,12 @@ pub fn name_matches(pattern: &str, name: &str) -> bool {
 /// it matches, each optional, from the environment alone.
 pub fn is_pattern(name: &str) -> bool {
     name.contains('*')
+}
+
+/// Whether a task of a form that names `form` (`secrets NAME…`; `None`
+/// where it names none) receives the action's secret `name`.
+pub fn form_receives(form: Option<&[String]>, name: &str) -> bool {
+    form.is_none_or(|names| names.iter().any(|named| name_matches(named, name)))
 }
 
 pub fn declared_names(action: &Action) -> BTreeSet<String> {

@@ -616,6 +616,9 @@ pub struct Form {
     pub outcomes: Vec<OutcomeRule>,
     /// The form needs the network.
     pub network: bool,
+    /// `secrets NAME…`: the action's secrets this form's tasks receive;
+    /// `None`, every one.
+    pub secrets: Option<Vec<String>>,
 }
 
 impl Form {
@@ -653,6 +656,7 @@ impl Form {
             captures: Vec::new(),
             outcomes: Vec::new(),
             network: false,
+            secrets: None,
         }
     }
 }

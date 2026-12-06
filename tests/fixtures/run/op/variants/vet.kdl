@@ -1,0 +1,22 @@
+// A batch that cannot group (no positional arg), one that expands what
+// a batch does not have, and a form that receives a secret its action
+// does not.
+repo demo {
+    secret-source nogroup {
+        run "op" "read" "{arg.ref}"
+        batch op-item "op" "item" "get" "{batch.item}"
+    }
+    secret-source badkey {
+        run "op" "read" "{arg.ref}"
+        positional ref
+        batch op-item "op" "item" "get" "{batch.field}" "{arg.ref}"
+    }
+    action narrow kind=run tool=demo.stub {
+        on repo
+        run "stub" "exit" "0" {
+            secrets DEMO_API_TOKEN DEMO_ACOUNT
+        }
+        secret DEMO_API_TOKEN
+        secret DEMO_ACCOUNT
+    }
+}

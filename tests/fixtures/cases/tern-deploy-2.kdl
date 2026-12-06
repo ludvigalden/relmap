@@ -151,3 +151,43 @@ case deploy-apply-superseded {
     stdout-lacks "relmap.deploy-result"
     file-lacks "fixtures/cloud/state/calls" "run/staging apply"
 }
+
+// The forms of one deploy command share what their secret sources
+// read: both probes receive the token, and the stack's the region too,
+// from one item, read once. The command says what that cost.
+case deploy-secrets-read-once {
+    overlay "sealed-releases"
+    layer "contract/deploy" at="expected/contract"
+    layer "contract/deploy-op"
+    in-history
+    remote-tags "fixtures/deploy-tags.txt"
+    step "cp" "fixtures/op/fake/op" "%case%/bin/op"
+    step "stub" "cp" "variants/op-local.kdl" "map.local/op.kdl"
+    env "OP_FAKE_DIR" "fixtures/op"
+    env "FAKE_CLOUD_ANSWER" "expected/contract/answer-live.json"
+    run "deploy" "probe" "--env" "production" "--now" "2026-11-22T11:58:05Z" "--json"
+    exit 0
+    file-holds "fixtures/op/op.log" "item get Cloud --vault Tern --format json\n"
+    file-holds "fixtures/op/op.count" "calls=1;"
+    stdout "\"secret_sources\": {"
+    stderr "note: secret sources ran 1 command(s) for 1 read(s): tern.op op://Tern/Cloud (1 command(s), 2 name(s))"
+}
+
+// A probe that names no secret of its action (`secrets` with no name)
+// receives none, and none is read for it.
+case deploy-secrets-probe-reads-none {
+    overlay "sealed-releases"
+    layer "contract/deploy" at="expected/contract"
+    layer "contract/deploy-op"
+    in-history
+    remote-tags "fixtures/deploy-tags.txt"
+    step "cp" "fixtures/op/fake/op" "%case%/bin/op"
+    step "stub" "cp" "variants/op-local.kdl" "map.local/op.kdl"
+    env "OP_FAKE_DIR" "fixtures/op"
+    step "cp" "variants/deploy.kdl" "map/deploy.kdl"
+    env "FAKE_CLOUD_ANSWER" "expected/contract/answer-live.json"
+    run "deploy" "probe" "--env" "production" "--now" "2026-11-22T11:58:05Z" "--json"
+    exit 0
+    no-file "fixtures/op/op.log"
+    stdout-lacks "secret_sources"
+}

@@ -11,8 +11,10 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use run_model::expand;
 use run_model::model::{Action, Decls, Ref};
+use run_model::op_item::{self, Lookup};
 use run_model::secret::{
-    self, From, Redactor, ReleaseInput, SOURCE_TIMEOUT_SECS, SecretSource, Withholding, Yield,
+    self, Batch, BatchKind, From, Redactor, ReleaseInput, SOURCE_TIMEOUT_SECS, SecretSource,
+    Withholding, Yield,
 };
 use tool_store::{Store, TaskEnv};
 
@@ -41,6 +43,172 @@ type RunKey = (Ref, Vec<(String, String)>, Option<String>);
 enum Ran {
     Yielded(BTreeMap<String, Yield>),
     Failed(String),
+}
+
+/// One group of a batch: the source, its args but the one grouped by,
+/// and the group (op-item: the vault and item, folded to lower case).
+type GroupKey = (Ref, Vec<(String, String)>, String, String);
+
+/// What a batch's command came to for one group.
+#[derive(Clone, Debug)]
+enum Group {
+    /// The document it printed, kept for the process's other names.
+    Read(serde_json::Value),
+    /// Every reference of the group fails with this.
+    Failed(String),
+}
+
+/// A group as the first reference that read it spells it, and what it
+/// came to.
+type Grouped = (String, Group);
+
+/// What the process's sources ran, shared by its runs (each form of a
+/// deploy is one) in memory: a release-free source runs once per
+/// command line, a batch once per group; the ledger counts commands.
+struct Shared {
+    runs: BTreeMap<RunKey, Ran>,
+    groups: BTreeMap<GroupKey, Grouped>,
+    ledger: BTreeMap<(String, String), Spent>,
+    /// The map's `secret-budget`, as the last run read it.
+    budget: Option<u64>,
+}
+
+static SHARED: Mutex<Shared> = Mutex::new(Shared {
+    runs: BTreeMap::new(),
+    groups: BTreeMap::new(),
+    ledger: BTreeMap::new(),
+    budget: None,
+});
+
+fn shared() -> std::sync::MutexGuard<'static, Shared> {
+    SHARED.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// The commands one read of a source ran, and the names they served.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Spent {
+    /// `NS.NAME`, or `helper`.
+    pub source: String,
+    /// What it read: a batch's group (`op://VAULT/ITEM`), the binding's
+    /// args, or the helper's program. Never a value.
+    pub read: String,
+    pub commands: u64,
+    pub names: BTreeSet<String>,
+}
+
+fn spend(source: &str, read: &str, name: &str, commands: u64) {
+    let mut shared = shared();
+    let spent = shared
+        .ledger
+        .entry((source.to_owned(), read.to_owned()))
+        .or_insert_with(|| Spent {
+            source: source.to_owned(),
+            read: read.to_owned(),
+            ..Spent::default()
+        });
+    spent.commands += commands;
+    spent.names.insert(name.to_owned());
+}
+
+/// Every command the process's secret sources ran so far, the costliest
+/// first.
+pub fn spent() -> Vec<Spent> {
+    let mut spent: Vec<Spent> = shared().ledger.values().cloned().collect();
+    spent.sort_by(|a, b| {
+        b.commands
+            .cmp(&a.commands)
+            .then(b.names.len().cmp(&a.names.len()))
+            .then(a.read.cmp(&b.read))
+    });
+    spent
+}
+
+/// What a run says of the commands its secret sources ran.
+#[derive(Clone, Debug, Default)]
+pub struct Spending {
+    /// A note for the report, when any ran.
+    pub note: Option<String>,
+    /// The warning, when they ran more than the map's budget.
+    pub warning: Option<String>,
+    /// `{"commands":N,"budget":B,"reads":[…]}`, when any ran.
+    pub json: Option<String>,
+}
+
+/// The process's spending so far, held to the map's `secret-budget`.
+pub fn spending() -> Spending {
+    let spent = spent();
+    let total: u64 = spent.iter().map(|spent| spent.commands).sum();
+    if total == 0 {
+        return Spending::default();
+    }
+    let budget = shared().budget;
+    let costliest = |count: usize| -> String {
+        let shown: Vec<String> = spent
+            .iter()
+            .take(count)
+            .map(|spent| {
+                format!(
+                    "{} {} ({} command(s), {} name(s))",
+                    spent.source,
+                    spent.read,
+                    spent.commands,
+                    spent.names.len()
+                )
+            })
+            .collect();
+        let more = if spent.len() > count {
+            format!(", and {} more", spent.len() - count)
+        } else {
+            String::new()
+        };
+        format!("{}{more}", shown.join(", "))
+    };
+    let note = format!(
+        "secret sources ran {total} command(s) for {} read(s){}: {}",
+        spent.len(),
+        budget.map_or(String::new(), |budget| format!(", budget {budget}")),
+        costliest(3)
+    );
+    let warning = budget.filter(|budget| total > *budget).map(|budget| {
+        diagnostics::render(
+            diagnostics::Level::Warning,
+            &diagnostics::SECRET_BUDGET_EXCEEDED,
+            &format!(
+                "secret sources ran {total} command(s), over the map's secret-budget of {budget}; the costliest: {}",
+                costliest(5)
+            ),
+            "secret-budget",
+            None,
+        )
+    });
+    let reads: Vec<String> = spent
+        .iter()
+        .map(|spent| {
+            let names: Vec<String> = spent
+                .names
+                .iter()
+                .map(|name| serde_json::Value::String(name.clone()).to_string())
+                .collect();
+            format!(
+                "{{\"source\":{},\"read\":{},\"commands\":{},\"names\":[{}]}}",
+                serde_json::Value::String(spent.source.clone()),
+                serde_json::Value::String(spent.read.clone()),
+                spent.commands,
+                names.join(",")
+            )
+        })
+        .collect();
+    let json = format!(
+        "{{\"commands\":{total},\"budget\":{},\"over\":{},\"reads\":[{}]}}",
+        budget.map_or("null".to_owned(), |budget| budget.to_string()),
+        budget.is_some_and(|budget| total > budget),
+        reads.join(",")
+    );
+    Spending {
+        note: Some(note),
+        warning,
+        json: Some(json),
+    }
 }
 
 /// A release owed at the end of the run.
@@ -123,6 +291,7 @@ impl<'a> Vault<'a> {
         limits: Limits,
     ) -> Vault<'a> {
         let withholding = Withholding::of(decls);
+        shared().budget = decls.secrets.budget;
         // What the caller's environment holds under a credential's name
         // is known from the start, and redacted from the start.
         let values: Vec<String> = known_values(&withholding, &options.env);
@@ -265,24 +434,23 @@ impl<'a> Vault<'a> {
                 if declared.network && self.options.offline {
                     return Err("skipped: it needs the network and the run is offline".to_owned());
                 }
+                if let Some(batch) = &declared.batch
+                    && let Some(settled) = self.batched(declared, batch, args, name)
+                {
+                    return settled;
+                }
                 let for_name =
                     (declared.format != secret::SourceFormat::Dotenv).then(|| name.to_owned());
                 let key: RunKey = (source.clone(), args.clone(), for_name);
-                let ran = {
-                    let runs = self.runs.lock().unwrap_or_else(PoisonError::into_inner);
-                    runs.get(&key).cloned()
-                };
-                let ran = match ran {
-                    Some(ran) => ran,
-                    None => {
-                        let ran = self.run_source(declared, args, name, false);
-                        self.runs
-                            .lock()
-                            .unwrap_or_else(PoisonError::into_inner)
-                            .insert(key, ran.clone());
-                        ran
-                    }
-                };
+                let read = args
+                    .iter()
+                    .map(|(_, value)| value.as_str())
+                    .collect::<Vec<_>>()
+                    .join(" ");
+                let ran = self.cached(key, declared.release.is_none(), || {
+                    spend(&declared.name, &read, name, 1);
+                    self.run_source(declared, args, name, false)
+                });
                 let yields = match ran {
                     Ran::Yielded(yields) => yields,
                     Ran::Failed(why) => return Err(why),
@@ -333,6 +501,7 @@ impl<'a> Vault<'a> {
             handle: None,
             expires: None,
             release: None,
+            batch: None,
             vars: Vec::new(),
             env: Vec::new(),
             network: false,
@@ -349,21 +518,11 @@ impl<'a> Vault<'a> {
             .any(|arg| arg.contains("{name}"))
             .then(|| name.to_owned());
         let key: RunKey = ("helper".to_owned(), args, for_name);
-        let ran = {
-            let runs = self.runs.lock().unwrap_or_else(PoisonError::into_inner);
-            runs.get(&key).cloned()
-        };
-        let ran = match ran {
-            Some(ran) => ran,
-            None => {
-                let ran = self.run_source(&source, &[], name, true);
-                self.runs
-                    .lock()
-                    .unwrap_or_else(PoisonError::into_inner)
-                    .insert(key, ran.clone());
-                ran
-            }
-        };
+        let program = argv.first().cloned().unwrap_or_default();
+        let ran = self.cached(key, true, || {
+            spend("helper", &program, name, 1);
+            self.run_source(&source, &[], name, true)
+        });
         let yields = match ran {
             Ran::Yielded(yields) => yields,
             Ran::Failed(why) => return Err(why),
@@ -374,6 +533,149 @@ impl<'a> Vault<'a> {
             .next()
             .map(|found| found.value.clone())
             .ok_or_else(|| "it printed nothing".to_owned())
+    }
+
+    /// A source's run for `key`: this run's, else the process's where
+    /// the source releases nothing, else `run` now.
+    fn cached(&self, key: RunKey, share: bool, run: impl FnOnce() -> Ran) -> Ran {
+        if let Some(ran) = self
+            .runs
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get(&key)
+        {
+            return ran.clone();
+        }
+        let earlier = share.then(|| shared().runs.get(&key).cloned()).flatten();
+        let ran = match earlier {
+            Some(ran) => {
+                // An earlier run of the process read it: this run's
+                // output is kept from it all the same.
+                if let Ran::Yielded(yields) = &ran {
+                    for found in yields.values() {
+                        self.learn(&found.value);
+                    }
+                }
+                ran
+            }
+            None => {
+                let ran = run();
+                if share {
+                    shared().runs.insert(key.clone(), ran.clone());
+                }
+                ran
+            }
+        };
+        self.runs
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .insert(key, ran.clone());
+        ran
+    }
+
+    /// `name`'s value as its source's batch reads it: `None` where the
+    /// batch cannot group the binding, or the group's output does not
+    /// settle it, and the source's own command reads it.
+    fn batched(
+        &self,
+        source: &SecretSource,
+        batch: &Batch,
+        args: &[(String, String)],
+        name: &str,
+    ) -> Option<Result<String, String>> {
+        let written = args
+            .iter()
+            .find(|(arg, _)| *arg == batch.arg)
+            .map(|(_, value)| value.as_str())?;
+        match batch.kind {
+            BatchKind::OpItem => {
+                let reference = op_item::parse(written)?;
+                let rest: Vec<(String, String)> = args
+                    .iter()
+                    .filter(|(arg, _)| *arg != batch.arg)
+                    .cloned()
+                    .collect();
+                let (vault, item) = reference.group();
+                let key: GroupKey = (source.name.clone(), rest.clone(), vault, item);
+                let earlier = shared().groups.get(&key).cloned();
+                let (label, group) = match earlier {
+                    Some(grouped) => grouped,
+                    None => {
+                        let label = reference.group_label();
+                        let mut values = self.values(source, &rest, name);
+                        values.insert("batch.vault".to_owned(), reference.vault.clone());
+                        values.insert("batch.item".to_owned(), reference.item.clone());
+                        spend(&source.name, &label, name, 1);
+                        let group = match self.command(source, &batch.argv, &values) {
+                            Ok(output) => match serde_json::from_slice(&output) {
+                                Ok(document) => Group::Read(document),
+                                Err(error) => Group::Failed(format!(
+                                    "{label}: its batch printed no JSON document: {error}"
+                                )),
+                            },
+                            Err(why) if op_item::absent_item(&why) => {
+                                Group::Failed(format!("{label} is no item: {why}"))
+                            }
+                            Err(why) => Group::Failed(format!("{label}: {why}")),
+                        };
+                        shared().groups.insert(key, (label.clone(), group.clone()));
+                        (label, group)
+                    }
+                };
+                // The ledger names every name a group served.
+                spend(&source.name, &label, name, 0);
+                match group {
+                    Group::Failed(why) => Some(Err(why)),
+                    Group::Read(document) => match op_item::lookup(&document, &reference) {
+                        Lookup::Found(value) if value.is_empty() => {
+                            Some(Err("it printed nothing".to_owned()))
+                        }
+                        Lookup::Found(value) => {
+                            self.learn(&value);
+                            Some(Ok(value))
+                        }
+                        Lookup::Absent(why) => Some(Err(why)),
+                        Lookup::Undecided => None,
+                    },
+                }
+            }
+        }
+    }
+
+    /// Runs one command of a source, `templates` expanded with
+    /// `values`, with the source's tool and environment: its standard
+    /// output, or why it failed.
+    fn command(
+        &self,
+        source: &SecretSource,
+        templates: &[String],
+        values: &BTreeMap<String, String>,
+    ) -> Result<Vec<u8>, String> {
+        let tools = match &source.tool {
+            Some(tool) => self
+                .store
+                .task_env(&[tool.as_str()], None)
+                .map_err(|unresolved| {
+                    format!(
+                        "{}: {}",
+                        unresolved.kind.code(),
+                        first_line(&unresolved.cause)
+                    )
+                })?,
+            None => TaskEnv::default(),
+        };
+        let dirs = self
+            .scratch
+            .task_dirs(&format!("source-{}", source.name))
+            .map_err(|error| format!("no scratch directory: {error}"))?;
+        let env = self.source_env(source, &tools, &dirs.tmp, values);
+        let argv: Vec<String> = templates
+            .iter()
+            .map(|arg| expand::substitute(arg, values))
+            .collect();
+        let result = self.spawn(source, &argv, &env, None, &dirs.out, "source", true);
+        forget(&dirs);
+        result
     }
 
     /// The values a source's command line expands.
@@ -443,32 +745,7 @@ impl<'a> Vault<'a> {
         trimmed: bool,
     ) -> Ran {
         let values = self.values(source, args, name);
-        let tools = match &source.tool {
-            Some(tool) => match self.store.task_env(&[tool.as_str()], None) {
-                Ok(tools) => tools,
-                Err(unresolved) => {
-                    return Ran::Failed(format!(
-                        "{}: {}",
-                        unresolved.kind.code(),
-                        first_line(&unresolved.cause)
-                    ));
-                }
-            },
-            None => TaskEnv::default(),
-        };
-        let dirs = match self.scratch.task_dirs(&format!("source-{}", source.name)) {
-            Ok(dirs) => dirs,
-            Err(error) => return Ran::Failed(format!("no scratch directory: {error}")),
-        };
-        let env = self.source_env(source, &tools, &dirs.tmp, &values);
-        let argv: Vec<String> = source
-            .argv
-            .iter()
-            .map(|arg| expand::substitute(arg, &values))
-            .collect();
-        let result = self.spawn(source, &argv, &env, None, &dirs.out, "source", true);
-        forget(&dirs);
-        let output = match result {
+        let output = match self.command(source, &source.argv, &values) {
             Ok(output) => output,
             Err(why) => return Ran::Failed(why),
         };
@@ -661,7 +938,7 @@ impl<'a> Vault<'a> {
     /// The secrets a task of `action` receives: each resolved now if no
     /// task asked for it yet. A required one that no source yields and
     /// no login of the tool stands in for is the skip's evidence.
-    pub(crate) fn give(&self, action: &Action) -> Result<Given, Refused> {
+    pub(crate) fn give(&self, action: &Action, form: Option<&[String]>) -> Result<Given, Refused> {
         let mut declared = secret::declared_names(action);
         let mut env = Vec::new();
         let mut missing = Vec::new();
@@ -669,7 +946,13 @@ impl<'a> Vault<'a> {
         // A pattern stands for every variable of the caller it matches,
         // each optional: a registry's token named after the registry.
         let mut uses: Vec<secret::SecretUse> = Vec::new();
-        for use_ in &action.secrets {
+        // A form that names the secrets it receives is given those
+        // alone, and the others are not resolved for it.
+        for use_ in action
+            .secrets
+            .iter()
+            .filter(|use_| secret::form_receives(form, &use_.name))
+        {
             if !secret::is_pattern(&use_.name) {
                 uses.push(use_.clone());
                 continue;

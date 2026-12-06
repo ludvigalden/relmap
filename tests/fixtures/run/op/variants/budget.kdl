@@ -1,0 +1,4 @@
+// A budget the run's requests exceed.
+repo demo {
+    secret-budget 2
+}

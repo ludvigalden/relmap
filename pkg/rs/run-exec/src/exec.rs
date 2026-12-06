@@ -375,12 +375,20 @@ fn launch(
     };
     // The task's secrets, resolved now if no task asked for them yet.
     let given = match cx.decls.action(&task.action) {
-        Some(action) => cx.vault.give(action).map_err(|refused| match refused {
-            Refused::Missing(evidence) => {
-                TaskResult::skipped(SkipReason::CredentialsMissing, &evidence)
-            }
-            Refused::Failed(why) => TaskResult::spawn_failed(&why),
-        })?,
+        Some(action) => cx
+            .vault
+            .give(
+                action,
+                action
+                    .form(task.form)
+                    .and_then(|form| form.secrets.as_deref()),
+            )
+            .map_err(|refused| match refused {
+                Refused::Missing(evidence) => {
+                    TaskResult::skipped(SkipReason::CredentialsMissing, &evidence)
+                }
+                Refused::Failed(why) => TaskResult::spawn_failed(&why),
+            })?,
         None => crate::secrets::Given {
             env: Vec::new(),
             declared: BTreeSet::new(),

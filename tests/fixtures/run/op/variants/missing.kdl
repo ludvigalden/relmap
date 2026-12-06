@@ -1,0 +1,8 @@
+// A required secret whose item is not there.
+repo demo {
+    action needs-missing kind=run tool=demo.stub {
+        on repo
+        run "stub" "exit" "0"
+        secret DEMO_NONE_A
+    }
+}

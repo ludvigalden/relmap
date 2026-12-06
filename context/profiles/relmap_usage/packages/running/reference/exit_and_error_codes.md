@@ -444,6 +444,7 @@ The test layer's discovery (`list cases`, `vet map`, and for a suite its engine 
 | RELMAP-EXE091 | info    | a `relate` declares a relation its engine reports itself: `relation-redundant`                                                                                               |
 | RELMAP-EXE092 | error   | an engine derives other bindings for a case than the `relate` rules matching it declare: `binding-drift`; the case is unresolved                                             |
 | RELMAP-EXE093 | error   | an action is bound to platforms this host is not one of: the skip `other-platform`, which withholds unless `--allow-skip other-platform`                                     |
+| RELMAP-EXE094 | warning | the run's secret sources ran more commands than the map's `secret-budget`; it names the costliest reads                                                                      |
 
 Selecting cases (`reference/suite_runs.md`; each refuses the request, exit 2):
 

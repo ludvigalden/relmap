@@ -42,6 +42,7 @@ pub use options::{
     CasesContext, EnvMode, GuardVerdict, Options, Postlude, SuiteContext, Timeouts, TreeGuard,
     default_max_tools,
 };
+pub use secrets::{Spending, Spent, spending, spent};
 
 /// Everything a run reads.
 pub struct Session<'a> {
@@ -80,7 +81,8 @@ pub struct Outcome {
     pub scratch: Option<PathBuf>,
     /// Remarks: a refused scratch base, spilled output, swept roots.
     pub notes: Vec<String>,
-    /// Rendered warnings: a secret source's release that failed.
+    /// Rendered warnings: a secret source's release that failed, and
+    /// the secret sources' commands over the map's budget.
     pub warnings: Vec<String>,
     /// The rows of the work files no task ran: a work test no test name
     /// was found in, and a file of a work-test directory nothing took.
@@ -861,7 +863,12 @@ fn run_plan(
         .unwrap_or_else(|poisoned| poisoned.into_inner());
     // What sources minted is released now, whether the run ended or was
     // interrupted; a release that fails is a warning.
-    let warnings = vault.release();
+    let mut warnings = vault.release();
+    // What the secret sources cost the process so far, held to the
+    // map's budget.
+    let spending = secrets::spending();
+    notes.extend(spending.note);
+    warnings.extend(spending.warning);
     notes.extend(
         vault
             .notes
@@ -922,7 +929,13 @@ fn run_plan(
     let outcome = Outcome {
         tasks,
         findings: verdict.findings,
-        summary: verdict.summary,
+        summary: {
+            let mut summary = verdict.summary;
+            if let Some(json) = spending.json {
+                summary.extra.push(("secret_sources".to_owned(), json));
+            }
+            summary
+        },
         peak_slots: peak,
         scratch: kept,
         notes,
