@@ -7,4 +7,8 @@ release relmap version="0.21.2" channel=stable {
         """
     includes scoped-label-passes-by
     sealed at="341cb064ff69955395d7548644c5d7d9101aaf1c"
+    yanked reason="""
+        never published: its build commit kept the workspace version 0.21.1, so 0.21.3 \
+        follows
+        """
 }
