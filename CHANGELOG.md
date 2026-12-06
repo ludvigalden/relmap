@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.21.3 (2026-12-06)
+
+Publish with heavy past scoped mutation tests
+
+A scoped mutation-testing action that --with heavy opts in is skipped on a
+whole-repository run instead of refusing it, so relmap publish --with heavy
+gates a release in repositories with the node or go profile.
+
 ## 0.21.2 (2026-12-06)
 
 Publish with heavy past scoped mutation tests
@@ -27,16 +35,7 @@ their captures, instead of the first needed task in its place.
 
 Write and seal release records
 
-changes release writes the next release record of each line with its includes,
-changes seal seals it and refuses one that leaves a change unaccounted, and a
-tar archive's escaping link is refused from its listing before extraction.
-
-### Added
-
 - Write and seal release records: changes release and changes seal
-
-### Fixed
-
 - Refuse a tar archive's escaping link from its listing, before extracting
 
 ## 0.20.1 (2026-12-06)
@@ -86,15 +85,9 @@ The commit floor bounds an explicit base
 
 - Let the commit floor bound the messages of an explicit --base
 
-## 0.16.3 (2026-12-03)
-
-Fixers see the tree; the commit window's base
-
-- Plan each fixer of a fix over the tree the fixers before it left
-- Start the commit window at the default branch, never history
-
 ## Older releases
 
+- 0.16.3 (2026-12-03): Fixers see the tree; the commit window's base
 - 0.16.2 (2026-12-03): A fix re-checks the tree its fixers left
 - 0.16.1 (2026-12-03): Moving latest pins, smarter batch order
 - 0.16.0 (2026-12-03): Cargo pools, fixed options, safer upkeep

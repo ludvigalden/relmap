@@ -1,0 +1,9 @@
+release relmap version="0.21.3" channel=stable {
+    summary "Publish with heavy past scoped mutation tests"
+    paragraph """
+        A scoped mutation-testing action that --with heavy opts in is skipped on a \
+        whole-repository run instead of refusing it, so relmap publish --with heavy \
+        gates a release in repositories with the node or go profile.
+        """
+    includes scoped-label-passes-by
+}
