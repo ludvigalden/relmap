@@ -1,0 +1,9 @@
+rewrite rebase-74fabccd2663 mode=hook {
+    reason "rewritten by git rebase"
+    replace from="2de80e2b3a4344fa3188044b08434d9ca78a6e16" \
+            to="74fabccd2663a2348ce885ede40a25940a50937a" committed="2026-12-06T12:39:54Z"
+    replace from="3c788bfe8431ce5e2aaf7519a4c336b6f036c3a1" \
+            to="08e38d16656b55e1b95528ec3e2410aa85e8c69f" committed="2026-12-06T12:39:55Z"
+    replace from="8fbc408b80b0ff0a104ea5680f66685f92b556b1" \
+            to="13875772d7fa443995df83c230c1c6a646fc571c" committed="2026-12-06T12:39:55Z"
+}
