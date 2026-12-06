@@ -1,0 +1,18 @@
+change deploy-form-after-needs {
+    summary """
+        Run a deploy form after the tasks its action needs, never in their place
+        """
+    category fixed
+    impact public
+    touches "pkg/rs/run-exec" "tools/relmap"
+    commit "283ca1385062fdc2b2e409d269382c4ab2aa5124"
+    detail """
+        A deploy form planned its action with the action's needs and ran the first \
+        task of the plan, so an action that needs another ran only that other task: \
+        Tanima's deliver action, which needs node.install, answered every probe with \
+        node.install's empty output, read as RELMAP-DEP001 with nothing to say why. \
+        The form now runs its own task, after the needed tasks in one run so their \
+        captures reach it; a needed task that does not pass refuses the form, naming \
+        it, and a needed run action's output goes to stderr, not relmap's stdout.
+        """
+}
