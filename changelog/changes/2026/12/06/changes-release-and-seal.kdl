@@ -4,6 +4,7 @@ change changes-release-and-seal {
     impact public
     touches "context" "tools/relmap"
     commit "fdf2f9e51e04644a42af0bd37a55c1c1626687c1"
+    commit "97467260c878a10cc3da32565a438be15d915b96"
     detail """
         relmap computed a line's next version but wrote no release record and sealed \
         none, so each repository kept a script for both, and a script that wrote no \
