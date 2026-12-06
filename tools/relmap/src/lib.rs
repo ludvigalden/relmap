@@ -681,6 +681,10 @@ struct PublishArgs {
     /// its host cannot run
     #[arg(long, value_name = "PLATFORMS")]
     allow_skip: Option<String>,
+    /// Also run the actions that carry this label in check and test;
+    /// repeatable
+    #[arg(long, value_name = "LABEL")]
+    with: Vec<String>,
     /// Gate and decide, and say what would be minted; mint nothing
     #[arg(long)]
     dry_run: bool,
@@ -1746,6 +1750,7 @@ fn decide_verb(command: Command, session: &session::Session<'_>) -> Exit {
                 branch: args.branch,
                 remote: args.remote,
                 allow_skip: args.allow_skip,
+                with: args.with,
                 dry_run: args.dry_run,
                 json: args.json,
             },

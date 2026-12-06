@@ -1,7 +1,6 @@
-//! `relmap publish`: the release workflow's steps for a release of
-//! source tags, run here: gate, `decide`, then mint and push each tag
-//! with the message `release-mint` writes. A release that ships files
-//! stays the workflow's, as only its build makes their digests.
+//! `relmap publish`: the release workflow's steps for source tags, run
+//! here: gate, `decide`, then mint and push each tag as `release-mint`
+//! does. A release that ships files stays the workflow's.
 
 use std::io::Write as _;
 use std::path::Path;
@@ -23,6 +22,8 @@ pub(crate) struct Args {
     /// Forwarded to `check` and `test`, as the workflow forwards the
     /// platforms this host cannot run.
     pub(crate) allow_skip: Option<String>,
+    /// Labels whose actions check and test also run (`--with`).
+    pub(crate) with: Vec<String>,
     /// Gate and decide, and say what would be minted; mint nothing.
     pub(crate) dry_run: bool,
     pub(crate) json: bool,
@@ -167,7 +168,7 @@ pub(crate) fn run(session: &Session<'_>, args: Args) -> Exit {
     // The workflow's check job, at HEAD. A release built from an older
     // commit is vouched for by decide, which refuses a line that any
     // commit after its release reaches (unreleased-code).
-    if let Some(exit) = gate(&root, args.allow_skip.as_deref()) {
+    if let Some(exit) = gate(&root, args.allow_skip.as_deref(), &args.with) {
         return exit;
     }
     if args.dry_run {
@@ -343,9 +344,16 @@ fn remote_tip(root: &Path, remote: &str, branch: &str) -> Option<String> {
 /// The workflow's check job: `install`, `check`, then `test`, a map
 /// that plans no test passing as the workflow passes it. Each runs
 /// with this relmap, in the root.
-fn gate(root: &Path, allow_skip: Option<&str>) -> Option<Exit> {
-    let skip: Vec<&str> = allow_skip.map_or(Vec::new(), |value| vec!["--allow-skip", value]);
-    let steps: [(&str, Vec<&str>); 2] = [("install", vec![]), ("check", skip.clone())];
+fn gate(root: &Path, allow_skip: Option<&str>, with: &[String]) -> Option<Exit> {
+    let mut extra: Vec<&str> = allow_skip.map_or(Vec::new(), |value| vec!["--allow-skip", value]);
+    for label in with {
+        extra.extend(["--with", label.as_str()]);
+    }
+    let labels: Vec<&str> = with
+        .iter()
+        .flat_map(|label| ["--with", label.as_str()])
+        .collect();
+    let steps: [(&str, Vec<&str>); 2] = [("install", vec![]), ("check", extra.clone())];
     for (verb, extra) in steps {
         if let Some(exit) = step(root, verb, &extra) {
             return Some(exit);
@@ -353,6 +361,7 @@ fn gate(root: &Path, allow_skip: Option<&str>) -> Option<Exit> {
     }
     let planned = relmap(root)
         .args(["plan", "test", "--json"])
+        .args(&labels)
         .stderr(Stdio::inherit())
         .output()
         .ok()?;
@@ -366,7 +375,7 @@ fn gate(root: &Path, allow_skip: Option<&str>) -> Option<Exit> {
         eprintln!("relmap: publish: the map declares no test to run here; nothing was tested");
         return None;
     }
-    step(root, "test", &skip)
+    step(root, "test", &extra)
 }
 
 /// One gate step; `Some` is the refusal.
