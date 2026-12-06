@@ -1895,10 +1895,11 @@ pub fn plan(decls: &Decls, index: &dyn Index, req: &PlanRequest) -> Plan {
             );
             continue;
         }
-        // A scoped action never runs over a whole repository: asked
-        // for, the request is refused; otherwise it passes by.
+        // A scoped action never runs over a whole repository: named,
+        // the request is refused; opted in by a label, as `--with
+        // heavy` gates a release, it passes by with its reason.
         if action.scoped && req.scope.is_whole() {
-            if named || !action.labels.is_empty() {
+            if named {
                 plan.errors.push(PlanError::Unscoped(name.clone()));
             } else {
                 skip(
