@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.21.1 (2026-12-06)
+
+Deploy forms run after their needs
+
+A deploy form runs its action's own task after the tasks the action needs, with
+their captures, instead of the first needed task in its place.
+
+### Fixed
+
+- Run a deploy form after the tasks its action needs, never in their place
+
 ## 0.21.0 (2026-12-06)
 
 Write and seal release records
@@ -32,22 +43,10 @@ tool-lock-mismatch.
 
 Publish source tags from a session
 
-relmap publish mints a release's source tags in a session, gated by install,
-check and test as the release workflow is, so a repository with no workflow
-publishes without tagging by hand.
-
-### Added
-
 - Mint a release's source tags in a session with relmap publish
 - Let an action take the secrets of another action with secrets-of
 - Warn of an input that names another unit's marker file
-
-### Changed
-
 - Class audio files as media and OFL licences as licence text
-
-### Fixed
-
 - List a private GitHub repository's tool tags through the API
 - Keep a workspace whose own files an input names for its members
 - Run a whole-allow suite whole on a changed map or a gone path
@@ -94,16 +93,9 @@ A fix re-checks the tree its fixers left
 
 - Re-check a fix over the tree as its fixers left it
 
-## 0.16.1 (2026-12-03)
-
-Moving latest pins, smarter batch order
-
-- Let a latest pin follow newer hosts and releases by itself
-- Order a run's batches by runs whose store was in the same state
-- Rank a gate and a gated batch's builds by the critical path behind them
-
 ## Older releases
 
+- 0.16.1 (2026-12-03): Moving latest pins, smarter batch order
 - 0.16.0 (2026-12-03): Cargo pools, fixed options, safer upkeep
 - 0.15.0 (2026-12-02): Repository cache pools and store upkeep
 - 0.14.1 (2026-12-01): decide plans past removed sealed paths
