@@ -532,6 +532,9 @@ pub(crate) fn plan(flags: &RunFlags, request: Request, batch: Option<u32>, expla
         Ok(world) => world,
         Err(exit) => return exit,
     };
+    if let Some(exit) = super::refuse_unknown_labels(&world, &options.with, flags.json) {
+        return exit;
+    }
     // `plan test --work`: the work tests a `test --work` with the same
     // arguments would place, each task's placements and names.
     let mut sources = None;

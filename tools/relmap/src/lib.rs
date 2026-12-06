@@ -683,8 +683,8 @@ struct PublishArgs {
     #[arg(long, value_name = "PLATFORMS")]
     allow_skip: Option<String>,
     /// Also run the actions that carry this label in check and test;
-    /// repeatable
-    #[arg(long, value_name = "LABEL")]
+    /// repeatable, or comma-separated
+    #[arg(long, value_name = "LABEL", value_delimiter = ',')]
     with: Vec<String>,
     /// Gate and decide, and say what would be minted; mint nothing
     #[arg(long)]

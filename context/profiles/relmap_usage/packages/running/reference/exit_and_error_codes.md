@@ -265,6 +265,7 @@ exit 2 unless the row says otherwise:
 | RELMAP-REQ041 | error | `tools path --library` or `--builtin` names a tool its namespace's library does not declare: `tool-undeclared`                                             |
 | RELMAP-REQ042 | error | a served request is malformed: no `NS.TOOL[@RANGE][:EXE]`, a moving name or no range after `@`, flags that clash: `malformed-request`                      |
 | RELMAP-REQ043 | error | a `--library` that does not read, does not read as a carried library, or holds no single profile of tools: `library-unusable`                              |
+| RELMAP-REQ044 | error | `--with` names a label no action and no suite carries; the message lists the labels the map declares: `unknown-label`                                      |
 
 A task's cause, and a skip that withholds the verdict, are reported
 with these codes; the token after the colon is the cause or skip
