@@ -1,0 +1,14 @@
+change scoped-label-passes-by {
+    summary "Skip a scoped action that --with opts in on a whole-repository run"
+    category fixed
+    impact public
+    touches "context" "pkg/rs/run-model"
+    commit "8dae89390b2e758b187bd3434c40cf63243c1803"
+    detail """
+        A scoped action, such as node.stryker-test or go.gremlins-test, refused a \
+        whole-repository request whenever its label opted it in, so relmap publish \
+        --with heavy refused its own test gate in any repository with the node or go \
+        profile, even with nothing to mutate (#157). It is now skipped unscoped, and \
+        the refusal stays for an action named with --only.
+        """
+}
