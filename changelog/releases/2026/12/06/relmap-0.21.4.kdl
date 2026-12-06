@@ -15,4 +15,5 @@ release relmap version="0.21.4" channel=stable {
         item "Take a comma list in --with and refuse a label nothing carries" \
                 covers=with-label-list
     }
+    sealed at="649e507d2359a820434b1386ab24bc8e708432dc"
 }
