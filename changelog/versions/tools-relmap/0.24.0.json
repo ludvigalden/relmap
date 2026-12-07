@@ -1,0 +1,60 @@
+{
+  "artifacts": [
+    "relmap-archive"
+  ],
+  "bump": "minor",
+  "changes": [
+    {
+      "commits": [
+        "4bb2bab78b99e35572e750a3e2ab5f64638ede87"
+      ],
+      "id": "kept-task-output",
+      "via": [
+        "tools/relmap"
+      ]
+    },
+    {
+      "commits": [
+        "b43c667154d802c8877243a1c5dda6feb10d91ae"
+      ],
+      "id": "webprobe-from-its-release",
+      "via": [
+        "input:library",
+        "data",
+        "tools/relmap"
+      ]
+    }
+  ],
+  "channel": "stable",
+  "component": "tools-relmap",
+  "evidence": "blake3:4443174c8192a4677019e4004dc3dbf37baa7614b047b7a5eb5a8024fa05e85e",
+  "heads": [
+    "b43c667154d802c8877243a1c5dda6feb10d91ae"
+  ],
+  "id": "relmap",
+  "identity": "blake3:51a331355a8e378af7a89b704194181cf1aff0bdd70681658395d5d4dc7a8b0a",
+  "library": {
+    "core-changelog": "blake3:b8f525bac9ed09c5809b979d6596a7ab6c14240eb1acdfbd3a2ab4d2d8956f22"
+  },
+  "limits": {
+    "change-summary": {
+      "max": 72
+    },
+    "release-paragraph": {
+      "max": 249
+    },
+    "release-summary": {
+      "max": 49
+    },
+    "unit": "graphemes"
+  },
+  "line": "relmap",
+  "notes": null,
+  "path": "tools/relmap",
+  "promotes": null,
+  "reason": "affected",
+  "rebuilt_at": "b43c667154d802c8877243a1c5dda6feb10d91ae",
+  "release": "changelog/releases/2026/12/07/relmap-0.24.0.kdl",
+  "schema": 2,
+  "version": "0.24.0"
+}
