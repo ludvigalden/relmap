@@ -1,0 +1,9 @@
+release relmap version="0.25.1" channel=stable {
+    summary "WebKit from the store starts on CI runners"
+    paragraph """
+        playwright.webkit brings every library its build loads beyond the base Ubuntu \
+        24.04 system, so it starts on a CI runner with no browser libraries.
+        """
+    includes webkit-runs-on-a-bare-host
+    sealed at="bd979eca2f3f54e7b2f99216a08a0287ce2a9732"
+}

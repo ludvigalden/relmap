@@ -26,17 +26,60 @@ profile playwright layer=ecosystem {
         default-version "2359"
         // No host provider: a WebKit on PATH is not Playwright's build.
         // The recipe is written for revision 2359 on Linux x64 alone: the
-        // build is Ubuntu 24.04's, and the libraries it loads are that
-        // release's packages, read out of their .deb files into the
-        // build's own library directory, which its launcher puts first.
+        // build is Ubuntu 24.04's, and every library it loads that is not
+        // part of every Ubuntu 24.04 system (glibc, libstdc++ and what apt
+        // itself needs) comes from that release's packages, read out of
+        // their .deb files into the build's own library directory, which
+        // its launcher puts first. A host with no browser libraries at
+        // all, as a CI runner, runs it.
         provide recipe when="version = 2359 and os linux and arch x64" {
-            size "260MB"
+            size "560MB"
             fetch "https://cdn.playwright.dev/dbazure/download/playwright/builds/webkit/{version}/webkit-ubuntu-24.04.zip" {
                 sha256 linux-x64="8c129d989a1c48d826ca11b45acbba919039de811623dc3819ccbd95b69eeb62"
             }
             unpack unzip
+            fetch "https://archive.ubuntu.com/ubuntu/pool/main/a/abseil/libabsl20220623t64_20220623.1-3.1ubuntu3_amd64.deb" {
+                sha256 linux-x64="eafc5f26ba910468a6d5d5f154ed8fcf4beed2d5bc45619907ea9f517cdaf401"
+            }
+            unpack deb as="minibrowser-wpe/sys/lib" strip-prefix="usr/lib/x86_64-linux-gnu"
+            fetch "https://archive.ubuntu.com/ubuntu/pool/main/a/aom/libaom3_3.8.2-2build1_amd64.deb" {
+                sha256 linux-x64="e6a54b5668d0f03e03c6a3b5d0e2408527d0a046b2f028bd4b7b2608d4f86713"
+            }
+            unpack deb as="minibrowser-wpe/sys/lib" strip-prefix="usr/lib/x86_64-linux-gnu"
+            fetch "https://archive.ubuntu.com/ubuntu/pool/main/a/alsa-lib/libasound2t64_1.2.11-1build2_amd64.deb" {
+                sha256 linux-x64="c2f0caa30869876791ba349bef4907d5cfec47b8cfd1ae9889a05dce0feb7c39"
+            }
+            unpack deb as="minibrowser-wpe/sys/lib" strip-prefix="usr/lib/x86_64-linux-gnu"
+            fetch "https://archive.ubuntu.com/ubuntu/pool/main/a/at-spi2-core/libatk-bridge2.0-0t64_2.52.0-1build1_amd64.deb" {
+                sha256 linux-x64="22b7d47e3c0f7953a78d3cfd309d1b20771085de9220fbe610c0989b9e808c9b"
+            }
+            unpack deb as="minibrowser-wpe/sys/lib" strip-prefix="usr/lib/x86_64-linux-gnu"
+            fetch "https://archive.ubuntu.com/ubuntu/pool/main/a/at-spi2-core/libatk1.0-0t64_2.52.0-1build1_amd64.deb" {
+                sha256 linux-x64="42c5d4b00954f17c2c3c4b866844f691eb8b6d57bf08b59203e65f12dc84a4f9"
+            }
+            unpack deb as="minibrowser-wpe/sys/lib" strip-prefix="usr/lib/x86_64-linux-gnu"
+            fetch "https://archive.ubuntu.com/ubuntu/pool/main/g/gcc-14/libatomic1_14-20240412-0ubuntu1_amd64.deb" {
+                sha256 linux-x64="f496d80626e1512456273965d44f47b281edf53fa26d0d8bd0defc5be7e4601c"
+            }
+            unpack deb as="minibrowser-wpe/sys/lib" strip-prefix="usr/lib/x86_64-linux-gnu"
+            fetch "https://archive.ubuntu.com/ubuntu/pool/main/a/at-spi2-core/libatspi2.0-0t64_2.52.0-1build1_amd64.deb" {
+                sha256 linux-x64="d686ace4080eca9c2d6ce8de69392a5ac56c846701894c0858922d4ce341a1d7"
+            }
+            unpack deb as="minibrowser-wpe/sys/lib" strip-prefix="usr/lib/x86_64-linux-gnu"
             fetch "https://archive.ubuntu.com/ubuntu/pool/universe/liba/libavif/libavif16_1.0.4-1ubuntu3_amd64.deb" {
                 sha256 linux-x64="b295a9954a4b756af05ff381d9808f3c0c582a111b7e4c7678cfe13de9ae8818"
+            }
+            unpack deb as="minibrowser-wpe/sys/lib" strip-prefix="usr/lib/x86_64-linux-gnu"
+            fetch "https://archive.ubuntu.com/ubuntu/pool/main/libb/libbsd/libbsd0_0.12.1-1build1_amd64.deb" {
+                sha256 linux-x64="8e97b7d541416512a81e7845c5f21910344c9c5c610893cf265d3298e0caad6b"
+            }
+            unpack deb as="minibrowser-wpe/sys/lib" strip-prefix="usr/lib/x86_64-linux-gnu"
+            fetch "https://archive.ubuntu.com/ubuntu/pool/universe/d/dav1d/libdav1d7_1.4.1-1build1_amd64.deb" {
+                sha256 linux-x64="7246303bd3ed4b99a2fb98e6199950ceb2520e7572265aefa0a6e44352adb3f0"
+            }
+            unpack deb as="minibrowser-wpe/sys/lib" strip-prefix="usr/lib/x86_64-linux-gnu"
+            fetch "https://archive.ubuntu.com/ubuntu/pool/main/d/dbus/libdbus-1-3_1.14.10-4ubuntu4_amd64.deb" {
+                sha256 linux-x64="bbb55111182a44d0fe97a84120407e17bb6e23d41e2670d73aa78f619e29efa2"
             }
             unpack deb as="minibrowser-wpe/sys/lib" strip-prefix="usr/lib/x86_64-linux-gnu"
             fetch "https://archive.ubuntu.com/ubuntu/pool/main/libd/libdrm/libdrm-amdgpu1_2.4.120-2build1_amd64.deb" {
@@ -55,6 +98,18 @@ profile playwright layer=ecosystem {
                 sha256 linux-x64="cde385fc3132227a1c082b286aa16e4cb60283f761b3c32b41dd1231156af8a1"
             }
             unpack deb as="minibrowser-wpe/sys/lib" strip-prefix="usr/lib/x86_64-linux-gnu"
+            fetch "https://archive.ubuntu.com/ubuntu/pool/main/libd/libdrm/libdrm2_2.4.120-2build1_amd64.deb" {
+                sha256 linux-x64="f5fb4e7ce17921cc466fb7911abf91495ffb181b36772f68e2e82cb621703112"
+            }
+            unpack deb as="minibrowser-wpe/sys/lib" strip-prefix="usr/lib/x86_64-linux-gnu"
+            fetch "https://archive.ubuntu.com/ubuntu/pool/main/e/elfutils/libdw1t64_0.190-1.1build4_amd64.deb" {
+                sha256 linux-x64="cdf86260db73ae9f61915fdb898d74a74654ff4b84deeac1c9fe9e5ab2ad83c6"
+            }
+            unpack deb as="minibrowser-wpe/sys/lib" strip-prefix="usr/lib/x86_64-linux-gnu"
+            fetch "https://archive.ubuntu.com/ubuntu/pool/main/libe/libedit/libedit2_3.1-20230828-1build1_amd64.deb" {
+                sha256 linux-x64="3afbc8ddf835049dd4d88275b9d13680e4c4cdd59e191cbd63424152cc08e00e"
+            }
+            unpack deb as="minibrowser-wpe/sys/lib" strip-prefix="usr/lib/x86_64-linux-gnu"
             fetch "https://archive.ubuntu.com/ubuntu/pool/main/m/mesa/libegl-mesa0_24.0.5-1ubuntu1_amd64.deb" {
                 sha256 linux-x64="9861744c850c60973d68d221f0b75196211852965947be6c18aca3cea015dad1"
             }
@@ -63,8 +118,16 @@ profile playwright layer=ecosystem {
                 sha256 linux-x64="e549f7776216f7bd3b1c216729fb40a97a562e2eb7c563cde632b4931f9a4e57"
             }
             unpack deb as="minibrowser-wpe/sys/lib" strip-prefix="usr/lib/x86_64-linux-gnu"
+            fetch "https://archive.ubuntu.com/ubuntu/pool/main/e/elfutils/libelf1t64_0.190-1.1build4_amd64.deb" {
+                sha256 linux-x64="b277e52769302778bd052376ac6687b52954b6605dd5f781bff8631e3504d58f"
+            }
+            unpack deb as="minibrowser-wpe/sys/lib" strip-prefix="usr/lib/x86_64-linux-gnu"
             fetch "https://archive.ubuntu.com/ubuntu/pool/main/e/enchant-2/libenchant-2-2_2.3.3-2build2_amd64.deb" {
                 sha256 linux-x64="4faecb5cee57ff00649b3ea4d83c072d9da2670797b7d2854708ff60cef17426"
+            }
+            unpack deb as="minibrowser-wpe/sys/lib" strip-prefix="usr/lib/x86_64-linux-gnu"
+            fetch "https://archive.ubuntu.com/ubuntu/pool/main/libe/libepoxy/libepoxy0_1.5.10-1build1_amd64.deb" {
+                sha256 linux-x64="e2e754da4e7fb89021476b093cb5ebe9b1859a688fa37739809e529627d39f1f"
             }
             unpack deb as="minibrowser-wpe/sys/lib" strip-prefix="usr/lib/x86_64-linux-gnu"
             fetch "https://archive.ubuntu.com/ubuntu/pool/main/libe/libevdev/libevdev2_1.13.1+dfsg-1build1_amd64.deb" {
@@ -73,6 +136,22 @@ profile playwright layer=ecosystem {
             unpack deb as="minibrowser-wpe/sys/lib" strip-prefix="usr/lib/x86_64-linux-gnu"
             fetch "https://archive.ubuntu.com/ubuntu/pool/main/libe/libevent/libevent-2.1-7t64_2.1.12-stable-9ubuntu2_amd64.deb" {
                 sha256 linux-x64="f95eddfc9e9028567a21b8162a1cb8aae96b2fb168f149c0a5b01d72bfd42471"
+            }
+            unpack deb as="minibrowser-wpe/sys/lib" strip-prefix="usr/lib/x86_64-linux-gnu"
+            fetch "https://archive.ubuntu.com/ubuntu/pool/main/e/expat/libexpat1_2.6.1-2build1_amd64.deb" {
+                sha256 linux-x64="730b29497212289cda8a3139e693a3538af0cb57846c24f807d1bb293a591c5e"
+            }
+            unpack deb as="minibrowser-wpe/sys/lib" strip-prefix="usr/lib/x86_64-linux-gnu"
+            fetch "https://archive.ubuntu.com/ubuntu/pool/universe/f/flite/libflite1_2.2-6build3_amd64.deb" {
+                sha256 linux-x64="367f1d0da5cd38759a0515eafc27aa133b2d7bf99308cac34831df0212e96b75"
+            }
+            unpack deb as="minibrowser-wpe/sys/lib" strip-prefix="usr/lib/x86_64-linux-gnu"
+            fetch "https://archive.ubuntu.com/ubuntu/pool/main/f/fontconfig/libfontconfig1_2.15.0-1.1ubuntu2_amd64.deb" {
+                sha256 linux-x64="a2bc05cfef021fdb84285036f98eda5ebec3c4b7a378f5aa2bdba5c4d3d8d586"
+            }
+            unpack deb as="minibrowser-wpe/sys/lib" strip-prefix="usr/lib/x86_64-linux-gnu"
+            fetch "https://archive.ubuntu.com/ubuntu/pool/main/f/freetype/libfreetype6_2.13.2+dfsg-1build3_amd64.deb" {
+                sha256 linux-x64="321dda934f62fa8af08529a8c4c34b0ec040f172c0a945dce10b8be6f1014917"
             }
             unpack deb as="minibrowser-wpe/sys/lib" strip-prefix="usr/lib/x86_64-linux-gnu"
             fetch "https://archive.ubuntu.com/ubuntu/pool/universe/libg/libgav1/libgav1-1_0.18.0-1build3_amd64.deb" {
@@ -87,12 +166,32 @@ profile playwright layer=ecosystem {
                 sha256 linux-x64="ef36857e071ed629a6b4e08b902fd63504d5e2dbd42287f614bebf43fe391d05"
             }
             unpack deb as="minibrowser-wpe/sys/lib" strip-prefix="usr/lib/x86_64-linux-gnu"
+            fetch "https://archive.ubuntu.com/ubuntu/pool/main/libg/libglvnd/libgl1_1.7.0-1build1_amd64.deb" {
+                sha256 linux-x64="e2b2fadeb883f073b566ad1d7874f6702397514d258473e96152a89d4d502a09"
+            }
+            unpack deb as="minibrowser-wpe/sys/lib" strip-prefix="usr/lib/x86_64-linux-gnu"
             fetch "https://archive.ubuntu.com/ubuntu/pool/main/m/mesa/libglapi-mesa_24.0.5-1ubuntu1_amd64.deb" {
                 sha256 linux-x64="28191867c3a68d59aca31755789328d28960223127b05db6a46b7e8f5646a495"
             }
             unpack deb as="minibrowser-wpe/sys/lib" strip-prefix="usr/lib/x86_64-linux-gnu"
             fetch "https://archive.ubuntu.com/ubuntu/pool/main/libg/libglvnd/libgles2_1.7.0-1build1_amd64.deb" {
                 sha256 linux-x64="9dec2d79a2eebb80522f7cce77995f7a8ded22f0e3916f13353d066c62f97fac"
+            }
+            unpack deb as="minibrowser-wpe/sys/lib" strip-prefix="usr/lib/x86_64-linux-gnu"
+            fetch "https://archive.ubuntu.com/ubuntu/pool/main/g/glib2.0/libglib2.0-0t64_2.80.0-6ubuntu1_amd64.deb" {
+                sha256 linux-x64="629359e915f4466cf9cb0fa6c38270d9af1e03e28fab557ce31977d5ab34f13d"
+            }
+            unpack deb as="minibrowser-wpe/sys/lib" strip-prefix="usr/lib/x86_64-linux-gnu"
+            fetch "https://archive.ubuntu.com/ubuntu/pool/main/libg/libglvnd/libglvnd0_1.7.0-1build1_amd64.deb" {
+                sha256 linux-x64="33f5e07c74f73c2bfb44086ae0f9e6da52acd6c104d30ffe8fd768d8253d5e82"
+            }
+            unpack deb as="minibrowser-wpe/sys/lib" strip-prefix="usr/lib/x86_64-linux-gnu"
+            fetch "https://archive.ubuntu.com/ubuntu/pool/main/libg/libglvnd/libglx0_1.7.0-1build1_amd64.deb" {
+                sha256 linux-x64="aa4953182f30abde90cb5b072e83d7286b557b325769b8686196a7bd396d8795"
+            }
+            unpack deb as="minibrowser-wpe/sys/lib" strip-prefix="usr/lib/x86_64-linux-gnu"
+            fetch "https://archive.ubuntu.com/ubuntu/pool/main/g/graphite2/libgraphite2-3_1.3.14-2build1_amd64.deb" {
+                sha256 linux-x64="e2a91c59a2b26649ed0b331bedab0c92e56cc2021cce27df1080089edaad7aba"
             }
             unpack deb as="minibrowser-wpe/sys/lib" strip-prefix="usr/lib/x86_64-linux-gnu"
             fetch "https://archive.ubuntu.com/ubuntu/pool/main/g/gssdp/libgssdp-1.6-0_1.6.3-1build3_amd64.deb" {
@@ -107,6 +206,14 @@ profile playwright layer=ecosystem {
                 sha256 linux-x64="6e8da41c0cbb2070f3477cf02360c2ce2eb55e825ba09e12b4270b3254e04f45"
             }
             unpack deb as="minibrowser-wpe/sys/lib" strip-prefix="usr/lib/x86_64-linux-gnu"
+            fetch "https://archive.ubuntu.com/ubuntu/pool/main/g/gst-plugins-base1.0/libgstreamer-plugins-base1.0-0_1.24.2-1_amd64.deb" {
+                sha256 linux-x64="e265685c7506306c59982b6289f9088b21084485b1a64d9a26a90a3b6b94cf64"
+            }
+            unpack deb as="minibrowser-wpe/sys/lib" strip-prefix="usr/lib/x86_64-linux-gnu"
+            fetch "https://archive.ubuntu.com/ubuntu/pool/main/g/gstreamer1.0/libgstreamer1.0-0_1.24.2-1_amd64.deb" {
+                sha256 linux-x64="90252639430f75720aa5d7e1d961053212130b1df6835a2eec54387fc8e12b75"
+            }
+            unpack deb as="minibrowser-wpe/sys/lib" strip-prefix="usr/lib/x86_64-linux-gnu"
             fetch "https://archive.ubuntu.com/ubuntu/pool/main/libg/libgudev/libgudev-1.0-0_238-5ubuntu1_amd64.deb" {
                 sha256 linux-x64="8bdd42c584a8d18759df2311b126dc679d438e9780038743b792cf5315f248dc"
             }
@@ -119,28 +226,208 @@ profile playwright layer=ecosystem {
                 sha256 linux-x64="e71897a39779ffc327b704ca7baef4fe079cfc6a5e1bd56819ac2ad05f8f9b86"
             }
             unpack deb as="minibrowser-wpe/sys/lib" strip-prefix="usr/lib/x86_64-linux-gnu"
+            fetch "https://archive.ubuntu.com/ubuntu/pool/main/h/harfbuzz/libharfbuzz-icu0_8.3.0-2build2_amd64.deb" {
+                sha256 linux-x64="9098670758e60b190d7edf367ad57e954bfc1b2a616def3f4e281062e036a843"
+            }
+            unpack deb as="minibrowser-wpe/sys/lib" strip-prefix="usr/lib/x86_64-linux-gnu"
+            fetch "https://archive.ubuntu.com/ubuntu/pool/main/h/harfbuzz/libharfbuzz0b_8.3.0-2build2_amd64.deb" {
+                sha256 linux-x64="d6f7eea2244f98aa0463a056680d4629476bf624767ede301560e24add686b5c"
+            }
+            unpack deb as="minibrowser-wpe/sys/lib" strip-prefix="usr/lib/x86_64-linux-gnu"
+            fetch "https://archive.ubuntu.com/ubuntu/pool/main/h/hunspell/libhunspell-1.7-0_1.7.2+really1.7.2-10build3_amd64.deb" {
+                sha256 linux-x64="77849069ed487a16c1dcf71122cc9578f6610542e52a85fc259aa0932a13da22"
+            }
+            unpack deb as="minibrowser-wpe/sys/lib" strip-prefix="usr/lib/x86_64-linux-gnu"
+            fetch "https://archive.ubuntu.com/ubuntu/pool/main/h/hyphen/libhyphen0_2.8.8-7build3_amd64.deb" {
+                sha256 linux-x64="b508d3a5da168ddb2ae6e79ea0521ba64cd121285db0ece438d0bd56ba628556"
+            }
+            unpack deb as="minibrowser-wpe/sys/lib" strip-prefix="usr/lib/x86_64-linux-gnu"
+            fetch "https://archive.ubuntu.com/ubuntu/pool/main/i/icu/libicu74_74.2-1ubuntu3_amd64.deb" {
+                sha256 linux-x64="d29c97a21a3e3254731cfac186e4d4e611e5e67d2c9a0430f6acfbd9acaefa2e"
+            }
+            unpack deb as="minibrowser-wpe/sys/lib" strip-prefix="usr/lib/x86_64-linux-gnu"
+            fetch "https://archive.ubuntu.com/ubuntu/pool/main/libj/libjpeg-turbo/libjpeg-turbo8_2.1.5-2ubuntu2_amd64.deb" {
+                sha256 linux-x64="f68b5b23bc8a1688fb787d2aed7e2cdf895a73022f6a5025e183162dac4500b2"
+            }
+            unpack deb as="minibrowser-wpe/sys/lib" strip-prefix="usr/lib/x86_64-linux-gnu"
+            fetch "https://archive.ubuntu.com/ubuntu/pool/main/l/lcms2/liblcms2-2_2.14-2build1_amd64.deb" {
+                sha256 linux-x64="90ab2d12239581491bb4ca6fe8670f31ac6e11eecc3538bf6156733bf442e198"
+            }
+            unpack deb as="minibrowser-wpe/sys/lib" strip-prefix="usr/lib/x86_64-linux-gnu"
+            fetch "https://archive.ubuntu.com/ubuntu/pool/main/l/llvm-toolchain-17/libllvm17t64_17.0.6-9ubuntu1_amd64.deb" {
+                sha256 linux-x64="1863b5459ca4a6691f5e039e76157f074ee08b48176267642ee4dfea065f5db4"
+            }
+            unpack deb as="minibrowser-wpe/sys/lib" strip-prefix="usr/lib/x86_64-linux-gnu"
             fetch "https://archive.ubuntu.com/ubuntu/pool/main/libm/libmanette/libmanette-0.2-0_0.2.7-1build2_amd64.deb" {
                 sha256 linux-x64="8fbb67e94abf563c01398ad7458df1a6824f19a0b4337f67d61c0889771805db"
+            }
+            unpack deb as="minibrowser-wpe/sys/lib" strip-prefix="usr/lib/x86_64-linux-gnu"
+            fetch "https://archive.ubuntu.com/ubuntu/pool/main/n/nghttp2/libnghttp2-14_1.59.0-1build4_amd64.deb" {
+                sha256 linux-x64="4273c0501841461ab24a5a09017e084c558e5fadc6dc68aee91b6c8fbcb4092f"
             }
             unpack deb as="minibrowser-wpe/sys/lib" strip-prefix="usr/lib/x86_64-linux-gnu"
             fetch "https://archive.ubuntu.com/ubuntu/pool/universe/libn/libnice/libnice10_0.1.21-2build3_amd64.deb" {
                 sha256 linux-x64="fd24e18e0d9d9ead31e192d46df04473fab2d51390ccb2a4a62cf3b90bf6f311"
             }
             unpack deb as="minibrowser-wpe/sys/lib" strip-prefix="usr/lib/x86_64-linux-gnu"
+            fetch "https://archive.ubuntu.com/ubuntu/pool/main/o/opus/libopus0_1.4-1build1_amd64.deb" {
+                sha256 linux-x64="6d8da32a832e655c9603543b47a0bc90c6f60bdee0c00fe7499bd50acad566cf"
+            }
+            unpack deb as="minibrowser-wpe/sys/lib" strip-prefix="usr/lib/x86_64-linux-gnu"
+            fetch "https://archive.ubuntu.com/ubuntu/pool/main/o/orc/liborc-0.4-0t64_0.4.38-1build1_amd64.deb" {
+                sha256 linux-x64="facde0deeeae78041d4b5ad9cea5d076ce6264a26d1ef927c6befe2d9eb3d6fb"
+            }
+            unpack deb as="minibrowser-wpe/sys/lib" strip-prefix="usr/lib/x86_64-linux-gnu"
+            fetch "https://archive.ubuntu.com/ubuntu/pool/main/libp/libpciaccess/libpciaccess0_0.17-3build1_amd64.deb" {
+                sha256 linux-x64="deef4184b5b4ae4d87574ee5abbf2f2707ef81d153729620c65912591fd5cfdc"
+            }
+            unpack deb as="minibrowser-wpe/sys/lib" strip-prefix="usr/lib/x86_64-linux-gnu"
+            fetch "https://archive.ubuntu.com/ubuntu/pool/main/libp/libpng1.6/libpng16-16t64_1.6.43-5build1_amd64.deb" {
+                sha256 linux-x64="128d505038cc19dfc218658562ca5917ec242b79e6e2bbfb65ee27f297a53924"
+            }
+            unpack deb as="minibrowser-wpe/sys/lib" strip-prefix="usr/lib/x86_64-linux-gnu"
+            fetch "https://archive.ubuntu.com/ubuntu/pool/main/libp/libpsl/libpsl5t64_0.21.2-1.1build1_amd64.deb" {
+                sha256 linux-x64="a6c85d1303ae90b6a3209d73c4f047f82c27cdc963c48adfd95dd7abca64f039"
+            }
+            unpack deb as="minibrowser-wpe/sys/lib" strip-prefix="usr/lib/x86_64-linux-gnu"
+            fetch "https://archive.ubuntu.com/ubuntu/pool/universe/r/rust-rav1e/librav1e0_0.7.1-2_amd64.deb" {
+                sha256 linux-x64="be10d7e2dc028d9d7791997a8710b7a9a3147151613750f0f08963fbe9ac993c"
+            }
+            unpack deb as="minibrowser-wpe/sys/lib" strip-prefix="usr/lib/x86_64-linux-gnu"
+            fetch "https://archive.ubuntu.com/ubuntu/pool/main/l/lm-sensors/libsensors5_3.6.0-9build1_amd64.deb" {
+                sha256 linux-x64="515ed1fbe2bc99926c44fe10b1beb9c3510068c344adda334303098d669ba1e5"
+            }
+            unpack deb as="minibrowser-wpe/sys/lib" strip-prefix="usr/lib/x86_64-linux-gnu"
+            fetch "https://archive.ubuntu.com/ubuntu/pool/main/libw/libwebp/libsharpyuv0_1.3.2-0.4build3_amd64.deb" {
+                sha256 linux-x64="4e1763494e5b9d34192313aa88e38201fc67b3f13ea96ca268d26401a3002791"
+            }
+            unpack deb as="minibrowser-wpe/sys/lib" strip-prefix="usr/lib/x86_64-linux-gnu"
+            fetch "https://archive.ubuntu.com/ubuntu/pool/main/s/sqlite3/libsqlite3-0_3.45.1-1ubuntu2_amd64.deb" {
+                sha256 linux-x64="6ea94c8a822551187cef0085073910eeae0a7525cfec4415171942c7019c68af"
+            }
+            unpack deb as="minibrowser-wpe/sys/lib" strip-prefix="usr/lib/x86_64-linux-gnu"
+            fetch "https://archive.ubuntu.com/ubuntu/pool/universe/s/svt-av1/libsvtav1enc1d1_1.7.0+dfsg-2build1_amd64.deb" {
+                sha256 linux-x64="bac5f768bff928e85cecb39da8e37276a579639ef884692b089ed2de6c1cd2ad"
+            }
+            unpack deb as="minibrowser-wpe/sys/lib" strip-prefix="usr/lib/x86_64-linux-gnu"
+            fetch "https://archive.ubuntu.com/ubuntu/pool/main/libu/libunwind/libunwind8_1.6.2-3build1_amd64.deb" {
+                sha256 linux-x64="658977d18976149b75391850ba0ccacaf7bde3201f0284189da50cd634334d17"
+            }
+            unpack deb as="minibrowser-wpe/sys/lib" strip-prefix="usr/lib/x86_64-linux-gnu"
+            fetch "https://archive.ubuntu.com/ubuntu/pool/universe/libv/libva/libva-drm2_2.20.0-2build1_amd64.deb" {
+                sha256 linux-x64="4fb619baf2a3c39cdbc3c1299b9c888ab7e3ba69e9e8c3f82108fd06ffb8ce7e"
+            }
+            unpack deb as="minibrowser-wpe/sys/lib" strip-prefix="usr/lib/x86_64-linux-gnu"
+            fetch "https://archive.ubuntu.com/ubuntu/pool/universe/libv/libva/libva2_2.20.0-2build1_amd64.deb" {
+                sha256 linux-x64="c364e0cba37507e9741858f982c30a64eca1131d973f42aca10ea588ca0e475e"
+            }
+            unpack deb as="minibrowser-wpe/sys/lib" strip-prefix="usr/lib/x86_64-linux-gnu"
+            fetch "https://archive.ubuntu.com/ubuntu/pool/main/v/vulkan-loader/libvulkan1_1.3.275.0-1build1_amd64.deb" {
+                sha256 linux-x64="ccf4fe8f4461442f27ea2494c7ae650b60bd396fec2688b0c44a27d66a222f74"
+            }
+            unpack deb as="minibrowser-wpe/sys/lib" strip-prefix="usr/lib/x86_64-linux-gnu"
+            fetch "https://archive.ubuntu.com/ubuntu/pool/main/w/wayland/libwayland-client0_1.22.0-2.1build1_amd64.deb" {
+                sha256 linux-x64="6af0aed41d75149bea22fa468f01eb058ffe3e35ef07ff2f13fb88a90387881d"
+            }
+            unpack deb as="minibrowser-wpe/sys/lib" strip-prefix="usr/lib/x86_64-linux-gnu"
+            fetch "https://archive.ubuntu.com/ubuntu/pool/main/w/wayland/libwayland-cursor0_1.22.0-2.1build1_amd64.deb" {
+                sha256 linux-x64="29c20da27e8e37c984cf0518635c11cd0441f4cb6a2919a9f6eee1809171d327"
+            }
+            unpack deb as="minibrowser-wpe/sys/lib" strip-prefix="usr/lib/x86_64-linux-gnu"
+            fetch "https://archive.ubuntu.com/ubuntu/pool/main/w/wayland/libwayland-egl1_1.22.0-2.1build1_amd64.deb" {
+                sha256 linux-x64="76cd17d2776428e0a0551b8f8fd954eeb3d39ca8ed2f88a38a5e4ce3ce3b2f16"
+            }
+            unpack deb as="minibrowser-wpe/sys/lib" strip-prefix="usr/lib/x86_64-linux-gnu"
             fetch "https://archive.ubuntu.com/ubuntu/pool/main/w/wayland/libwayland-server0_1.22.0-2.1build1_amd64.deb" {
                 sha256 linux-x64="edbfa4b6857691ae922cc768a753fab230eee9e956aa2ce4f2eaa8d9ad777dca"
+            }
+            unpack deb as="minibrowser-wpe/sys/lib" strip-prefix="usr/lib/x86_64-linux-gnu"
+            fetch "https://archive.ubuntu.com/ubuntu/pool/main/libw/libwebp/libwebp7_1.3.2-0.4build3_amd64.deb" {
+                sha256 linux-x64="c86f6439f0bbc531f7199794654231f3b29327d6585958511b958795d51c2484"
+            }
+            unpack deb as="minibrowser-wpe/sys/lib" strip-prefix="usr/lib/x86_64-linux-gnu"
+            fetch "https://archive.ubuntu.com/ubuntu/pool/main/libw/libwebp/libwebpdemux2_1.3.2-0.4build3_amd64.deb" {
+                sha256 linux-x64="15e98f127e1fdbf0889cf4b2f5604b60a6da0b988f20bf34731c9a2307d490d6"
+            }
+            unpack deb as="minibrowser-wpe/sys/lib" strip-prefix="usr/lib/x86_64-linux-gnu"
+            fetch "https://archive.ubuntu.com/ubuntu/pool/main/libw/libwebp/libwebpmux3_1.3.2-0.4build3_amd64.deb" {
+                sha256 linux-x64="0dd0f2de0fbbda7239209332ddfe512f4383d0489dd3f9fb25398f58c1621724"
+            }
+            unpack deb as="minibrowser-wpe/sys/lib" strip-prefix="usr/lib/x86_64-linux-gnu"
+            fetch "https://archive.ubuntu.com/ubuntu/pool/main/libx/libx11/libx11-6_1.8.7-1build1_amd64.deb" {
+                sha256 linux-x64="397f84347476a3c5786b39f3ff6f0f82866eb3d8be6d2ad3efeadf019efe5b80"
+            }
+            unpack deb as="minibrowser-wpe/sys/lib" strip-prefix="usr/lib/x86_64-linux-gnu"
+            fetch "https://archive.ubuntu.com/ubuntu/pool/main/libx/libx11/libx11-xcb1_1.8.7-1build1_amd64.deb" {
+                sha256 linux-x64="7d0d357e47cd6e1042be34da1d37cea313420b000035e71e855087c8268ab127"
+            }
+            unpack deb as="minibrowser-wpe/sys/lib" strip-prefix="usr/lib/x86_64-linux-gnu"
+            fetch "https://archive.ubuntu.com/ubuntu/pool/main/libx/libxau/libxau6_1.0.9-1build6_amd64.deb" {
+                sha256 linux-x64="e40d29f1d1a62393bacaedebe0da3d9006084152a9f7e5e029293f08ce1c5c80"
             }
             unpack deb as="minibrowser-wpe/sys/lib" strip-prefix="usr/lib/x86_64-linux-gnu"
             fetch "https://archive.ubuntu.com/ubuntu/pool/main/libx/libxcb/libxcb-dri2-0_1.15-1ubuntu2_amd64.deb" {
                 sha256 linux-x64="21543459d0beede87ca815458bcfa717b85cf4d7b2939b3bb2fc0ffc321121ac"
             }
             unpack deb as="minibrowser-wpe/sys/lib" strip-prefix="usr/lib/x86_64-linux-gnu"
+            fetch "https://archive.ubuntu.com/ubuntu/pool/main/libx/libxcb/libxcb-dri3-0_1.15-1ubuntu2_amd64.deb" {
+                sha256 linux-x64="3d3d0e95e56ae16010a84883196b8153cba62d6831f9aaee2a68c46f20c7c004"
+            }
+            unpack deb as="minibrowser-wpe/sys/lib" strip-prefix="usr/lib/x86_64-linux-gnu"
+            fetch "https://archive.ubuntu.com/ubuntu/pool/main/libx/libxcb/libxcb-present0_1.15-1ubuntu2_amd64.deb" {
+                sha256 linux-x64="2e36e6557e87dbfd64df3143cbf81a4f75c3447501a545b4730511d228b0dd17"
+            }
+            unpack deb as="minibrowser-wpe/sys/lib" strip-prefix="usr/lib/x86_64-linux-gnu"
+            fetch "https://archive.ubuntu.com/ubuntu/pool/main/libx/libxcb/libxcb-randr0_1.15-1ubuntu2_amd64.deb" {
+                sha256 linux-x64="b5cb519823a05a617b543dc9b6a9289b7648b20048244abe021caa706309835a"
+            }
+            unpack deb as="minibrowser-wpe/sys/lib" strip-prefix="usr/lib/x86_64-linux-gnu"
+            fetch "https://archive.ubuntu.com/ubuntu/pool/main/libx/libxcb/libxcb-sync1_1.15-1ubuntu2_amd64.deb" {
+                sha256 linux-x64="14286795a258593259923619073e50c15345673befae2733f7b0577b07359aa8"
+            }
+            unpack deb as="minibrowser-wpe/sys/lib" strip-prefix="usr/lib/x86_64-linux-gnu"
+            fetch "https://archive.ubuntu.com/ubuntu/pool/main/libx/libxcb/libxcb-xfixes0_1.15-1ubuntu2_amd64.deb" {
+                sha256 linux-x64="0b2ab64af92a71e3d1a35e3c819880ee28d04bfac81360df68ae8d8e9663ebd2"
+            }
+            unpack deb as="minibrowser-wpe/sys/lib" strip-prefix="usr/lib/x86_64-linux-gnu"
             fetch "https://archive.ubuntu.com/ubuntu/pool/main/libx/libxcb/libxcb-xkb1_1.15-1ubuntu2_amd64.deb" {
                 sha256 linux-x64="53bc0a58834c981fa8ce5c3ab6195387e5c8a417039d82cc7a8b49724fa53228"
             }
             unpack deb as="minibrowser-wpe/sys/lib" strip-prefix="usr/lib/x86_64-linux-gnu"
+            fetch "https://archive.ubuntu.com/ubuntu/pool/main/libx/libxcb/libxcb1_1.15-1ubuntu2_amd64.deb" {
+                sha256 linux-x64="e1c6611d11ad7398326f1bf028afc34c3b14c51d917a3426b966ed4b9687fa58"
+            }
+            unpack deb as="minibrowser-wpe/sys/lib" strip-prefix="usr/lib/x86_64-linux-gnu"
+            fetch "https://archive.ubuntu.com/ubuntu/pool/main/libx/libxdmcp/libxdmcp6_1.1.3-0ubuntu6_amd64.deb" {
+                sha256 linux-x64="bcd336fce11ce2a45f34d0f95e6980af22529f22147e8f98c156e5cee8ee42bb"
+            }
+            unpack deb as="minibrowser-wpe/sys/lib" strip-prefix="usr/lib/x86_64-linux-gnu"
+            fetch "https://archive.ubuntu.com/ubuntu/pool/main/libx/libxext/libxext6_1.3.4-1build2_amd64.deb" {
+                sha256 linux-x64="45783969a9ece9d7b7b733b8c60981584c53c6bc5ee3b42d295d2f80d1285679"
+            }
+            unpack deb as="minibrowser-wpe/sys/lib" strip-prefix="usr/lib/x86_64-linux-gnu"
+            fetch "https://archive.ubuntu.com/ubuntu/pool/main/libx/libxi/libxi6_1.8.1-1build1_amd64.deb" {
+                sha256 linux-x64="0ea7acb5e8a8ce4d6653b30e03a319bfe136db7bfb5ee7cad34c2aa1272ea8d9"
+            }
+            unpack deb as="minibrowser-wpe/sys/lib" strip-prefix="usr/lib/x86_64-linux-gnu"
             fetch "https://archive.ubuntu.com/ubuntu/pool/main/libx/libxkbcommon/libxkbcommon-x11-0_1.6.0-1build1_amd64.deb" {
                 sha256 linux-x64="3befe840ce612ddfc0998d8610c6eed295726722a78e75cd08520bbd75065a23"
+            }
+            unpack deb as="minibrowser-wpe/sys/lib" strip-prefix="usr/lib/x86_64-linux-gnu"
+            fetch "https://archive.ubuntu.com/ubuntu/pool/main/libx/libxkbcommon/libxkbcommon0_1.6.0-1build1_amd64.deb" {
+                sha256 linux-x64="2b9caeb423efb540296a1cb20b872cc630c23908407ecb5c1c787a617622d664"
+            }
+            unpack deb as="minibrowser-wpe/sys/lib" strip-prefix="usr/lib/x86_64-linux-gnu"
+            fetch "https://archive.ubuntu.com/ubuntu/pool/main/libx/libxml2/libxml2_2.9.14+dfsg-1.3ubuntu3_amd64.deb" {
+                sha256 linux-x64="8c4efd7abe155df3cf0f9b64d659f2d866215785f8e8c44234fbb341d58cc967"
+            }
+            unpack deb as="minibrowser-wpe/sys/lib" strip-prefix="usr/lib/x86_64-linux-gnu"
+            fetch "https://archive.ubuntu.com/ubuntu/pool/main/libx/libxshmfence/libxshmfence1_1.3-1build5_amd64.deb" {
+                sha256 linux-x64="bc6de4bfaf9050a8ba83d4bcfb114131b081084a7972c03417f8523d52b5c742"
+            }
+            unpack deb as="minibrowser-wpe/sys/lib" strip-prefix="usr/lib/x86_64-linux-gnu"
+            fetch "https://archive.ubuntu.com/ubuntu/pool/main/libx/libxslt/libxslt1.1_1.1.39-0exp1build1_amd64.deb" {
+                sha256 linux-x64="152684a8e830291d02999bbc7f35b807d365e4aa52ff921db625bb6b04c3b229"
             }
             unpack deb as="minibrowser-wpe/sys/lib" strip-prefix="usr/lib/x86_64-linux-gnu"
             fetch "https://archive.ubuntu.com/ubuntu/pool/universe/liby/libyuv/libyuv0_0.0~git202401110.af6ac82-1_amd64.deb" {

@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.25.1 (2026-12-07)
+
+WebKit from the store starts on CI runners
+
+playwright.webkit brings every library its build loads beyond the base Ubuntu
+24.04 system, so it starts on a CI runner with no browser libraries.
+
+### Fixed
+
+- playwright.webkit starts on a host with no browser libraries, as CI's
+
 ## 0.25.0 (2026-12-07)
 
 Playwright's WebKit from the store; unpack deb
@@ -29,12 +40,6 @@ output is kept in the store and read back by store log.
 ## 0.23.0 (2026-12-06)
 
 Read 1Password an item at a time
-
-security.op reads each item a run needs once, the forms of one deploy command
-share their reads, a form may name the secrets it receives, and a run counts its
-secret sources' commands against a map's secret-budget.
-
-### Added
 
 - Read 1Password an item at a time, and count and budget what a run reads
 
@@ -75,14 +80,9 @@ Write and seal release records
 - Write and seal release records: changes release and changes seal
 - Refuse a tar archive's escaping link from its listing, before extracting
 
-## 0.20.1 (2026-12-06)
-
-Lock store entries by key
-
-- Lock a store entry by its key, never as a host path into the store
-
 ## Older releases
 
+- 0.20.1 (2026-12-06): Lock store entries by key
 - 0.20.0 (2026-12-06): Publish source tags from a session
 - 0.19.0 (2026-12-05): Pass test runs of trees with no test code
 - 0.18.0 (2026-12-05): Codes for served-request refusals

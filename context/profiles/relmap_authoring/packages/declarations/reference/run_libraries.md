@@ -930,9 +930,11 @@ revision, not a WebKit version, and is not taken from the host.
 
 Revision 2359 is WebKit 26.6, the build playwright-core 1.63 expects.
 The build is Ubuntu 24.04's, and a host need not have the libraries it
-loads, so the recipe fetches those 28 packages from Ubuntu's archive,
-each with its digest written, and unpacks their libraries into the
-build's own library directory (`unpack deb`). Mesa's EGL and drivers
+loads: a CI runner lacks most of them. The recipe fetches every package
+it loads from that is not part of every Ubuntu 24.04 system (99, all but
+glibc, libstdc++ and what apt itself needs) from Ubuntu's archive, each
+with its digest written, and unpacks their libraries into the build's
+own library directory (`unpack deb`). Mesa's EGL and drivers
 come the same way; the entry's `webkit` launcher names them inside the
 entry and runs Playwright's launch script. Another revision, platform or
 architecture has no recipe and the tool is missing.
