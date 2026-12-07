@@ -1,0 +1,16 @@
+change playwright-webkit-library {
+    summary "Take Playwright's WebKit from the store with the playwright library"
+    category added
+    impact public
+    touches "context" "input:library" "tools/relmap"
+    commit "9d1048c78f702c962a944830c734c38a4cde790d"
+    detail """
+        $relmap/profiles/playwright/tools.kdl declares playwright.webkit, Playwright's \
+        WebKit build at revision 2359 (WebKit 26.6, the build playwright-core 1.63 \
+        expects), for Linux x64: the Ubuntu 24.04 zip from Playwright's CDN with the \
+        28 Ubuntu packages whose libraries it loads, each with its digest written, and \
+        a webkit launcher that names Mesa's EGL and drivers inside the entry. A \
+        repository whose tests must run in WebKit, the engine of every iPhone browser, \
+        hands it over with needs-tool and env "{tool.webkit}".
+        """
+}

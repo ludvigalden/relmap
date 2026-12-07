@@ -1,0 +1,14 @@
+change unpack-debian-packages {
+    summary "Unpack a Debian package's files in a recipe with unpack deb"
+    category added
+    impact public
+    touches "context" "input:library" "pkg/rs/map-kdl" "pkg/rs/tool-store" \
+            "tools/relmap"
+    commit "868b367728ebceaa277379054f134bbb9fba6402"
+    detail """
+        A recipe can now fetch a .deb and unpack its files: unpack deb reads them out \
+        with dpkg-deb --fsys-tarfile and unpacks them as tar does, links judged the \
+        same way, so strip-prefix keeps one directory of the package (such as \
+        usr/lib/x86_64-linux-gnu) and leaves the rest behind.
+        """
+}
