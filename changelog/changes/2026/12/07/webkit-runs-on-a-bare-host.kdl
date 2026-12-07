@@ -1,0 +1,14 @@
+change webkit-runs-on-a-bare-host {
+    summary "playwright.webkit starts on a host with no browser libraries, as CI's"
+    category fixed
+    impact public
+    touches "context" "input:library"
+    commit "6176678ff4063b09862917b9d51037db90fde3fb"
+    detail """
+        On a GitHub runner the MiniBrowser of playwright.webkit exited at once: \
+        libicudata.so.74 was missing, one of many libraries the recipe took from the \
+        host. The recipe now fetches every package the build loads from that is not \
+        part of every Ubuntu 24.04 system, 99 in all, and leaves only glibc, libstdc++ \
+        and what apt needs to the host.
+        """
+}
