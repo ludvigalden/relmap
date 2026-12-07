@@ -1,0 +1,51 @@
+{
+  "artifacts": [
+    "relmap-archive"
+  ],
+  "bump": "patch",
+  "changes": [
+    {
+      "commits": [
+        "6176678ff4063b09862917b9d51037db90fde3fb"
+      ],
+      "id": "webkit-runs-on-a-bare-host",
+      "via": [
+        "input:library",
+        "data",
+        "tools/relmap"
+      ]
+    }
+  ],
+  "channel": "stable",
+  "component": "tools-relmap",
+  "evidence": "blake3:c9fb44e46e671c3c98691720c0c24237827e985a46ea9300a5d54509e860343c",
+  "heads": [
+    "6176678ff4063b09862917b9d51037db90fde3fb"
+  ],
+  "id": "relmap",
+  "identity": "blake3:3e3c4b6e59f8904b12cb8eebaa4d2f713bc452d8e454dc9c833365cdbb1cec98",
+  "library": {
+    "core-changelog": "blake3:b8f525bac9ed09c5809b979d6596a7ab6c14240eb1acdfbd3a2ab4d2d8956f22"
+  },
+  "limits": {
+    "change-summary": {
+      "max": 72
+    },
+    "release-paragraph": {
+      "max": 249
+    },
+    "release-summary": {
+      "max": 49
+    },
+    "unit": "graphemes"
+  },
+  "line": "relmap",
+  "notes": null,
+  "path": "tools/relmap",
+  "promotes": null,
+  "reason": "affected",
+  "rebuilt_at": "6176678ff4063b09862917b9d51037db90fde3fb",
+  "release": "changelog/releases/2026/12/07/relmap-0.25.1.kdl",
+  "schema": 2,
+  "version": "0.25.1"
+}
