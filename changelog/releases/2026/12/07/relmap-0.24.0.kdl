@@ -6,4 +6,5 @@ release relmap version="0.24.0" channel=stable {
         task's output is kept in the store and read back by store log.
         """
     includes kept-task-output webprobe-from-its-release
+    sealed at="686f8586863ec77d1d8e7d94441abea4d2274800"
 }
