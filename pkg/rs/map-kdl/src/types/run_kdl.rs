@@ -100,6 +100,7 @@ enum_type! {
         "tar" => Tar,
         "unzip" => Unzip,
         "pkg" => Pkg,
+        "deb" => Deb,
         "auto" => Auto,
     }
 }

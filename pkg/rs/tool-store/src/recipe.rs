@@ -3075,8 +3075,32 @@ impl Store {
             kind => kind,
         };
         let name = how.name;
+        if kind == UnpackKind::Deb {
+            // The package's files are a tar archive inside it, compressed
+            // as the package chose (zstd in Ubuntu's): dpkg-deb reads it
+            // out uncompressed, and it is unpacked as any tar is, its
+            // links judged the same way.
+            let tar = work.join(format!("{fetched_name}.tar"));
+            let out = File::create(&tar).map_err(io)?;
+            let mut command = tool("dpkg-deb")?;
+            command.arg("--fsys-tarfile").arg(source);
+            let done = proc::run_into(command, proc::limit::UNPACK, Some(out)).map_err(io)?;
+            if !done.ok() {
+                return Err(
+                    install_failed(format!("dpkg-deb failed: {}", done.status()))
+                        .detail(done.tail(600)),
+                );
+            }
+            let inner = Unpacking {
+                kind: UnpackKind::Tar,
+                ..*how
+            };
+            let unpacked = self.unpack(&inner, &tar, build, work, env);
+            let _ = fs::remove_file(&tar);
+            return unpacked;
+        }
         match kind {
-            UnpackKind::Gunzip | UnpackKind::None | UnpackKind::Auto => {
+            UnpackKind::Gunzip | UnpackKind::None | UnpackKind::Auto | UnpackKind::Deb => {
                 let default = match kind {
                     UnpackKind::Gunzip => fetched_name
                         .strip_suffix(".gz")
@@ -3240,6 +3264,7 @@ impl Store {
 }
 
 /// How one unpack step unpacks.
+#[derive(Clone, Copy)]
 struct Unpacking<'a> {
     kind: UnpackKind,
     name: Option<&'a str>,

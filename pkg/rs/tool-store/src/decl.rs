@@ -473,6 +473,10 @@ pub enum UnpackKind {
     Zip,
     /// A macOS installer package, expanded by `pkgutil`.
     Pkg,
+    /// A Debian package: the tar archive of its files, which
+    /// `dpkg-deb --fsys-tarfile` reads out whatever it is compressed
+    /// with, unpacked as `Tar` is.
+    Deb,
     /// Chosen by the fetched file's name.
     Auto,
     /// The file itself.
@@ -490,6 +494,7 @@ impl UnpackKind {
             Self::TarBz2 => "tar-bz2",
             Self::Zip => "zip",
             Self::Pkg => "pkg",
+            Self::Deb => "deb",
             Self::Auto => "auto",
             Self::None => "none",
         }
@@ -505,6 +510,7 @@ impl UnpackKind {
             Self::TarBz2,
             Self::Zip,
             Self::Pkg,
+            Self::Deb,
             Self::Auto,
             Self::None,
         ]
