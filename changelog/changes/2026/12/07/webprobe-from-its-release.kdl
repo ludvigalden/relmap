@@ -1,0 +1,17 @@
+change webprobe-from-its-release {
+    summary "Fetch webprobe from its GitHub release in the webprobe library"
+    category added
+    impact public
+    touches "input:library"
+    commit "b43c667154d802c8877243a1c5dda6feb10d91ae"
+    detail """
+        webprobe.webprobe was taken from the host alone, so a repository whose tests \
+        start webprobe passed only where someone had installed it and failed on a CI \
+        runner with spawn ENOENT. The library now lists webprobe's versions from the \
+        vX.Y.Z tags of its repository and, on Linux, fetches \
+        webprobe-VERSION-TRIPLE.tar.gz from its release, checked against the release's \
+        SHA256SUMS (recipe template webprobe.release, whose base a map may set). The \
+        releases are a private repository's: the store reads them with a token in \
+        GH_TOKEN or GITHUB_TOKEN. A host webprobe at the pin is still taken first.
+        """
+}
