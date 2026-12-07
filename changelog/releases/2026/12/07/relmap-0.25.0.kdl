@@ -6,4 +6,5 @@ release relmap version="0.25.0" channel=stable {
         browser on a Linux x64 host; a recipe can unpack a Debian package.
         """
     includes playwright-webkit-library unpack-debian-packages
+    sealed at="d1972434b482411df598737853db56563ab21a5b"
 }
