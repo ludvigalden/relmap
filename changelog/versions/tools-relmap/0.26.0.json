@@ -1,0 +1,60 @@
+{
+  "artifacts": [
+    "relmap-archive"
+  ],
+  "bump": "minor",
+  "changes": [
+    {
+      "commits": [
+        "90345c1005b71a1ba9a86d22b28923803c1a8368"
+      ],
+      "id": "host-version-conditions",
+      "via": [
+        "tools/relmap"
+      ]
+    },
+    {
+      "commits": [
+        "f4016a78bc01657e1e6b554e30bf4952f2fc561a"
+      ],
+      "id": "webkit-on-macos-and-a-libc-floor",
+      "via": [
+        "input:library",
+        "data",
+        "tools/relmap"
+      ]
+    }
+  ],
+  "channel": "stable",
+  "component": "tools-relmap",
+  "evidence": "blake3:d4e4d0a5d7c9088d640ffefc171b614e309d62a5ad1b11250b13c13cc2f056ad",
+  "heads": [
+    "f4016a78bc01657e1e6b554e30bf4952f2fc561a"
+  ],
+  "id": "relmap",
+  "identity": "blake3:2b41e0506a6004a4f6261b5e369af1bdf09feec938b2588a2ef988b165f4c81e",
+  "library": {
+    "core-changelog": "blake3:b8f525bac9ed09c5809b979d6596a7ab6c14240eb1acdfbd3a2ab4d2d8956f22"
+  },
+  "limits": {
+    "change-summary": {
+      "max": 72
+    },
+    "release-paragraph": {
+      "max": 249
+    },
+    "release-summary": {
+      "max": 49
+    },
+    "unit": "graphemes"
+  },
+  "line": "relmap",
+  "notes": null,
+  "path": "tools/relmap",
+  "promotes": null,
+  "reason": "affected",
+  "rebuilt_at": "f4016a78bc01657e1e6b554e30bf4952f2fc561a",
+  "release": "changelog/releases/2026/12/07/relmap-0.26.0.kdl",
+  "schema": 2,
+  "version": "0.26.0"
+}

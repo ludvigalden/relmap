@@ -1,0 +1,9 @@
+release relmap version="0.26.0" channel=stable {
+    summary "Recipes compare GNU libc and macOS versions"
+    paragraph """
+        A provide condition compares the host's GNU libc or macOS release, so a recipe \
+        states the floor it needs. playwright.webkit uses it: macOS 15 and later \
+        install it, and Linux below glibc 2.39 is refused before a fetch.
+        """
+    includes host-version-conditions webkit-on-macos-and-a-libc-floor
+}
