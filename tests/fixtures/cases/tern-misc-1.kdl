@@ -16,7 +16,7 @@ case changelog-config-layers kind=kdlith {
 case library-matches-checkout kind=relmap {
     run "library" "check" "../../../pkg/kdl"
     exit 0
-    stdout "ok: library check files=109"
+    stdout "ok: library check files=110"
     errors
 }
 

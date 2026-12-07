@@ -79,6 +79,7 @@ const FILES: &[(&str, &str)] = embed![
     "profiles/ocaml/tools.kdl",
     "profiles/php/profile.kdl",
     "profiles/php/tools.kdl",
+    "profiles/playwright/tools.kdl",
     "profiles/python/files.kdl",
     "profiles/python/profile.kdl",
     "profiles/python/tools.kdl",

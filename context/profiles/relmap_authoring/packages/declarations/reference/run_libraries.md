@@ -31,8 +31,8 @@ not gated: a formatter only parses, so a member that does not compile
 is still formatted, save in dotnet, whose `dotnet format` builds the
 project. The libraries with fixers or generators order them
 `fix-order generate lint format`, core `fix-order lint format`; build,
-bun, ctxmod, docs, git, github, interactive, jvm, relmap, security,
-utilities and webprobe declare neither a gate nor an order, and apple, cloud, containers,
+bun, ctxmod, docs, git, github, interactive, jvm, playwright, relmap,
+security, utilities and webprobe declare neither a gate nor an order, and apple, cloud, containers,
 kubernetes, services, sql and terraform an order alone.
 
 A tool that reads credentials names them (`secret-name`) and the login
@@ -915,6 +915,41 @@ The library declares no default version and no action: a repository
 names the tool in the actions that run relmap (`tool=relmap.relmap`).
 A repository named `relmap` cannot import a library of its own name;
 relmap's own repository runs the relmap it builds.
+
+## playwright
+
+`playwright/tools.kdl` declares Playwright's WebKit build
+(`playwright.webkit`), the MiniBrowser playwright-core drives, as a tool
+of the store, for a repository whose tests must run in WebKit, the
+engine of every browser on an iPhone. The build is named by Playwright's
+revision, not a WebKit version, and is not taken from the host.
+
+| Tool                | Default version | Recipe                                                                                                     |
+| ------------------- | --------------- | ---------------------------------------------------------------------------------------------------------- |
+| `playwright.webkit` | 2359            | the `webkit-ubuntu-24.04.zip` of `cdn.playwright.dev`, with the Ubuntu 24.04 libraries it loads, Linux x64 |
+
+Revision 2359 is WebKit 26.6, the build playwright-core 1.63 expects.
+The build is Ubuntu 24.04's, and a host need not have the libraries it
+loads, so the recipe fetches those 28 packages from Ubuntu's archive,
+each with its digest written, and unpacks their libraries into the
+build's own library directory (`unpack deb`). Mesa's EGL and drivers
+come the same way; the entry's `webkit` launcher names them inside the
+entry and runs Playwright's launch script. Another revision, platform or
+architecture has no recipe and the tool is missing.
+
+```kdl
+repo demo {
+    import "$relmap/profiles/playwright/tools.kdl"
+    action scenarios kind=test tool=node.pnpm {
+        needs-tool playwright.webkit
+        env PLAYWRIGHT_WEBKIT "{tool.webkit}"
+        …
+    }
+}
+```
+
+The test launches it by that path (`webkit.launch({ executablePath:
+process.env.PLAYWRIGHT_WEBKIT })`).
 
 ## webprobe
 
