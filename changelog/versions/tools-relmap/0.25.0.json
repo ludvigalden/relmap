@@ -1,0 +1,58 @@
+{
+  "artifacts": [
+    "relmap-archive"
+  ],
+  "bump": "minor",
+  "changes": [
+    {
+      "commits": [
+        "9d1048c78f702c962a944830c734c38a4cde790d"
+      ],
+      "id": "playwright-webkit-library",
+      "via": [
+        "tools/relmap"
+      ]
+    },
+    {
+      "commits": [
+        "868b367728ebceaa277379054f134bbb9fba6402"
+      ],
+      "id": "unpack-debian-packages",
+      "via": [
+        "tools/relmap"
+      ]
+    }
+  ],
+  "channel": "stable",
+  "component": "tools-relmap",
+  "evidence": "blake3:156d4e8c29fda69e21b7bbb333c19eb918af6c3e4bab09ff31647a7f0fe83698",
+  "heads": [
+    "9d1048c78f702c962a944830c734c38a4cde790d"
+  ],
+  "id": "relmap",
+  "identity": "blake3:ef9dd34489390d84289f158a479f945cd5042266cd0b8f63dd07f0f861a1e70f",
+  "library": {
+    "core-changelog": "blake3:b8f525bac9ed09c5809b979d6596a7ab6c14240eb1acdfbd3a2ab4d2d8956f22"
+  },
+  "limits": {
+    "change-summary": {
+      "max": 72
+    },
+    "release-paragraph": {
+      "max": 249
+    },
+    "release-summary": {
+      "max": 49
+    },
+    "unit": "graphemes"
+  },
+  "line": "relmap",
+  "notes": null,
+  "path": "tools/relmap",
+  "promotes": null,
+  "reason": "affected",
+  "rebuilt_at": "9d1048c78f702c962a944830c734c38a4cde790d",
+  "release": "changelog/releases/2026/12/07/relmap-0.25.0.kdl",
+  "schema": 2,
+  "version": "0.25.0"
+}
