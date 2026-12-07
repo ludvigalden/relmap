@@ -1,0 +1,7 @@
+// The same repository pinning the webprobe release its browsers are
+// the builds of.
+repo demo {
+    configure webprobe.webprobe {
+        pin "0.2.0"
+    }
+}

@@ -31,12 +31,41 @@
 // has no recipe, since webprobe verified no other build. The Linux x64
 // recipes were run here; the others follow the same published names.
 profile webprobe layer=ecosystem {
+    // Where a release's assets lie: BASE/vVERSION/ASSET, as webprobe's
+    // release workflow publishes them: one archive per platform, named
+    // webprobe-VERSION-TRIPLE.tar.gz and holding `webprobe` at its top
+    // level, beside a SHA256SUMS list of the archives. webprobe builds
+    // Linux archives alone, x86_64 and aarch64 with glibc. The releases
+    // are a private repository's: the store fetches their assets
+    // through GitHub's API with a token that reads it (GH_TOKEN or
+    // GITHUB_TOKEN, or gh signed in), or from another base a map names:
+    //
+    //   configure webprobe.webprobe {
+    //       provide recipe from=webprobe.release {
+    //           arg base "https://git.example/mirror/webprobe/releases/download"
+    //           bin webprobe "webprobe"
+    //       }
+    //   }
+    recipe-template release {
+        arg base default="https://github.com/ludvigalden/webprobe/releases/download"
+        fetch "{arg.base}/v{version}/webprobe-{version}-{triple}.tar.gz" {
+            sha256-from "{arg.base}/v{version}/SHA256SUMS" format=list
+        }
+        unpack tar
+    }
+
     tool webprobe {
-        about "webprobe, the browser probe engine"
+        about "webprobe, the browser probe engine, at the version the repository pins"
         version "webprobe" "--version" match=#"^webprobe (?<version>\S+)"#
-        // webprobe's releases are served from a private repository,
-        // which the store cannot fetch from without a credential.
+        // A release is a vX.Y.Z tag of webprobe's repository; the
+        // browsers below are the builds 0.2.0 pins, so a repository pins
+        // 0.2.0 (`configure webprobe.webprobe { pin "0.2.0" }`).
+        versions git "https://github.com/ludvigalden/webprobe" \
+                tag=#"^v(?<version>\d+\.\d+\.\d+)$"#
         provide host
+        provide recipe when="os linux" from=webprobe.release {
+            bin webprobe "webprobe"
+        }
         hint """
             cargo build --release -p webprobe && install -m 0755 target/release/webprobe \
             ~/.local/bin/webprobe

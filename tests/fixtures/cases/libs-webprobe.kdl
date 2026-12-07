@@ -15,7 +15,7 @@ case env-webprobe-browsers-listed {
     exit 0
     stdout "tool webprobe.lightpanda provide [recipe] prune [] configured [] hints 0"
     stdout "tool webprobe.chrome provide [recipe recipe] prune [] configured [] hints 0"
-    stdout "tool webprobe.webprobe provide [host] prune [] configured [] hints 1"
+    stdout "tool webprobe.webprobe provide [host recipe] prune [] configured [] hints 1"
 }
 
 // Neither browser is taken from the host: a lightpanda or chrome on PATH
@@ -38,6 +38,19 @@ case env-webprobe-browsers-default-urls {
     stdout "tool webprobe.chrome tool-offline-refused"
     stderr "https://github.com/lightpanda-io/browser/releases/download/1.0.4/lightpanda-"
     stderr "https://storage.googleapis.com/chrome-for-testing-public/156.0.8078.73/"
+}
+
+// webprobe itself is taken from the host at the pin, else fetched from
+// the releases of webprobe's repository: BASE/vVERSION/webprobe-VERSION-
+// TRIPLE.tar.gz, checked against the release's SHA256SUMS. Offline, the
+// refusal names the archive it would fetch.
+case env-webprobe-release-default-base {
+    layer "run/libs/webprobe-release"
+    run "tools" "install" "--offline" "webprobe.webprobe"
+    exit 3
+    errors "RELMAP-TOOL004"
+    stdout "tool webprobe.webprobe tool-offline-refused"
+    stderr "https://github.com/ludvigalden/webprobe/releases/download/v0.2.0/webprobe-0.2.0-"
 }
 
 // Installed from a directory, the stand-in lands in the store checked
