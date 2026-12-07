@@ -3,7 +3,8 @@ defaults kind=relmap fixture="run/libs/playwright"
 // Playwright's WebKit is a tool of the store: the playwright library
 // declares it at Playwright's build revision, with the Ubuntu 24.04
 // libraries it loads read out of their packages, each with its digest
-// written. A repository that imports it vets clean.
+// written. A repository that imports it vets clean, and lists five
+// recipes: Linux x64, and macOS 15 and 26 on either architecture.
 case env-playwright-webkit-vet {
     run "vet" "map"
     exit 0
@@ -13,7 +14,28 @@ case env-playwright-webkit-vet {
 case env-playwright-webkit-listed {
     run "list" "tools"
     exit 0
-    stdout "tool playwright.webkit provide [recipe] prune [] configured [] hints 0"
+    stdout "tool playwright.webkit provide [recipe recipe recipe recipe recipe] prune [] configured [] hints 0"
+}
+
+// The Linux recipe loads Ubuntu 24.04's libraries, which need its GNU C
+// library or a later one: a host with 2.35 (Ubuntu 22.04) is told no
+// provider's condition holds there, before anything is fetched; one with
+// 2.39 is served.
+case env-playwright-webkit-old-libc-refused {
+    env "RELMAP_LIBC" "%tree%/host/libc-2.35"
+    run "tools" "doctor" "playwright.webkit"
+    exit 3
+    errors "RELMAP-TOOL001"
+    stdout "tool playwright.webkit tool-missing"
+    stderr "playwright.webkit: no provider's condition holds on this host"
+}
+
+case env-playwright-webkit-libc-floor-served {
+    env "RELMAP_LIBC" "%tree%/host/libc-2.39"
+    run "tools" "doctor" "playwright.webkit"
+    exit 0
+    errors
+    stdout "tool playwright.webkit installable: recipe: not in the store"
 }
 
 // A WebKit on PATH is not Playwright's build: before an install it is

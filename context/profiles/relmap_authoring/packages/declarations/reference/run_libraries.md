@@ -924,20 +924,25 @@ of the store, for a repository whose tests must run in WebKit, the
 engine of every browser on an iPhone. The build is named by Playwright's
 revision, not a WebKit version, and is not taken from the host.
 
-| Tool                | Default version | Recipe                                                                                                     |
-| ------------------- | --------------- | ---------------------------------------------------------------------------------------------------------- |
-| `playwright.webkit` | 2359            | the `webkit-ubuntu-24.04.zip` of `cdn.playwright.dev`, with the Ubuntu 24.04 libraries it loads, Linux x64 |
+| Tool                | Default version | Recipe                                                                                                                                                                                                           |
+| ------------------- | --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `playwright.webkit` | 2359            | from `cdn.playwright.dev`: on Linux x64 with GNU libc 2.39 or later, `webkit-ubuntu-24.04.zip` with the Ubuntu 24.04 libraries it loads; on macOS 15 and later, x64 or arm64, `webkit-mac-15` or `webkit-mac-26` |
 
 Revision 2359 is WebKit 26.6, the build playwright-core 1.63 expects.
-The build is Ubuntu 24.04's, and a host need not have the libraries it
-loads: a CI runner lacks most of them. The recipe fetches every package
+The Linux build is Ubuntu 24.04's, and a host need not have the
+libraries it loads: a CI runner lacks most of them. The recipe fetches every package
 it loads from that is not part of every Ubuntu 24.04 system (99, all but
 glibc, libstdc++ and what apt itself needs) from Ubuntu's archive, each
 with its digest written, and unpacks their libraries into the build's
 own library directory (`unpack deb`). Mesa's EGL and drivers
 come the same way; the entry's `webkit` launcher names them inside the
-entry and runs Playwright's launch script. Another revision, platform or
-architecture has no recipe and the tool is missing.
+entry and runs Playwright's launch script. Those libraries need the GNU
+C library of Ubuntu 24.04 or later, so the recipe holds only where
+`libc gnu >= 2.39` does; older systems, Ubuntu 22.04 among them, are
+refused before anything is fetched. On macOS, Playwright's build for
+the host's release needs nothing the system lacks, and its launch
+script is the tool. Another revision, platform or architecture has no
+recipe and the tool is missing.
 
 ```kdl
 repo demo {
