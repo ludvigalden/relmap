@@ -6,4 +6,5 @@ release relmap version="0.26.0" channel=stable {
         install it, and Linux below glibc 2.39 is refused before a fetch.
         """
     includes host-version-conditions webkit-on-macos-and-a-libc-floor
+    sealed at="be5f7eef0b6abd14f532ecf8c588a04265f9be18"
 }
