@@ -1,0 +1,9 @@
+release relmap version="0.25.0" channel=stable {
+    summary "Playwright's WebKit from the store; unpack deb"
+    paragraph """
+        The playwright library declares Playwright's WebKit build as a store tool, \
+        with the Ubuntu libraries it loads, so tests run in the engine of every iPhone \
+        browser on a Linux x64 host; a recipe can unpack a Debian package.
+        """
+    includes playwright-webkit-library unpack-debian-packages
+}

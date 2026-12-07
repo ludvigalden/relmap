@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.25.0 (2026-12-07)
+
+Playwright's WebKit from the store; unpack deb
+
+The playwright library declares Playwright's WebKit build as a store tool, with
+the Ubuntu libraries it loads, so tests run in the engine of every iPhone
+browser on a Linux x64 host; a recipe can unpack a Debian package.
+
+### Added
+
+- Take Playwright's WebKit from the store with the playwright library
+- Unpack a Debian package's files in a recipe with unpack deb
+
 ## 0.24.0 (2026-12-07)
 
 Fetch webprobe from its release; keep task output
@@ -28,12 +41,6 @@ secret sources' commands against a map's secret-budget.
 ## 0.22.0 (2026-12-06)
 
 Publish mints tags through GitHub's API
-
-When the remote refuses a tag's push, as a cloud session's git proxy does,
-relmap publish creates the same annotated tag through GitHub's REST API and
-reads it back, so a session can publish.
-
-### Added
 
 - Mint a tag through GitHub's API when the remote refuses its push
 
@@ -74,20 +81,9 @@ Lock store entries by key
 
 - Lock a store entry by its key, never as a host path into the store
 
-## 0.20.0 (2026-12-06)
-
-Publish source tags from a session
-
-- Mint a release's source tags in a session with relmap publish
-- Let an action take the secrets of another action with secrets-of
-- Warn of an input that names another unit's marker file
-- Class audio files as media and OFL licences as licence text
-- List a private GitHub repository's tool tags through the API
-- Keep a workspace whose own files an input names for its members
-- Run a whole-allow suite whole on a changed map or a gone path
-
 ## Older releases
 
+- 0.20.0 (2026-12-06): Publish source tags from a session
 - 0.19.0 (2026-12-05): Pass test runs of trees with no test code
 - 0.18.0 (2026-12-05): Codes for served-request refusals
 - 0.17.0 (2026-12-05): Repository offers, built-in tools, helpers
