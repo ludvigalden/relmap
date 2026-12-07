@@ -1,0 +1,9 @@
+release relmap version="0.24.0" channel=stable {
+    summary "Fetch webprobe from its release; keep task output"
+    paragraph """
+        The webprobe library fetches webprobe from its GitHub release, checked against \
+        its digests, so tests that start webprobe run on any Linux host, and each \
+        task's output is kept in the store and read back by store log.
+        """
+    includes kept-task-output webprobe-from-its-release
+}

@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.24.0 (2026-12-07)
+
+Fetch webprobe from its release; keep task output
+
+The webprobe library fetches webprobe from its GitHub release, checked against
+its digests, so tests that start webprobe run on any Linux host, and each task's
+output is kept in the store and read back by store log.
+
+### Added
+
+- Fetch webprobe from its GitHub release in the webprobe library
+- Keep each task's output in the store, read back by store log
+
 ## 0.23.0 (2026-12-06)
 
 Read 1Password an item at a time
@@ -27,12 +40,6 @@ reads it back, so a session can publish.
 ## 0.21.4 (2026-12-06)
 
 Held pool slots and checked --with labels
-
-A run holds the pool slots it was lent until it ends, so no other process
-collects what a later task of it still runs; a build whose captured path is gone
-runs again; and --with takes a comma list and refuses a label nothing carries.
-
-### Fixed
 
 - Hold a lent pool slot until the run that used it ends
 - Build again where a taken-over capture names a path that is gone
@@ -79,14 +86,9 @@ Publish source tags from a session
 - Keep a workspace whose own files an input names for its members
 - Run a whole-allow suite whole on a changed map or a gone path
 
-## 0.19.0 (2026-12-05)
-
-Pass test runs of trees with no test code
-
-- Pass a test run where the map commits no test code
-
 ## Older releases
 
+- 0.19.0 (2026-12-05): Pass test runs of trees with no test code
 - 0.18.0 (2026-12-05): Codes for served-request refusals
 - 0.17.0 (2026-12-05): Repository offers, built-in tools, helpers
 - 0.16.4 (2026-12-05): The commit floor bounds an explicit base
