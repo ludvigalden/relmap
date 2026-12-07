@@ -1,0 +1,15 @@
+change host-version-conditions {
+    summary "A when condition compares the host's GNU libc and macOS versions"
+    category added
+    impact public
+    touches "context" "input:library" "pkg/rs/tool-store" "tools/relmap"
+    commit "90345c1005b71a1ba9a86d22b28923803c1a8368"
+    detail """
+        `libc gnu >= 2.39` holds where the GNU C library's banner in libc.so.6 names \
+        that version or a later one, and `os macos >= 15` where SystemVersion.plist \
+        names that release or a later one. A recipe built against one release states \
+        that floor rather than a distribution, and a host below it is refused before \
+        anything is fetched. RELMAP_LIBC and RELMAP_SYSTEM_VERSION name other files to \
+        read.
+        """
+}

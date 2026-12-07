@@ -188,15 +188,18 @@ schema map version="0" {
         }
         // What `provide … when=` tests, conditions joined by ` and `:
         // the version being provided compared, the platform's operating
-        // system, architecture or C library, the host's distribution,
-        // a feature of the host's CPU, or a file of the repository; each
+        // system (macOS's release compared), architecture or C library
+        // (GNU libc's version compared), the host's distribution, a
+        // feature of the host's CPU, or a file of the repository; each
         // may be negated with `not`.
         string ProvideCondition {
             pattern """
-                ^(not )?(version (>=|<=|>|<|=) ?[0-9][0-9A-Za-z.+-]*|os (linux|macos)|arch \
-                (x64|arm64)|libc (gnu|musl)|distro [^ ]+|file [^ ]+|cpu [A-Za-z0-9_.]+)( and \
-                (not )?(version (>=|<=|>|<|=) ?[0-9][0-9A-Za-z.+-]*|os (linux|macos)|arch \
-                (x64|arm64)|libc (gnu|musl)|distro [^ ]+|file [^ ]+|cpu [A-Za-z0-9_.]+))*$
+                ^(not )?(version (>=|<=|>|<|=) ?[0-9][0-9A-Za-z.+-]*|os (linux|macos( \
+                (>=|<=|>|<|=) ?[0-9][0-9.]*)?)|arch (x64|arm64)|libc (gnu|musl)( (>=|<=|>|<|=) \
+                ?[0-9][0-9.]*)?|distro [^ ]+|file [^ ]+|cpu [A-Za-z0-9_.]+)( and (not \
+                )?(version (>=|<=|>|<|=) ?[0-9][0-9A-Za-z.+-]*|os (linux|macos( (>=|<=|>|<|=) \
+                ?[0-9][0-9.]*)?)|arch (x64|arm64)|libc (gnu|musl)( (>=|<=|>|<|=) \
+                ?[0-9][0-9.]*)?|distro [^ ]+|file [^ ]+|cpu [A-Za-z0-9_.]+))*$
                 """
         }
         // Where a value lies in a JSON document: keys joined by dots,

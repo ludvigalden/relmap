@@ -1,0 +1,13 @@
+change webkit-on-macos-and-a-libc-floor {
+    summary "playwright.webkit installs on macOS 15+, refuses a GNU libc below 2.39"
+    category changed
+    impact public
+    touches "@repo" "context" "input:library"
+    commit "f4016a78bc01657e1e6b554e30bf4952f2fc561a"
+    detail """
+        Revision 2359 gains recipes for Playwright's macOS 15 and 26 builds, x64 and \
+        arm64. The Linux recipe, whose libraries are Ubuntu 24.04's, now holds only \
+        where `libc gnu >= 2.39` does: an older system such as Ubuntu 22.04 is told no \
+        provider's condition holds instead of fetching 560 MB that cannot start.
+        """
+}

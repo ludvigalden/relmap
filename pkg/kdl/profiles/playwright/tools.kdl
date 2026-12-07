@@ -17,7 +17,7 @@
 // and the test launches it by that path (`webkit.launch({
 // executablePath })` in playwright-core). The build is named by
 // Playwright's revision, not a WebKit version: revision 2359 is the one
-// playwright-core 1.63 expects (WebKit 26.6), built for Ubuntu 24.04.
+// playwright-core 1.63 expects (WebKit 26.6).
 profile playwright layer=ecosystem {
     tool webkit {
         about """
@@ -25,14 +25,20 @@ profile playwright layer=ecosystem {
             """
         default-version "2359"
         // No host provider: a WebKit on PATH is not Playwright's build.
-        // The recipe is written for revision 2359 on Linux x64 alone: the
-        // build is Ubuntu 24.04's, and every library it loads that is not
-        // part of every Ubuntu 24.04 system (glibc, libstdc++ and what apt
-        // itself needs) comes from that release's packages, read out of
-        // their .deb files into the build's own library directory, which
-        // its launcher puts first. A host with no browser libraries at
-        // all, as a CI runner, runs it.
-        provide recipe when="version = 2359 and os linux and arch x64" {
+        // Revision 2359 has recipes for Linux x64 and for macOS 15 and
+        // later; any other host is told no recipe serves it before
+        // anything is fetched.
+        //
+        // On Linux the build is Ubuntu 24.04's, and every library it
+        // loads that is not part of every Ubuntu 24.04 system (glibc,
+        // libstdc++ and what apt itself needs) comes from that release's
+        // packages, read out of their .deb files into the build's own
+        // library directory, which its launcher puts first. A host with
+        // no browser libraries at all, as a CI runner, runs it; a GNU
+        // libc older than 24.04's 2.39 cannot load those libraries, so
+        // the recipe asks for 2.39 or later.
+        provide recipe \
+                when="version = 2359 and os linux and arch x64 and libc gnu >= 2.39" {
             size "560MB"
             fetch "https://cdn.playwright.dev/dbazure/download/playwright/builds/webkit/{version}/webkit-ubuntu-24.04.zip" {
                 sha256 linux-x64="8c129d989a1c48d826ca11b45acbba919039de811623dc3819ccbd95b69eeb62"
@@ -442,6 +448,44 @@ profile playwright layer=ecosystem {
                     #"d=$1; mkdir -p "$d/egl_vendor.d" && printf '%s\n' '{{"file_format_version":"1.0.0","ICD":{{"library_path":"libEGL_mesa.so.0"}}}}' > "$d/egl_vendor.d/50_mesa.json" && printf '%s\n' '#!/bin/sh' 'd=$(dirname -- "$(readlink -f -- "$0")")' 'export __EGL_VENDOR_LIBRARY_DIRS="$d/egl_vendor.d" LIBGL_DRIVERS_PATH="$d/minibrowser-wpe/sys/lib/dri"' 'exec "$d/pw_run.sh" "$@"' > "$d/webkit" && chmod 755 "$d/webkit""# \
                     "sh" "{prefix}"
             bin webkit "webkit"
+        }
+
+        // On macOS the build needs nothing the system lacks. Playwright
+        // builds it for each release: 15 for 15, 26 for 26 and later, and
+        // none for 14 at this revision.
+        provide recipe \
+                when="version = 2359 and os macos >= 15 and os macos < 26 and arch x64" {
+            size "90MB"
+            fetch "https://cdn.playwright.dev/dbazure/download/playwright/builds/webkit/{version}/webkit-mac-15.zip" {
+                sha256 macos-x64="b9d6206ef34cb6d764f7c9abf7b8fa94fa130947bc5d98ddbe52f011aa72792d"
+            }
+            unpack unzip
+            bin webkit "pw_run.sh"
+        }
+        provide recipe \
+                when="version = 2359 and os macos >= 15 and os macos < 26 and arch arm64" {
+            size "90MB"
+            fetch "https://cdn.playwright.dev/dbazure/download/playwright/builds/webkit/{version}/webkit-mac-15-arm64.zip" {
+                sha256 macos-arm64="33902c98fc0442f916eaa1e006af775f03c65c554eacba78e446581ba2f71ffd"
+            }
+            unpack unzip
+            bin webkit "pw_run.sh"
+        }
+        provide recipe when="version = 2359 and os macos >= 26 and arch x64" {
+            size "90MB"
+            fetch "https://cdn.playwright.dev/dbazure/download/playwright/builds/webkit/{version}/webkit-mac-26.zip" {
+                sha256 macos-x64="7b661e131cc479145ba6e18495c945b7fb9447e87857982e3a433c3232a7546a"
+            }
+            unpack unzip
+            bin webkit "pw_run.sh"
+        }
+        provide recipe when="version = 2359 and os macos >= 26 and arch arm64" {
+            size "90MB"
+            fetch "https://cdn.playwright.dev/dbazure/download/playwright/builds/webkit/{version}/webkit-mac-26-arm64.zip" {
+                sha256 macos-arm64="f0c43ff8a566ef9cf57b5c0e349d985c60e6ffeb7416e8aac34a5c911bbb8ca7"
+            }
+            unpack unzip
+            bin webkit "pw_run.sh"
         }
     }
 }

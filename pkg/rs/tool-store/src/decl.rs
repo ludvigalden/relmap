@@ -268,8 +268,9 @@ pub struct Recipe {
     /// failure.
     pub refused: Option<String>,
     /// Tried only where the condition holds: conditions joined by
-    /// ` and `, each `version OP V`, `os NAME`, `arch NAME`,
-    /// `libc NAME`, `distro VALUE` or `file PATH`.
+    /// ` and `, each `version OP V`, `os NAME [OP V]` (macOS's release
+    /// compared), `arch NAME`, `libc NAME [OP V]` (GNU libc's version
+    /// compared), `distro VALUE`, `cpu FEATURE` or `file PATH`.
     pub when: Option<String>,
     /// What the download weighs, in bytes, as declared.
     pub size: Option<u64>,

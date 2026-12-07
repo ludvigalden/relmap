@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.26.0 (2026-12-07)
+
+Recipes compare GNU libc and macOS versions
+
+A provide condition compares the host's GNU libc or macOS release, so a recipe
+states the floor it needs. playwright.webkit uses it: macOS 15 and later install
+it, and Linux below glibc 2.39 is refused before a fetch.
+
+### Added
+
+- A when condition compares the host's GNU libc and macOS versions
+
+### Changed
+
+- playwright.webkit installs on macOS 15+, refuses a GNU libc below 2.39
+
 ## 0.25.1 (2026-12-07)
 
 WebKit from the store starts on CI runners
@@ -27,12 +43,6 @@ browser on a Linux x64 host; a recipe can unpack a Debian package.
 ## 0.24.0 (2026-12-07)
 
 Fetch webprobe from its release; keep task output
-
-The webprobe library fetches webprobe from its GitHub release, checked against
-its digests, so tests that start webprobe run on any Linux host, and each task's
-output is kept in the store and read back by store log.
-
-### Added
 
 - Fetch webprobe from its GitHub release in the webprobe library
 - Keep each task's output in the store, read back by store log
@@ -73,15 +83,9 @@ Deploy forms run after their needs
 
 - Run a deploy form after the tasks its action needs, never in their place
 
-## 0.21.0 (2026-12-06)
-
-Write and seal release records
-
-- Write and seal release records: changes release and changes seal
-- Refuse a tar archive's escaping link from its listing, before extracting
-
 ## Older releases
 
+- 0.21.0 (2026-12-06): Write and seal release records
 - 0.20.1 (2026-12-06): Lock store entries by key
 - 0.20.0 (2026-12-06): Publish source tags from a session
 - 0.19.0 (2026-12-05): Pass test runs of trees with no test code
