@@ -1,0 +1,160 @@
+// The playwright run library: the browser builds Playwright publishes,
+// as tools of the store, for a repository whose tests drive a browser
+// engine its own pinned Chrome for Testing cannot stand in for. What it
+// declares is named playwright.NAME.
+//
+// WebKit is the engine of every browser on an iPhone, so a layout that
+// is verified in Chromium alone can fail there unseen. The store keeps
+// Playwright's own WebKit build, the MiniBrowser it drives, with the
+// system libraries that build loads and a Linux host need not have:
+//
+//   action scenarios kind=test tool=node.pnpm {
+//       needs-tool playwright.webkit
+//       env PLAYWRIGHT_WEBKIT "{tool.webkit}"
+//       …
+//   }
+//
+// and the test launches it by that path (`webkit.launch({
+// executablePath })` in playwright-core). The build is named by
+// Playwright's revision, not a WebKit version: revision 2359 is the one
+// playwright-core 1.63 expects (WebKit 26.6), built for Ubuntu 24.04.
+profile playwright layer=ecosystem {
+    tool webkit {
+        about """
+            Playwright's WebKit (MiniBrowser), at the build revision the repository pins
+            """
+        default-version "2359"
+        // No host provider: a WebKit on PATH is not Playwright's build.
+        // The recipe is written for revision 2359 on Linux x64 alone: the
+        // build is Ubuntu 24.04's, and the libraries it loads are that
+        // release's packages, read out of their .deb files into the
+        // build's own library directory, which its launcher puts first.
+        provide recipe when="version = 2359 and os linux and arch x64" {
+            size "260MB"
+            fetch "https://cdn.playwright.dev/dbazure/download/playwright/builds/webkit/{version}/webkit-ubuntu-24.04.zip" {
+                sha256 linux-x64="8c129d989a1c48d826ca11b45acbba919039de811623dc3819ccbd95b69eeb62"
+            }
+            unpack unzip
+            fetch "https://archive.ubuntu.com/ubuntu/pool/universe/liba/libavif/libavif16_1.0.4-1ubuntu3_amd64.deb" {
+                sha256 linux-x64="b295a9954a4b756af05ff381d9808f3c0c582a111b7e4c7678cfe13de9ae8818"
+            }
+            unpack deb as="minibrowser-wpe/sys/lib" strip-prefix="usr/lib/x86_64-linux-gnu"
+            fetch "https://archive.ubuntu.com/ubuntu/pool/main/libd/libdrm/libdrm-amdgpu1_2.4.120-2build1_amd64.deb" {
+                sha256 linux-x64="e149d4daea33f58853b8013fd6c24888429ce7716a4b26d1a1f45181b5a4e73e"
+            }
+            unpack deb as="minibrowser-wpe/sys/lib" strip-prefix="usr/lib/x86_64-linux-gnu"
+            fetch "https://archive.ubuntu.com/ubuntu/pool/main/libd/libdrm/libdrm-intel1_2.4.120-2build1_amd64.deb" {
+                sha256 linux-x64="1c1602c1ec6ad15be14a34cbc684ebfc57d85549e5a61bdbb0bf3621ef9d5a03"
+            }
+            unpack deb as="minibrowser-wpe/sys/lib" strip-prefix="usr/lib/x86_64-linux-gnu"
+            fetch "https://archive.ubuntu.com/ubuntu/pool/main/libd/libdrm/libdrm-nouveau2_2.4.120-2build1_amd64.deb" {
+                sha256 linux-x64="c8d711d5f9314070e1900529803c297b2e6f0a981444db19c8b3f16466bef479"
+            }
+            unpack deb as="minibrowser-wpe/sys/lib" strip-prefix="usr/lib/x86_64-linux-gnu"
+            fetch "https://archive.ubuntu.com/ubuntu/pool/main/libd/libdrm/libdrm-radeon1_2.4.120-2build1_amd64.deb" {
+                sha256 linux-x64="cde385fc3132227a1c082b286aa16e4cb60283f761b3c32b41dd1231156af8a1"
+            }
+            unpack deb as="minibrowser-wpe/sys/lib" strip-prefix="usr/lib/x86_64-linux-gnu"
+            fetch "https://archive.ubuntu.com/ubuntu/pool/main/m/mesa/libegl-mesa0_24.0.5-1ubuntu1_amd64.deb" {
+                sha256 linux-x64="9861744c850c60973d68d221f0b75196211852965947be6c18aca3cea015dad1"
+            }
+            unpack deb as="minibrowser-wpe/sys/lib" strip-prefix="usr/lib/x86_64-linux-gnu"
+            fetch "https://archive.ubuntu.com/ubuntu/pool/main/libg/libglvnd/libegl1_1.7.0-1build1_amd64.deb" {
+                sha256 linux-x64="e549f7776216f7bd3b1c216729fb40a97a562e2eb7c563cde632b4931f9a4e57"
+            }
+            unpack deb as="minibrowser-wpe/sys/lib" strip-prefix="usr/lib/x86_64-linux-gnu"
+            fetch "https://archive.ubuntu.com/ubuntu/pool/main/e/enchant-2/libenchant-2-2_2.3.3-2build2_amd64.deb" {
+                sha256 linux-x64="4faecb5cee57ff00649b3ea4d83c072d9da2670797b7d2854708ff60cef17426"
+            }
+            unpack deb as="minibrowser-wpe/sys/lib" strip-prefix="usr/lib/x86_64-linux-gnu"
+            fetch "https://archive.ubuntu.com/ubuntu/pool/main/libe/libevdev/libevdev2_1.13.1+dfsg-1build1_amd64.deb" {
+                sha256 linux-x64="a14b1ea7b3220a063458590734920879cec8431b4fc5160eb0f044dfb8d76515"
+            }
+            unpack deb as="minibrowser-wpe/sys/lib" strip-prefix="usr/lib/x86_64-linux-gnu"
+            fetch "https://archive.ubuntu.com/ubuntu/pool/main/libe/libevent/libevent-2.1-7t64_2.1.12-stable-9ubuntu2_amd64.deb" {
+                sha256 linux-x64="f95eddfc9e9028567a21b8162a1cb8aae96b2fb168f149c0a5b01d72bfd42471"
+            }
+            unpack deb as="minibrowser-wpe/sys/lib" strip-prefix="usr/lib/x86_64-linux-gnu"
+            fetch "https://archive.ubuntu.com/ubuntu/pool/universe/libg/libgav1/libgav1-1_0.18.0-1build3_amd64.deb" {
+                sha256 linux-x64="428f353f449e6b15cdcf5823215416e36adcfba75fe9f0fedc1cd132d68e6b3f"
+            }
+            unpack deb as="minibrowser-wpe/sys/lib" strip-prefix="usr/lib/x86_64-linux-gnu"
+            fetch "https://archive.ubuntu.com/ubuntu/pool/main/m/mesa/libgbm1_24.0.5-1ubuntu1_amd64.deb" {
+                sha256 linux-x64="bffad21d2383429d6dbec8395ba8d8476a0ed69e7e0b1c3ef2f27da99211b200"
+            }
+            unpack deb as="minibrowser-wpe/sys/lib" strip-prefix="usr/lib/x86_64-linux-gnu"
+            fetch "https://archive.ubuntu.com/ubuntu/pool/main/m/mesa/libgl1-mesa-dri_24.0.5-1ubuntu1_amd64.deb" {
+                sha256 linux-x64="ef36857e071ed629a6b4e08b902fd63504d5e2dbd42287f614bebf43fe391d05"
+            }
+            unpack deb as="minibrowser-wpe/sys/lib" strip-prefix="usr/lib/x86_64-linux-gnu"
+            fetch "https://archive.ubuntu.com/ubuntu/pool/main/m/mesa/libglapi-mesa_24.0.5-1ubuntu1_amd64.deb" {
+                sha256 linux-x64="28191867c3a68d59aca31755789328d28960223127b05db6a46b7e8f5646a495"
+            }
+            unpack deb as="minibrowser-wpe/sys/lib" strip-prefix="usr/lib/x86_64-linux-gnu"
+            fetch "https://archive.ubuntu.com/ubuntu/pool/main/libg/libglvnd/libgles2_1.7.0-1build1_amd64.deb" {
+                sha256 linux-x64="9dec2d79a2eebb80522f7cce77995f7a8ded22f0e3916f13353d066c62f97fac"
+            }
+            unpack deb as="minibrowser-wpe/sys/lib" strip-prefix="usr/lib/x86_64-linux-gnu"
+            fetch "https://archive.ubuntu.com/ubuntu/pool/main/g/gssdp/libgssdp-1.6-0_1.6.3-1build3_amd64.deb" {
+                sha256 linux-x64="49aa7c3eb2e75f55da069f5f18d3babc0376e4bf8f3bcbbf22a76d60d9f40f9e"
+            }
+            unpack deb as="minibrowser-wpe/sys/lib" strip-prefix="usr/lib/x86_64-linux-gnu"
+            fetch "https://archive.ubuntu.com/ubuntu/pool/main/g/gst-plugins-base1.0/libgstreamer-gl1.0-0_1.24.2-1_amd64.deb" {
+                sha256 linux-x64="f63c53c578aff2504da2c81a430047215ed8e73e3a2ca812b1fe84ec48b6b9ff"
+            }
+            unpack deb as="minibrowser-wpe/sys/lib" strip-prefix="usr/lib/x86_64-linux-gnu"
+            fetch "https://archive.ubuntu.com/ubuntu/pool/universe/g/gst-plugins-bad1.0/libgstreamer-plugins-bad1.0-0_1.24.2-1ubuntu4_amd64.deb" {
+                sha256 linux-x64="6e8da41c0cbb2070f3477cf02360c2ce2eb55e825ba09e12b4270b3254e04f45"
+            }
+            unpack deb as="minibrowser-wpe/sys/lib" strip-prefix="usr/lib/x86_64-linux-gnu"
+            fetch "https://archive.ubuntu.com/ubuntu/pool/main/libg/libgudev/libgudev-1.0-0_238-5ubuntu1_amd64.deb" {
+                sha256 linux-x64="8bdd42c584a8d18759df2311b126dc679d438e9780038743b792cf5315f248dc"
+            }
+            unpack deb as="minibrowser-wpe/sys/lib" strip-prefix="usr/lib/x86_64-linux-gnu"
+            fetch "https://archive.ubuntu.com/ubuntu/pool/main/g/gupnp/libgupnp-1.6-0_1.6.6-1build3_amd64.deb" {
+                sha256 linux-x64="491670df1732d15ced827446e26bcea76326d3c9cfc4856b5806e9911dc4264f"
+            }
+            unpack deb as="minibrowser-wpe/sys/lib" strip-prefix="usr/lib/x86_64-linux-gnu"
+            fetch "https://archive.ubuntu.com/ubuntu/pool/universe/g/gupnp-igd/libgupnp-igd-1.6-0_1.6.0-3build3_amd64.deb" {
+                sha256 linux-x64="e71897a39779ffc327b704ca7baef4fe079cfc6a5e1bd56819ac2ad05f8f9b86"
+            }
+            unpack deb as="minibrowser-wpe/sys/lib" strip-prefix="usr/lib/x86_64-linux-gnu"
+            fetch "https://archive.ubuntu.com/ubuntu/pool/main/libm/libmanette/libmanette-0.2-0_0.2.7-1build2_amd64.deb" {
+                sha256 linux-x64="8fbb67e94abf563c01398ad7458df1a6824f19a0b4337f67d61c0889771805db"
+            }
+            unpack deb as="minibrowser-wpe/sys/lib" strip-prefix="usr/lib/x86_64-linux-gnu"
+            fetch "https://archive.ubuntu.com/ubuntu/pool/universe/libn/libnice/libnice10_0.1.21-2build3_amd64.deb" {
+                sha256 linux-x64="fd24e18e0d9d9ead31e192d46df04473fab2d51390ccb2a4a62cf3b90bf6f311"
+            }
+            unpack deb as="minibrowser-wpe/sys/lib" strip-prefix="usr/lib/x86_64-linux-gnu"
+            fetch "https://archive.ubuntu.com/ubuntu/pool/main/w/wayland/libwayland-server0_1.22.0-2.1build1_amd64.deb" {
+                sha256 linux-x64="edbfa4b6857691ae922cc768a753fab230eee9e956aa2ce4f2eaa8d9ad777dca"
+            }
+            unpack deb as="minibrowser-wpe/sys/lib" strip-prefix="usr/lib/x86_64-linux-gnu"
+            fetch "https://archive.ubuntu.com/ubuntu/pool/main/libx/libxcb/libxcb-dri2-0_1.15-1ubuntu2_amd64.deb" {
+                sha256 linux-x64="21543459d0beede87ca815458bcfa717b85cf4d7b2939b3bb2fc0ffc321121ac"
+            }
+            unpack deb as="minibrowser-wpe/sys/lib" strip-prefix="usr/lib/x86_64-linux-gnu"
+            fetch "https://archive.ubuntu.com/ubuntu/pool/main/libx/libxcb/libxcb-xkb1_1.15-1ubuntu2_amd64.deb" {
+                sha256 linux-x64="53bc0a58834c981fa8ce5c3ab6195387e5c8a417039d82cc7a8b49724fa53228"
+            }
+            unpack deb as="minibrowser-wpe/sys/lib" strip-prefix="usr/lib/x86_64-linux-gnu"
+            fetch "https://archive.ubuntu.com/ubuntu/pool/main/libx/libxkbcommon/libxkbcommon-x11-0_1.6.0-1build1_amd64.deb" {
+                sha256 linux-x64="3befe840ce612ddfc0998d8610c6eed295726722a78e75cd08520bbd75065a23"
+            }
+            unpack deb as="minibrowser-wpe/sys/lib" strip-prefix="usr/lib/x86_64-linux-gnu"
+            fetch "https://archive.ubuntu.com/ubuntu/pool/universe/liby/libyuv/libyuv0_0.0~git202401110.af6ac82-1_amd64.deb" {
+                sha256 linux-x64="88bd472e50a7e45469e31f8e0ba232b4d8ed30322f5badb285c58cc1ba0d2176"
+            }
+            unpack deb as="minibrowser-wpe/sys/lib" strip-prefix="usr/lib/x86_64-linux-gnu"
+            // Mesa's EGL is found through a vendor file and its drivers
+            // through LIBGL_DRIVERS_PATH: the launcher names both inside
+            // the entry, wherever the store keeps it, and runs
+            // Playwright's own launch script.
+            run "sh" "-c" \
+                    #"d=$1; mkdir -p "$d/egl_vendor.d" && printf '%s\n' '{{"file_format_version":"1.0.0","ICD":{{"library_path":"libEGL_mesa.so.0"}}}}' > "$d/egl_vendor.d/50_mesa.json" && printf '%s\n' '#!/bin/sh' 'd=$(dirname -- "$(readlink -f -- "$0")")' 'export __EGL_VENDOR_LIBRARY_DIRS="$d/egl_vendor.d" LIBGL_DRIVERS_PATH="$d/minibrowser-wpe/sys/lib/dri"' 'exec "$d/pw_run.sh" "$@"' > "$d/webkit" && chmod 755 "$d/webkit""# \
+                    "sh" "{prefix}"
+            bin webkit "webkit"
+        }
+    }
+}

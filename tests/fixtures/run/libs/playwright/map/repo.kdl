@@ -1,0 +1,16 @@
+// A repository whose browser tests take Playwright's WebKit from the
+// store, handed over by the path its tests launch it from.
+repo demo {
+    import "$relmap/profiles/core/profile.kdl"
+    import "$relmap/profiles/playwright/tools.kdl"
+
+    area "."
+
+    action webkit-ready kind=lint {
+        about "Runs nothing: names the store's WebKit by the path a test is handed"
+        on repo
+        needs-tool playwright.webkit
+        env PLAYWRIGHT_WEBKIT "{tool.webkit}"
+        check "sh" "-c" #"test -x "$PLAYWRIGHT_WEBKIT""#
+    }
+}

@@ -546,6 +546,7 @@ fn recipe(
                     read::UnpackFormat::Tar => UnpackKind::Tar,
                     read::UnpackFormat::Unzip => UnpackKind::Zip,
                     read::UnpackFormat::Pkg => UnpackKind::Pkg,
+                    read::UnpackFormat::Deb => UnpackKind::Deb,
                     read::UnpackFormat::Auto => UnpackKind::Auto,
                 },
                 name: unpack.r#as.as_ref().map(|name| fill(name)),

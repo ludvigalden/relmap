@@ -76,6 +76,10 @@ schema map version="0" {
             member tar description="A tar archive; tar tells its compression by its content"
             member unzip description="A zip archive"
             member pkg description="A macOS installer package, expanded by pkgutil"
+            member deb description="""
+                A Debian package: its files' tar archive, read out by dpkg-deb and unpacked as \
+                tar
+                """
             member auto description="Chosen by the fetched file's name"
         }
         // Where a tool's versions are listed.

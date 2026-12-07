@@ -408,6 +408,17 @@ case run-fetch-unpack-link-escape kind=relmap {
     stderr "the archive has a link that leads out of the entry"
 }
 
+// A Debian package is unpacked by its files: dpkg-deb reads them out
+// and one directory of them lands in the entry, the rest left behind.
+case run-fetch-unpack-deb kind=relmap {
+    layer "run/fetch-deb"
+    step "sh" "mkdeb.sh"
+    run "tools" "install" "demo.ft"
+    exit 0
+    errors
+    stdout "tool demo.ft ok version 2.0.0 provenance store:"
+}
+
 // Recipes. A step that fails installs nothing.
 case run-recipe-install-failed kind=relmap {
     layer "run/recipe-fails"

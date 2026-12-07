@@ -1,0 +1,36 @@
+defaults kind=relmap fixture="run/libs/playwright"
+
+// Playwright's WebKit is a tool of the store: the playwright library
+// declares it at Playwright's build revision, with the Ubuntu 24.04
+// libraries it loads read out of their packages, each with its digest
+// written. A repository that imports it vets clean.
+case env-playwright-webkit-vet {
+    run "vet" "map"
+    exit 0
+    errors
+}
+
+case env-playwright-webkit-listed {
+    run "list" "tools"
+    exit 0
+    stdout "tool playwright.webkit provide [recipe] prune [] configured [] hints 0"
+}
+
+// A WebKit on PATH is not Playwright's build: before an install it is
+// installable from the recipe alone.
+case env-playwright-webkit-doctor-installable {
+    run "tools" "doctor" "playwright.webkit"
+    exit 0
+    errors
+    stdout "tool playwright.webkit installable: recipe: not in the store"
+}
+
+// The build is fetched from Playwright's CDN by its revision, and its
+// launcher written by an installer step: offline, nothing is fetched.
+case env-playwright-webkit-offline {
+    run "tools" "install" "--offline" "playwright.webkit"
+    exit 3
+    errors "RELMAP-TOOL004"
+    stdout "tool playwright.webkit tool-offline-refused"
+    stderr "playwright.webkit: recipe: offline"
+}
