@@ -329,6 +329,15 @@ macOS what `sysctl` reports in `machdep.cpu.features`,
 lower case) and `file PATH`, each of which `not` negates:
 `when="arch x64 and not cpu avx2"`.
 
+`os macos` and `libc gnu` may compare the host's version: `os macos >=
+15` its macOS release (the `ProductVersion` of SystemVersion.plist),
+`libc gnu >= 2.39` its GNU C library (the `release version` its
+`libc.so.6` names). A recipe built against one release states that
+floor rather than a distribution, so it serves every system at or
+above it and refuses the others before it fetches anything:
+`when="os linux and arch x64 and libc gnu >= 2.39"`. Where the version
+cannot be read, a comparison does not hold.
+
 A `hint` is a command a person or a provisioner runs to make the host
 provide the tool: a system package for a tool only the machine can
 provide (`provide host` alone), or what makes a host toolchain

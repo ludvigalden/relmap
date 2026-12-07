@@ -712,11 +712,30 @@ impl Store {
                 .split_once(' ')
                 .ok_or_else(|| format!("`{condition}` is not a condition"))?;
             let value = value.trim();
+            // `os macos >= 15`, `libc gnu >= 2.39`: the name, and the
+            // host's version of it compared, where one is given.
+            let named = |name: &str, have: Option<&str>| -> Result<bool, String> {
+                let (written, bound) = match value.split_once(' ') {
+                    Some((written, bound)) => (written, Some(bound.trim())),
+                    None => (value, None),
+                };
+                if written != name {
+                    return Ok(false);
+                }
+                match (bound, have) {
+                    (None, _) => Ok(true),
+                    (Some(_), None) => Ok(false),
+                    (Some(bound), Some(have)) => compare(have, bound, condition),
+                }
+            };
             let held = match what {
                 "cpu" => self.cpu_features().contains(&value.to_ascii_lowercase()),
-                "os" => self.platform.os_name() == value,
+                "os" => named(self.platform.os_name(), self.macos_version())?,
                 "arch" => self.platform.arch_name() == value,
-                "libc" => self.platform.libc_name() == Some(value),
+                "libc" => match self.platform.libc_name() {
+                    Some(libc) => named(libc, self.libc_version())?,
+                    None => false,
+                },
                 "distro" => self
                     .distro
                     .as_ref()
@@ -726,18 +745,7 @@ impl Store {
                     let Some(version) = version else {
                         return Ok(false);
                     };
-                    let (op, bound) = [">=", "<=", ">", "<", "="]
-                        .iter()
-                        .find_map(|op| value.strip_prefix(op).map(|rest| (*op, rest)))
-                        .ok_or_else(|| format!("`{condition}` compares with nothing"))?;
-                    let order = versions::compare(version, bound.trim());
-                    match op {
-                        ">=" => order.is_ge(),
-                        "<=" => order.is_le(),
-                        ">" => order.is_gt(),
-                        "<" => order.is_lt(),
-                        _ => order.is_eq(),
-                    }
+                    compare(version, value, condition)?
                 }
                 other => return Err(format!("`{other}` is not a condition")),
             };
@@ -3505,4 +3513,21 @@ pub(crate) fn with_kept_lists<T>(f: impl FnOnce() -> T) -> T {
     let out = f();
     KEPT_LISTS_ONLY.with(|only| only.set(before));
     out
+}
+
+/// Whether `have` stands to `bound` as its operator says: `>=2.39`,
+/// `< 15`, `=26.6`.
+fn compare(have: &str, bound: &str, condition: &str) -> Result<bool, String> {
+    let (op, bound) = [">=", "<=", ">", "<", "="]
+        .iter()
+        .find_map(|op| bound.strip_prefix(op).map(|rest| (*op, rest)))
+        .ok_or_else(|| format!("`{condition}` compares with nothing"))?;
+    let order = versions::compare(have, bound.trim());
+    Ok(match op {
+        ">=" => order.is_ge(),
+        "<=" => order.is_le(),
+        ">" => order.is_gt(),
+        "<" => order.is_lt(),
+        _ => order.is_eq(),
+    })
 }

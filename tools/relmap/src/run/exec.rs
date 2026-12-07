@@ -323,7 +323,13 @@ const ANSWERS_SCHEMA: &str = "relmap-exec/3";
 
 /// The variables besides those a `provide env` names that decide what a
 /// tool resolves to.
-const RESOLUTION_VARIABLES: [&str; 3] = ["RELMAP_PLATFORM", "RELMAP_OS_RELEASE", "RELMAP_CPUINFO"];
+const RESOLUTION_VARIABLES: [&str; 5] = [
+    "RELMAP_PLATFORM",
+    "RELMAP_OS_RELEASE",
+    "RELMAP_CPUINFO",
+    "RELMAP_LIBC",
+    "RELMAP_SYSTEM_VERSION",
+];
 
 /// The size and modification time (nanoseconds since the epoch) of what
 /// is at `path`; `None` when nothing is.

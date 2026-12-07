@@ -308,6 +308,11 @@ pub struct Store {
     pub(crate) distro: Option<Distro>,
     /// The host CPU's feature flags, read once, when a condition asks.
     cpu: OnceLock<BTreeSet<String>>,
+    /// The version of the host's GNU C library, read once, when a
+    /// condition asks.
+    libc_version: OnceLock<Option<String>>,
+    /// The macOS release, read once, when a condition asks.
+    macos_version: OnceLock<Option<String>>,
     probes: Mutex<HashMap<String, Result<Facts, String>>>,
     pub(crate) lock: Mutex<LockState>,
     /// What the serve-time check of each served entry did, by key.
@@ -386,6 +391,8 @@ impl Store {
                     .map_or("/etc/os-release", String::as_str),
             )),
             cpu: OnceLock::new(),
+            libc_version: OnceLock::new(),
+            macos_version: OnceLock::new(),
             opts,
             memo: Mutex::new(HashMap::new()),
             listings: Mutex::new(HashMap::new()),
@@ -397,6 +404,54 @@ impl Store {
             verified: Mutex::new(HashMap::new()),
             slots: Mutex::new(BTreeMap::new()),
         })
+    }
+
+    /// The version of the host's GNU C library (`2.39`), from the
+    /// banner its `libc.so.6` carries (`release version 2.39.`), found
+    /// in the system's library directories; RELMAP_LIBC may name
+    /// another file that carries one. `None` on macOS, with musl, or
+    /// where no banner is found.
+    pub(crate) fn libc_version(&self) -> Option<&str> {
+        self.libc_version
+            .get_or_init(|| {
+                let named = self.opts.env.get("RELMAP_LIBC").map(PathBuf::from);
+                if named.is_none() && self.platform.libc_name() != Some("gnu") {
+                    return None;
+                }
+                let candidates = named.map_or_else(
+                    || {
+                        LIBC_DIRS
+                            .iter()
+                            .map(|dir| Path::new(dir).join("libc.so.6"))
+                            .collect::<Vec<_>>()
+                    },
+                    |path| vec![path],
+                );
+                candidates.iter().find_map(|path| {
+                    let bytes = std::fs::read(path).ok()?;
+                    glibc_banner(&bytes)
+                })
+            })
+            .as_deref()
+    }
+
+    /// The macOS release (`15.1`), the `ProductVersion` of the system's
+    /// SystemVersion.plist; RELMAP_SYSTEM_VERSION may name another file
+    /// of that form. `None` on Linux.
+    pub(crate) fn macos_version(&self) -> Option<&str> {
+        self.macos_version
+            .get_or_init(|| {
+                let named = self.opts.env.get("RELMAP_SYSTEM_VERSION");
+                if named.is_none() && self.platform.os_name() != "macos" {
+                    return None;
+                }
+                let path = named.map_or(
+                    "/System/Library/CoreServices/SystemVersion.plist",
+                    String::as_str,
+                );
+                product_version(&std::fs::read_to_string(path).ok()?)
+            })
+            .as_deref()
     }
 
     /// The host CPU's feature flags, lower case: the `flags` (x86) or
@@ -2455,4 +2510,42 @@ pub(crate) fn cache_lock_path(dir: &Path) -> PathBuf {
     let mut name = dir.file_name().unwrap_or_default().to_os_string();
     name.push(".lock");
     dir.with_file_name(name)
+}
+
+/// Where a GNU system keeps its `libc.so.6`: the multiarch directories
+/// of Debian and Ubuntu first, then those of Fedora, Arch and the rest.
+const LIBC_DIRS: [&str; 8] = [
+    "/lib/x86_64-linux-gnu",
+    "/usr/lib/x86_64-linux-gnu",
+    "/lib/aarch64-linux-gnu",
+    "/usr/lib/aarch64-linux-gnu",
+    "/usr/lib64",
+    "/lib64",
+    "/usr/lib",
+    "/lib",
+];
+
+/// The version in a GNU C library's banner, `… release version 2.39.`.
+fn glibc_banner(bytes: &[u8]) -> Option<String> {
+    const MARK: &[u8] = b"release version ";
+    let at = bytes
+        .windows(MARK.len())
+        .position(|window| window == MARK)?
+        + MARK.len();
+    let rest = bytes.get(at..)?;
+    let end = rest
+        .iter()
+        .position(|byte| !(byte.is_ascii_digit() || *byte == b'.'))
+        .unwrap_or(rest.len());
+    let version = std::str::from_utf8(&rest[..end])
+        .ok()?
+        .trim_end_matches('.');
+    (!version.is_empty()).then(|| version.to_owned())
+}
+
+/// The `ProductVersion` of a SystemVersion.plist, `15.1`.
+fn product_version(plist: &str) -> Option<String> {
+    let after = plist.split("<key>ProductVersion</key>").nth(1)?;
+    let value = after.split("<string>").nth(1)?.split("</string>").next()?;
+    Some(value.trim().to_owned()).filter(|value| !value.is_empty())
 }
