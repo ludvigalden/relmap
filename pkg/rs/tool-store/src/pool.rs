@@ -186,13 +186,41 @@ fn write_if_changed(path: &Path, text: &str) -> io::Result<()> {
     fs::rename(&temporary, path)
 }
 
+/// A cache's lock held shared while a task or a run uses the cache. The
+/// cache counts as used when the lock is taken and again when it is
+/// let go, so one a long build ended minutes ago is not taken for one
+/// idle since the build began.
+pub struct InUse(File);
+
+impl InUse {
+    /// Holds `lock`, and stamps the cache as used now.
+    pub(crate) fn new(lock: File) -> Self {
+        let _ = lock.set_modified(SystemTime::now());
+        Self(lock)
+    }
+}
+
+impl std::ops::Deref for InUse {
+    type Target = File;
+
+    fn deref(&self) -> &File {
+        &self.0
+    }
+}
+
+impl Drop for InUse {
+    fn drop(&mut self) {
+        let _ = self.0.set_modified(SystemTime::now());
+    }
+}
+
 /// A slot lent to a checkout: its directory, and the lock that keeps it
 /// that checkout's (and `store gc` off it) while held.
 pub struct Lent {
     /// The slot's directory.
     pub dir: PathBuf,
     /// Its lock, held shared.
-    pub lock: File,
+    pub lock: InUse,
     /// What lending it did: `None` when the checkout had it already,
     /// else a line for the log (taken over from another checkout, made,
     /// or made past the pool's size after waiting).
@@ -303,10 +331,9 @@ pub(crate) fn lend(request: &Request<'_>) -> io::Result<Lent> {
         {
             let lock = open_lock(&crate::store::cache_lock_path(&slot.dir))?;
             sys::lock_shared(&lock)?;
-            let _ = lock.set_modified(SystemTime::now());
             return Ok(Lent {
                 dir: slot.dir.clone(),
-                lock,
+                lock: InUse::new(lock),
                 note: None,
             });
         }
@@ -342,14 +369,13 @@ pub(crate) fn lend(request: &Request<'_>) -> io::Result<Lent> {
             };
             write_if_changed(&owner_path(&slot.dir), &owner_text)?;
             sys::lock_shared(&lock)?;
-            let _ = lock.set_modified(SystemTime::now());
             let from = slot
                 .borrower
                 .as_ref()
                 .map_or_else(|| "none".to_owned(), Borrower::shown);
             return Ok(Lent {
                 dir: slot.dir.clone(),
-                lock,
+                lock: InUse::new(lock),
                 note: Some(format!("taken-over from={from} reset={reset}")),
             });
         }
@@ -365,7 +391,6 @@ pub(crate) fn lend(request: &Request<'_>) -> io::Result<Lent> {
             sys::lock_exclusive(&lock, true)?;
             write_if_changed(&owner_path(&dir), &owner_text)?;
             sys::lock_shared(&lock)?;
-            let _ = lock.set_modified(SystemTime::now());
             let note = if room {
                 "made".to_owned()
             } else {
@@ -373,7 +398,7 @@ pub(crate) fn lend(request: &Request<'_>) -> io::Result<Lent> {
             };
             return Ok(Lent {
                 dir,
-                lock,
+                lock: InUse::new(lock),
                 note: Some(note),
             });
         }
