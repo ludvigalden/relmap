@@ -40,6 +40,12 @@ pub const NOT_SEALED: &str = "release is not sealed";
 /// not tagged and its record yanks: it is never published.
 pub const YANKED: &str = "release is yanked";
 
+/// The reason of a `none` decision on a sealed release the remote has
+/// not tagged whose release commit holds work its record does not
+/// include, when a later release of the line and channel can be
+/// published: the old release was superseded and is never published.
+pub const SUPERSEDED: &str = "never tagged, superseded by a later release";
+
 /// The reason of a `none` decision on a sealed release whose record no
 /// commit of the branch's first-parent history touched: there is no
 /// commit to build it at.
@@ -615,7 +621,7 @@ pub fn decide(
                 let waiting = versions
                     .iter()
                     .any(|version| matches!(version, Unpublished::Sealed(_)));
-                versions
+                let outcomes: Vec<Outcome> = versions
                     .into_iter()
                     .map(|version| match version {
                         // With a sealed release waiting, the open one
@@ -643,7 +649,8 @@ pub fn decide(
                             unpublished(*latest, &uncovered, history, pending)
                         }
                     })
-                    .collect()
+                    .collect();
+                supersede(outcomes, pending)
             }
         };
         decisions.extend(outcomes.into_iter().map(|outcome| Decision {
@@ -657,6 +664,32 @@ pub fn decide(
     let rank = |line: &str| order.iter().position(|named| named == line);
     decisions.sort_by_key(|decision| rank(&decision.line));
     decisions
+}
+
+/// A never-tagged release whose release commit holds work its record
+/// leaves out is `none`, not `error`, once a later release of the line
+/// and channel can be published. Without one it stays the error.
+fn supersede(outcomes: Vec<Outcome>, pending: usize) -> Vec<Outcome> {
+    let mut later = false;
+    let mut out: Vec<Outcome> = outcomes
+        .into_iter()
+        .rev()
+        .map(|outcome| match outcome {
+            Outcome::Release(_) => {
+                later = true;
+                outcome
+            }
+            Outcome::Unreleased { version, tag, .. } if later => Outcome::None {
+                version: Some(version),
+                tag: Some(tag),
+                reason: SUPERSEDED,
+                pending,
+            },
+            other => other,
+        })
+        .collect();
+    out.reverse();
+    out
 }
 
 /// A current release the remote has tagged: the tag must carry its

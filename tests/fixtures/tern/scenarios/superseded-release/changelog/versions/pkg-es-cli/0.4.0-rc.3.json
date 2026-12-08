@@ -1,0 +1,92 @@
+{
+  "artifacts": [
+    "cli-wrapper"
+  ],
+  "bump": "minor",
+  "changes": [
+    {
+      "commits": [
+        "c0ffee0000000000000000000000000000000019"
+      ],
+      "id": "cli-carriers",
+      "via": [
+        "pkg/es/cli"
+      ]
+    },
+    {
+      "commits": [
+        "c0ffee0000000000000000000000000000000018"
+      ],
+      "id": "ledger-internal-cache",
+      "via": [
+        "pkg/rs/ledger",
+        "build",
+        "tools/tern",
+        "build",
+        "pkg/es/carrier-darwin-arm64",
+        "build",
+        "pkg/es/cli"
+      ]
+    },
+    {
+      "commits": [
+        "c0ffee0000000000000000000000000000000016"
+      ],
+      "id": "ledger-rounding",
+      "via": [
+        "pkg/rs/ledger",
+        "build",
+        "tools/tern",
+        "build",
+        "pkg/es/carrier-darwin-arm64",
+        "build",
+        "pkg/es/cli"
+      ]
+    },
+    {
+      "commits": [
+        "c0ffee0000000000000000000000000000000021"
+      ],
+      "id": "report-csv-escape",
+      "via": [
+        "pkg/rs/report",
+        "build",
+        "tools/tern",
+        "build",
+        "pkg/es/carrier-darwin-arm64",
+        "build",
+        "pkg/es/cli"
+      ]
+    },
+    {
+      "commits": [
+        "c0ffee0000000000000000000000000000000032"
+      ],
+      "id": "report-csv-tabs",
+      "via": [
+        "pkg/rs/report",
+        "build",
+        "tools/tern",
+        "build",
+        "pkg/es/carrier-darwin-arm64",
+        "build",
+        "pkg/es/cli"
+      ]
+    }
+  ],
+  "channel": "rc",
+  "component": "pkg-es-cli",
+  "heads": [
+    "c0ffee0000000000000000000000000000000032"
+  ],
+  "id": "@tern/cli",
+  "identity": "blake3:d29a37f84e08d8765274a1e85c34761f30f4cebd8f46964335227acccd8ff50e",
+  "line": "tern",
+  "path": "pkg/es/cli",
+  "promotes": null,
+  "reason": "affected",
+  "rebuilt_at": "c0ffee0000000000000000000000000000000032",
+  "release": "changelog/releases/2026/10/23/tern-0.4.0-rc.3.kdl",
+  "schema": 1,
+  "version": "0.4.0-rc.3"
+}

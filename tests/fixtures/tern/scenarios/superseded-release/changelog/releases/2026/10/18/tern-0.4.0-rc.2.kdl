@@ -1,0 +1,19 @@
+// The second 0.4.0 candidate, sealed in 0031: ready to publish, and
+// built at that commit, its release commit.
+release tern version="0.4.0-rc.2" channel=rc {
+    summary "CSV escaping fix on top of rc.1"
+    paragraph """
+        Second release candidate for 0.4.0. It carries everything in rc.1 and fixes \
+        quoting of commas and newlines in CSV report output.
+        """
+    base "0.4.0-rc.1"
+    includes report-csv-escape
+    // A deferral is not content. Adding it (in 0025) leaves rc.2's
+    // identity unchanged, so the edit regenerates no version file.
+    defer ledger-v2-schema ledger-v2-migrate-command \
+            reason="lands in 0.5.0 behind the ledger-v2 flag"
+    section fixed {
+        item "CSV reports quote commas and newlines" covers=report-csv-escape
+    }
+    sealed at="c0ffee0000000000000000000000000000000030"
+}

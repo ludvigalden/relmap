@@ -1,0 +1,9 @@
+// CSV output did not quote fields holding tabs. It lands after rc.2's
+// release commit, so it never blocks rc.2.
+change report-csv-tabs {
+    summary "Quote tabs in CSV reports"
+    category fixed
+    impact public
+    touches "pkg/rs/report/src/csv.rs"
+    commit "c0ffee0000000000000000000000000000000032"
+}

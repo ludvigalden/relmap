@@ -592,6 +592,9 @@ that reach the line (`uncovered-commits`, with `version`, `tag` and
 that neither this release nor one of the line's releases of lower
 precedence, on any channel, carries, and that this one does not defer
 (`unreleased-code`, with `build_commit` and each change's `commits`).
+A never-tagged sealed release that would be that error is `none` with the
+reason `never tagged, superseded by a later release` instead, once a
+later release of its line and channel is `release`: it is never published.
 Uncovered commits that reach a line make every decision of it but a
 pending release `error` (`uncovered-commits`), as before.
 

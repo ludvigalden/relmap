@@ -1,0 +1,16 @@
+change superseded-release-is-none {
+    summary """
+        A never-tagged release a later one supersedes is decided none, not error
+        """
+    category fixed
+    impact public
+    touches "@repo" "context" "pkg/rs/release-model"
+    commit "e80dd8abff39dbb42cb3071678b9e5a702ebea79"
+    detail """
+        A sealed release the remote never tagged, whose release commit holds work its \
+        record leaves out, was an unreleased-code error even after a later release of \
+        the same line and channel was publishable, so one stale record failed every \
+        run. It is now none with the reason "never tagged, superseded by a later \
+        release"; without a later release it stays the error.
+        """
+}
