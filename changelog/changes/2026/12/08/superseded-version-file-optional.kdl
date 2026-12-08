@@ -1,0 +1,14 @@
+change superseded-version-file-optional {
+    summary "Derive a superseded version's file on demand, not require it"
+    category changed
+    impact public
+    touches "@repo" "context" "pkg/rs/release-model" "tools/relmap"
+    commit "9bdab6f96e80ec549526300993e14253e200c770"
+    detail """
+        A version file of a version that a later one of the same component and channel \
+        supersedes is no longer required: map --check, the delivery export and explain \
+        derive it in memory when it is not written, and relmap map does not write it. \
+        Adding a delivery target to a repository with releases no longer fails with \
+        RELMAP-GEN002 for each old version.
+        """
+}
