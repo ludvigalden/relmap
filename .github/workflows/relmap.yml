@@ -60,6 +60,15 @@ on:
           fails instead of skipping; `false` never plans.
         type: string
         default: auto
+      release:
+        description: >-
+          On a run started by hand on the default branch: plan and
+          publish what decide plans at this commit, which the run
+          vouches for. Without it a run by hand only checks its branch.
+          The caller passes `inputs.release == true` from its own
+          `workflow_dispatch` input; a push plans without it.
+        type: boolean
+        default: false
       version:
         description: A relmap release to install, X.Y.Z, instead of the relmap of the commit named in `uses:`.
         type: string
@@ -420,7 +429,8 @@ jobs:
   plan:
     needs: [check, macos]
     if: >-
-      !cancelled() && inputs.releases != 'false' && github.event_name == 'push'
+      !cancelled() && inputs.releases != 'false'
+      && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.release))
       && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
       && (needs.check.result == 'success' || needs.check.result == 'skipped')
       && (needs.macos.result == 'success' || needs.macos.result == 'skipped')
