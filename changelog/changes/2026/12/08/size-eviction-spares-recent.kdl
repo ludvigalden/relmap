@@ -1,0 +1,15 @@
+change size-eviction-spares-recent {
+    summary "Evict by size what has been idle first, a cache used minutes ago last"
+    category fixed
+    impact public
+    touches "@repo" "context" "pkg/rs/tool-store"
+    commit "ea90a855ff0b467d990ae24524a287ba455baa2f"
+    detail """
+        Upkeep's size eviction took the least recently used cache first, so the slot \
+        of a checkout used minutes earlier could go between two relmap runs of one \
+        gate while an idler cache stayed. A cache used within the last 15 minutes (the \
+        grace the pool uses before lending a slot to another checkout) is now taken \
+        only when nothing idle is left, and its gc-cache line then ends with \
+        used-ago=Ns.
+        """
+}
