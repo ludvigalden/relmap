@@ -18,7 +18,9 @@ mod write;
 
 pub use ancestry::{Ancestry, AncestryError, read_ancestry};
 pub use basis::{Basis, bump_basis};
-pub use derive::{ChangeEntry, Derived, Inputs, Problem, ProblemKind, Reason, Record, derive};
+pub use derive::{
+    ChangeEntry, Derived, Inputs, Problem, ProblemKind, Reason, Record, derive, superseded,
+};
 pub use desired::{Delivery, Desired, DesiredInputs, artifact_build, desired, desired_with_yanked};
 pub use pin::{
     Evidence, LEGACY_PINS_DIR, PINS_DIR, Pin, Pins, Stamp, VersionFile, file_of,

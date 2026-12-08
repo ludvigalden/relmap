@@ -93,6 +93,7 @@ pub(crate) fn records(
         return None;
     }
     let mut records = derived.records;
+    let optional = release_model::superseded(&records);
     let mut current = true;
     for record in &mut records {
         let file = record.file();
@@ -103,6 +104,9 @@ pub(crate) fn records(
             .ok()
             .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok());
         let Some(written) = written else {
+            if optional.contains(&file) {
+                continue;
+            }
             report(
                 &diagnostics::MISSING_RELEASE_FILE,
                 &format!("version file {file} is derived but not written; run relmap map"),

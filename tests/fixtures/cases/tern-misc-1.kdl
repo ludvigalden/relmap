@@ -232,6 +232,16 @@ case map-check-missing-file kind=relmap {
     stdout "failed: map --check records=19 differ=1"
 }
 
+// A version file of a superseded version is derived on demand: its
+// absence is no finding, though rc.2's alone still is.
+case map-check-superseded-file-absent kind=relmap {
+    remove "changelog/versions/pkg-es-cli/0.4.0-rc.1.json"
+    in-history
+    run "map" "--check"
+    exit 0
+    errors
+}
+
 // The hook scripts are printed and nothing is written; each script
 // only hands over to relmap hook run.
 case hook-install-print kind=relmap {
