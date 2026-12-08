@@ -20,6 +20,7 @@ mod coverage;
 mod decide;
 mod deploy;
 mod discovery;
+mod doctor;
 mod explain;
 mod export;
 mod files;
@@ -239,6 +240,11 @@ enum Command {
     /// blocked; reads git and the remote's tags, and never fetches,
     /// tags, builds or publishes
     Decide(DecideArgs),
+    /// Report the traps of the release pipeline in this repository,
+    /// each with its fix: a trigger that starts no release, .github/
+    /// untracked, stale derived files, tags not fetched, a private
+    /// reusable workflow called from a public repository
+    Doctor(DoctorArgs),
     /// Publish source-tag releases as the release workflow does: gate
     /// HEAD with install, check and test, ask decide, then mint and
     /// push each release's annotated tag
@@ -674,6 +680,14 @@ struct DecideArgs {
     /// Write one JSON document instead of one line per decision
     #[arg(long)]
     json: bool,
+}
+
+#[derive(Debug, clap::Args)]
+struct DoctorArgs {
+    /// The repository root holding map/ and changelog/ (default: the
+    /// current directory)
+    #[arg(long, value_name = "DIR")]
+    root: Option<PathBuf>,
 }
 
 #[derive(Debug, clap::Args)]
@@ -1439,6 +1453,7 @@ pub fn run(cli: Cli) -> Exit {
             force: args.force,
             prune: args.prune,
         }),
+        Command::Doctor(args) => doctor::run(doctor::Args { root: args.root }),
         Command::Hook(HookCommand::Run(args)) => {
             hook::run(args.hook, args.root, args.args, !args.no_checks, &indexing)
         }
