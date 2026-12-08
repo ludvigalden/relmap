@@ -370,6 +370,14 @@ fn launch(
     for (name, value) in &task.env {
         declared.push((name.clone(), value.resolve(&fill).map_err(missing)?));
     }
+    let mut joined = Vec::with_capacity(task.env_join.len());
+    for (name, value, join) in &task.env_join {
+        joined.push((
+            name.clone(),
+            value.resolve(&fill).map_err(missing)?,
+            join.clone(),
+        ));
+    }
     let Some(program) = resolved.first().cloned() else {
         return Err(Box::new(TaskResult::spawn_failed(
             "the form names no program",
@@ -436,6 +444,10 @@ fn launch(
         },
     );
     cx.vault.withheld(withheld);
+    for (name, value, join) in &joined {
+        let held = join.apply(env.get(name).map(String::as_str), value);
+        env.insert(name.clone(), held);
+    }
     // A task handed relmap's executable (`{relmap}`) asks it with the
     // run's store, so what it is served is what the run sees, unless the
     // action or the map sets the store itself.

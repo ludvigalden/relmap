@@ -1664,12 +1664,21 @@ impl Vet<'_> {
             }
         }
         for (key, value) in &action.env {
-            self.placeholders(
-                &value.value,
-                &format!("env {key} of {name}"),
-                &value_names,
-                site,
-            );
+            for text in [&value.value, &value.append, &value.prepend]
+                .into_iter()
+                .flatten()
+            {
+                self.placeholders(text, &format!("env {key} of {name}"), &value_names, site);
+            }
+            if value.sep.is_some() && value.append.is_none() && value.prepend.is_none() {
+                self.report(
+                    &diagnostics::CONFIGURE_FIELD,
+                    format!(
+                        "env {key} of {name} writes sep without append or prepend, which are what it separates"
+                    ),
+                    site,
+                );
+            }
         }
         for key in &action.exclusive {
             self.placeholders(
@@ -2899,6 +2908,15 @@ impl Vet<'_> {
             // only an action's sets a variable on a condition.
             if kind == "tool" {
                 for (key, env) in value.env.iter().flatten() {
+                    if env.value.is_none() || env.sep.is_some() {
+                        self.report(
+                            &diagnostics::CONFIGURE_FIELD,
+                            format!(
+                                "configure {target} writes env {key} with append, prepend or sep, which a tool's environment does not take: an action's env does"
+                            ),
+                            site,
+                        );
+                    }
                     if env.when.is_some() || env.unless.is_some() {
                         self.report(
                             &diagnostics::CONFIGURE_FIELD,

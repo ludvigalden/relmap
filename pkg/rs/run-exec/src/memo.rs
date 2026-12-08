@@ -104,6 +104,10 @@ pub(crate) fn key(cx: &Cx<'_>, task: &Task) -> Option<String> {
     for (name, value) in &task.env {
         put("env", &format!("{name}={value}"));
     }
+    for (name, value, join) in &task.env_join {
+        let how = if join.prepend { "prepend" } else { "append" };
+        put("env", &format!("{name} {how} {:?}={value}", join.sep));
+    }
     for (name, value) in &task.vars {
         put("var", &format!("{name}={value}"));
     }

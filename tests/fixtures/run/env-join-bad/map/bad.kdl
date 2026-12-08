@@ -1,0 +1,7 @@
+repo demo {
+    action bad-sep kind=lint tool=demo.stub {
+        on repo
+        env WS_DIRS "x" sep=";"
+        check "sh" "-c" "true"
+    }
+}

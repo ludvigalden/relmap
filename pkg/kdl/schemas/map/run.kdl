@@ -639,7 +639,7 @@ schema map version="0" {
             // its concerns for.
             field covers "list<ClassRef>"
             field vars "map<Name, Var>"
-            field env "map<EnvName, EnvValue>"
+            field env "map<EnvName, ActionEnv>"
             field timeout "optional<Duration>"
             // How long a task's processes get between the request to
             // end and the kill; absent, the run's own grace.
@@ -733,6 +733,24 @@ schema map version="0" {
             field when "optional<Condition>"
             field unless "optional<Condition>"
             constraints {
+                at-most-one when unless
+            }
+        }
+        // `env NAME "VALUE"` on an action sets the variable;
+        // `env NAME append="VALUE" [sep=":"]` or `prepend="VALUE"`
+        // extends the value the task would otherwise have (the
+        // caller's, or one set earlier) with VALUE and `sep` (":" when
+        // not written) between them, and is just VALUE where there is
+        // none.
+        object ActionEnv {
+            field value "optional<String>"
+            field append "optional<String>"
+            field prepend "optional<String>"
+            field sep "optional<String>"
+            field when "optional<Condition>"
+            field unless "optional<Condition>"
+            constraints {
+                exactly-one-field value append prepend
                 at-most-one when unless
             }
         }
@@ -887,7 +905,7 @@ schema map version="0" {
             field config "optional<ConfigFiles>"
             field config-keys "optional<list<ConfigKey>>"
             field vars "optional<map<Name, Var>>"
-            field env "optional<map<EnvName, EnvValue>>"
+            field env "optional<map<EnvName, ActionEnv>>"
             field timeout "optional<Duration>"
             field exclusive "optional<list<Arg>>"
             field needs "optional<list<QualifiedSpelling>>"
@@ -1587,7 +1605,7 @@ schema map version="0" {
         }
         field env {
             from {
-                entries env key="arg(0)" value=EnvValue
+                entries env key="arg(0)" value=ActionEnv
             }
             duplicate-keys reject
         }
@@ -1904,9 +1922,12 @@ schema map version="0" {
         parents tool run provide
         field value arg=1
     }
-    node env type=EnvValue {
+    node env type=ActionEnv {
         parents action configure
         field value arg=1
+        field append property=append
+        field prepend property=prepend
+        field sep property=sep
         field when property=when
         field unless property=unless
     }
@@ -2174,7 +2195,7 @@ schema map version="0" {
         }
         field env {
             from {
-                entries env key="arg(0)" value=EnvValue
+                entries env key="arg(0)" value=ActionEnv
             }
             duplicate-keys reject
         }

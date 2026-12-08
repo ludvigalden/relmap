@@ -1,0 +1,63 @@
+defaults fixture="run/base" {
+    layer "run/env-join"
+}
+
+// ==== action env: extending a variable the caller sets ====
+
+// `env NAME append="…"` and `prepend="…"` extend what the task has of
+// the variable, the caller's included, with `sep` (`:` unless written)
+// between; where the variable is unset, or empty, it is the value alone.
+// A plain `env` still replaces.
+case env-join-caller kind=relmap {
+    env "WS_DIRS" "/caller/a:/caller/b"
+    env "WS_FIRST" "/caller"
+    env "WS_SEMI" "a"
+    env "WS_PLAIN" "caller"
+    env "WS_UNSET" ""
+    run "check" "--only" "demo.join-lists"
+    exit 0
+    file-holds "join.log" "WS_DIRS=/caller/a:/caller/b:/one:/two\n"
+    file-holds "join.log" "WS_FIRST=/first:/caller\n"
+    file-holds "join.log" "WS_SEMI=a;b\n"
+    file-holds "join.log" "WS_PLAIN=set\n"
+    file-holds "join.log" "WS_UNSET=/only\n"
+    file-holds "join.log" "WS_OPTED=\n"
+}
+
+case env-join-unset kind=relmap {
+    run "check" "--only" "demo.join-lists"
+    exit 0
+    file-holds "join.log" "WS_DIRS=/one:/two\n"
+    file-holds "join.log" "WS_FIRST=/first\n"
+    file-holds "join.log" "WS_SEMI=b\n"
+    file-holds "join.log" "WS_PLAIN=set\n"
+    file-holds "join.log" "WS_UNSET=/only\n"
+    file-holds "join.log" "WS_OPTED=\n"
+}
+
+// An extension holds only where its condition does.
+case env-join-option kind=relmap {
+    env "WS_OPTED" "/caller"
+    run "check" "--only" "demo.join-lists" "--option" "extra"
+    exit 0
+    file-holds "join.log" "WS_OPTED=/caller:/opt\n"
+}
+
+// A separator belongs to an extension.
+case env-join-sep-alone kind=relmap {
+    layer "run/env-join-bad"
+    remove "map/join.kdl"
+    run "vet" "map"
+    exit 1
+    stderr "writes sep without append or prepend"
+}
+
+// A value and an extension of one variable are two meanings of one line.
+case env-join-both kind=relmap {
+    layer "run/env-join-bad"
+    remove "map/join.kdl" "map/bad.kdl"
+    step "stub" "cp" "both.kdl" "map/both.kdl"
+    run "vet" "map"
+    exit 1
+    stderr "exactly-one-field value append prepend"
+}

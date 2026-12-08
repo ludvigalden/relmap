@@ -503,8 +503,35 @@ pub struct ArgsGroup {
 pub struct EnvSet {
     pub name: String,
     pub value: String,
+    /// `append=` or `prepend=`: `value` extends what the task has of
+    /// the variable instead of replacing it.
+    pub join: Option<EnvJoin>,
     pub when: Option<Cond>,
     pub unless: Option<Cond>,
+}
+
+/// How an `env NAME append="…"` or `prepend="…"` joins what the task
+/// has of the variable (the caller's, or one an earlier layer set) and
+/// the value written: the two with `sep` between them, or the value
+/// alone where the variable has none (or an empty one).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct EnvJoin {
+    pub prepend: bool,
+    pub sep: String,
+}
+
+impl EnvJoin {
+    /// The separator of a list variable that names none.
+    pub const DEFAULT_SEP: &'static str = ":";
+
+    /// The variable's value after the join.
+    pub fn apply(&self, held: Option<&str>, value: &str) -> String {
+        match held.filter(|held| !held.is_empty()) {
+            None => value.to_owned(),
+            Some(held) if self.prepend => format!("{value}{}{held}", self.sep),
+            Some(held) => format!("{held}{}{value}", self.sep),
+        }
+    }
 }
 
 /// `option NAME [value=#true] about=TEXT`: an option of the request an
