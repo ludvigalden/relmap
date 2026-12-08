@@ -664,6 +664,15 @@ commit is `release`, one built from an older commit is `waiting` unless
 `--green <COMMIT>` names it, since GitHub is not asked, and a waiting
 release holds back the later ones of its line and channel. Tags are
 read as decide reads them (`RELMAP-TAG001` when not fetched).
+`relmap doctor [--root DIR]` finds the traps of the release pipeline
+without changing anything, each as a `doctor error|warn|info CODE`
+line with a `fix:` line: `no-caller`, `no-push-trigger`,
+`push-any-branch`, `paths-ignore`, `paths-swallow` (a `paths:` filter
+that omits `changelog/releases`), `github-untracked`,
+`workflow-lint-off`, `derived-stale` (`map --check` fails),
+`tags-not-fetched` and `private-workflow` (a public repository calling
+a private reusable workflow; asked of `gh`, `visibility-unchecked`
+when it cannot be). It exits 1 on an error.
 `decide` takes its line order, its
 artifact order and each target's environments from the same
 functions that fill the delivery document of `export --target
