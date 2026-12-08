@@ -1,0 +1,16 @@
+change decide-as-if-merged {
+    summary """
+        Decide what a merge would release before it lands: decide --as-if-merged
+        """
+    category added
+    impact public
+    touches "@repo" "context" "tools/relmap"
+    commit "666bbb1953bf1c132548057636699cafd7a90af8"
+    detail """
+        decide --as-if-merged REF merges REF into the branch CD builds in a scratch \
+        worktree, decides there and prints the plan action's judgement: which releases \
+        would publish, and which would wait for a green run of an older commit, with \
+        the later releases of their line and channel held back. --green names commits \
+        known to have a green run.
+        """
+}

@@ -10,6 +10,7 @@ mod out;
 
 mod affected;
 mod areas;
+mod as_if_merged;
 mod changes;
 mod checkout;
 mod classify;
@@ -661,6 +662,15 @@ struct DecideArgs {
     /// already checked coverage: only the commits after it are walked
     #[arg(long, value_name = "COMMIT")]
     assume_covered: Option<String>,
+    /// Decide as the pipeline would once this branch or commit is merged
+    /// into --branch: merge it in a scratch worktree, decide there and
+    /// add the release plan (which releases publish, which wait)
+    #[arg(long, value_name = "REF")]
+    as_if_merged: Option<String>,
+    /// With --as-if-merged: a commit that has a green run of the gating
+    /// workflow, so a release built from it is not held; repeatable
+    #[arg(long, value_name = "COMMIT", requires = "as_if_merged")]
+    green: Vec<String>,
     /// Write one JSON document instead of one line per decision
     #[arg(long)]
     json: bool,
@@ -1813,15 +1823,18 @@ fn decide_verb(command: Command, session: &session::Session<'_>) -> Exit {
             },
         ),
         Command::Map(args) => map::run(session, map::Args { check: args.check }),
-        Command::Decide(args) => decide::run(
-            session,
-            decide::Args {
+        Command::Decide(args) => {
+            let decide_args = decide::Args {
                 branch: args.branch,
                 remote: args.remote,
                 assume_covered: args.assume_covered,
                 json: args.json,
-            },
-        ),
+            };
+            match args.as_if_merged {
+                Some(merged) => as_if_merged::run(session, decide_args, &merged, &args.green),
+                None => decide::run(session, decide_args),
+            }
+        }
         Command::Publish(args) => publish::run(
             session,
             publish::Args {
