@@ -42,6 +42,29 @@ case decide-sealed-releases {
     }
 }
 
+case decide-superseded-release {
+    overlay "superseded-release"
+    in-history
+    remote-tags "fixtures/tags.txt"
+    check decide-superseded-release {
+        // As decide-sealed-releases, with one more commit (0034) that touches
+        // the rc.2 record: its release commit moves to 0034, which holds the
+        // CSV tab fix rc.2 leaves out, so rc.2 would be unreleased-code. rc.3
+        // is releasable at 0033, so rc.2 is none: never tagged and superseded.
+        run "decide" "--branch" "main" "--json"
+        exit 1
+        errors
+        json-fixture "scenarios/superseded-release/expected/decide-main.json"
+    }
+    check decide-superseded-release-text {
+        run "decide" "--branch" "main"
+        exit 1
+        stdout "decision tern rc none version 0.4.0-rc.2 tag tern-v0.4.0-rc.2 reason never tagged, superseded by a later release pending 2"
+        stdout "decision tern rc release 0.4.0-rc.3 tag tern-v0.4.0-rc.3"
+        stdout-lacks "unreleased-code"
+    }
+}
+
 case decide-tag-objects-not-fetched {
     in-history
     remote-tags "fixtures/tags.txt" unfetched=#true
