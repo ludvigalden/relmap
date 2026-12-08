@@ -1,0 +1,14 @@
+change imports-multibyte-no-panic {
+    summary "Read TypeScript imports without a panic on a non-ASCII character"
+    category fixed
+    impact public
+    touches "pkg/rs/map-model"
+    commit "62150aa0968b6a8218a7e0ca75c73697ff9b5623"
+    detail """
+        The import scanner computed an offset one byte before the code it read for \
+        every string literal, which fell inside a character when a non-ASCII character \
+        stood in the code before the literal, and every relmap command that read that \
+        file panicked. The offset is now taken only where the code ends with a \
+        parenthesis.
+        """
+}
