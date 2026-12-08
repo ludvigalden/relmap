@@ -40,7 +40,7 @@ pub use maint::{
 };
 pub use moving::{DEFAULT_RECHECK, RECHECK_VAR};
 pub use platform::{Arch, Distro, Libc, Os, Platform};
-pub use pool::{Lent, SLOTS_VAR, lend_again, pool_size, repository_of};
+pub use pool::{InUse, Lent, SLOTS_VAR, lend_again, pool_size, repository_of};
 pub use proc::prepare_children;
 pub use recipe::Verified;
 pub use serve::{Chosen, Library, Served};

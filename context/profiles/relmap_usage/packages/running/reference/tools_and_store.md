@@ -755,7 +755,7 @@ shares (`scope=user`: `go`'s build cache, which trims itself, the
 such as a world store), whose tools keep them. A cache's size counts each file once, however many links it has (cargo links each artifact it hands out to the copy it built). A size is read from the `.size`
 beside a cache, measured again only for one used since. Each removal
 is a `gc-cache NAME bytes=N reason=checkout-gone|repository-gone|pool|age|size`
-line in the event log; where what it would have to remove to reach the
+line in the event log. Size eviction takes the caches idle longest first, and one used within the last 15 minutes (the pool's idle grace) only when nothing idler is left: such a line ends with `used-ago=Ns`. A cache counts as used when a task or run takes its lock and again when it lets it go. Where what it would have to remove to reach the
 bound is in use, it stays over the bound and logs an `over-limit store
 left=N max-size=N busy-caches=N busy-entries=N` line, and each pass that removed anything a
 `maintain store freed=N total-before=N … max-size=N` line, `total-before`

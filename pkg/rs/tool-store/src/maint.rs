@@ -436,7 +436,16 @@ impl Store {
         report.total = entries.iter().map(|entry| entry.bytes).sum::<u64>()
             + caches.iter().map(|cache| cache.bytes).sum::<u64>();
         let mut by_age: Vec<&Cache> = caches.iter().collect();
-        by_age.sort_by_key(|cache| (!reasons.contains_key(cache.dir.as_path()), cache.last_used));
+        // Size goes by what has been idle: a cache used within the grace
+        // is taken only when nothing idle is left to remove.
+        let recent = |cache: &Cache| {
+            now.duration_since(cache.last_used)
+                .is_ok_and(|idle| idle < crate::pool::SLOT_IDLE)
+        };
+        by_age.sort_by_key(|cache| {
+            let reasoned = reasons.contains_key(cache.dir.as_path());
+            (!reasoned, !reasoned && recent(cache), cache.last_used)
+        });
         for cache in by_age {
             let reason = match reasons.get(cache.dir.as_path()) {
                 Some(reason) => *reason,
@@ -479,10 +488,18 @@ impl Store {
                 for suffix in [".checkout", ".owner", ".size"] {
                     let _ = fs::remove_file(crate::pool::beside(&cache.dir, suffix));
                 }
+                // A cache used within the grace goes by size only where
+                // nothing idle was left: the line says how long ago.
+                let used = match (reason, now.duration_since(cache.last_used)) {
+                    ("size", Ok(idle)) if idle < crate::pool::SLOT_IDLE => {
+                        format!(" used-ago={}s", idle.as_secs())
+                    }
+                    _ => String::new(),
+                };
                 self.event(
                     "gc-cache",
                     &cache.name,
-                    &format!("bytes={} reason={reason}", cache.bytes),
+                    &format!("bytes={} reason={reason}{used}", cache.bytes),
                 );
             }
             drop(pool);

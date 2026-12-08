@@ -228,6 +228,17 @@ case store-pool-under-budget kind=program {
     stdout "evicted: 0"
 }
 
+// Size eviction takes what has been idle: over the bound, a cache left
+// alone an hour goes, and none used a moment ago does (no gc-cache line
+// says it went while recent).
+case store-pool-size-spares-recent kind=program {
+    layer "run/cache-pool"
+    run "sh" "pool-size-spares-recent.sh"
+    exit 0
+    stdout "evicted: 2"
+    stdout "evicted recent: 0"
+}
+
 // A store entry a task runs from is held while the task runs: a
 // collection meanwhile, however hard, leaves it (busy), and the tool
 // is still there.

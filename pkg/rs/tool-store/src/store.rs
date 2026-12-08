@@ -105,7 +105,7 @@ pub struct TaskEnv {
     pub drop: Vec<String>,
     /// The locks that keep the task's caches from being collected while
     /// it runs: held (shared) as long as this lives.
-    pub held: Vec<Arc<File>>,
+    pub held: Vec<Arc<dyn std::any::Any + Send + Sync>>,
     /// The store caches the variables point at: those a lock in `held`
     /// guards.
     pub caches: Vec<PathBuf>,
@@ -233,7 +233,7 @@ pub fn trim_exec_answers(file: &Path) {
 /// Marks a store cache as used now and takes the lock that keeps
 /// `store gc` from collecting it, as a task that uses it does; `None`
 /// when the lock file cannot be had.
-pub fn hold_cache(dir: &Path) -> Option<File> {
+pub fn hold_cache(dir: &Path) -> Option<crate::pool::InUse> {
     cache_in_use(dir)
 }
 
@@ -320,7 +320,7 @@ pub struct Store {
     /// The pool slots lent to this store's tasks, each held (shared)
     /// until the store is dropped: a later task of the run may still
     /// run what an ended one built there, by a path it captured.
-    slots: Mutex<BTreeMap<PathBuf, Arc<File>>>,
+    slots: Mutex<BTreeMap<PathBuf, Arc<crate::pool::InUse>>>,
 }
 
 impl Store {
@@ -2365,7 +2365,7 @@ fn needs_raw(decl: &ToolDecl) -> bool {
 /// Marks a store cache as used now and in use while the answered lock
 /// is held; `None` when the lock file cannot be had (the cache is then
 /// used unguarded, as before there were locks).
-fn cache_in_use(dir: &Path) -> Option<File> {
+fn cache_in_use(dir: &Path) -> Option<crate::pool::InUse> {
     let path = cache_lock_path(dir);
     let lock = fs::OpenOptions::new()
         .create(true)
@@ -2374,8 +2374,7 @@ fn cache_in_use(dir: &Path) -> Option<File> {
         .open(&path)
         .ok()?;
     sys::lock_shared(&lock).ok()?;
-    let _ = lock.set_modified(std::time::SystemTime::now());
-    Some(lock)
+    Some(crate::pool::InUse::new(lock))
 }
 
 /// The lock file beside a cache directory.
@@ -2449,7 +2448,8 @@ pub fn checkout_cache(
 
 /// Holds the cache `dir` in use until this process ends, once.
 fn hold_for_process(dir: &Path) {
-    static HELD: std::sync::Mutex<Vec<(PathBuf, File)>> = std::sync::Mutex::new(Vec::new());
+    static HELD: std::sync::Mutex<Vec<(PathBuf, crate::pool::InUse)>> =
+        std::sync::Mutex::new(Vec::new());
     let mut held = HELD.lock().unwrap_or_else(PoisonError::into_inner);
     if held.iter().any(|(at, _)| at == dir) {
         return;
