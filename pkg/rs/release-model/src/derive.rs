@@ -642,3 +642,20 @@ fn bump(release: &Release, older: &[changelog_model::Release]) -> String {
     }
     .to_owned()
 }
+
+/// The version files whose version a later one of the same component
+/// and channel supersedes. Nothing reads such a file unless it was
+/// committed, so a missing one is derived on demand, not an error.
+pub fn superseded(records: &[Record]) -> std::collections::BTreeSet<String> {
+    records
+        .iter()
+        .filter(|record| {
+            records.iter().any(|later| {
+                later.component == record.component
+                    && later.channel == record.channel
+                    && Version::parse(&later.version) > Version::parse(&record.version)
+            })
+        })
+        .map(Record::file)
+        .collect()
+}

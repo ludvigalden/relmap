@@ -194,6 +194,7 @@ pub(crate) fn plan(session: &Session<'_>) -> Result<Plan, Exit> {
         }
         return Err(Exit::Findings);
     }
+    let optional = release_model::superseded(&derived.records);
     let mut wanted: BTreeMap<String, String> = BTreeMap::new();
     for record in &derived.records {
         wanted.insert(record.file(), vet::rendered(record)?);
@@ -216,6 +217,7 @@ pub(crate) fn plan(session: &Session<'_>) -> Result<Plan, Exit> {
             Some(_) => {
                 drift.insert(file.clone(), Drift::Stale);
             }
+            None if optional.contains(file) => {}
             None => {
                 drift.insert(file.clone(), Drift::Missing);
             }

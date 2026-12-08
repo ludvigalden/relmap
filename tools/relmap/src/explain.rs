@@ -787,6 +787,7 @@ fn version_file(session: &Session<'_>, args: &Args, version: &str) -> Exit {
             );
             return Exit::Findings;
         }
+        Err(_) if release_model::superseded(&derived.records).contains(&record.file()) => {}
         Err(_) => {
             report(
                 &diagnostics::MISSING_RELEASE_FILE,
