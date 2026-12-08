@@ -454,7 +454,10 @@ fn es(text: &str) -> Vec<Import> {
     // Whether the code before `end` ends with the keyword `word`, not as
     // part of a longer name or a member access.
     let keyword = |end: usize, word: &str| {
-        let before = blanked.code[..end].trim_end();
+        // `end` may fall inside a multi-byte character left in the code.
+        let Some(before) = blanked.code.get(..end).map(str::trim_end) else {
+            return false;
+        };
         before.strip_suffix(word).is_some_and(|rest| {
             rest.as_bytes()
                 .last()
@@ -467,9 +470,11 @@ fn es(text: &str) -> Vec<Import> {
         let before = blanked.code[..quote].trim_end();
         let from = keyword(quote, "from");
         let bare = keyword(quote, "import");
-        let require = keyword(before.len().saturating_sub(1), "require");
-        let call = before.ends_with('(')
-            && (require || keyword(before.len() - 1, "import"))
+        // The parenthesis is one byte, so `before.len() - 1` is a boundary
+        // only when `before` ends with it.
+        let paren = before.ends_with('(').then(|| before.len() - 1);
+        let require = paren.is_some_and(|paren| keyword(paren, "require"));
+        let call = paren.is_some_and(|paren| require || keyword(paren, "import"))
             && code
                 .get(literal.start + literal.text.len() + 1..)
                 .and_then(|rest| rest.iter().find(|byte| !byte.is_ascii_whitespace()))
