@@ -107,7 +107,7 @@ pub(crate) const NODES: &[NodeShape] = &[
         .ty("EnvValue"),
     NodeShape::new("env")
         .under(&["action", "configure"])
-        .ty("EnvValue"),
+        .ty("ActionEnv"),
     NodeShape::new("inputs-check")
         .under(&["provide"])
         .ty("InputsCheck"),

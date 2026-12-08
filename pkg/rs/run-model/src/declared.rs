@@ -1084,7 +1084,18 @@ fn lay_over_action(effective: &mut EffectiveAction, configure: &Configure) {
 fn lay_over_tool(effective: &mut EffectiveTool, configure: &Configure) {
     let tool = &mut effective.tool;
     for (name, value) in configure.env.iter().flatten() {
-        tool.env.insert(name.clone(), value.clone());
+        // A tool's environment takes a plain value only; vet refuses
+        // the rest.
+        if let Some(set) = &value.value {
+            tool.env.insert(
+                name.clone(),
+                map_kdl::types::EnvValue {
+                    value: set.clone(),
+                    when: value.when.clone(),
+                    unless: value.unless.clone(),
+                },
+            );
+        }
     }
     for name in configure.prune.iter().flatten() {
         if !tool.prune.contains(name) {

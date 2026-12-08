@@ -9,8 +9,8 @@ use crate::expand::{self, Arg, ExpandError, Late, Lookup};
 use crate::glob::{GlobSet, join, parent, relative, under};
 use crate::index::{self, Index};
 use crate::model::{
-    Action, ActionKind, ClaimForm, Cond, Decls, FormName, Gate, Group, On, Ref, Require, WorkDir,
-    local_name, namespace,
+    Action, ActionKind, ClaimForm, Cond, Decls, EnvJoin, FormName, Gate, Group, On, Ref, Require,
+    WorkDir, local_name, namespace,
 };
 use crate::scope::Scope;
 use crate::status::{Skip, SkipReason};
@@ -316,6 +316,10 @@ pub struct Task {
     /// [`Mode::Install`]: the probe form's argv.
     pub probe_argv: Option<Vec<Arg>>,
     pub env: Vec<(String, Arg)>,
+    /// `env NAME append=… | prepend=…`: variables the task extends
+    /// with the value written, applied in order after `env`, to what
+    /// the task has of each (the caller's, or one `env` set).
+    pub env_join: Vec<(String, Arg, EnvJoin)>,
     pub timeout_secs: Option<u64>,
     /// Concurrency weight.
     pub slots: u32,
@@ -395,6 +399,7 @@ impl Task {
             .iter()
             .chain(self.probe_argv.iter().flatten())
             .chain(self.env.iter().map(|(_, value)| value))
+            .chain(self.env_join.iter().map(|(_, value, _)| value))
             .flat_map(|arg| arg.lates().cloned())
             .collect();
         out.sort();
@@ -677,6 +682,7 @@ impl Cx<'_> {
             argv: Vec::new(),
             probe_argv: None,
             env: Vec::new(),
+            env_join: Vec::new(),
             timeout_secs: action.timeout_secs,
             slots: action.slots.unwrap_or(1),
             exclusive: Vec::new(),
@@ -1569,6 +1575,7 @@ impl Cx<'_> {
                     argv: Vec::new(),
                     probe_argv: None,
                     env: Vec::new(),
+                    env_join: Vec::new(),
                     timeout_secs: action.timeout_secs,
                     slots: action.slots.unwrap_or(1),
                     exclusive: Vec::new(),
@@ -3667,7 +3674,9 @@ fn expand_task(decls: &Decls, index: &dyn Index, req: &PlanRequest, task: &mut T
     };
     // The repository's, then the action's where its condition holds,
     // then the work block's.
-    let mut declared: Vec<(&String, &String)> = decls.env.iter().map(|(n, v)| (n, v)).collect();
+    let mut declared: Vec<(&String, &String, Option<&EnvJoin>)> =
+        decls.env.iter().map(|(n, v)| (n, v, None)).collect();
+    let mut env_join: Vec<(String, Arg, EnvJoin)> = Vec::new();
     for set in &action.env {
         let world = || World { decls, index, req };
         let on = match (&set.when, &set.unless) {
@@ -3676,18 +3685,23 @@ fn expand_task(decls: &Decls, index: &dyn Index, req: &PlanRequest, task: &mut T
             (None, None) => Ok(true),
         };
         match on {
-            Ok(true) => declared.push((&set.name, &set.value)),
+            Ok(true) => declared.push((&set.name, &set.value, set.join.as_ref())),
             Ok(false) => {}
             Err(error) => errors.push(error),
         }
     }
-    declared.extend(work_env.iter().map(|(n, v)| (n, v)));
-    for (name, value) in declared {
+    declared.extend(work_env.iter().map(|(n, v)| (n, v, None)));
+    for (name, value, join) in declared {
         match expand::expand(value, &lookup) {
-            Ok(arg) => {
-                env.retain(|(existing, _)| existing != name);
-                env.push((name.clone(), arg));
-            }
+            Ok(arg) => match join {
+                Some(join) => env_join.push((name.clone(), arg, join.clone())),
+                None => {
+                    env.retain(|(existing, _)| existing != name);
+                    // A plain set after an extension replaces it.
+                    env_join.retain(|(existing, _, _)| existing != name);
+                    env.push((name.clone(), arg));
+                }
+            },
             Err(error) => errors.push(error),
         }
     }
@@ -3723,6 +3737,7 @@ fn expand_task(decls: &Decls, index: &dyn Index, req: &PlanRequest, task: &mut T
         .iter()
         .chain(probe_argv.iter().flatten())
         .chain(env.iter().map(|(_, value)| value))
+        .chain(env_join.iter().map(|(_, value, _)| value))
         .any(|arg| {
             arg.lates()
                 .any(|late| matches!(late, Late::Scratch | Late::InScratch(_)))
@@ -3733,6 +3748,7 @@ fn expand_task(decls: &Decls, index: &dyn Index, req: &PlanRequest, task: &mut T
     let told = argv
         .iter()
         .chain(env.iter().map(|(_, value)| value))
+        .chain(env_join.iter().map(|(_, value, _)| value))
         .any(|arg| arg.lates().any(|late| *late == Late::Slots));
     task.slots = match action.slots {
         Some(slots) => slots,
@@ -3747,6 +3763,7 @@ fn expand_task(decls: &Decls, index: &dyn Index, req: &PlanRequest, task: &mut T
     task.argv = argv;
     task.probe_argv = probe_argv;
     task.env = env;
+    task.env_join = env_join;
     task.exclusive = exclusive;
     task.counted = Vec::new();
     // Inside one run a batch queues for the locks it claims, as many

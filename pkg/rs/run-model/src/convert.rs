@@ -7,11 +7,11 @@ use map_kdl::types as read;
 use crate::declared::{Declarations, EffectiveAction, EffectiveTool, Layer, State};
 use crate::model::{
     Action, ActionKind, ArgsGroup, Attach, Capture, Choose, Claim, ClaimBase, ClaimForm, ClaimThen,
-    Concern, Cond, ConfigKey, Constants, Decls, DeployForms, EnvSet, Field, FieldMatch, FieldSpec,
-    Form, Format, Framing, Gate, Group, JsonTotal, LineRule, LineSection, LineTest, On, OptionDecl,
-    OutcomeClass, OutcomeRule, ParseUse, Parser, Prefer, Require, ResolvedAction, Selector,
-    Severity, Signal, SignalSource, Stream, SwitchTest, TestSpec, TestStatus, Tool, ValueTest, Var,
-    VarRead, Where, WorkDir,
+    Concern, Cond, ConfigKey, Constants, Decls, DeployForms, EnvJoin, EnvSet, Field, FieldMatch,
+    FieldSpec, Form, Format, Framing, Gate, Group, JsonTotal, LineRule, LineSection, LineTest, On,
+    OptionDecl, OutcomeClass, OutcomeRule, ParseUse, Parser, Prefer, Require, ResolvedAction,
+    Selector, Severity, Signal, SignalSource, Stream, SwitchTest, TestSpec, TestStatus, Tool,
+    ValueTest, Var, VarRead, Where, WorkDir,
 };
 use crate::secret;
 
@@ -931,7 +931,20 @@ fn action(effective: &EffectiveAction, state: State, site: &str) -> Action {
             .iter()
             .map(|(name, value)| EnvSet {
                 name: name.as_str().to_owned(),
-                value: value.value.clone(),
+                value: value
+                    .value
+                    .as_ref()
+                    .or(value.append.as_ref())
+                    .or(value.prepend.as_ref())
+                    .cloned()
+                    .unwrap_or_default(),
+                join: (value.append.is_some() || value.prepend.is_some()).then(|| EnvJoin {
+                    prepend: value.prepend.is_some(),
+                    sep: value
+                        .sep
+                        .clone()
+                        .unwrap_or_else(|| EnvJoin::DEFAULT_SEP.to_owned()),
+                }),
                 when: value
                     .when
                     .as_ref()

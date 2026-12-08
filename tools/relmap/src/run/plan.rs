@@ -149,7 +149,7 @@ fn task_record(decls: &run_model::model::Decls, task: &Task) -> serde_json::Valu
         "config": task.config,
         "vars": task.vars,
         "argv": argv(task),
-        "env": task.env.iter().map(|(name, value)| json!([name, value.to_string()])).collect::<Vec<_>>(),
+        "env": task.env.iter().map(|(name, value)| json!([name, value.to_string()])).chain(task.env_join.iter().map(|(name, value, join)| json!([name, value.to_string(), if join.prepend { "prepend" } else { "append" }, join.sep]))).collect::<Vec<_>>(),
         "timeout": task.timeout_secs,
         "slots": task.slots,
         "exclusive": task.exclusive,

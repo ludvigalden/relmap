@@ -1,0 +1,7 @@
+repo demo {
+    action both kind=lint tool=demo.stub {
+        on repo
+        env WS_DIRS "x" append="y"
+        check "sh" "-c" "true"
+    }
+}

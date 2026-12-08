@@ -631,7 +631,7 @@ object_type! {
         "claims" => claims: ::std::vec::Vec<Claim>,
         "covers" => covers: ::std::vec::Vec<ClassRef>,
         "vars" => vars: ::std::collections::BTreeMap<Name, Var>,
-        "env" => env: ::std::collections::BTreeMap<EnvName, EnvValue>,
+        "env" => env: ::std::collections::BTreeMap<EnvName, ActionEnv>,
         "timeout" => timeout: ::core::option::Option<Duration>,
         "grace" => grace: ::core::option::Option<Duration>,
         "memory" => memory: ::std::vec::Vec<String>,
@@ -704,6 +704,18 @@ object_type! {
     exhaustive;
     pub struct EnvValue {
         "value" => value: String,
+        "when" => when: ::core::option::Option<Condition>,
+        "unless" => unless: ::core::option::Option<Condition>,
+    }
+}
+
+object_type! {
+    exhaustive;
+    pub struct ActionEnv {
+        "value" => value: ::core::option::Option<String>,
+        "append" => append: ::core::option::Option<String>,
+        "prepend" => prepend: ::core::option::Option<String>,
+        "sep" => sep: ::core::option::Option<String>,
         "when" => when: ::core::option::Option<Condition>,
         "unless" => unless: ::core::option::Option<Condition>,
     }
@@ -864,7 +876,7 @@ object_type! {
         "config" => config: ::core::option::Option<ConfigFiles>,
         "config-keys" => config_keys: ::core::option::Option<::std::vec::Vec<ConfigKey>>,
         "vars" => vars: ::core::option::Option<::std::collections::BTreeMap<Name, Var>>,
-        "env" => env: ::core::option::Option<::std::collections::BTreeMap<EnvName, EnvValue>>,
+        "env" => env: ::core::option::Option<::std::collections::BTreeMap<EnvName, ActionEnv>>,
         "timeout" => timeout: ::core::option::Option<Duration>,
         "exclusive" => exclusive: ::core::option::Option<::std::vec::Vec<Arg>>,
         "needs" => needs: ::core::option::Option<::std::vec::Vec<QualifiedSpelling>>,
@@ -1007,6 +1019,7 @@ pub(crate) const TYPES: &[::kdlith_engine::TypeShape] = &[
     <ConfigFiles as ::kdlith_engine::Shaped>::SHAPE,
     <Var as ::kdlith_engine::Shaped>::SHAPE,
     <EnvValue as ::kdlith_engine::Shaped>::SHAPE,
+    <ActionEnv as ::kdlith_engine::Shaped>::SHAPE,
     <OptionDecl as ::kdlith_engine::Shaped>::SHAPE,
     <ToolNeed as ::kdlith_engine::Shaped>::SHAPE,
     <Attach as ::kdlith_engine::Shaped>::SHAPE,

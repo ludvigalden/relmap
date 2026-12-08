@@ -1,0 +1,16 @@
+// An action that extends a list variable the caller sets, one that
+// prepends, and one that extends a variable nothing sets.
+repo demo {
+    action join-lists kind=lint tool=demo.stub {
+        on repo
+        env WS_DIRS append="/one:/two"
+        env WS_FIRST prepend="/first"
+        env WS_SEMI append="b" sep=";"
+        env WS_PLAIN "set"
+        env WS_UNSET append="/only"
+        env WS_OPTED append="/opt" when="option extra"
+        option extra about="Adds a directory"
+        check "sh" "-c" \
+                #"printf 'WS_DIRS=%s\nWS_FIRST=%s\nWS_SEMI=%s\nWS_PLAIN=%s\nWS_UNSET=%s\nWS_OPTED=%s\n' "$WS_DIRS" "$WS_FIRST" "$WS_SEMI" "$WS_PLAIN" "$WS_UNSET" "$WS_OPTED" > "{repo}/join.log""#
+    }
+}
