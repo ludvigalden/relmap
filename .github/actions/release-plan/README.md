@@ -45,6 +45,12 @@ a line and channel that waits holds back every later one of the same
 line and channel, which wait too. Releases of other lines and channels
 go ahead.
 
+Each waiting release is named in the log and in the job summary
+(`GITHUB_STEP_SUMMARY`) with why it waits, the commit it is built from
+and the way out: merge a commit that makes the run's commit the release
+commit, run the gate's workflow on the release commit, or publish the
+earlier release it waits behind first.
+
 ## Failures
 
 The step fails, with decide's own stderr shown, when decide exits 1

@@ -136,16 +136,22 @@ published="$(jq -c '[.decisions[] | select(.decision == "published")]' "$work/de
 
 : >"$work/publish.ndjson"
 : >"$work/waiting.ndjson"
-# The (line, channel) pairs a waiting release holds back, one per line.
+# Why each waiting release waits, one line each, and the (line, channel)
+# pairs a waiting release holds back, one per line with the release
+# that holds the pair.
+: >"$work/reasons"
 : >"$work/held"
 while IFS= read -r release; do
   pair="$(jq -r '"\(.line) \(.channel)"' <<<"$release")"
   what="$(jq -r '"\(.line) \(.version) (\(.tag)) on \(.channel)"' <<<"$release")"
   commit="$(jq -r '.build_commit // ""' <<<"$release")"
   [ -n "$commit" ] || fail "decide gives $what no build_commit"
-  if grep -qxF "$pair" "$work/held"; then
+  holder="$(awk -F '\t' -v pair="$pair" '$1 == pair { print $2; exit }' "$work/held")"
+  if [ -n "$holder" ]; then
     echo "$what waits behind an earlier release of $pair" >&2
     echo "$release" >>"$work/waiting.ndjson"
+    printf '%s\twaits behind %s, the earlier release of %s: releases of one line and channel reach their targets in version order\tcome after it: publish %s first\n' \
+      "$what" "$holder" "$pair" "$holder" >>"$work/reasons"
     continue
   fi
   if [ "$commit" = "$sha" ] || gated "$commit"; then
@@ -155,7 +161,9 @@ while IFS= read -r release; do
   fi
   echo "::warning title=release-plan::$what is built from $commit, which has no green run of $workflow_file: re-run that commit's $workflow_file run, then this one" >&2
   echo "$release" >>"$work/waiting.ndjson"
-  echo "$pair" >>"$work/held"
+  printf '%s\t%s\n' "$pair" "$what" >>"$work/held"
+  printf '%s\tis built from %s, and %s has no green run of %s there to gate the tree that would be built\tmerge a commit that makes %s the release commit, or run %s on %s, then run this plan again\n' \
+    "$what" "$commit" "$workflow_file" "$workflow_file" "$sha" "$workflow_file" "$commit" >>"$work/reasons"
 done <"$work/releases.ndjson"
 
 releases="$(jq -cs . "$work/publish.ndjson")"
@@ -166,4 +174,18 @@ out count "$count"
 out waiting "$waiting"
 out published "$published"
 out published-count "$(jq length <<<"$published")"
+# Each waiting release named with why and the way out, in the log and,
+# where GitHub gives one, the job summary.
+if [ -s "$work/reasons" ]; then
+  {
+    echo "Waiting releases:"
+    while IFS="$(printf '\t')" read -r what why way; do
+      echo "- $what $why. Way out: $way."
+    done <"$work/reasons"
+  } >"$work/waiting.txt"
+  cat "$work/waiting.txt" >&2
+  if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+    { echo "### Releases waiting"; echo; tail -n +2 "$work/waiting.txt"; } >>"$GITHUB_STEP_SUMMARY"
+  fi
+fi
 echo "release-plan: $count release(s) to publish, $(jq length <<<"$waiting") waiting, $(jq length <<<"$published") published" >&2
