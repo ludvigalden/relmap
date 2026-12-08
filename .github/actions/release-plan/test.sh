@@ -75,10 +75,11 @@ run() {
   local name="$1" expect="$2" check="$3" status=0
   : >"$work/out"
   : >"$work/gh.log"
+  : >"$work/summary"
   (
     cd "$work/repo"
     PATH="$work/bin:$PATH" GITHUB_OUTPUT="$work/out" GITHUB_SHA="${RUN_SHA:-$HEAD_SHA}" \
-      GITHUB_REPOSITORY=o/r GITHUB_REF_NAME=main \
+      GITHUB_REPOSITORY=o/r GITHUB_REF_NAME=main GITHUB_STEP_SUMMARY="$work/summary" \
       GITHUB_WORKFLOW_REF="o/r/.github/workflows/${RUN_WORKFLOW:-ci.yml}@refs/heads/main" \
       FAKE_GH_LOG="$work/gh.log" "$here/plan.sh"
   ) >"$work/stdout" 2>"$work/stderr" || status=$?
@@ -137,6 +138,17 @@ RUN_WORKFLOW=release.yml INPUT_SHA="$HEAD_SHA" FAKE_GREEN="$OLD_SHA" run "withou
 
 doc 3 "$(release 0.3.0 "$OLD_SHA")" "$(release 0.4.0 "$HEAD_SHA")" "$(release 1.0.0 "$HEAD_SHA" other)" >"$FAKE_DECIDE"
 FAKE_GREEN="" run "two versions where the first waits" 0 '.count == 1 and .releases[0].line == "other" and ([.waiting[].version] == ["0.3.0", "0.4.0"])'
+explained() {
+  grep -q "^Waiting releases:" "$work/stderr" &&
+    grep -q "^- relmap 0.3.0 (v0.3.0) on stable is built from $OLD_SHA, and ci.yml has no green run of ci.yml there.*Way out: merge a commit that makes $HEAD_SHA the release commit, or run ci.yml on $OLD_SHA" "$work/stderr" &&
+    grep -q "^- relmap 0.4.0 (v0.4.0) on stable waits behind relmap 0.3.0 (v0.3.0) on stable, the earlier release of relmap stable.*Way out: come after it: publish relmap 0.3.0 (v0.3.0) on stable first" "$work/stderr" &&
+    grep -q "^### Releases waiting" "$work/summary" &&
+    grep -q "^- relmap 0.4.0" "$work/summary"
+}
+if ! explained; then
+  echo "  the waiting releases are not explained"
+  failures=$((failures + 1))
+fi
 FAKE_GREEN="$OLD_SHA" run "two versions where both are publishable" 0 '[.releases[] | "\(.line) \(.version)"] == ["relmap 0.3.0", "relmap 0.4.0", "other 1.0.0"] and .waiting == []'
 
 doc 3 "$(release 0.3.0 "$OLD_SHA")" "$(release 0.3.1 "$OLD_SHA")" >"$FAKE_DECIDE"
