@@ -7,10 +7,13 @@
 # https://github.com/ludvigalden/relmap/blob/main/.github/workflows/README.md
 name: relmap
 
-# Pushes to the default branch that change a sealed release, and runs by
-# hand (the Actions tab, or `gh workflow run relmap --ref main`), which
-# a session starts when it knows a release's build is clean: a run
-# vouches for its own commit, so it publishes at once.
+# Pushes to the default branch that change a sealed release plan it. A
+# run by hand (the Actions tab, or `gh workflow run relmap --ref BRANCH`)
+# only checks that branch; with the release input on the default branch
+# (`gh workflow run relmap --ref main -f release=true`) it also plans
+# and publishes what is due: a run vouches for its own commit, so a
+# release built at that commit publishes at once. A session starts it
+# when it knows a release's build is clean.
 on:
   push:
     branches: [main]
@@ -18,6 +21,11 @@ on:
       - "changelog/releases/**"
       - "changelog/versions/**"
   workflow_dispatch:
+    inputs:
+      release:
+        description: Plan and publish what is due at this commit (default branch only)
+        type: boolean
+        default: false
 
 # One run per ref at a time. A run on the default branch may publish a
 # release, which must not be cut off, so a newer push waits instead of
@@ -45,6 +53,8 @@ jobs:
       # is the Actions secret RELMAP_APP_KEY, the organization's or this
       # repository's. Without them, give a RELMAP_READ_TOKEN secret.
       app-id: ${{ vars.RELMAP_APP_ID }}
+      # A push plans without it; a run by hand plans with it on.
+      release: ${{ inputs.release == true }}
       # No checks, tests or installs in CI: they run in the session.
       checks: false
       tests: false

@@ -111,6 +111,7 @@ wanted.
 | `tests`                          | `true`                       | run `relmap test`                                                                                              |
 | `install`                        | `true`                       | run `relmap install` first: the install actions the map declares, where needed                                 |
 | `releases`                       | `auto`                       | `auto`, `true` or `false`; see [Releases](#releases)                                                           |
+| `release`                        | `false`                      | on a run by hand on the default branch, plan and publish what decide plans there; the caller passes its input  |
 | `version`                        |                              | install this relmap release, `X.Y.Z`, instead of the relmap of the commit `uses:` names                        |
 | `relmap-ref`                     |                              | build relmap from this branch, tag or commit instead                                                           |
 | `check-args`                     |                              | more arguments for `relmap check`, split on white space                                                        |

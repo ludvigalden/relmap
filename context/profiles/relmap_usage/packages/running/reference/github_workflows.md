@@ -92,7 +92,10 @@ file therefore runs on pushes to the default branch and by hand only:
     gh workflow run relmap --ref BRANCH
 
 or the Actions tab's Run workflow. A run by hand on a branch reports
-on the branch's head commit, so on its pull request too. Add
+on the branch's head commit, so on its pull request too. It plans no
+release: on the default branch, `gh workflow run relmap --ref main -f
+release=true` (the caller file's `release` input) plans and publishes
+what is due at that commit, which the run vouches for. Add
 `pull_request:` under `on` to check every push of every pull request
 as well; that is the largest cost a busy repository can add.
 
