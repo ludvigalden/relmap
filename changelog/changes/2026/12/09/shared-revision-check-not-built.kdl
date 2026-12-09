@@ -1,0 +1,13 @@
+change shared-revision-check-not-built {
+    summary "Record why no cross-repository revision check is built"
+    category docs
+    impact internal
+    touches "@repo"
+    commit "8415d594cdad021cd7dcf51a547dfe5b83e2560b"
+    detail """
+        A draft section of the design decisions explains that a repository that links \
+        another's crates holds the shared revision in its own Cargo.lock, which a map \
+        checks with a lint of its own, so relmap offers no check against another \
+        repository's pin.
+        """
+}
