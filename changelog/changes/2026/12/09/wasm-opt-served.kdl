@@ -1,0 +1,12 @@
+change wasm-opt-served {
+    summary "Serve binaryen's wasm-opt as wasm.wasm-opt"
+    category added
+    impact public
+    touches "input:library"
+    commit "68e718db62ef4531a9d141be1f801122e412e021"
+    detail """
+        The wasm profile gains the wasm-opt tool (binaryen), fetched from the release \
+        archives and verified against the .sha256 each release publishes. Its versions \
+        are binaryen's integers (default 133).
+        """
+}
