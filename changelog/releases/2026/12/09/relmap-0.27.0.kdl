@@ -8,5 +8,5 @@ release relmap version="0.27.0" channel=stable {
     includes decide-as-if-merged doctor-release-traps env-append-prepend \
             imports-multibyte-no-panic size-eviction-spares-recent \
             superseded-release-is-none superseded-version-file-optional
-    sealed at="b14a0cdae568d05cfbadc67c9cdeb078d452989a"
+    sealed at="6e1be7510bf10fe71364f7d7851abdef4729eab8"
 }
