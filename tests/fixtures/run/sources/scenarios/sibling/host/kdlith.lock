@@ -1,0 +1,9 @@
+sources {
+    source sibling {
+        origin git="https://github.com/example/webprobe" rev="568576e90d52faf48413ed3a60db9bd8ea91a6fa" path="schema/a"
+    }
+    source webprobe {
+        origin git="https://github.com/example/webprobe" rev="568576e90d52faf48413ed3a60db9bd8ea91a6fa" path="schema"
+        pinned "sha256:ad6416ccbc8d3f4731c2e90de281f2dd1a43a821bacf9c17e01273cda585e0be"
+    }
+}

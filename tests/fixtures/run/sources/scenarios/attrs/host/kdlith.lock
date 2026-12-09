@@ -1,0 +1,6 @@
+sources {
+    source second {
+        origin git="https://github.com/example/webprobe" rev="main" path="s"
+        pinned "sha256:270d1a6085c40465d192b414168f732734b18f690f3cb98d6274506ad30806e5"
+    }
+}

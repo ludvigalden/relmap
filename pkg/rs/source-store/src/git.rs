@@ -53,13 +53,20 @@ fn failed(why: impl Into<String>) -> GitError {
     GitError::Failed(why.into())
 }
 
-/// A `git` command on the bare repository `dir`.
-fn git(dir: &Path) -> Command {
-    let mut command = Command::new("git");
+/// The settings every git call here runs under: no helper protocol,
+/// no prompt, and nothing of the caller's repository environment.
+fn scrubbed(mut command: Command) -> Command {
     command
-        .arg("--git-dir")
-        .arg(dir)
-        .args(["-c", "gc.auto=0", "-c", "maintenance.auto=false"])
+        .args([
+            "-c",
+            "protocol.ext.allow=never",
+            "-c",
+            "protocol.allow=user",
+            "-c",
+            "gc.auto=0",
+            "-c",
+            "maintenance.auto=false",
+        ])
         .env("LC_ALL", "C")
         .env("GIT_TERMINAL_PROMPT", "0");
     for name in [
@@ -74,6 +81,13 @@ fn git(dir: &Path) -> Command {
         command.env_remove(name);
     }
     command
+}
+
+/// A `git` command on the bare repository `dir`.
+fn git(dir: &Path) -> Command {
+    let mut command = Command::new("git");
+    command.arg("--git-dir").arg(dir);
+    scrubbed(command)
 }
 
 /// git's last non-empty line of complaint.
@@ -134,10 +148,9 @@ impl Cache {
         lock.lock()
             .map_err(|error| failed(format!("the cache lock cannot be taken: {error}")))?;
         if !dir.join("HEAD").is_file() {
-            let output = run(Command::new("git")
+            let output = run(scrubbed(Command::new("git"))
                 .args(["init", "--bare", "-q"])
-                .arg(&dir)
-                .env("LC_ALL", "C"))?;
+                .arg(&dir))?;
             if !output.status.success() {
                 return Err(failed(format!(
                     "the cache cannot be made: {}",

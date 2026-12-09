@@ -123,7 +123,8 @@ profile kdl layer=ecosystem {
     //   }
     // The probe is `relmap sources verify`, which reads only; the install
     // is `relmap sources place`, which fetches (`network #true`, so a run
-    // under `relmap install --offline` skips it as network-denied).
+    // under `relmap install --offline` skips it as network-denied). It
+    // never passes --repair: a tampered tree fails the install.
     action kdlith-sources kind=install {
         about """
             Places the schema trees each kdlith.lock pins in kdlith's store, each checked \

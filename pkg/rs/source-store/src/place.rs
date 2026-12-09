@@ -22,6 +22,9 @@ pub struct Options<'a> {
     /// Also place each pinned entry at its `origin/<key>`, where
     /// `kdlith sources lock` reads it.
     pub origins: bool,
+    /// Replace a target that digests to something other than its pin;
+    /// without it that is a refusal and the tree is left as found.
+    pub repair: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -56,6 +59,8 @@ pub enum Refusal {
     PinMismatch { digest: String },
     /// The tree has no digest, and why.
     NoDigest(String),
+    /// The tree the store already holds at the target has no digest.
+    HeldNoDigest(String),
     /// A fetch or a write failed, git is missing: the result cannot be
     /// vouched for.
     Failed(String),
@@ -65,6 +70,17 @@ pub enum Refusal {
     Frozen,
     /// The commit holds no directory at the path.
     NoPath { commit: String },
+    /// The store holds a tree at the pin's target that is not the pin,
+    /// and repair was not asked for.
+    Tampered { found: String },
+}
+
+/// What became of one target of a source.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Item {
+    /// Relative to the store: `sha256/<hex>` or `origin/<key>`.
+    pub target: String,
+    pub result: Result<Placement, Refusal>,
 }
 
 fn unique(kind: &str) -> String {
@@ -89,7 +105,7 @@ fn describe(digest: &Result<String, NoDigest>) -> String {
 struct Built {
     tmp: PathBuf,
     digest: String,
-    commit: String,
+    commit: Option<String>,
 }
 
 impl Built {
@@ -130,7 +146,7 @@ fn build(
         Ok(digest) => Ok(Built {
             tmp,
             digest,
-            commit,
+            commit: Some(commit),
         }),
         Err(error) => {
             let _ = std::fs::remove_dir_all(&tmp);
@@ -140,6 +156,54 @@ fn build(
                 GitError::Offline => Refusal::Offline,
                 GitError::Failed(why) => Refusal::Failed(why),
             })
+        }
+    }
+}
+
+/// Copies the tree at `from` (directories and files only, as a tree
+/// with a digest holds) to `to`, a path not yet there.
+fn copy_tree(from: &Path, to: &Path) -> std::io::Result<()> {
+    std::fs::create_dir(to)?;
+    for entry in std::fs::read_dir(from)? {
+        let entry = entry?;
+        let at = to.join(entry.file_name());
+        if entry.file_type()?.is_dir() {
+            copy_tree(&entry.path(), &at)?;
+        } else {
+            std::fs::copy(entry.path(), &at)?;
+        }
+    }
+    Ok(())
+}
+
+/// A copy of the verified tree `from`, written into a hidden sibling in
+/// `parent`, digested again: it is the pin or it is not kept.
+fn copy_built(from: &Path, pin: &str, parent: &Path) -> Result<Built, Refusal> {
+    std::fs::create_dir_all(parent).map_err(|error| {
+        Refusal::Failed(format!("{} cannot be made: {error}", parent.display()))
+    })?;
+    let tmp = parent.join(unique("tmp"));
+    let built = Built {
+        tmp: tmp.clone(),
+        digest: String::new(),
+        commit: None,
+    };
+    if let Err(error) = copy_tree(from, &tmp) {
+        built.discard();
+        return Err(Refusal::Failed(format!(
+            "{} cannot be copied: {error}",
+            from.display()
+        )));
+    }
+    match tree_digest(&tmp) {
+        Ok(digest) if digest == pin => Ok(Built { digest, ..built }),
+        other => {
+            built.discard();
+            Err(Refusal::Failed(format!(
+                "the copy of {} digests to {}, not the pin",
+                from.display(),
+                describe(&other)
+            )))
         }
     }
 }
@@ -223,7 +287,11 @@ fn place_pinned(
                 found: None,
             });
         }
-        found = Some(describe(&digest));
+        let seen = describe(&digest);
+        if !options.repair {
+            return Err(Refusal::Tampered { found: seen });
+        }
+        found = Some(seen);
     }
     let built = build(source, options, parent, None)?;
     if built.digest != pin {
@@ -238,14 +306,14 @@ fn place_pinned(
             target: name,
             status: Status::Placed,
             digest: built.digest,
-            commit: Some(built.commit),
+            commit: built.commit,
             found: None,
         }),
         Installed::Replaced => Ok(Placement {
             target: name,
             status: Status::Replaced,
             digest: built.digest,
-            commit: Some(built.commit),
+            commit: built.commit,
             found,
         }),
         Installed::Raced => match tree_digest(&full) {
@@ -265,15 +333,10 @@ fn place_pinned(
     }
 }
 
-/// Places the tree of `source` at its `origin/<key>`. A target is left
-/// as it is when its `rev` is a commit, offline, frozen, or `leave`
-/// (the copy of a pinned entry): only a moving `rev` can need replacing.
-fn place_origin(
-    source: &LockedSource,
-    options: &Options<'_>,
-    commit: Option<&str>,
-    leave: bool,
-) -> Result<Placement, Refusal> {
+/// Places an unpinned source at its `origin/<key>`. A target stays
+/// when its `rev` is a commit, or offline or frozen; it is then read
+/// unchecked, its digest whatever it holds.
+fn place_origin(source: &LockedSource, options: &Options<'_>) -> Result<Placement, Refusal> {
     let name = target(
         &source.git,
         source.path.as_deref(),
@@ -290,12 +353,12 @@ fn place_origin(
         commit: None,
         found: None,
     };
-    if exists(&full) && (!moving || leave || options.offline || options.frozen) {
+    if exists(&full) && (!moving || options.offline || options.frozen) {
         return tree_digest(&full)
             .map(present)
-            .map_err(|why| Refusal::NoDigest(why.0));
+            .map_err(|why| Refusal::HeldNoDigest(why.0));
     }
-    let built = build(source, options, parent, commit)?;
+    let built = build(source, options, parent, None)?;
     let held = exists(&full);
     if held {
         let digest = tree_digest(&full);
@@ -309,41 +372,124 @@ fn place_origin(
             target: name,
             status: Status::Placed,
             digest: built.digest,
-            commit: Some(built.commit),
+            commit: built.commit,
             found: None,
         }),
         Installed::Replaced => Ok(Placement {
             target: name,
             status: Status::Replaced,
             digest: built.digest.clone(),
-            commit: Some(built.commit),
+            commit: built.commit,
             found: None,
         }),
         Installed::Raced => tree_digest(&full)
             .map(present)
-            .map_err(|why| Refusal::NoDigest(why.0)),
+            .map_err(|why| Refusal::HeldNoDigest(why.0)),
+    }
+}
+
+/// Places the `origin/<key>` copy of a pinned entry from `verified`,
+/// its `sha256/<hex>` tree, never fetched again. A copy that digests
+/// to the pin stays; any other is renamed away for a fresh one.
+fn place_origin_copy(
+    source: &LockedSource,
+    pin: &str,
+    verified: &Path,
+    options: &Options<'_>,
+) -> Result<Placement, Refusal> {
+    let name = target(
+        &source.git,
+        source.path.as_deref(),
+        source.rev.as_deref(),
+        None,
+    );
+    let full = options.store.join(&name);
+    let parent = full.parent().unwrap_or(options.store);
+    let held = exists(&full);
+    let mut found = None;
+    if held {
+        let digest = tree_digest(&full);
+        if digest.as_deref().ok() == Some(pin) {
+            return Ok(Placement {
+                target: name,
+                status: Status::Present,
+                digest: pin.to_owned(),
+                commit: None,
+                found: None,
+            });
+        }
+        found = Some(describe(&digest));
+    }
+    let built = copy_built(verified, pin, parent)?;
+    match install(&built, &full, held)? {
+        Installed::Placed => Ok(Placement {
+            target: name,
+            status: Status::Placed,
+            digest: built.digest,
+            commit: None,
+            found: None,
+        }),
+        Installed::Replaced => Ok(Placement {
+            target: name,
+            status: Status::Replaced,
+            digest: built.digest,
+            commit: None,
+            found,
+        }),
+        Installed::Raced => match tree_digest(&full) {
+            Ok(digest) if digest == pin => Ok(Placement {
+                target: name,
+                status: Status::Present,
+                digest,
+                commit: None,
+                found: None,
+            }),
+            other => Err(Refusal::Failed(format!(
+                "{} was placed by another run and digests to {}, not the pin",
+                full.display(),
+                describe(&other)
+            ))),
+        },
     }
 }
 
 /// Places one source of a lock: its tree at `sha256/<hex>` when pinned
-/// (and at `origin/<key>` too with `origins`), at `origin/<key>` when
-/// not. The first placement is the entry's own target.
-pub fn place_source(
-    source: &LockedSource,
-    options: &Options<'_>,
-) -> Result<Vec<Placement>, Refusal> {
-    match source.pinned.as_deref() {
-        None if options.frozen => Err(Refusal::Frozen),
-        None => Ok(vec![place_origin(source, options, None, false)?]),
-        Some(pin) => {
-            let mut placed = vec![place_pinned(source, pin, options)?];
-            if options.origins {
-                let commit = placed[0].commit.clone();
-                placed.push(place_origin(source, options, commit.as_deref(), true)?);
-            }
-            Ok(placed)
-        }
+/// (and at `origin/<key>` too with `origins`, copied from the first),
+/// at `origin/<key>` when not. Each target has its own result: a copy
+/// that fails leaves the `sha256/<hex>` placement standing.
+pub fn place_source(source: &LockedSource, options: &Options<'_>) -> Vec<Item> {
+    let named = |pinned: Option<&str>| {
+        target(
+            &source.git,
+            source.path.as_deref(),
+            source.rev.as_deref(),
+            pinned,
+        )
+    };
+    let Some(pin) = source.pinned.as_deref() else {
+        return vec![Item {
+            target: named(None),
+            result: if options.frozen {
+                Err(Refusal::Frozen)
+            } else {
+                place_origin(source, options)
+            },
+        }];
+    };
+    let first = place_pinned(source, pin, options);
+    let ok = first.is_ok();
+    let mut items = vec![Item {
+        target: named(Some(pin)),
+        result: first,
+    }];
+    if options.origins && ok {
+        let verified = options.store.join(named(Some(pin)));
+        items.push(Item {
+            target: named(None),
+            result: place_origin_copy(source, pin, &verified, options),
+        });
     }
+    items
 }
 
 /// How a target stands against its pin.

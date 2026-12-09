@@ -13,5 +13,6 @@ pub use git::{Cache, GitError};
 pub use key::{is_commit, is_digest, normalize_path, origin_key, target};
 pub use lock::{LockError, LockedSource, read_lock};
 pub use place::{
-    Options, Placement, Refusal, Standing, Status, Verified, place_source, sweep, verify_source,
+    Item, Options, Placement, Refusal, Standing, Status, Verified, place_source, sweep,
+    verify_source,
 };

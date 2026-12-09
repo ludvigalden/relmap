@@ -276,13 +276,23 @@ case sources-verify-extra-file {
     stdout "mismatch webprobe"
 }
 
-// place repairs what verify refuses: the tree is fetched and checked
-// again, and takes the tampered one's place by the contract's rename
-// protocol; stderr says so.
+// place re-digests a tree it finds at the pin's target: one that is not
+// the pin is a refusal (RELMAP-SRC007, exit 1), and the tree, tampered
+// bytes and all, is left as it is, with no hidden sibling beside it.
+case sources-place-refuses-tampered kind=program {
+    step "relmap" "sources" "place"
+    step "sh" "-c" "echo TAMPERED >> map.local/kdlith-store/sha256/ad6416ccbc8d3f4731c2e90de281f2dd1a43a821bacf9c17e01273cda585e0be/header.kdl"
+    run "sh" "-c" "relmap sources place 2>err.txt; echo exit=$?; grep -c 'RELMAP-SRC007' err.txt; grep -c 'place --repair replaces it' err.txt; grep -c TAMPERED map.local/kdlith-store/sha256/ad6416ccbc8d3f4731c2e90de281f2dd1a43a821bacf9c17e01273cda585e0be/header.kdl; find map.local/kdlith-store -name '.tmp-*' -o -name '.old-*' | wc -l"
+    exit 0
+    stdout "exit=1\n1\n1\n1\n0"
+}
+
+// With --repair the tree is fetched and checked again, and takes the
+// tampered one's place by the contract's rename protocol; stderr says so.
 case sources-place-repairs-tampered {
     step "relmap" "sources" "place"
     step "sh" "-c" "echo TAMPERED >> map.local/kdlith-store/sha256/ad6416ccbc8d3f4731c2e90de281f2dd1a43a821bacf9c17e01273cda585e0be/header.kdl"
-    run "sources" "place"
+    run "sources" "place" "--repair"
     exit 0
     errors
     stdout "replaced webprobe sha256/ad6416ccbc8d3f4731c2e90de281f2dd1a43a821bacf9c17e01273cda585e0be digest=sha256:ad6416ccbc8d3f4731c2e90de281f2dd1a43a821bacf9c17e01273cda585e0be"
@@ -292,13 +302,13 @@ case sources-place-repairs-tampered {
     file-holds "map.local/kdlith-store/sha256/ad6416ccbc8d3f4731c2e90de281f2dd1a43a821bacf9c17e01273cda585e0be/header.kdl" "enum BrowserClass"
 }
 
-// A tampered tree that cannot be replaced (offline, and no cache) stays
-// refused: place leaves it as it is and withholds.
+// A tampered tree that cannot be replaced (--repair, offline, and no
+// cache) is left as it is, and place withholds.
 case sources-place-tampered-offline-no-cache {
     step "relmap" "sources" "place"
     step "sh" "-c" "echo TAMPERED >> map.local/kdlith-store/sha256/ad6416ccbc8d3f4731c2e90de281f2dd1a43a821bacf9c17e01273cda585e0be/header.kdl"
     step "rm" "-rf" "%case%/home/.cache"
-    run "sources" "place" "--offline"
+    run "sources" "place" "--offline" "--repair"
     exit 3
     errors "RELMAP-SRC005"
     file-holds "map.local/kdlith-store/sha256/ad6416ccbc8d3f4731c2e90de281f2dd1a43a821bacf9c17e01273cda585e0be/header.kdl" "TAMPERED"
@@ -379,7 +389,7 @@ case sources-install-then-check {
 }
 
 // A tree that is no more what its pin names fails the probe again: the
-// check is withheld, and the install repairs it.
+// check is withheld; the install does not repair it, place --repair does.
 case sources-check-tampered-withheld {
     step "relmap" "install" "--only" "kdl.kdlith-sources"
     step "sh" "-c" "echo TAMPERED >> map.local/kdlith-store/sha256/ad6416ccbc8d3f4731c2e90de281f2dd1a43a821bacf9c17e01273cda585e0be/header.kdl"
@@ -389,9 +399,22 @@ case sources-check-tampered-withheld {
     file-holds "map.local/kdlith-store/sha256/ad6416ccbc8d3f4731c2e90de281f2dd1a43a821bacf9c17e01273cda585e0be/header.kdl" "TAMPERED"
 }
 
+// The install action's run form does not pass --repair: over a tampered
+// store it fails (a finding, exit 3 for the check that needs it), and the
+// tree is left as it is.
+case sources-install-refuses-tampered {
+    step "relmap" "install" "--only" "kdl.kdlith-sources"
+    step "sh" "-c" "echo TAMPERED >> map.local/kdlith-store/sha256/ad6416ccbc8d3f4731c2e90de281f2dd1a43a821bacf9c17e01273cda585e0be/header.kdl"
+    run "install" "--only" "kdl.kdlith-sources"
+    exit 3
+    file-holds "map.local/kdlith-store/sha256/ad6416ccbc8d3f4731c2e90de281f2dd1a43a821bacf9c17e01273cda585e0be/header.kdl" "TAMPERED"
+}
+
+// After relmap sources place --repair the same install passes.
 case sources-install-repairs-tampered {
     step "relmap" "install" "--only" "kdl.kdlith-sources"
     step "sh" "-c" "echo TAMPERED >> map.local/kdlith-store/sha256/ad6416ccbc8d3f4731c2e90de281f2dd1a43a821bacf9c17e01273cda585e0be/header.kdl"
+    step "relmap" "sources" "place" "--repair"
     run "install" "--only" "kdl.kdlith-sources"
     exit 0
     file-lacks "map.local/kdlith-store/sha256/ad6416ccbc8d3f4731c2e90de281f2dd1a43a821bacf9c17e01273cda585e0be/header.kdl" "TAMPERED"
@@ -440,12 +463,13 @@ case sources-kdlith-vet-tampered kind=program {
     stderr "KDLITH-LOC007"
 }
 
-// Placed again, the same vet passes: the repair is what kdlith reads.
+// Placed again with --repair, the same vet passes: the repair is what
+// kdlith reads.
 case sources-kdlith-vet-repaired kind=program {
     env "KDLITH" "%kdlith%"
     step "relmap" "sources" "place"
     step "sh" "-c" "echo TAMPERED >> map.local/kdlith-store/sha256/ad6416ccbc8d3f4731c2e90de281f2dd1a43a821bacf9c17e01273cda585e0be/header.kdl"
-    step "relmap" "sources" "place"
+    step "relmap" "sources" "place" "--repair"
     run "sh" "-c" "\"$KDLITH\" vet schema --store map.local/kdlith-store host/schema.kdl"
     exit 0
     stdout "via=store digest=sha256:ad6416ccbc8d3f4731c2e90de281f2dd1a43a821bacf9c17e01273cda585e0be"
@@ -614,3 +638,206 @@ case sources-lock-two-roots {
     no-file "map.local/kdlith-store"
 }
 
+// ---- the origin copy of a pinned entry, held to the pin --------------------------------
+
+// With an unpinned sibling in the lock a pinned entry is also placed at
+// origin/<key>, where kdlith sources lock reads it. That copy is made
+// from the verified sha256/<hex> tree, never fetched again: with the
+// upstream gone, a second place still finds both targets and a sibling.
+case sources-origin-copy-from-verified {
+    overlay "sibling"
+    run "sources" "place" "--json"
+    exit 0
+    errors
+    stdout #""target":"sha256/ad6416ccbc8d3f4731c2e90de281f2dd1a43a821bacf9c17e01273cda585e0be","status":"placed""#
+    stdout #""target":"origin/658191d136c7ed06764c793a3a8fa6897e7c9817d3e5135267c5dfdc54c1e8af","status":"placed""#
+    stdout #""source":"sibling""#
+    file-holds "map.local/kdlith-store/origin/658191d136c7ed06764c793a3a8fa6897e7c9817d3e5135267c5dfdc54c1e8af/header.kdl" "enum BrowserClass"
+}
+
+// An origin copy that is not the pin is replaced by the rename-away
+// protocol, from the verified tree; one that is the pin is left.
+case sources-origin-copy-drift-replaced {
+    overlay "sibling"
+    step "relmap" "sources" "place"
+    step "sh" "-c" "echo DRIFT >> map.local/kdlith-store/origin/658191d136c7ed06764c793a3a8fa6897e7c9817d3e5135267c5dfdc54c1e8af/header.kdl"
+    run "sources" "place"
+    exit 0
+    errors
+    stdout "present webprobe sha256/ad6416ccbc8d3f4731c2e90de281f2dd1a43a821bacf9c17e01273cda585e0be"
+    stdout "replaced webprobe origin/658191d136c7ed06764c793a3a8fa6897e7c9817d3e5135267c5dfdc54c1e8af digest=sha256:ad6416ccbc8d3f4731c2e90de281f2dd1a43a821bacf9c17e01273cda585e0be"
+    file-lacks "map.local/kdlith-store/origin/658191d136c7ed06764c793a3a8fa6897e7c9817d3e5135267c5dfdc54c1e8af/header.kdl" "DRIFT"
+}
+
+// The origin copy failing after sha256/<hex> was placed is its own item:
+// the sha256 target is placed, the copy is a refused record with its own
+// target, and the run still ends in 3 (RELMAP-SRC004, once for the copy
+// and once for the sibling, which has the same blocked directory).
+case sources-origin-copy-fails-alone {
+    overlay "sibling"
+    step "sh" "-c" "mkdir -p map.local/kdlith-store && touch map.local/kdlith-store/origin"
+    run "sources" "place" "--json"
+    exit 3
+    errors "RELMAP-SRC004" "RELMAP-SRC004"
+    stdout #""target":"sha256/ad6416ccbc8d3f4731c2e90de281f2dd1a43a821bacf9c17e01273cda585e0be","status":"placed""#
+    stdout #""target":"origin/658191d136c7ed06764c793a3a8fa6897e7c9817d3e5135267c5dfdc54c1e8af","status":"refused""#
+    file-holds "map.local/kdlith-store/sha256/ad6416ccbc8d3f4731c2e90de281f2dd1a43a821bacf9c17e01273cda585e0be/header.kdl" "enum BrowserClass"
+}
+
+// --frozen with an unpinned sibling: the sibling is refused (exit 3) and
+// the pinned entry is placed at both targets, the copy without a fetch.
+case sources-frozen-sibling {
+    overlay "sibling"
+    run "sources" "place" "--frozen"
+    exit 3
+    errors "RELMAP-SRC006"
+    stdout "placed webprobe sha256/ad6416ccbc8d3f4731c2e90de281f2dd1a43a821bacf9c17e01273cda585e0be"
+    stdout "placed webprobe origin/658191d136c7ed06764c793a3a8fa6897e7c9817d3e5135267c5dfdc54c1e8af"
+    stdout-lacks "placed sibling"
+    file-holds "map.local/kdlith-store/origin/658191d136c7ed06764c793a3a8fa6897e7c9817d3e5135267c5dfdc54c1e8af/header.kdl" "enum BrowserClass"
+}
+
+// --offline with an unpinned sibling: everything is placed from the
+// cache an earlier run left, the origin copy from the verified tree.
+case sources-offline-sibling {
+    overlay "sibling"
+    step "relmap" "sources" "place"
+    step "rm" "-rf" "map.local/kdlith-store"
+    step "mv" "upstream" "upstream.gone"
+    run "sources" "place" "--offline"
+    exit 0
+    errors
+    stdout "placed webprobe sha256/ad6416ccbc8d3f4731c2e90de281f2dd1a43a821bacf9c17e01273cda585e0be"
+    stdout "placed webprobe origin/658191d136c7ed06764c793a3a8fa6897e7c9817d3e5135267c5dfdc54c1e8af"
+    stdout "placed sibling origin/"
+}
+
+// The pin-drift scenario: a pinned entry with rev="main" is placed, main
+// moves, an unpinned sibling is added, and place runs again. The origin
+// copy of the pinned entry is still the pinned tree, so kdlith sources
+// lock re-pins nothing: the webprobe pin stays, only the sibling is pinned.
+case sources-pin-drift-via-origin-copy kind=program {
+    overlay "branch"
+    env "KDLITH" "%kdlith%"
+    step "relmap" "sources" "place"
+    step "sh" "-c" "echo moved >> upstream/schema/header.kdl && git -C upstream commit -q -am moved"
+    step "sh" "-c" #"printf 'sources {\n    source sibling {\n        origin git="https://github.com/example/webprobe" rev="main" path="schema/a"\n    }\n    source webprobe {\n        origin git="https://github.com/example/webprobe" rev="main" path="schema"\n        pinned "sha256:ad6416ccbc8d3f4731c2e90de281f2dd1a43a821bacf9c17e01273cda585e0be"\n    }\n}\n' > host/kdlith.lock"#
+    step "relmap" "sources" "place"
+    step "sh" "-c" "\"$KDLITH\" sources lock --lock host/kdlith.lock --store map.local/kdlith-store"
+    run "sh" "-c" "k=$(printf 'git=https://github.com/example/webprobe\npath=schema\nrev=main\n' | sha256sum | cut -d' ' -f1); sh digest.sh map.local/kdlith-store/origin/$k; grep -c 'sha256:ad6416ccbc8d3f4731c2e90de281f2dd1a43a821bacf9c17e01273cda585e0be' host/kdlith.lock; grep -c 'pinned' host/kdlith.lock"
+    exit 0
+    stdout "ad6416ccbc8d3f4731c2e90de281f2dd1a43a821bacf9c17e01273cda585e0be  -\n1\n2"
+}
+
+// ---- what is read unchecked ---------------------------------------------------------------
+
+// An existing unpinned commit-rev target is read as it stands: a link
+// inside it leaves it with no digest, and the refusal names the store copy.
+case sources-unpinned-store-copy-no-digest {
+    overlay "unpinned"
+    step "relmap" "sources" "place"
+    step "ln" "-s" "header.kdl" "map.local/kdlith-store/origin/658191d136c7ed06764c793a3a8fa6897e7c9817d3e5135267c5dfdc54c1e8af/link"
+    run "sources" "place"
+    exit 1
+    errors "RELMAP-SRC003"
+    stderr "the store copy at"
+    stderr "has no digest"
+}
+
+// ---- the raw blobs, whatever the attributes say ----------------------------------------------
+
+// A second upstream whose attributes would change a checkout (an eol
+// rule, ident, export-ignore): the placed bytes are the raw blobs, and
+// the digest is the one the contract's coreutils pipeline gives them.
+case sources-raw-blobs kind=program {
+    overlay "attrs"
+    step "sh" "second.sh" "attrs"
+    run "sh" "-c" "relmap sources place >/dev/null 2>&1; echo exit=$?; sh digest.sh map.local/kdlith-store/sha256/270d1a6085c40465d192b414168f732734b18f690f3cb98d6274506ad30806e5; grep -c 'id: [$]Id[$]' map.local/kdlith-store/sha256/270d1a6085c40465d192b414168f732734b18f690f3cb98d6274506ad30806e5/d/b.txt; grep -c \"$(printf '\\r')\" map.local/kdlith-store/sha256/270d1a6085c40465d192b414168f732734b18f690f3cb98d6274506ad30806e5/a.kdl; ls map.local/kdlith-store/sha256/270d1a6085c40465d192b414168f732734b18f690f3cb98d6274506ad30806e5/skip.txt"
+    exit 0
+    stdout "exit=0\n270d1a6085c40465d192b414168f732734b18f690f3cb98d6274506ad30806e5  -\n1\n0\nmap.local/kdlith-store/sha256/270d1a6085c40465d192b414168f732734b18f690f3cb98d6274506ad30806e5/skip.txt"
+}
+
+// A gitlink (a submodule entry) in the tree is skipped, and the digest
+// is that of the files alone.
+case sources-gitlink-skipped {
+    overlay "attrs"
+    step "sh" "second.sh" "gitlink"
+    run "sources" "place"
+    exit 0
+    errors
+    stdout "placed second sha256/270d1a6085c40465d192b414168f732734b18f690f3cb98d6274506ad30806e5"
+    no-file "map.local/kdlith-store/sha256/270d1a6085c40465d192b414168f732734b18f690f3cb98d6274506ad30806e5/sub"
+}
+
+// A source with no path= is the root of the repository.
+case sources-root-path {
+    overlay "root"
+    step "sh" "second.sh" "root"
+    run "sources" "place"
+    exit 0
+    errors
+    stdout "placed second sha256/7406a4b1dbe08039a352106e43649b5b95ef6bec9e0d3fcd389918cf68b31422"
+    file-holds "map.local/kdlith-store/sha256/7406a4b1dbe08039a352106e43649b5b95ef6bec9e0d3fcd389918cf68b31422/top.txt" "top"
+    no-file "map.local/kdlith-store/sha256/7406a4b1dbe08039a352106e43649b5b95ef6bec9e0d3fcd389918cf68b31422/.git"
+}
+
+// A name that is not UTF-8 leaves the tree with no digest: refused, and
+// not an entry of any kind, an empty .tmp- directory included, is left.
+case sources-non-utf8-name kind=program {
+    overlay "nonutf8"
+    step "sh" "second.sh" "nonutf8"
+    run "sh" "-c" "relmap sources place 2>err.txt; echo exit=$?; grep -c 'RELMAP-SRC003' err.txt; grep -c 'is not UTF-8' err.txt; find map.local/kdlith-store/sha256 -mindepth 1 | wc -l"
+    exit 0
+    stdout "exit=1\n1\n1\n0"
+}
+
+// A refused pin leaves no entry of any kind below sha256/ either.
+case sources-wrong-pin-leaves-nothing kind=program {
+    overlay "wrong-pin"
+    run "sh" "-c" "relmap sources place 2>/dev/null; echo exit=$?; find map.local/kdlith-store/sha256 -mindepth 1 | wc -l"
+    exit 0
+    stdout "exit=1\n0"
+}
+
+// ---- the lock and the command line, refused before git ---------------------------------------------
+
+// A rev git would read as an expression (a refspec, here), a url that is
+// an option, and a source name given twice are each refused at the lock
+// (RELMAP-SRC001) before anything is fetched.
+case sources-rev-expression-refused {
+    overlay "bad-rev"
+    run "sources" "place"
+    exit 1
+    errors "RELMAP-SRC001"
+    stderr "origin rev= is a commit, a branch or a tag name, not a revision expression"
+    no-file "map.local/kdlith-store"
+    no-file "%case%/home/.cache/relmap/store/v1/sources"
+}
+
+case sources-url-option-refused {
+    overlay "dash-url"
+    run "sources" "place"
+    exit 1
+    errors "RELMAP-SRC001"
+    stderr "origin git= does not start with -"
+    no-file "map.local/kdlith-store"
+}
+
+case sources-duplicate-name-refused {
+    overlay "dup-name"
+    run "sources" "place"
+    exit 1
+    errors "RELMAP-SRC001"
+    stderr "a source name is given more than once"
+    no-file "map.local/kdlith-store"
+}
+
+// Where git cannot list the locks, the walk does not enter map.local/
+// or the store the run names: a lock planted in either is not read.
+case sources-walk-skips-store {
+    step "sh" "-c" "mkdir -p map.local/x other/y && echo garbage > map.local/x/kdlith.lock && echo garbage > other/y/kdlith.lock"
+    run "sources" "place" "--store" "other"
+    exit 0
+    errors
+    stdout "placed webprobe sha256/ad6416ccbc8d3f4731c2e90de281f2dd1a43a821bacf9c17e01273cda585e0be"
+}

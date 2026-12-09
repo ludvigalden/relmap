@@ -427,7 +427,9 @@ the schema `via=store`. The install form declares the network, so
 `relmap install --offline` skips it as `network-denied`; place from the
 fetch cache with `relmap sources place --offline` instead. A lock that
 does not read, or a tree that is not what it pins, fails the install
-(`RELMAP-SRC001`…`008`, `reference/exit_and_error_codes.md`).
+(`RELMAP-SRC001`…`008`, `reference/exit_and_error_codes.md`); the
+install never passes `--repair`, so over a tampered store run
+`relmap sources place --repair`.
 
 | Action               | Kind     | Selects                                  | Default | Labels | Notes                                                                                                                                                                                                                                                                                                        |
 | -------------------- | -------- | ---------------------------------------- | ------- | ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |

@@ -820,7 +820,9 @@ contract leaves that to the provisioner, and only when no kdlith run can
 be reading it). Under `relmap install --offline`, the install form of
 the action `kdl.kdlith-sources` declares the network and is skipped as
 `network-denied`, as every form that fetches is, even where the cache
-holds the tree; run `relmap sources place --offline` for that.
+holds the tree; run `relmap sources place --offline` for that. The
+form does not repair: over a store whose tree is not its pin the install
+fails, and `relmap sources place --repair` replaces the tree.
 
 ## A task's environment
 

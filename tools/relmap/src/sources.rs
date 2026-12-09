@@ -9,8 +9,8 @@ use clap::Subcommand;
 use diagnostics::{Code, Level};
 use serde_json::{Value, json};
 use source_store::{
-    Cache, LockedSource, Options, Placement, Refusal, Standing, Status, is_commit, place_source,
-    read_lock, sweep, target, verify_source,
+    Cache, Item, LockedSource, Options, Placement, Refusal, Standing, Status, is_commit,
+    place_source, read_lock, sweep, target, verify_source,
 };
 
 use crate::Exit;
@@ -59,6 +59,11 @@ pub(crate) struct PlaceArgs {
     /// before anything is fetched for it
     #[arg(long)]
     frozen: bool,
+    /// Replace a tree at a pin's target that digests to something else
+    /// with one fetched and checked now; without it that is a refusal
+    /// (RELMAP-SRC007, exit 1) and the tree is left as found
+    #[arg(long)]
+    repair: bool,
     /// Write one JSON record per placement instead of lines
     #[arg(long)]
     json: bool,
@@ -145,7 +150,7 @@ fn store_of(root: Option<&Path>, store: Option<&Path>) -> Result<PathBuf, Exit> 
 /// The locks a verb covers: those named (each must exist), else every
 /// tracked `kdlith.lock` below the current directory (every one found
 /// there, where no git says which are tracked).
-fn locks_of(named: &[PathBuf]) -> Result<Vec<PathBuf>, Exit> {
+fn locks_of(named: &[PathBuf], store: Option<&Path>) -> Result<Vec<PathBuf>, Exit> {
     if !named.is_empty() {
         for lock in named {
             if !lock.is_file() {
@@ -175,7 +180,7 @@ fn locks_of(named: &[PathBuf]) -> Result<Vec<PathBuf>, Exit> {
             .collect(),
         None => {
             let mut found = Vec::new();
-            walk(&here, Path::new(""), &mut found);
+            walk(&here, Path::new(""), store, &mut found);
             found
         }
     };
@@ -183,8 +188,9 @@ fn locks_of(named: &[PathBuf]) -> Result<Vec<PathBuf>, Exit> {
     Ok(found)
 }
 
-/// Every `kdlith.lock` below `dir`, where git cannot list them.
-fn walk(base: &Path, relative: &Path, found: &mut Vec<PathBuf>) {
+/// Every `kdlith.lock` below `base`, where git cannot list them; the
+/// store (`skip`) and `map.local/` are not entered.
+fn walk(base: &Path, relative: &Path, skip: Option<&Path>, found: &mut Vec<PathBuf>) {
     let Ok(entries) = std::fs::read_dir(base.join(relative)) else {
         return;
     };
@@ -196,8 +202,13 @@ fn walk(base: &Path, relative: &Path, found: &mut Vec<PathBuf>) {
         };
         if kind.is_dir() {
             let name = name.to_string_lossy();
-            if !name.starts_with('.') && name != "target" && name != "node_modules" {
-                walk(base, &at, found);
+            let skipped = name.starts_with('.')
+                || name == "target"
+                || name == "node_modules"
+                || name == "map.local"
+                || skip.is_some_and(|dir| base.join(&at) == dir);
+            if !skipped {
+                walk(base, &at, skip, found);
             }
         } else if kind.is_file() && name == "kdlith.lock" {
             found.push(at);
@@ -337,6 +348,7 @@ fn refusal(
     source: &LockedSource,
     shown: &str,
     store: &Path,
+    at: &str,
     why: &Refusal,
 ) -> (&'static Code, String, Exit) {
     let name = &source.name;
@@ -365,6 +377,23 @@ fn refusal(
             format!(
                 "source {name} of {shown}: the tree at {} has no digest: {reason}; nothing was placed",
                 where_of(source)
+            ),
+            Exit::Findings,
+        ),
+        Refusal::HeldNoDigest(reason) => (
+            &diagnostics::SOURCE_NO_DIGEST,
+            format!(
+                "source {name} of {shown}: the store copy at {}/{at} has no digest: {reason}; it was left as it is",
+                store.display()
+            ),
+            Exit::Findings,
+        ),
+        Refusal::Tampered { found } => (
+            &diagnostics::SOURCE_TREE_TAMPERED,
+            format!(
+                "source {name} of {shown}: {}/{at} digests to {found}, not the pin {}; it was left as it is, and relmap sources place --repair replaces it",
+                store.display(),
+                source.pinned.as_deref().unwrap_or("")
             ),
             Exit::Findings,
         ),
@@ -415,7 +444,7 @@ fn place(args: PlaceArgs) -> Exit {
         Ok(store) => store,
         Err(exit) => return exit,
     };
-    let locks = match locks_of(&args.locks) {
+    let locks = match locks_of(&args.locks, Some(&store)) {
         Ok(locks) => locks,
         Err(exit) => return exit,
     };
@@ -501,35 +530,38 @@ fn place(args: PlaceArgs) -> Exit {
             // pinned ones included; a lock with an unpinned entry is one
             // that is about to be locked.
             origins: lock.sources.iter().any(|source| source.pinned.is_none()),
+            repair: args.repair,
         };
         for source in &lock.sources {
-            match place_source(source, &options) {
-                Ok(placed) => {
-                    for placement in &placed {
-                        report(source, &lock.shown, &store, placement, args.json);
+            for Item { target, result } in place_source(source, &options) {
+                match result {
+                    Ok(placement) => {
+                        report(source, &lock.shown, &store, &placement, args.json);
                     }
-                }
-                Err(why) => {
-                    let (code, message, class) = refusal(source, &lock.shown, &store, &why);
-                    say(
-                        code,
-                        &message,
-                        &site(&lock.shown, source.line, source.column),
-                    );
-                    if args.json {
-                        let digest = match &why {
-                            Refusal::PinMismatch { digest } => json!(digest),
-                            _ => Value::Null,
-                        };
-                        outln!(
-                            "{}",
-                            json!({"source": source.name, "lock": lock.shown,
-                                   "origin": origin_json(source), "commit": null,
-                                   "pinned": pinned_json(source), "target": target_of(source),
-                                   "status": "refused", "digest": digest, "code": code.code()})
+                    Err(why) => {
+                        let (code, message, class) =
+                            refusal(source, &lock.shown, &store, &target, &why);
+                        say(
+                            code,
+                            &message,
+                            &site(&lock.shown, source.line, source.column),
                         );
+                        if args.json {
+                            let digest = match &why {
+                                Refusal::PinMismatch { digest } => json!(digest),
+                                _ => Value::Null,
+                            };
+                            outln!(
+                                "{}",
+                                json!({"source": source.name, "lock": lock.shown,
+                                       "origin": origin_json(source), "commit": null,
+                                       "pinned": pinned_json(source), "target": target,
+                                       "status": "refused", "digest": digest,
+                                       "code": code.code()})
+                            );
+                        }
+                        exit = worse(exit, class);
                     }
-                    exit = worse(exit, class);
                 }
             }
         }
@@ -618,7 +650,7 @@ fn verify(args: VerifyArgs) -> Exit {
         Ok(store) => store,
         Err(exit) => return exit,
     };
-    let locks = match locks_of(&args.locks) {
+    let locks = match locks_of(&args.locks, Some(&store)) {
         Ok(locks) => locks,
         Err(exit) => return exit,
     };

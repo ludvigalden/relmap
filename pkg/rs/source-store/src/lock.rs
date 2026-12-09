@@ -38,10 +38,24 @@ fn is_source_name(name: &str) -> bool {
             .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
 }
 
+/// Whether `rev` can only name one ref or commit: no option, range,
+/// peel, reflog, glob or refspec syntax, which git would read as more.
+fn is_plain_rev(rev: &str) -> bool {
+    !rev.starts_with('-')
+        && !rev.ends_with('/')
+        && !rev.ends_with(".lock")
+        && !rev.contains("..")
+        && !rev.contains("@{")
+        && !rev.contains([':', '+', '^', '~', '?', '*', '[', '\\'])
+        && !rev.chars().any(|c| c.is_whitespace() || c.is_control())
+}
+
 struct Reader<'t> {
     locator: Locator<'t>,
     errors: Vec<LockError>,
     sources: Vec<LockedSource>,
+    /// Every source name met, so a repeated one is refused as kdlith does.
+    names: Vec<String>,
 }
 
 /// The nodes of `block`, slashdashed ones left out.
@@ -151,6 +165,11 @@ impl Reader<'_> {
         let Some(name) = self.name(node) else {
             return;
         };
+        if self.names.contains(&name) {
+            self.fail(node, &name, "a source name is given more than once");
+            return;
+        }
+        self.names.push(name.clone());
         let props = self.props(node, &name, &["dir"]);
         if !props.is_empty() {
             self.fail(node, &name, "a lock declares origin sources only");
@@ -235,6 +254,21 @@ impl Reader<'_> {
             self.fail(node, name, "origin takes a non-empty git=");
             return None;
         };
+        if git.starts_with('-') {
+            self.fail(node, name, "origin git= does not start with -");
+            return None;
+        }
+        if let Some(rev) = get("rev")
+            && !rev.is_empty()
+            && !is_plain_rev(&rev)
+        {
+            self.fail(
+                node,
+                name,
+                "origin rev= is a commit, a branch or a tag name, not a revision expression",
+            );
+            return None;
+        }
         let path = match get("path") {
             Some(path) => {
                 let Some(path) = normalize_path(&path) else {
@@ -283,6 +317,7 @@ pub fn read_lock(text: &str, shown: &str) -> Result<Vec<LockedSource>, Vec<LockE
         locator: Locator::new(text),
         errors: Vec::new(),
         sources: Vec::new(),
+        names: Vec::new(),
     };
     let document = match Document::parse(text) {
         Ok(document) => document,
