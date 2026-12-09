@@ -34,7 +34,7 @@ repo relmap {
     // manifest, so moving the pin builds it again.
     tool kdlith {
         about "The KDL schema tool, at the revision the workspace pins"
-        version "kdlith" "--version" match=#"^kdlith (?<version>\S+)"#
+        version "kdlith" "--version" match=#"^kdlith (?<version>[^\s+]+)"#
         pin line "pkg/rs/map-kdl/kdlith-manifest" \
                 #"generator kdlith version="(?<version>[^"]+)""#
         provide env "KDLITH_BIN"
@@ -45,9 +45,11 @@ repo relmap {
                 env CARGO_TARGET_DIR "{prefix}/build"
                 // kdlith's build asks a relmap it finds on PATH for the
                 // version to present, which at an unreleased rev is
-                // X.Y.Z+unknown.HASH and misses the generator's pin: an
-                // empty RELMAP_BIN makes it present its Cargo version
-                // whatever the caller's PATH holds.
+                // X.Y.Z+unknown.HASH: an empty RELMAP_BIN makes it
+                // present its Cargo version whatever the caller's PATH
+                // holds. The probe's match stops at the `+`, because a
+                // build presents its commit as build metadata
+                // (X.Y.Z+gHASH) that the generator's pin does not name.
                 env RELMAP_BIN ""
             }
             run "rm" "-rf" "{prefix}/build"
