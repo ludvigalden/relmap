@@ -65,3 +65,6 @@ Read on demand:
 - running relmap in GitHub Actions: the caller file, what a repository
   sets up first, triggers and minutes, concurrency, and which relmap a
   run takes — `reference/github_workflows.md`
+- a WASI-first Rust repository's map: the `wasm32-wasip1` build, the
+  `node:wasi` fixture lane, the real-wasmtime lane, placing kdlith's
+  sources and the shared-pin check — `reference/wasi_repositories.md`
