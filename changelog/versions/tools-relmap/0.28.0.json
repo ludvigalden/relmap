@@ -1,0 +1,72 @@
+{
+  "artifacts": [
+    "relmap-archive"
+  ],
+  "bump": "minor",
+  "changes": [
+    {
+      "commits": [
+        "1e8c02928e5446e0242c26fa5974524f25056e0b",
+        "f9fd97af2d6674b6b88215dfc12674b10e42e3e2"
+      ],
+      "id": "sources-place",
+      "via": [
+        "tools/relmap"
+      ]
+    },
+    {
+      "commits": [
+        "68e718db62ef4531a9d141be1f801122e412e021"
+      ],
+      "id": "wasm-opt-served",
+      "via": [
+        "input:library",
+        "data",
+        "tools/relmap"
+      ]
+    },
+    {
+      "commits": [
+        "68e718db62ef4531a9d141be1f801122e412e021"
+      ],
+      "id": "wasmtime-served",
+      "via": [
+        "input:library",
+        "data",
+        "tools/relmap"
+      ]
+    }
+  ],
+  "channel": "stable",
+  "component": "tools-relmap",
+  "evidence": "blake3:3dce8481f20617347aa1a0008e2e7c4e6aca55aaaf904a3e8c4e0457d07956fd",
+  "heads": [
+    "f9fd97af2d6674b6b88215dfc12674b10e42e3e2"
+  ],
+  "id": "relmap",
+  "identity": "blake3:b0a47d7d702d7bf0368adde41803d1b886817d03b372f08c5e0abfc2db0e46ad",
+  "library": {
+    "core-changelog": "blake3:b8f525bac9ed09c5809b979d6596a7ab6c14240eb1acdfbd3a2ab4d2d8956f22"
+  },
+  "limits": {
+    "change-summary": {
+      "max": 72
+    },
+    "release-paragraph": {
+      "max": 249
+    },
+    "release-summary": {
+      "max": 49
+    },
+    "unit": "graphemes"
+  },
+  "line": "relmap",
+  "notes": null,
+  "path": "tools/relmap",
+  "promotes": null,
+  "reason": "affected",
+  "rebuilt_at": "f9fd97af2d6674b6b88215dfc12674b10e42e3e2",
+  "release": "changelog/releases/2026/12/09/relmap-0.28.0.kdl",
+  "schema": 2,
+  "version": "0.28.0"
+}

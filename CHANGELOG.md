@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.28.0 (2026-12-09)
+
+wasmtime, wasm-opt and sources place
+
+wasm.wasmtime 51.0.1 and wasm.wasm-opt 133 serve from vouched digests, and
+relmap sources place puts the trees a kdlith.lock pins into kdlith's store,
+refusing a tree whose digest differs.
+
+### Added
+
+- Place the trees a kdlith.lock pins into kdlith's store
+- Serve binaryen's wasm-opt as wasm.wasm-opt
+- Serve wasm.wasmtime from sha256 digests pinned per platform
+
 ## 0.27.0 (2026-12-09)
 
 Superseded releases stop failing the plan
@@ -44,11 +58,6 @@ it, and Linux below glibc 2.39 is refused before a fetch.
 
 WebKit from the store starts on CI runners
 
-playwright.webkit brings every library its build loads beyond the base Ubuntu
-24.04 system, so it starts on a CI runner with no browser libraries.
-
-### Fixed
-
 - playwright.webkit starts on a host with no browser libraries, as CI's
 
 ## 0.25.0 (2026-12-07)
@@ -89,14 +98,9 @@ Held pool slots and checked --with labels
 
 Publish with heavy past scoped mutation tests
 
-## 0.21.2 (2026-12-06)
-
-Publish with heavy past scoped mutation tests
-
-- Skip a scoped action that --with opts in on a whole-repository run
-
 ## Older releases
 
+- 0.21.2 (2026-12-06): Publish with heavy past scoped mutation tests
 - 0.21.1 (2026-12-06): Deploy forms run after their needs
 - 0.21.0 (2026-12-06): Write and seal release records
 - 0.20.1 (2026-12-06): Lock store entries by key

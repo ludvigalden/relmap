@@ -1,0 +1,9 @@
+release relmap version="0.28.0" channel=stable {
+    summary "wasmtime, wasm-opt and sources place"
+    paragraph """
+        wasm.wasmtime 51.0.1 and wasm.wasm-opt 133 serve from vouched digests, and \
+        relmap sources place puts the trees a kdlith.lock pins into kdlith's store, \
+        refusing a tree whose digest differs.
+        """
+    includes sources-place wasm-opt-served wasmtime-served
+}
