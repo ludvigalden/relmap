@@ -98,4 +98,53 @@ profile kdl layer=ecosystem {
             parse core.exit
         }
     }
+
+    // ---- sources -----------------------------------------------------------------
+
+    // The trees each kdlith.lock pins, placed in kdlith's store at
+    // map.local/kdlith-store by the store contract kdlith states
+    // (sha256/<hex> for a pinned origin, origin/<key> for an unpinned
+    // one): each written from the raw git blobs at rev:path, and renamed
+    // into place only when its canonical digest is the pin, so a tree
+    // that is not what the lock pins is refused, never placed with a
+    // warning. kdlith never fetches. An action that runs kdlith over a
+    // schema with a lock passes the same store and needs this one, so
+    // `relmap install` places the trees and `relmap check` withholds the
+    // vet (exit 3, skipped as needs-install) until they are placed:
+    //   action vet-schema kind=lint tool=kdl.kdlith {
+    //       on files { glob "schema/loam.kdl" }
+    //       check "kdlith" "vet" "schema" "--store" "{repo}/map.local/kdlith-store" "{files}" {
+    //           ok 0
+    //           findings 1
+    //           stream stderr
+    //           parse kdl.diagnostics
+    //       }
+    //       needs kdl.kdlith-sources
+    //   }
+    // The probe is `relmap sources verify`, which reads only; the install
+    // is `relmap sources place`, which fetches (`network #true`, so a run
+    // under `relmap install --offline` skips it as network-denied).
+    action kdlith-sources kind=install {
+        about """
+            Places the schema trees each kdlith.lock pins in kdlith's store, each checked \
+            against its pin
+            """
+        on files {
+            classes kdlith-lock
+        }
+        member "{path}"
+        check "{relmap}" "sources" "verify" "--root" "{repo}" "{members}" {
+            ok 0
+            stream stderr
+            parse kdl.diagnostics
+        }
+        run "{relmap}" "sources" "place" "--root" "{repo}" "{members}" {
+            ok 0
+            findings 1
+            stream stderr
+            parse kdl.diagnostics
+            network #true
+        }
+        cwd repo
+    }
 }

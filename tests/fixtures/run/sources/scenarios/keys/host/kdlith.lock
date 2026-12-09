@@ -1,0 +1,36 @@
+sources {
+    source dot-slash {
+        origin git="https://github.com/ludvigalden/webprobe" path="./schema" rev="cfb099c2c9da6f2a3c49dd619ef6f7fffd4aeef1"
+    }
+    source git-suffix {
+        origin git="https://github.com/ludvigalden/webprobe.git" path="schema" rev="cfb099c2c9da6f2a3c49dd619ef6f7fffd4aeef1"
+    }
+    source no-path {
+        origin git="https://github.com/ludvigalden/webprobe" rev="cfb099c2c9da6f2a3c49dd619ef6f7fffd4aeef1"
+    }
+    source path-dotdot {
+        origin git="https://github.com/ludvigalden/webprobe" path="a/../schema" rev="cfb099c2c9da6f2a3c49dd619ef6f7fffd4aeef1"
+    }
+    source path-double {
+        origin git="https://github.com/ludvigalden/webprobe" path="schema//" rev="cfb099c2c9da6f2a3c49dd619ef6f7fffd4aeef1"
+    }
+    source path-empty {
+        origin git="https://github.com/ludvigalden/webprobe" path="" rev="cfb099c2c9da6f2a3c49dd619ef6f7fffd4aeef1"
+    }
+    source path-trailing {
+        origin git="https://github.com/ludvigalden/webprobe" path="schema/" rev="cfb099c2c9da6f2a3c49dd619ef6f7fffd4aeef1"
+    }
+    source pinned {
+        origin git="https://github.com/ludvigalden/webprobe" path="schema" rev="cfb099c2c9da6f2a3c49dd619ef6f7fffd4aeef1"
+        pinned "sha256:744360ae5db0cc7f446f0dd0cea072ee86d93b0055eac69f4b244d05ac6ef9c3"
+    }
+    source plain {
+        origin git="https://github.com/ludvigalden/webprobe" path="schema" rev="cfb099c2c9da6f2a3c49dd619ef6f7fffd4aeef1"
+    }
+    source rev-empty {
+        origin git="https://github.com/ludvigalden/webprobe" path="schema" rev=""
+    }
+    source rev-none {
+        origin git="https://github.com/ludvigalden/webprobe" path="schema"
+    }
+}

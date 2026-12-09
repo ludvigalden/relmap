@@ -971,6 +971,11 @@ impl DocumentSet {
                 if document.strip_prefix(&local_dir).ok() == Some(Path::new(TOOLS_LOCK)) {
                     continue;
                 }
+                // The trees `relmap sources place` puts in kdlith's
+                // store are schemas, not map documents.
+                if document.starts_with(local_dir.join(crate::sources::STORE_DIR)) {
+                    continue;
+                }
                 local.push(paths::shown(&root, &document));
                 entries.push(document);
             }

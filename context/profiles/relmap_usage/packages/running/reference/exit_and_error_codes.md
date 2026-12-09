@@ -20,6 +20,12 @@ actions are ordered in a circle). `relmap tools` exits 3 when a tool cannot be h
 with the code of the tool it runs, and 3, never 1 or 2, for every
 failure of relmap's own; `relmap store verify` exits
 1 when an entry is no longer what was installed.
+`relmap sources place` exits 1 when a tree is not what the lock pins
+(`RELMAP-SRC001`, `002`, `003`, `008`), 3 when a fetch cannot be had,
+`--offline` has nothing to place from or `--frozen` meets an unpinned
+source (`RELMAP-SRC004`, `005`, `006`), and 2 for a lock that is no file;
+`relmap sources verify` exits 1 for a tree that is absent or not its
+pin's (`RELMAP-SRC007`).
 
 `relmap decide` exits 1 when it decided and a decision is `error`, and
 3 when it could not decide at all and printed no decision: the map or
@@ -339,6 +345,14 @@ where the row names none) for the tasks that need it, and fails
 | RELMAP-TOOL019   | error   | a recipe's `inputs-check` dep-info file names repository files its inputs do not select; the entry is not completed                                                                             |
 | RELMAP-TOOL020   | error   | the build action a `provide build` names did not build the executable; nothing built before is used                                                                                             |
 | RELMAP-TOOL021   | error   | a download to be served has no digest that is pinned, published by its upstream or signed (a published list that does not name the file); nothing is fetched                                    |
+| RELMAP-SRC001    | error   | a `kdlith.lock` does not read as kdlith reads it, or an origin has an empty `rev=`: `relmap sources` fetches nothing                                                                            |
+| RELMAP-SRC002    | error   | `sources place`: an origin's tree at its `rev` digests to something other than the pin; nothing is placed (a `rev` that is a branch or tag name may have moved)                                 |
+| RELMAP-SRC003    | error   | `sources place`: an origin's tree has no digest (a link or special file, a path not UTF-8 or with a newline or `\`, a `.git` or `..` component, colliding paths)                                |
+| RELMAP-SRC004    | error   | `sources place`: git is missing, or a fetch, a read of the fetch cache or a write into the store failed (exit 3)                                                                                |
+| RELMAP-SRC005    | error   | `sources place --offline`: neither the store nor the fetch cache can place the tree, and nothing is fetched (exit 3)                                                                            |
+| RELMAP-SRC006    | error   | `--frozen` and a source with no `pinned`: `sources place` refuses it before fetching anything (exit 3), `sources verify` fails on it (exit 1)                                                   |
+| RELMAP-SRC007    | error   | `sources verify`: a tree in the store digests to something other than its pin, or has no digest; it is left as it is, and `sources place` replaces it                                           |
+| RELMAP-SRC008    | error   | `sources place`: the commit an origin names holds no directory at its `path`                                                                                                                    |
 | RELMAP-FILE001   | error   | an owned file in effect is not what the map declares (values for structured formats, bytes for others)                                                                                          |
 | RELMAP-FILE002   | error   | an owned file in effect is missing                                                                                                                                                              |
 | RELMAP-FILE003   | error   | a file operation does not apply: a pointer crosses a value that is not an object, an array operation meets another kind, or the operation does not fit the format                               |

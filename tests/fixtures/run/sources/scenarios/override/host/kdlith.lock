@@ -1,0 +1,3 @@
+sources {
+    override webprobe dir="../webprobe"
+}

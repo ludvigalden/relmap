@@ -398,9 +398,41 @@ the host's, else the store builds it with the host's cargo at the git
 revision the repository's `Cargo.toml` pins its kdlith crates at.
 `kdl.kdlith-run` runs it with the arguments given.
 
-| Action           | Kind     | Selects                                 | Default | Labels | Notes                                                                                                                                                                                                                                                                                                        |
-| ---------------- | -------- | --------------------------------------- | ------- | ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `kdl.kdlith-gen` | generate | directories holding a `kdlith-manifest` | off     | -      | kdlith 0.3.1; `gen schema --check` from the root, the crate and definition read from the manifest; the schema `schemas/DEFINITION/DEFINITION.kdl` and `--kdlith-workspace` unless the map replaces the `schema` and `packaging` argument groups; each differing file a fixable finding; run form regenerates |
+`kdlith.lock`, which kdlith reads beside a schema's root to resolve a
+`use`, is the class `kdlith-lock`. kdlith never fetches the trees the
+lock pins; `kdl.kdlith-sources` places them (`relmap sources place`,
+`reference/verbs.md` of the usage profile), each checked against its
+pin, so that `relmap install` fetches them and `relmap check` withholds
+the actions that need them until they are there. An action that runs
+kdlith over a schema with a lock passes the same store and needs the
+install:
+
+```kdl
+action vet-schema kind=lint tool=kdl.kdlith {
+    on files { glob "schema/loam.kdl" }
+    check "kdlith" "vet" "schema" "--store" "{repo}/map.local/kdlith-store" "{files}" {
+        ok 0
+        findings 1
+        stream stderr
+        parse kdl.diagnostics
+    }
+    needs kdl.kdlith-sources
+}
+```
+
+Under `relmap check` the probe (`relmap sources verify`) runs first: a
+tree that is absent, or no longer what its pin names, leaves the vet
+skipped as `needs-install` (exit 3), and once it is placed the vet reads
+the schema `via=store`. The install form declares the network, so
+`relmap install --offline` skips it as `network-denied`; place from the
+fetch cache with `relmap sources place --offline` instead. A lock that
+does not read, or a tree that is not what it pins, fails the install
+(`RELMAP-SRC001`…`008`, `reference/exit_and_error_codes.md`).
+
+| Action               | Kind     | Selects                                  | Default | Labels | Notes                                                                                                                                                                                                                                                                                                        |
+| -------------------- | -------- | ---------------------------------------- | ------- | ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `kdl.kdlith-gen`     | generate | directories holding a `kdlith-manifest`  | off     | -      | kdlith 0.3.1; `gen schema --check` from the root, the crate and definition read from the manifest; the schema `schemas/DEFINITION/DEFINITION.kdl` and `--kdlith-workspace` unless the map replaces the `schema` and `packaging` argument groups; each differing file a fixable finding; run form regenerates |
+| `kdl.kdlith-sources` | install  | each `kdlith.lock` (class `kdlith-lock`) | on      | -      | no tool; probe `relmap sources verify`, install `relmap sources place`: the trees each lock pins, in kdlith's store at `map.local/kdlith-store`, each checked against its pin; a vet action that passes that store `needs` it                                                                                |
 
 ## Runnable tools
 

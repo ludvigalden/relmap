@@ -1,0 +1,6 @@
+sources {
+    source webprobe {
+        origin git="https://github.com/example/webprobe" rev="568576e90d52faf48413ed3a60db9bd8ea91a6fa" path="schema"
+        version "2"
+    }
+}
