@@ -1,0 +1,18 @@
+change sources-place {
+    summary "Place the trees a kdlith.lock pins into kdlith's store"
+    category added
+    impact public
+    touches "@repo"
+    commit "1e8c02928e5446e0242c26fa5974524f25056e0b"
+    commit "f9fd97af2d6674b6b88215dfc12674b10e42e3e2"
+    detail """
+        `relmap sources place`, `verify` and `path` read a kdlith.lock and put each \
+        source's tree, the raw git blobs at its rev and path, in kdlith's store under \
+        sha256/<digest> (and origin/<key> for unpinned entries), after checking the \
+        canonical tree digest: a mismatch is a refusal (RELMAP-SRC002), never a \
+        warning. A tampered placed tree is refused, and replaced only by `place \
+        --repair`. --offline places from an existing tree or the fetch cache and \
+        --frozen refuses an unpinned entry before any fetch. The kdl.kdlith-sources \
+        install action runs them, so a map can declare it before `kdlith vet`.
+        """
+}
