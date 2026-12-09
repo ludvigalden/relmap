@@ -5,7 +5,28 @@
 //
 // The macOS and arm64 recipes follow the same published names; only the
 // Linux x64 ones were run here. Grain publishes x64 builds only.
-// Verified against wasmtime 50.0.1 and grain 0.7.2.
+// Verified against wasmtime 51.0.1 and grain 0.7.2.
+//
+// wasmtime's command line (51.0): `wasmtime run [OPTIONS] MODULE [ARGS]`.
+//   Directories: `--dir HOST[::GUEST]` preopens a host directory, as GUEST
+//     in the guest. There is no read-only form: the option takes no
+//     permission suffix (a `::ro` after the guest name is accepted and
+//     restricts nothing: a guest still created a file) and every preopen
+//     can create, write and remove. A read-only preopen is the host's to
+//     enforce (an unprivileged user on a directory it cannot
+//     write, or a read-only mount), or an embedding's (wasmtime-wasi
+//     DirPerms::READ), not the command line's.
+//   Limits: `-W fuel=N` traps when N units run out; `-W timeout=DURATION`
+//     (1, 2s, 100ms) bounds execution time; `-W max-memory-size=BYTES`,
+//     `-W max-wasm-stack=BYTES`, `-W max-instances=N`, `-W max-tables=N`,
+//     `-W max-table-elements=N` and `-W max-memories=N` bound what a guest
+//     may grow; `-W trap-on-grow-failure` makes a refused grow a trap.
+//   Environment and imports: `--env NAME[=VAL]` passes one variable;
+//     `-S http` opens the WASI HTTP imports (`-S cli` is on by
+//     default); `-W unknown-imports-trap` lets a module with
+//     unknown imports load.
+//   Exit: a guest's proc_exit code is the process's exit code; a trap, a
+//     timeout and an exhausted fuel each exit 134.
 profile wasm layer=ecosystem {
     import "profile.kdl" repeated=coalesce
     import "../core/parsers.kdl" repeated=coalesce
@@ -14,8 +35,38 @@ profile wasm layer=ecosystem {
         about "Wasmtime, a WebAssembly runtime"
         version "wasmtime" "--version" match=#"wasmtime (?<version>\d+\.\d+\.\d+)"#
         versions git "https://github.com/bytecodealliance/wasmtime" require-asset=#true
-        default-version "51.0.0"
+        default-version "51.0.1"
+        pin "51.0.1"
         provide host
+        // wasmtime publishes no checksum file beside a release (no
+        // .sha256, no SHA256SUMS): the digests of the pinned versions are
+        // written here, each taken from two separate downloads of the
+        // release asset that agreed, and any other version's first
+        // download is recorded in the local lock.
+        provide recipe when="version = 51.0.1" {
+            fetch "https://github.com/bytecodealliance/wasmtime/releases/download/v{version}/wasmtime-v{version}-{arch}-{os}.tar.xz" {
+                os linux="linux" macos="macos"
+                arch x64="x86_64" arm64="aarch64"
+                sha256 linux-x64="8c811009ab8a6eb455848db88de26b4f907fda6369327eb8f836e2c1c05f48f8" \
+                        linux-arm64="84646ecd42823fb3cbec4479d0c0c629f0e99bf441a73e3bbee0366658ca729a" \
+                        macos-x64="9b75dbed0903ee5f15f885b4e9e0bd2ed07578f901ae31c9bb0263c38438f615" \
+                        macos-arm64="6f6de2edcc20725a531ecd148e33e6ec548eb498d99aaf9040829e2c54738790"
+            }
+            unpack tar strip=1
+            bin wasmtime "wasmtime"
+        }
+        provide recipe when="version = 51.0.0" {
+            fetch "https://github.com/bytecodealliance/wasmtime/releases/download/v{version}/wasmtime-v{version}-{arch}-{os}.tar.xz" {
+                os linux="linux" macos="macos"
+                arch x64="x86_64" arm64="aarch64"
+                sha256 linux-x64="a18020674fac4107f329bc9ed720ea9c88e4b30a61e8a527787bcce051123d32" \
+                        linux-arm64="a263f34aefad1b24ba4d9ca635ddfea415f4acfe3f3f1bb6d4525c34fc6a7397" \
+                        macos-x64="51767ef35ea3c2653205c09892f174b75e507cf8ffccfcba00ed557832f0e72d" \
+                        macos-arm64="61dd882b44bcf854b301518781f407b9f6db4c6bd157a55f8f44b1f1357f93dc"
+            }
+            unpack tar strip=1
+            bin wasmtime "wasmtime"
+        }
         provide recipe {
             fetch "https://github.com/bytecodealliance/wasmtime/releases/download/v{version}/wasmtime-v{version}-{arch}-{os}.tar.xz" {
                 os linux="linux" macos="macos"
@@ -23,6 +74,27 @@ profile wasm layer=ecosystem {
             }
             unpack tar strip=1
             bin wasmtime "wasmtime"
+        }
+    }
+    // binaryen's optimizer and its siblings (wasm-opt, wasm-dis, wasm-merge,
+    // wasm-metadce, ...), the size work a WASI build wants. Releases are
+    // numbered with one integer (version_133) and publish a .sha256 beside
+    // each archive; the integer stands for the version as it is.
+    tool wasm-opt {
+        about "Binaryen's wasm-opt, a WebAssembly optimizer"
+        version "wasm-opt" "--version" match=#"wasm-opt version (?<version>\d+)"#
+        versions git "https://github.com/WebAssembly/binaryen" \
+                tag=#"^version_(?<version>\d+)$"# require-asset=#true
+        default-version "133"
+        provide host
+        provide recipe {
+            fetch "https://github.com/WebAssembly/binaryen/releases/download/version_{version}/binaryen-version_{version}-{arch}-{os}.tar.gz" {
+                os linux="linux" macos="macos"
+                arch x64="x86_64" arm64="aarch64"
+                sha256-from "{url}.sha256"
+            }
+            unpack tar strip=1
+            bin wasm-opt "bin/wasm-opt"
         }
     }
     tool grain {
