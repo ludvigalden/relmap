@@ -26,6 +26,28 @@ rulings beside their designs.
 - relmap is MIT licensed, and generated crates inherit the workspace
   licence.
 
+## A revision two repositories must share
+
+Drafted on the ask for a check that a git dependency's revision here
+equals the revision another repository pins; the owner has not ruled
+on it yet. relmap offers no such check. Where two repositories must
+agree on a revision, it is because one links the other's crates, and
+then the consumer's own `Cargo.lock` already holds the answer: cargo
+resolves the linked crate's dependency at the revision the consumer
+pins for that crate, and two git revisions of one repository are two
+sources it never refuses. The agreement is therefore one source per
+package in the consumer's lock, which a map states with a lint action
+of its own over that file: offline, read from a committed file the
+lockfile check keeps true, and the same in a pipeline as on a laptop.
+A check against another repository's checkout would read the
+machine's state rather than the pin, would have no answer where the
+checkout is absent (a pipeline, as a rule), so that it either
+withholds every such run or never checks there, and would give the
+`repository` declaration a revision it deliberately does not carry.
+Repositories that do not link each other, as relmap and webprobe do
+not, need no agreement for any build; keeping them on one kdlith is
+a choice made by bumping the pins together, not a gate.
+
 ## Scope
 
 - relmap decides, provisions and runs checks, fixers and tests, and
