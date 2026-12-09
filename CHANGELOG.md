@@ -1,5 +1,29 @@
 # Changelog
 
+## 0.27.0 (2026-12-09)
+
+Superseded releases stop failing the plan
+
+A never-tagged release that a later one supersedes is decided none instead of
+failing every run. decide --as-if-merged shows what a merge would release, and
+relmap doctor names the release pipeline's traps with their fix.
+
+### Added
+
+- Decide what a merge would release before it lands: decide --as-if-merged
+- Name the release pipeline's traps with their fix: relmap doctor
+- An env entry can append to or prepend to a variable the caller sets
+
+### Changed
+
+- Derive a superseded version's file on demand, not require it
+
+### Fixed
+
+- Read TypeScript imports without a panic on a non-ASCII character
+- Evict by size what has been idle first, a cache used minutes ago last
+- A never-tagged release a later one supersedes is decided none, not error
+
 ## 0.26.0 (2026-12-07)
 
 Recipes compare GNU libc and macOS versions
@@ -30,12 +54,6 @@ playwright.webkit brings every library its build loads beyond the base Ubuntu
 ## 0.25.0 (2026-12-07)
 
 Playwright's WebKit from the store; unpack deb
-
-The playwright library declares Playwright's WebKit build as a store tool, with
-the Ubuntu libraries it loads, so tests run in the engine of every iPhone
-browser on a Linux x64 host; a recipe can unpack a Debian package.
-
-### Added
 
 - Take Playwright's WebKit from the store with the playwright library
 - Unpack a Debian package's files in a recipe with unpack deb
@@ -77,14 +95,9 @@ Publish with heavy past scoped mutation tests
 
 - Skip a scoped action that --with opts in on a whole-repository run
 
-## 0.21.1 (2026-12-06)
-
-Deploy forms run after their needs
-
-- Run a deploy form after the tasks its action needs, never in their place
-
 ## Older releases
 
+- 0.21.1 (2026-12-06): Deploy forms run after their needs
 - 0.21.0 (2026-12-06): Write and seal release records
 - 0.20.1 (2026-12-06): Lock store entries by key
 - 0.20.0 (2026-12-06): Publish source tags from a session

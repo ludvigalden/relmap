@@ -1,0 +1,11 @@
+release relmap version="0.27.0" channel=stable {
+    summary "Superseded releases stop failing the plan"
+    paragraph """
+        A never-tagged release that a later one supersedes is decided none instead of \
+        failing every run. decide --as-if-merged shows what a merge would release, and \
+        relmap doctor names the release pipeline's traps with their fix.
+        """
+    includes decide-as-if-merged doctor-release-traps env-append-prepend \
+            imports-multibyte-no-panic size-eviction-spares-recent \
+            superseded-release-is-none superseded-version-file-optional
+}
