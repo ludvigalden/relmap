@@ -6,4 +6,5 @@ release relmap version="0.28.0" channel=stable {
         refusing a tree whose digest differs.
         """
     includes sources-place wasm-opt-served wasmtime-served
+    sealed at="bd1db1198d941b74d59b973a20fb6e2cf7539ac5"
 }
