@@ -1,0 +1,16 @@
+change wasmtime-served {
+    summary "Serve wasm.wasmtime from sha256 digests pinned per platform"
+    category added
+    impact public
+    touches "input:library"
+    commit "68e718db62ef4531a9d141be1f801122e412e021"
+    detail """
+        The wasm.wasmtime recipe carries a sha256 per platform (linux and macos, x64 \
+        and arm64) for 51.0.0 and 51.0.1, so `tools path --builtin` and `--library` \
+        serve it instead of refusing it for a download no digest vouches for. wasmtime \
+        publishes no checksum file, so the digests are those of the release assets, \
+        each confirmed by two separate downloads. The default moves to 51.0.1 and is \
+        pinned, and the recipe's notes state the command line's limits (fuel, timeout, \
+        memory and table bounds) and that its --dir preopen has no read-only form.
+        """
+}

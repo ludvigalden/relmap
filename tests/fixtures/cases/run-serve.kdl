@@ -668,6 +668,37 @@ case serve-builtin-no-digest kind=relmap {
     stderr "a recipe with a download no digest vouches for"
 }
 
+// wasmtime's recipe carries a sha256 per platform for each pinned version,
+// so it is not refused for a download no digest vouches for: offline it
+// fails only for want of a listing of versions, as any vouched tool does.
+case serve-builtin-wasmtime-vouched kind=relmap {
+    run "tools" "path" "--builtin" "--offline" "wasm.wasmtime@51.0.1"
+    exit 3
+    errors "RELMAP-TOOL004"
+    stderr-lacks "RELMAP-TOOL021"
+    stderr-lacks "no digest vouches"
+}
+
+// A wasmtime version no recipe digest vouches for stays refused under
+// --builtin.
+case serve-builtin-wasmtime-unvouched kind=relmap {
+    run "tools" "path" "--builtin" "wasm.wasmtime@50.0.1"
+    exit 3
+    errors "RELMAP-TOOL001"
+    stderr "no recipe of the carried library serves 50.0.1"
+    no-file "%case%/home/.cache/relmap/store/v1/downloads"
+}
+
+// binaryen's wasm-opt is vouched by the .sha256 each release publishes
+// beside its archives, so it too is not refused as undigested.
+case serve-builtin-wasm-opt-vouched kind=relmap {
+    run "tools" "path" "--builtin" "--offline" "wasm.wasm-opt@133"
+    exit 3
+    errors "RELMAP-TOOL004"
+    stderr-lacks "RELMAP-TOOL021"
+    stderr-lacks "no digest vouches"
+}
+
 // Under --json a request that cannot be served is its tool record, its
 // state the failure and its code the one stderr says it with.
 case serve-builtin-no-digest-json kind=relmap {
