@@ -2,7 +2,7 @@ change sources-place {
     summary "Place the trees a kdlith.lock pins into kdlith's store"
     category added
     impact public
-    touches "@repo"
+    touches "context" "input:library" "tools/relmap"
     commit "1e8c02928e5446e0242c26fa5974524f25056e0b"
     commit "f9fd97af2d6674b6b88215dfc12674b10e42e3e2"
     detail """
