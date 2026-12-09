@@ -1,0 +1,5 @@
+sources {
+    source webprobe {
+        origin git="--upload-pack=touch-it" rev="568576e90d52faf48413ed3a60db9bd8ea91a6fa" path="schema"
+    }
+}

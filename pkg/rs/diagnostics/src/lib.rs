@@ -1445,6 +1445,35 @@ codes! {
     /// run, and nothing narrower or wider.
     EXCLUSIVE_SHAPE = "RELMAP-TST041", "exclusive-shape", Error,
         "<what> claims exclusive <how>";
+
+    // ---- the trees a kdlith.lock pins (RELMAP-SRC001…008) ------------------
+    /// A `kdlith.lock` does not read, by the rules kdlith reads it under.
+    SOURCES_LOCK_INVALID = "RELMAP-SRC001", "sources-lock-invalid", Error,
+        "<lock>: <subject>: <reason>";
+    /// The tree an origin names does not digest to the pin; nothing is
+    /// placed.
+    SOURCE_PIN_MISMATCH = "RELMAP-SRC002", "source-pin-mismatch", Error,
+        "source <name> of <lock>: <git>@<rev> path <path> digests to <digest>, not the pin <pin>; nothing was placed";
+    /// The tree an origin names has no canonical digest.
+    SOURCE_NO_DIGEST = "RELMAP-SRC003", "source-no-digest", Error,
+        "source <name> of <lock>: the tree at <git>@<rev>:<path> has no digest: <reason>; nothing was placed";
+    /// A fetch, a read of the cache or a write into the store failed, or
+    /// git is missing.
+    SOURCE_FETCH_FAILED = "RELMAP-SRC004", "source-fetch-failed", Error,
+        "source <name> of <lock>: <reason>";
+    /// The run is offline, and neither the store nor the fetch cache can
+    /// place the tree.
+    SOURCE_OFFLINE = "RELMAP-SRC005", "source-offline", Error,
+        "source <name> of <lock>: --offline, and neither <store>/<target> nor the fetch cache holds <rev>";
+    /// The run is frozen, and the entry is not pinned.
+    SOURCE_UNPINNED_FROZEN = "RELMAP-SRC006", "source-unpinned-frozen", Error,
+        "source <name> of <lock> is not pinned, and --frozen places only pinned trees; pin it with kdlith sources lock";
+    /// A tree in the store is not what its pin names.
+    SOURCE_TREE_TAMPERED = "RELMAP-SRC007", "source-tree-tampered", Error,
+        "<store>/<target> of source <name> digests to <digest>, not the pin <pin>";
+    /// The commit an origin names holds no directory at its path.
+    SOURCE_PATH_ABSENT = "RELMAP-SRC008", "source-path-absent", Error,
+        "source <name> of <lock>: <git>@<commit> holds no directory at <path>";
 }
 
 /// The exit stratum a failure ends a run in.

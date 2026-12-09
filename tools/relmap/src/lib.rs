@@ -1,7 +1,7 @@
 //! relmap: release and rebuild decisions from declared maps and
 //! changelogs. git is read for commit refs, coverage and remote tags,
 //! the index only for hook hygiene; relmap never fetches, builds or
-//! publishes.
+//! publishes, but for `sources place`.
 
 #![warn(clippy::print_stdout)]
 
@@ -46,6 +46,7 @@ mod rewrites;
 mod roots;
 mod run;
 mod session;
+mod sources;
 mod suggest;
 mod test_layer;
 mod version;
@@ -295,6 +296,11 @@ enum Command {
     /// Show and keep the store installed tools live in
     #[command(subcommand)]
     Store(run::StoreCommand),
+    /// Place the trees a kdlith.lock pins in kdlith's store, checked
+    /// against their pins, so that kdlith, which never fetches, reads
+    /// the schemas a `use` names; or check what the store holds
+    #[command(subcommand)]
+    Sources(sources::SourcesCommand),
     /// Run one git hook, or install all five; a hook writes only
     /// changelog records, per-version files and locks that already
     /// stand, and never commits
@@ -1625,6 +1631,7 @@ pub fn run(cli: Cli) -> Exit {
         Command::Env(args) => run::env(args),
         Command::Tools(command) => run::tools_command(command),
         Command::Store(command) => run::store(command),
+        Command::Sources(command) => sources::run(command),
         Command::Lock(LockArgs {
             command: Some(LockCommand::Regenerate(args)),
             ..

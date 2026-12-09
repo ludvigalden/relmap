@@ -793,6 +793,37 @@ reads them back.
     $ relmap store gc --dry-run
     store: would-remove=0 busy=0 downloads=0 leftovers=0 bytes=0 caches=0 busy-caches=0 work-copies=0 busy-work-copies=0 exec=0
 
+### Source trees
+
+`relmap sources place` (`reference/verbs.md`, "Sources kdlith reads")
+keeps two things beside the tools, neither of them a store entry:
+
+- **kdlith's store**, the directory kdlith reads the trees a
+  `kdlith.lock` pins from (`kdlith vet --store DIR`): `map.local/kdlith-store`
+  below the repository root unless `--store` names another, one per
+  checkout, holding `sha256/HEX` and `origin/KEY` trees. `map.local/` is
+  git-ignored, and reading the map leaves this directory out. A path
+  fixed from the root is what a map's vet action and the placing action
+  both can spell: `{repo}/map.local/kdlith-store`. The store is read by
+  kdlith and written only by `relmap sources place`.
+- **the fetch cache**, `v1/sources/git/` under the tool store (one bare
+  repository per `git=` URL, named by a hash of the URL as written, and
+  a `.lock` file beside it), shared by every checkout of the user.
+  `place` fetches into it, and an `--offline` placement, or a second
+  checkout, takes the commit from it without the network. Each fetch is
+  recorded under `refs/relmap/`, so nothing in it is lost to git's own
+  garbage collection, which is off.
+
+Nothing in either is collected: `store gc` touches neither, and a tree
+no lock names any more stays until it is removed by hand (kdlith's
+contract leaves that to the provisioner, and only when no kdlith run can
+be reading it). Under `relmap install --offline`, the install form of
+the action `kdl.kdlith-sources` declares the network and is skipped as
+`network-denied`, as every form that fetches is, even where the cache
+holds the tree; run `relmap sources place --offline` for that. The
+form does not repair: over a store whose tree is not its pin the install
+fails, and `relmap sources place --repair` replaces the tree.
+
 ## A task's environment
 
 With `--env inherit` (the default) a task starts from the caller's

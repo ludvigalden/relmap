@@ -23,6 +23,7 @@ map-kdl = { path = "../../pkg/rs/map-kdl" }
 release-model = { path = "../../pkg/rs/release-model" }
 run-exec = { path = "../../pkg/rs/run-exec" }
 run-model = { path = "../../pkg/rs/run-model" }
+source-store = { path = "../../pkg/rs/source-store" }
 serde_json = { workspace = true }
 sha2 = { workspace = true }
 test-model = { path = "../../pkg/rs/test-model" }

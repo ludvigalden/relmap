@@ -828,6 +828,7 @@ dependencies = [
  "run-model",
  "serde_json",
  "sha2 0.11.0",
+ "source-store",
  "test-model",
  "toml",
  "tool-store",
@@ -1048,6 +1049,14 @@ name = "smallvec"
 version = "1.16.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d0d5d4b1981b8bbbb7aed204cae5726d683d5d6ac7e74ec54122ea28f315e7c8"
+
+[[package]]
+name = "source-store"
+version = "0.27.0"
+dependencies = [
+ "kdlith-parse",
+ "sha2 0.11.0",
+]
 
 [[package]]
 name = "strsim"

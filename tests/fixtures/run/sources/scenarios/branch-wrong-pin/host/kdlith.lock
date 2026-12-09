@@ -1,0 +1,6 @@
+sources {
+    source webprobe {
+        origin git="https://github.com/example/webprobe" rev="main" path="schema"
+        pinned "sha256:0000000000000000000000000000000000000000000000000000000000000001"
+    }
+}

@@ -1,0 +1,29 @@
+// A repository that vets a schema which uses another through
+// kdlith.lock: the tree the lock pins is placed in kdlith's store
+// first (kdl.kdlith-sources), and the vet reads it from there. The
+// upstream directory is the local git repository the lock's origin is
+// served from, outside the map.
+repo demo {
+    import "$relmap/profiles/kdl/tools.kdl"
+    area "."
+    exclude "the upstream git repository" {
+        path "upstream"
+    }
+    // Where kdlith's store is. A repository's own .gitignore leaves it
+    // out (map.local/ is the machine's); this fixture has none.
+    exclude "kdlith's store" {
+        path "map.local/kdlith-store"
+    }
+
+    // The vet that needs the placed tree: it reads the file the lock's
+    // pin names from kdlith's store, as `kdlith vet --store` does.
+    action vet kind=lint {
+        about "Reads the schema the lock pins from kdlith's store"
+        on repo
+        check "sh" "-c" "test -f map.local/kdlith-store/sha256/ad6416ccbc8d3f4731c2e90de281f2dd1a43a821bacf9c17e01273cda585e0be/webprobe.kdl" {
+            ok 0
+            findings 1
+        }
+        needs kdl.kdlith-sources
+    }
+}

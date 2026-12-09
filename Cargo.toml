@@ -12,6 +12,7 @@ members = [
     "pkg/rs/release-model",
     "pkg/rs/run-exec",
     "pkg/rs/run-model",
+    "pkg/rs/source-store",
     "pkg/rs/test-model",
     "pkg/rs/tool-store",
     "pkg/rs/tools-kdl",
