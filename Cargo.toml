@@ -34,11 +34,11 @@ granit-parser = "=1.3.0"
 # Terraform and OpenTofu files are parsed, never evaluated.
 hcl-edit = { version = "=0.10.0", default-features = false }
 ignore = { version = "=0.4.34", default-features = false }
-kdlith-diagnostic = { git = "https://github.com/ludvigalden/kdlith", rev = "627692227f39bcec7cdb875bfc0e9f32707ad9a4" }
-kdlith-engine = { git = "https://github.com/ludvigalden/kdlith", rev = "627692227f39bcec7cdb875bfc0e9f32707ad9a4" }
-kdlith-model = { git = "https://github.com/ludvigalden/kdlith", rev = "627692227f39bcec7cdb875bfc0e9f32707ad9a4" }
-kdlith-parse = { git = "https://github.com/ludvigalden/kdlith", rev = "627692227f39bcec7cdb875bfc0e9f32707ad9a4" }
-kdlith-schema-kdl = { git = "https://github.com/ludvigalden/kdlith", rev = "627692227f39bcec7cdb875bfc0e9f32707ad9a4" }
+kdlith-diagnostic = { git = "https://github.com/ludvigalden/kdlith", rev = "3df0fce9c81cfda73ad64ced715901e017c824ed" }
+kdlith-engine = { git = "https://github.com/ludvigalden/kdlith", rev = "3df0fce9c81cfda73ad64ced715901e017c824ed" }
+kdlith-model = { git = "https://github.com/ludvigalden/kdlith", rev = "3df0fce9c81cfda73ad64ced715901e017c824ed" }
+kdlith-parse = { git = "https://github.com/ludvigalden/kdlith", rev = "3df0fce9c81cfda73ad64ced715901e017c824ed" }
+kdlith-schema-kdl = { git = "https://github.com/ludvigalden/kdlith", rev = "3df0fce9c81cfda73ad64ced715901e017c824ed" }
 libc = "=0.2.191"
 rayon = { version = "=1.12.0", default-features = false }
 regex = { version = "=1.13.1", default-features = false, features = [
