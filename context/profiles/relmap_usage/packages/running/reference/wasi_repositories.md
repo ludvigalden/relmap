@@ -89,8 +89,9 @@ one declares a `kind=test` action of its own, as above, over
 `wasm.wasmtime`. Two limits come from the tool's recipe notes:
 `--dir HOST[::GUEST]` has no read-only form (a `::ro` suffix is
 accepted and restricts nothing), so a read-only preopen is the
-embedding API's or the host's to enforce; and a trap, a timeout or
-exhausted fuel exits 134.
+embedding API's or the host's to enforce: a host that needs a read-only
+input copies it into a scratch directory, preopens that, and copies the
+results out; and a trap, a timeout or exhausted fuel exits 134.
 
 ## Placing sources: `relmap sources place`
 
