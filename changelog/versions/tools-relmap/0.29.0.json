@@ -1,0 +1,109 @@
+{
+  "artifacts": [
+    "relmap-archive"
+  ],
+  "bump": "minor",
+  "changes": [
+    {
+      "commits": [
+        "d365d0043fb4a8e33f4cf40b93efb88acf05db33"
+      ],
+      "id": "decide-explain-waiting",
+      "via": [
+        "tools/relmap"
+      ]
+    },
+    {
+      "commits": [
+        "3a0a07362f98dd1484ddbf33dec12fe9385a3d7a"
+      ],
+      "id": "deploy-plan-shows-from",
+      "via": [
+        "tools/relmap"
+      ]
+    },
+    {
+      "commits": [
+        "0ea276f4268ccffc1d5a60e8b62c24c78eb92b82"
+      ],
+      "id": "findings-show-detail",
+      "via": [
+        "pkg/rs/run-model",
+        "build",
+        "tools/relmap"
+      ]
+    },
+    {
+      "commits": [
+        "11fee36f2e01280c480be02a06d97d722dead5c0"
+      ],
+      "id": "install-needed-prerequisites",
+      "via": [
+        "tools/relmap"
+      ]
+    },
+    {
+      "commits": [
+        "30090a682ab5e7867552a13f0ad31374053fd85e"
+      ],
+      "id": "records-without-commits",
+      "via": [
+        "input:library",
+        "data",
+        "tools/relmap"
+      ]
+    },
+    {
+      "commits": [
+        "4d895dd537ef2280d1619cc723cd0aa724e00bf3"
+      ],
+      "id": "release-preflight",
+      "via": [
+        "tools/relmap"
+      ]
+    },
+    {
+      "commits": [
+        "9faee2e390b63865b5393089f94c916ae130b7a5"
+      ],
+      "id": "served-tag-without-asset",
+      "via": [
+        "pkg/rs/tool-store",
+        "build",
+        "tools/relmap"
+      ]
+    }
+  ],
+  "channel": "stable",
+  "component": "tools-relmap",
+  "evidence": "blake3:9f386397b93ca187f18c88563b67202c33dd9151a83a58e842d1199b05ef2210",
+  "heads": [
+    "4d895dd537ef2280d1619cc723cd0aa724e00bf3"
+  ],
+  "id": "relmap",
+  "identity": "blake3:61fcff9daac88db0d792ff622e528057ba1239def0234c52ec1b8d8cc5d48524",
+  "library": {
+    "core-changelog": "blake3:b8f525bac9ed09c5809b979d6596a7ab6c14240eb1acdfbd3a2ab4d2d8956f22"
+  },
+  "limits": {
+    "change-summary": {
+      "max": 72
+    },
+    "release-paragraph": {
+      "max": 249
+    },
+    "release-summary": {
+      "max": 49
+    },
+    "unit": "graphemes"
+  },
+  "line": "relmap",
+  "notes": null,
+  "path": "tools/relmap",
+  "promotes": null,
+  "reason": "affected",
+  "rebuilt_at": "4d895dd537ef2280d1619cc723cd0aa724e00bf3",
+  "release": "changelog/releases/2026/12/11/relmap-0.29.0.kdl",
+  "schema": 2,
+  "version": "0.29.0"
+}

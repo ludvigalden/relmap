@@ -1,0 +1,11 @@
+release relmap version="0.29.0" channel=stable {
+    summary "--install, hashless records and decide --explain"
+    paragraph """
+        The run verbs install what a task needs with --install. A change record may \
+        name no commit and takes its pull request's. decide --explain says why a \
+        release waits, and release preflight runs the plan job's checks before a merge.
+        """
+    includes decide-explain-waiting deploy-plan-shows-from findings-show-detail \
+            install-needed-prerequisites records-without-commits release-preflight \
+            served-tag-without-asset
+}
