@@ -1,0 +1,14 @@
+change served-tag-without-asset {
+    summary "A served tool skips a tag published without its assets"
+    category fixed
+    impact public
+    touches "context" "pkg/rs/tool-store"
+    commit "9faee2e390b63865b5393089f94c916ae130b7a5"
+    detail """
+        relmap tools path --library or --builtin served the newest listed version \
+        without honouring require-asset, so wasm.wasm-opt chose binaryen's \
+        version_134, a tag with no release assets, and failed reading its digest list. \
+        A served request now passes over a tag whose download or digest list is \
+        missing, and serves the newest that has them (wasm.wasm-opt 133).
+        """
+}
