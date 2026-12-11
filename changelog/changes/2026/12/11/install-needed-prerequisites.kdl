@@ -1,0 +1,16 @@
+change install-needed-prerequisites {
+    summary "--install installs what a task needs in place of needs-install"
+    category added
+    impact public
+    touches "context" "pkg/rs/run-exec" "pkg/rs/run-model" "tools/relmap"
+    commit "11fee36f2e01280c480be02a06d97d722dead5c0"
+    detail """
+        check, fix, test and run withheld their verdict (exit 3, needs-install) \
+        whenever an install action a task needs had a probe that no longer held, as \
+        after a checkout or rebase that changed what it installs from. With --install \
+        such an action is probed, installed where its probe fails and probed again, as \
+        relmap install does, before the tasks that need it. Without it the skip stays, \
+        and its detail names the relmap install --only command that installs it. The \
+        pre-commit hook never installs.
+        """
+}

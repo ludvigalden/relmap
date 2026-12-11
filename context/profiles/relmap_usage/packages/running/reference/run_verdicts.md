@@ -100,7 +100,12 @@ path; asked for by its label or by name there, the request is refused,
 test where the map holds the tree to no test code; see below), a
 reason an
 `outcome skip` rule declares, or one of the prominent reasons:
-`prerequisite-failed`, `needs-install`, `tool-missing`,
+`prerequisite-failed`, `needs-install` (an install action the task
+needs, such as a package install or a vendored tree, whose probe does
+not hold, typically after a checkout or rebase changed what it installs
+from: the detail names the `relmap install --only NS.ACTION [PATH]`
+that installs it, and the verb's `--install` installs it first in
+place of the skip), `tool-missing`,
 `tool-unusable`, `tool-pin-mismatch`, `network-denied`,
 `credentials-missing` (a secret the task requires is yielded by no
 source and its tool keeps no login: `RELMAP-EXE030` names the secret,

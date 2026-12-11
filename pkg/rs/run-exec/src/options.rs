@@ -187,6 +187,9 @@ pub struct Options {
 
     /// The request came from the hook: paths nothing selects do not fail.
     pub hook: bool,
+    /// `--install`: install what a task needs where its install action's
+    /// probe does not hold; never for the hook.
+    pub install_needed: bool,
     /// The map's `unchecked withhold` policy, for a `check`: a file of
     /// the request no action in effect selects withholds the verdict.
     pub withhold_unchecked: bool,
@@ -276,6 +279,7 @@ impl Default for Options {
             allow_skip: Vec::new(),
             platform: None,
             hook: false,
+            install_needed: false,
             withhold_unchecked: false,
             cases_only: false,
             prelude: Vec::new(),
@@ -322,6 +326,7 @@ impl Options {
             .unwrap_or_else(|| host_platform(&self.env));
         request.platform_only = self.platform.is_some();
         request.hook = self.hook;
+        request.install_needed = self.install_needed && !self.hook;
         request.base = self.base.clone();
         request.suites = self.suites.clone();
         request.cases_only = self.cases_only;

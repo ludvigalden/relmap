@@ -369,6 +369,34 @@ case sources-check-before-install {
     no-file "map.local/kdlith-store/sha256/ad6416ccbc8d3f4731c2e90de281f2dd1a43a821bacf9c17e01273cda585e0be"
 }
 
+// The skip names the command that installs what is missing.
+case sources-check-names-install {
+    run "check" "--only" "demo.vet"
+    exit 3
+    stderr "relmap install --only kdl.kdlith-sources` installs it"
+}
+
+// check --install installs what a task needs where its probe does not
+// hold, then runs the task: a verdict, not needs-install.
+case sources-check-install {
+    run "check" "--install" "--only" "demo.vet"
+    exit 0
+    errors
+    stderr "demo.vet@.            check clean"
+    stderr-lacks "needs-install"
+    file-holds "map.local/kdlith-store/sha256/ad6416ccbc8d3f4731c2e90de281f2dd1a43a821bacf9c17e01273cda585e0be/webprobe.kdl" "schema webprobe version=\"2\""
+}
+
+// Where the probe already holds, --install installs nothing again.
+case sources-check-install-satisfied {
+    step "relmap" "install" "--only" "kdl.kdlith-sources"
+    run "check" "--install" "--only" "demo.vet"
+    exit 0
+    errors
+    stderr "already satisfied"
+    stderr-lacks "installed; the probe confirms"
+}
+
 // relmap install runs the placing where its probe fails.
 case sources-install {
     run "install" "--only" "kdl.kdlith-sources"

@@ -171,6 +171,11 @@ pub(crate) struct RunFlags {
     /// Run no tool recipe: a tool is used only where it is installed
     #[arg(long)]
     pub(crate) no_install: bool,
+    /// Install what a task needs first, where an install action's probe
+    /// does not hold (as relmap install would), instead of withholding
+    /// the verdict with needs-install
+    #[arg(long)]
+    pub(crate) install: bool,
     /// Do not rewrite map.local/tools.lock.kdl; resolving a tool to
     /// anything it does not record fails
     #[arg(long)]
@@ -256,6 +261,7 @@ impl RunFlags {
             max_tools: self.max_tools,
             offline: self.offline,
             no_install: self.no_install,
+            install_needed: self.install,
             frozen: self.frozen,
             env_mode: match self.env {
                 EnvArg::Inherit => EnvMode::Inherit,

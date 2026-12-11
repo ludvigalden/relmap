@@ -140,6 +140,10 @@ pub struct PlanRequest {
     /// The request comes from the pre-commit hook: actions on commits
     /// are not planned.
     pub hook: bool,
+    /// `--install`: an install action a task needs is installed where
+    /// its probe does not hold, as `install` would, instead of only
+    /// probed.
+    pub install_needed: bool,
     /// The revision `{base}` names: `--base`, else the merge base the
     /// caller found.
     pub base: Option<String>,
@@ -215,6 +219,7 @@ impl PlanRequest {
             platform: String::new(),
             platform_only: false,
             hook: false,
+            install_needed: false,
             base: None,
             commits: BTreeMap::new(),
             deploy: BTreeMap::new(),
@@ -2080,7 +2085,8 @@ pub fn plan(decls: &Decls, index: &dyn Index, req: &PlanRequest) -> Plan {
         }
 
         // Prerequisites: an action another one needs is planned with it,
-        // over its own targets. An install prerequisite is only probed.
+        // over its own targets. An install prerequisite is only probed,
+        // unless the request asks for it to be installed where needed.
         let mut needed: BTreeSet<&str> = BTreeSet::new();
         for task in drafts.iter().chain(&added) {
             for need in &cx.action(&task.action).needs {
@@ -2109,6 +2115,9 @@ pub fn plan(decls: &Decls, index: &dyn Index, req: &PlanRequest) -> Plan {
             let choice = match (action.kind, req.verb) {
                 (ActionKind::Install, Verb::Install) => {
                     action.run.as_ref().map(|_| (FormName::Run, Mode::Install))
+                }
+                (ActionKind::Install, _) if req.install_needed && action.run.is_some() => {
+                    Some((FormName::Run, Mode::Install))
                 }
                 (ActionKind::Install, _) => action
                     .check
