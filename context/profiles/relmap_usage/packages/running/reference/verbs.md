@@ -794,6 +794,16 @@ as its own run with its own output, then one `preflight step NAME
 ok|findings|usage|withheld` line per step and a closing `preflight
 branch=… steps=N failed=K [names]`. Every step runs; the exit is the
 worst of theirs. It builds and publishes nothing.
+`relmap release prepare [--root DIR] [--base REF] [--line LINE]...
+[--channel] [--summary TEXT] [--paragraph TEXT] [--date YYYY/MM/DD]
+[--write]` prepares a release in one step, as its own runs of `changes
+draft --base REF` (with `--base`: records for the commits no record
+covers, each with an empty summary to fill in), `changes release` (each
+line's next release record), `map` (the derived version files, with
+`--write`), `vet changelog` and `versions`, reported and exiting as
+`release preflight` does (`prepare written|dry-run steps=N failed=K`).
+Without `--write` each step only shows what it would write. A drafted
+record's empty summary fails `vet changelog` until it is written.
 `relmap doctor [--root DIR]` finds the traps of the release pipeline
 without changing anything, each as a `doctor error|warn|info CODE`
 line with a `fix:` line: `no-caller`, `no-push-trigger`,
