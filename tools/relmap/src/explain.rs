@@ -72,6 +72,7 @@ fn line(session: &Session<'_>, args: &Args) -> Exit {
         remote: args.remote.clone(),
         assume_covered: args.assume_covered.clone(),
         json: args.json,
+        explain: None,
     };
     let evaluated = match decide::evaluate(session, &decide_args) {
         Ok(evaluated) => evaluated,
@@ -132,6 +133,24 @@ fn line(session: &Session<'_>, args: &Args) -> Exit {
                 outln!("{text}");
             }
         }
+        // The release plan of the line, as decide --explain gives it:
+        // a release built at an older commit waits for its green run.
+        let document = decide::document(
+            branch,
+            &evaluated.head,
+            &evaluated.channels,
+            evaluated.watermark.as_deref(),
+            &evaluated.decisions,
+        );
+        let plan = crate::as_if_merged::plan(&document, &[]);
+        let ours: Vec<Value> = plan
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter(|item| item["line"] == args.target.as_str())
+            .cloned()
+            .collect();
+        crate::as_if_merged::print_plan(&Value::Array(ours));
         outln!(
             "explain line={} branch={branch} head={} remote={} decisions={}",
             args.target,

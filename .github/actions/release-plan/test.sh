@@ -140,7 +140,7 @@ doc 3 "$(release 0.3.0 "$OLD_SHA")" "$(release 0.4.0 "$HEAD_SHA")" "$(release 1.
 FAKE_GREEN="" run "two versions where the first waits" 0 '.count == 1 and .releases[0].line == "other" and ([.waiting[].version] == ["0.3.0", "0.4.0"])'
 explained() {
   grep -q "^Waiting releases:" "$work/stderr" &&
-    grep -q "^- relmap 0.3.0 (v0.3.0) on stable is built from $OLD_SHA, and ci.yml has no green run of ci.yml there.*Way out: merge a commit that makes $HEAD_SHA the release commit, or run ci.yml on $OLD_SHA" "$work/stderr" &&
+    grep -q "^- relmap 0.3.0 (v0.3.0) on stable is built from $OLD_SHA, and $OLD_SHA has no green run of ci.yml to gate.*Way out: merge a commit that touches its release record, so that commit is the release commit and is gated, or run ci.yml on $OLD_SHA" "$work/stderr" &&
     grep -q "^- relmap 0.4.0 (v0.4.0) on stable waits behind relmap 0.3.0 (v0.3.0) on stable, the earlier release of relmap stable.*Way out: come after it: publish relmap 0.3.0 (v0.3.0) on stable first" "$work/stderr" &&
     grep -q "^### Releases waiting" "$work/summary" &&
     grep -q "^- relmap 0.4.0" "$work/summary"

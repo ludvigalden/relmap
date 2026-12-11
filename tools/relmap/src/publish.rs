@@ -95,6 +95,7 @@ pub(crate) fn run(session: &Session<'_>, args: Args) -> Exit {
         remote: args.remote.clone(),
         assume_covered: None,
         json: false,
+        explain: None,
     };
     let evaluated = match decide::evaluate(session, &decide_args) {
         Ok(evaluated) => evaluated,

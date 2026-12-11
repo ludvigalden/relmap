@@ -679,9 +679,15 @@ struct DecideArgs {
     /// add the release plan (which releases publish, which wait)
     #[arg(long, value_name = "REF")]
     as_if_merged: Option<String>,
-    /// With --as-if-merged: a commit that has a green run of the gating
-    /// workflow, so a release built from it is not held; repeatable
-    #[arg(long, value_name = "COMMIT", requires = "as_if_merged")]
+    /// After the decisions, the release plan as the pipeline's plan step
+    /// would make it at HEAD: which releases publish, and which wait,
+    /// with why and the way out
+    #[arg(long)]
+    explain: bool,
+    /// With --as-if-merged or --explain: a commit that has a green run of
+    /// the gating workflow, so a release built from it is not held;
+    /// repeatable (GitHub is not asked)
+    #[arg(long, value_name = "COMMIT")]
     green: Vec<String>,
     /// Write one JSON document instead of one line per decision
     #[arg(long)]
@@ -1851,7 +1857,12 @@ fn decide_verb(command: Command, session: &session::Session<'_>) -> Exit {
                 remote: args.remote,
                 assume_covered: args.assume_covered,
                 json: args.json,
+                explain: args.explain.then(|| args.green.clone()),
             };
+            if !args.explain && args.as_if_merged.is_none() && !args.green.is_empty() {
+                eprintln!("relmap: --green needs --explain or --as-if-merged");
+                return Exit::Usage;
+            }
             match args.as_if_merged {
                 Some(merged) => as_if_merged::run(session, decide_args, &merged, &args.green),
                 None => decide::run(session, decide_args),

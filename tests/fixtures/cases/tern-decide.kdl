@@ -40,6 +40,29 @@ case decide-sealed-releases {
         stdout "target pkg-es-cli cli-wrapper npm kind npm-registry access public channel-tags [next]"
         stdout "decide branch=main head=c0ffee0000000000000000000000000000000033 channels=[rc stable] decisions=10 release=2 published=5 none=1 error=2"
     }
+    // --explain: rc.2 is built behind HEAD with no green run named, so it
+    // waits and says why and the way out; rc.3, at HEAD, waits behind it.
+    check decide-sealed-releases-explain {
+        run "decide" "--branch" "main" "--explain"
+        exit 1
+        stdout "plan waiting tern rc 0.4.0-rc.2 tag tern-v0.4.0-rc.2 build-commit c0ffee0000000000000000000000000000000031 reason is built from c0ffee0000000000000000000000000000000031, and c0ffee0000000000000000000000000000000031 has no green run of the gating workflow to gate the tree that would be built way-out merge a commit that touches its release record"
+        stdout "plan waiting tern rc 0.4.0-rc.3 tag tern-v0.4.0-rc.3 build-commit c0ffee0000000000000000000000000000000033 reason waits behind tern 0.4.0-rc.2 (tern-v0.4.0-rc.2) on rc"
+        stdout "way-out come after it: publish tern 0.4.0-rc.2 (tern-v0.4.0-rc.2) on rc first"
+    }
+    // With rc.2's commit named green, both publish.
+    check decide-sealed-releases-explain-green {
+        run "decide" "--branch" "main" "--explain" "--green" "c0ffee0000000000000000000000000000000031"
+        exit 1
+        stdout "plan release tern rc 0.4.0-rc.2 tag tern-v0.4.0-rc.2 build-commit c0ffee0000000000000000000000000000000031"
+        stdout "plan release tern rc 0.4.0-rc.3 tag tern-v0.4.0-rc.3 build-commit c0ffee0000000000000000000000000000000033"
+        stdout-lacks "plan waiting"
+    }
+    // --green alone asks for no plan.
+    check decide-green-alone-refused {
+        run "decide" "--branch" "main" "--green" "c0ffee0000000000000000000000000000000031"
+        exit 2
+        stderr "--green needs --explain or --as-if-merged"
+    }
 }
 
 case decide-superseded-release {

@@ -168,21 +168,7 @@ pub(crate) fn run(session: &Session<'_>, args: Args, merged: &str, green: &[Stri
             "as-if-merged {merged} into {base} at {}",
             parsed["head"].as_str().unwrap_or("")
         );
-        for item in plan.as_array().into_iter().flatten() {
-            outln!(
-                "plan {} {} {} {} tag {} build-commit {}{}",
-                item["state"].as_str().unwrap_or(""),
-                item["line"].as_str().unwrap_or(""),
-                item["channel"].as_str().unwrap_or(""),
-                item["version"].as_str().unwrap_or(""),
-                item["tag"].as_str().unwrap_or(""),
-                item["build_commit"].as_str().unwrap_or(""),
-                item["reason"]
-                    .as_str()
-                    .map(|reason| format!(" reason {reason}"))
-                    .unwrap_or_default(),
-            );
-        }
+        print_plan(&plan);
     }
     match status {
         0 => Exit::Clean,
@@ -193,9 +179,11 @@ pub(crate) fn run(session: &Session<'_>, args: Args, merged: &str, green: &[Stri
 }
 
 /// The plan action's judgement of each `release` decision: one built
-/// from the merge commit publishes; an older commit must be in `green`
-/// (GitHub is not asked), else it waits and holds back later releases.
-fn plan(document: &Value, green: &[String]) -> Value {
+/// from `head` publishes; an older commit must be in `green` (GitHub is
+/// not asked), else it waits and holds back later releases of its line
+/// and channel. Each waiting release says why and the way out, in the
+/// words of the release-plan action.
+pub(crate) fn plan(document: &Value, green: &[String]) -> Value {
     let head = document["head"].as_str().unwrap_or("");
     let mut held: Vec<(String, String, String)> = Vec::new();
     let mut items = Vec::new();
@@ -205,33 +193,62 @@ fn plan(document: &Value, green: &[String]) -> Value {
         }
         let text = |key: &str| decision[key].as_str().unwrap_or("").to_string();
         let (line, channel, version) = (text("line"), text("channel"), text("version"));
+        let what = format!("{line} {version} ({}) on {channel}", text("tag"));
         let commit = text("build_commit");
         let holder = held
             .iter()
             .find(|(held_line, held_channel, _)| *held_line == line && *held_channel == channel)
             .map(|(_, _, holder)| holder.clone());
-        let (state, reason) = if let Some(holder) = holder {
+        let (state, reason, way) = if let Some(holder) = holder {
             (
                 "waiting",
                 Some(format!(
-                    "waits behind {holder}, the earlier release of {line} {channel}"
+                    "waits behind {holder}, the earlier release of {line} {channel}: releases of one line and channel reach their targets in version order"
                 )),
+                Some(format!("come after it: publish {holder} first")),
             )
         } else if commit == head || green.contains(&commit) {
-            ("release", None)
+            ("release", None, None)
         } else {
-            held.push((line.clone(), channel.clone(), format!("{line} {version}")));
+            held.push((line.clone(), channel.clone(), what.clone()));
             (
                 "waiting",
                 Some(format!(
-                    "built from {commit}, which has no green run of the gating workflow; the merge commit {head} is the commit that would be gated"
+                    "is built from {commit}, and {commit} has no green run of the gating workflow to gate the tree that would be built"
+                )),
+                Some(format!(
+                    "merge a commit that touches its release record, so that commit is the release commit and is gated, or run the gating workflow on {commit}, then plan again"
                 )),
             )
         };
         items.push(json!({
             "state": state, "line": line, "channel": channel, "version": version,
-            "tag": text("tag"), "build_commit": commit, "reason": reason,
+            "tag": text("tag"), "build_commit": commit, "reason": reason, "way_out": way,
         }));
     }
     Value::Array(items)
+}
+
+/// One line per planned release: its state, and for a waiting one why
+/// and the way out.
+pub(crate) fn print_plan(plan: &Value) {
+    for item in plan.as_array().into_iter().flatten() {
+        let field = |key: &str, label: &str| {
+            item[key]
+                .as_str()
+                .map(|value| format!(" {label} {value}"))
+                .unwrap_or_default()
+        };
+        outln!(
+            "plan {} {} {} {} tag {} build-commit {}{}{}",
+            item["state"].as_str().unwrap_or(""),
+            item["line"].as_str().unwrap_or(""),
+            item["channel"].as_str().unwrap_or(""),
+            item["version"].as_str().unwrap_or(""),
+            item["tag"].as_str().unwrap_or(""),
+            item["build_commit"].as_str().unwrap_or(""),
+            field("reason", "reason"),
+            field("way_out", "way-out"),
+        );
+    }
 }
