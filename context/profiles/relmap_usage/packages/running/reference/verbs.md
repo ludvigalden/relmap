@@ -785,6 +785,15 @@ merging a commit that touches its release record or by running the
 gating workflow on that commit; or one behind an earlier release of
 its line and channel, which publishes after it. `relmap explain LINE`
 ends with the line's `plan` lines too.
+`relmap release preflight --branch BRANCH [--root DIR] [--remote]
+[--as-if-merged REF] [--green COMMIT]` asks, before a merge, what the
+release workflow's plan job would find: it runs `doctor`, `vet map`,
+`vet changelog`, `map --check`, `check .github` (where the repository
+has `.github/`) and `decide --explain` (or `--as-if-merged REF`), each
+as its own run with its own output, then one `preflight step NAME
+ok|findings|usage|withheld` line per step and a closing `preflight
+branch=… steps=N failed=K [names]`. Every step runs; the exit is the
+worst of theirs. It builds and publishes nothing.
 `relmap doctor [--root DIR]` finds the traps of the release pipeline
 without changing anything, each as a `doctor error|warn|info CODE`
 line with a `fix:` line: `no-caller`, `no-push-trigger`,

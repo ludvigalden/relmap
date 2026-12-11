@@ -36,6 +36,7 @@ mod lock;
 mod map;
 mod paths;
 mod pending;
+mod preflight;
 mod publish;
 mod publish_github;
 mod reach;
@@ -246,6 +247,11 @@ enum Command {
     /// untracked, stale derived files, tags not fetched, a private
     /// reusable workflow called from a public repository
     Doctor(DoctorArgs),
+    /// Check a release before it is merged: the pipeline's traps, the map
+    /// and changelog, the derived files, the workflows' checks, and the
+    /// decision with its plan, of HEAD or of a merge
+    #[command(subcommand)]
+    Release(ReleaseCommand),
     /// Publish source-tag releases as the release workflow does: gate
     /// HEAD with install, check and test, ask decide, then mint and
     /// push each release's annotated tag
@@ -692,6 +698,35 @@ struct DecideArgs {
     /// Write one JSON document instead of one line per decision
     #[arg(long)]
     json: bool,
+}
+
+#[derive(Debug, clap::Subcommand)]
+enum ReleaseCommand {
+    /// Run what the release workflow's plan job would find, before a
+    /// merge: doctor, vet, map --check, check .github and decide
+    /// --explain (or --as-if-merged); the worst exit is the answer
+    Preflight(PreflightArgs),
+}
+
+#[derive(Debug, clap::Args)]
+struct PreflightArgs {
+    /// The repository root holding map/ and changelog/ (default: the
+    /// current directory)
+    #[arg(long, value_name = "DIR")]
+    root: Option<PathBuf>,
+    /// The branch CD builds
+    #[arg(long, value_name = "BRANCH")]
+    branch: String,
+    /// The remote whose tags say what is published
+    #[arg(long, value_name = "REMOTE", default_value = "origin")]
+    remote: String,
+    /// Decide as the pipeline would once this branch or commit is merged
+    /// into --branch, in place of HEAD as it stands
+    #[arg(long, value_name = "REF")]
+    as_if_merged: Option<String>,
+    /// A commit that has a green run of the gating workflow; repeatable
+    #[arg(long, value_name = "COMMIT")]
+    green: Vec<String>,
 }
 
 #[derive(Debug, clap::Args)]
@@ -1466,6 +1501,13 @@ pub fn run(cli: Cli) -> Exit {
             prune: args.prune,
         }),
         Command::Doctor(args) => doctor::run(doctor::Args { root: args.root }),
+        Command::Release(ReleaseCommand::Preflight(args)) => preflight::run(preflight::Args {
+            root: args.root,
+            branch: args.branch,
+            remote: args.remote,
+            as_if_merged: args.as_if_merged,
+            green: args.green,
+        }),
         Command::Hook(HookCommand::Run(args)) => {
             hook::run(args.hook, args.root, args.args, !args.no_checks, &indexing)
         }

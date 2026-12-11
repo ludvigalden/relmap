@@ -89,6 +89,37 @@ case coverage-hashless-record-uncommitted {
     stdout "coverage verdict=fail"
 }
 
+// release preflight runs each step and reports it, then the worst exit;
+// a warning of doctor's (no release workflow here) fails no step.
+case release-preflight-steps {
+    step "git" "init" "-q" "-b" "main"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "initial import"
+    step "git" "init" "-q" "--bare" ".git/fixture-remote.git"
+    step "git" "remote" "add" "origin" ".git/fixture-remote.git"
+    step "git" "push" "-q" "origin" "main"
+    run "release" "preflight" "--branch" "main"
+    exit 0
+    stdout "doctor warn no-caller"
+    stdout "preflight step doctor ok (relmap doctor)"
+    stdout "preflight step vet-changelog ok (relmap vet changelog)"
+    stdout "preflight step map ok (relmap map --check)"
+    stdout "preflight step decide ok (relmap decide --branch main --remote origin --explain)"
+    stdout "preflight branch=main steps=5 failed=0"
+}
+
+// A step that fails is named, and the others still run.
+case release-preflight-names-failed-step {
+    step "git" "init" "-q" "-b" "main"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "initial import"
+    run "release" "preflight" "--branch" "main"
+    exit 3
+    stdout "preflight step vet-changelog ok (relmap vet changelog)"
+    stdout "preflight step decide withheld"
+    stdout "preflight branch=main steps=5 failed=1 [decide]"
+}
+
 // A changelog that holds only its configuration has released nothing:
 // its absent releases directory reads as no releases, so every verb
 // that walks the releases answers by content, not by a read error.
