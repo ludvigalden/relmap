@@ -131,10 +131,10 @@ case release-prepare-dry-run {
     step "sh" "-c" "mkdir -p changelog/changes/2026/01/01 && cp fixtures/wren-hashless.kdl changelog/changes/2026/01/01/"
     step "git" "add" "-A"
     step "git" "commit" "-q" "-m" "feat: wren"
-    run "release" "prepare" "--line" "wren" "--summary" "Wren" "--paragraph" "The first wren."
+    run "release" "prepare" "--line" "wren" "--summary" "Wren" "--paragraph=--- the first wren."
     exit 0
     stdout "includes wren-hashless"
-    stdout "prepare step release ok (relmap changes release --line wren --summary Wren --paragraph The first wren.)"
+    stdout "prepare step release ok (relmap changes release --line wren --summary=Wren --paragraph=--- the first wren.)"
     stdout "prepare step vet-changelog ok"
     stdout "prepare dry-run steps=3 failed=0"
     no-files-below "changelog/releases"

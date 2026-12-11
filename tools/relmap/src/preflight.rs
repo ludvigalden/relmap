@@ -104,8 +104,9 @@ pub(crate) fn prepare(args: PrepareArgs) -> Exit {
         ("--paragraph", &args.paragraph),
         ("--date", &args.date),
     ] {
+        // As FLAG=VALUE, so a text that starts with - stays a value.
         if let Some(value) = value {
-            release.extend([flag.to_owned(), value.clone()]);
+            release.push(format!("{flag}={value}"));
         }
     }
     steps.push(("release", write(release)));
