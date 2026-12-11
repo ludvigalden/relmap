@@ -1,0 +1,14 @@
+change release-preflight {
+    summary "release preflight runs the plan job's checks before a merge"
+    category added
+    impact public
+    touches "context" "tools/relmap"
+    commit "4d895dd537ef2280d1619cc723cd0aa724e00bf3"
+    detail """
+        relmap release preflight --branch BRANCH runs doctor, vet map, vet changelog, \
+        map --check, check .github and decide --explain (or --as-if-merged REF) as \
+        their own runs, reports each step and exits with the worst: a pull request \
+        that would break or stall the release says so before it is merged. It builds \
+        and publishes nothing.
+        """
+}
