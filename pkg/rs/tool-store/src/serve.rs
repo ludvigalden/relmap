@@ -195,24 +195,63 @@ impl Store {
         }
 
         // 3. Listed: the newest version listed in range with a recipe
-        // for this platform.
+        // for this platform, and, where the tool's versions say
+        // `require-asset`, whose download exists: a tag published
+        // without its assets is passed over.
         if chosen.is_none() {
             let listing = self.listing(decl).map_err(from)?;
+            let require_asset = decl
+                .versions
+                .as_ref()
+                .is_some_and(|source| source.require_asset);
             let mut in_range = Vec::new();
+            let mut tried: Vec<String> = Vec::new();
+            let mut first_error = None;
             for listed in &listing.versions {
                 if !allows(&listed.version) {
                     continue;
                 }
                 in_range.push(listed.version.clone());
-                let raw = Some(listed.raw.clone()).filter(|raw| *raw != listed.version);
-                if self
-                    .served_entry(decl, &listed.version, raw.as_deref())
-                    .map_err(from)?
-                    .is_some()
-                {
-                    chosen = Some((listed.version.clone(), raw, Chosen::Listed));
+                if tried.len() >= 20 {
                     break;
                 }
+                let raw = Some(listed.raw.clone()).filter(|raw| *raw != listed.version);
+                // Keying a version can read the digest list beside its
+                // download; a tag without assets fails there, and with
+                // `require-asset` is passed over as having no download.
+                match self.served_entry(decl, &listed.version, raw.as_deref()) {
+                    Ok(Some(_)) if !require_asset => {}
+                    Ok(Some(_)) => {
+                        match self.with_asset(decl, &[listed], "request").map_err(from)? {
+                            Ok(_) => {}
+                            Err(_) => {
+                                tried.push(listed.version.clone());
+                                continue;
+                            }
+                        }
+                    }
+                    Ok(None) => continue,
+                    Err(error) if require_asset => {
+                        tried.push(listed.version.clone());
+                        first_error.get_or_insert(error);
+                        continue;
+                    }
+                    Err(error) => return Err(from(error)),
+                }
+                chosen = Some((listed.version.clone(), raw, Chosen::Listed));
+                break;
+            }
+            if chosen.is_none() && !tried.is_empty() {
+                return Err(match first_error {
+                    Some(error) => from(error),
+                    None => fail(
+                        Failure::NoVersion,
+                        format!(
+                            "no version in the effective range {effective}{narrowed} has its download yet (tried {})",
+                            tried.join(", ")
+                        ),
+                    ),
+                });
             }
             if chosen.is_none() {
                 return Err(if in_range.is_empty() {

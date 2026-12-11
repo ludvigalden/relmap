@@ -36,6 +36,22 @@ case registry-versions-outdated-asset kind=relmap {
     stdout-lacks "behind"
 }
 
+// With `require-asset`, a tag whose download publishes its digest
+// beside it, and that has neither yet, is skipped: reading its digest
+// list fails as its HEAD would, and the newest tag with them is served.
+case registry-versions-asset-digest-missing kind=relmap {
+    layer "registry/versions-digest"
+    step "stub" "write" ".ft-version" "latest"
+    step "git" "init" "-q" "upstream"
+    step "git" "-C" "upstream" "commit" "-q" "--allow-empty" "-m" "one"
+    step "git" "-C" "upstream" "tag" "v1.2.0"
+    step "git" "-C" "upstream" "tag" "v1.3.0"
+    run "tools" "install" "demo.ft"
+    exit 0
+    stdout "tool demo.ft ok version 1.2.0"
+    file-holds "map.local/tools.lock.kdl" "version=\"1.2.0\" pin=\"latest\""
+}
+
 // A `latest` pin the lock settled is listed again once its re-check
 // interval has passed (RELMAP_TOOLS_RECHECK; `0` lists on every call),
 // and a newer release is resolved without --refresh.
