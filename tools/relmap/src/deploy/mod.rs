@@ -1605,6 +1605,16 @@ pub(crate) fn plan_item(
     Value::Object(value)
 }
 
+/// The live answer the plan document holds for one deployment.
+fn plan_live<'a>(document: &'a Value, id: &str) -> Option<&'a Value> {
+    document["deployments"]
+        .as_array()?
+        .iter()
+        .find(|entry| entry["id"].as_str() == Some(id))
+        .map(|entry| &entry["live"])
+        .filter(|live| live.is_object())
+}
+
 /// The text form: one line per deployment, then a summary.
 fn print_plan(world: &World<'_>, ids: &[&Deployment], judged: &[Judged], document: &Value) {
     for (deployment, verdict) in ids.iter().zip(judged) {
@@ -1628,6 +1638,17 @@ fn print_plan(world: &World<'_>, ids: &[&Deployment], judged: &[Judged], documen
         }
         if !verdict.waits_on.is_empty() {
             line.push_str(&format!(" waits-on [{}]", verdict.waits_on.join(" ")));
+        }
+        // Last, so the fields before it keep their places: the version
+        // live, else the probe's state. A pending answer's version is the
+        // build that waits, not what runs, so it is not shown as one.
+        if let Some(live) = plan_live(document, &deployment.id) {
+            let state = live["state"].as_str();
+            match (state, live["version"].as_str()) {
+                (Some("live"), Some(version)) => line.push_str(&format!(" from {version}")),
+                (Some(state), _) => line.push_str(&format!(" from {state}")),
+                (None, _) => {}
+            }
         }
         outln!("{line}");
     }

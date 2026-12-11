@@ -860,6 +860,12 @@ VERSION` probes and prepares for that version, as a plan with
   copies of the artifact's files, each checked against the tag's
   sha256 before any form runs (`RELMAP-DEP004`); a deployment none of
   whose files lies there is noted on stderr.
+- `plan` without `--json` prints one line per deployment,
+  `deployment ID STATE version V`, then its `direction`, `reason`,
+  `until` and `waits-on` where it has one, and last `from`: the version
+  live, or the probe's state where none is (`pending`, `absent`,
+  `unknown`); a deployment not probed has no `from`. Then a summary
+  line with the counts.
 - `--now` is the time soaks are judged at and documents are stamped
   with; without it, the clock's.
 

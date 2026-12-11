@@ -16,8 +16,9 @@ case deploy-plan-pending {
     run "deploy" "plan" "--branch" "main" "--now" "2026-11-22T12:00:00Z"
     exit 0
     errors
-    stdout "deployment api-bundle@api-worker/staging waiting version 3.0.0 reason probe-pending\n"
-    stdout "deployment api-bundle@api-worker/production waiting version 3.0.0 direction forward reason promotion waits-on [api-bundle@api-worker/staging]\n"
+    stdout "deployment api-bundle@api-worker/staging waiting version 3.0.0 reason probe-pending from pending\n"
+    stdout "deployment api-bundle@api-worker/production waiting version 3.0.0 direction forward reason promotion waits-on [api-bundle@api-worker/staging] from absent\n"
+    stdout "deployment api-image@api-run/staging deploy version 3.0.0 direction forward from 2.7.0\n"
 }
 
 // The pending answer contract: apply does not apply the pending target
@@ -106,8 +107,8 @@ case deploy-steps-pending {
     run "deploy" "plan" "--branch" "main" "--env" "staging" "--now" "2026-11-22T12:00:00Z"
     exit 0
     errors
-    stdout "deployment api-image@api-run/staging waiting version 3.1.0 reason probe-pending\n"
-    stdout "deployment api-bundle@api-worker/staging deploy version 3.2.0 direction forward\n"
+    stdout "deployment api-image@api-run/staging waiting version 3.1.0 reason probe-pending from pending\n"
+    stdout "deployment api-bundle@api-worker/staging deploy version 3.2.0 direction forward from pending\n"
 }
 
 // ---- release notes -----------------------------------------------------
