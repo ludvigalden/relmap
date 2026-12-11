@@ -1,0 +1,14 @@
+change deploy-plan-shows-from {
+    summary "deploy plan's text lines end with the version they move from"
+    category fixed
+    impact public
+    touches "context" "tools/relmap"
+    commit "3a0a07362f98dd1484ddbf33dec12fe9385a3d7a"
+    detail """
+        The text form of relmap deploy plan named only the version a deployment moves \
+        to, so a plan shown to someone for confirmation had to be read from --json for \
+        what production runs now. Each line now ends with from and the version live, \
+        or the probe's state where none is live (pending, absent, unknown); the fields \
+        before it keep their places.
+        """
+}
