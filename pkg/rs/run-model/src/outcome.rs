@@ -369,7 +369,7 @@ pub fn interpret(
         if !satisfied {
             result.status = TaskStatus::Skipped;
             result.cause = Some(Cause::Skip(SkipReason::NeedsInstall));
-            result.detail = Some(format!("{} is not satisfied; run install", task.id));
+            result.detail = Some(not_installed(task));
         }
         return result;
     }
@@ -758,6 +758,22 @@ pub fn failed_prerequisite(detail: &str) -> Option<&str> {
     Some(&body[..at])
 }
 
+/// Why an install action's probe that does not hold withholds what
+/// needs it, with the command that installs it: `relmap install` of the
+/// action over its group.
+fn not_installed(task: &Task) -> String {
+    let only = if task.group == "." {
+        format!("relmap install --only {}", task.action)
+    } else {
+        format!("relmap install --only {} {}", task.action, task.group)
+    };
+    format!(
+        "{} is not satisfied; run install: its probe does not hold, as after a checkout, \
+         rebase or edit that changed what it installs from; `{only}` installs it",
+        task.id
+    )
+}
+
 /// Why a task cannot run because of what it needs: the first of its
 /// prerequisites (`needs`, as the planner linked them) that did not
 /// deliver. An unsatisfied install probe is `needs-install`; a
@@ -767,10 +783,7 @@ pub fn prerequisite_cause(needs: &[(&Task, &TaskResult)]) -> Option<(SkipReason,
     for (task, result) in needs {
         if task.mode == Mode::Probe {
             if result.satisfied != Some(true) {
-                return Some((
-                    SkipReason::NeedsInstall,
-                    format!("{} is not satisfied; run install", task.id),
-                ));
+                return Some((SkipReason::NeedsInstall, not_installed(task)));
             }
             continue;
         }
