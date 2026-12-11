@@ -24,6 +24,71 @@ case coverage-non-utf8-path {
     stderr-lacks "non-UTF-8"
 }
 
+// A change record that names no commit, written in the same commit as
+// its work: on a branch the default branch does not hold yet, it covers
+// every commit of the branch, and the day it is filed under is the
+// author's (the history's commits are dated otherwise).
+case coverage-hashless-record-on-branch {
+    layer "changes/hashless"
+    step "git" "init" "-q" "-b" "main"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "initial import"
+    step "git" "update-ref" "refs/remotes/origin/main" "HEAD"
+    step "git" "switch" "-q" "-c" "work"
+    step "stub" "write" "src/lib.rs" "pub fn wren() {}"
+    step "sh" "-c" "mkdir -p changelog/changes/2026/01/01 && cp fixtures/wren-hashless.kdl changelog/changes/2026/01/01/"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "feat: wren"
+    step "stub" "write" "src/lib.rs" "pub fn wren() -> u8 { 1 }"
+    step "git" "commit" "-q" "-am" "fix: wren again"
+    run "coverage" "--base" "main"
+    exit 0
+    stdout "coverage verdict=pass policy=error in-scope=2 uncovered=0"
+    stdout "referenced by [wren-hashless]"
+    stdout-lacks "uncovered "
+}
+
+// Merged with a merge commit, the record covers the merge and every
+// commit it brought in; refs check files it where its author put it.
+case coverage-hashless-record-merged {
+    layer "changes/hashless"
+    step "git" "init" "-q" "-b" "main"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "initial import"
+    step "git" "switch" "-q" "-c" "work"
+    step "stub" "write" "src/lib.rs" "pub fn wren() {}"
+    step "sh" "-c" "mkdir -p changelog/changes/2026/01/01 && cp fixtures/wren-hashless.kdl changelog/changes/2026/01/01/"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "feat: wren"
+    step "stub" "write" "src/lib.rs" "pub fn wren() -> u8 { 1 }"
+    step "git" "commit" "-q" "-am" "fix: wren again"
+    step "git" "switch" "-q" "main"
+    step "git" "merge" "-q" "--no-ff" "work" "-m" "feat: wren (#1)"
+    step "git" "update-ref" "refs/remotes/origin/main" "HEAD"
+    step "relmap" "refs" "check"
+    run "coverage" "--base" "HEAD^1"
+    exit 0
+    stdout "coverage verdict=pass policy=error in-scope=3 uncovered=0"
+    stdout-lacks "uncovered "
+}
+
+// Before it is committed, the record covers nothing: the commits git
+// holds of the branch stay uncovered.
+case coverage-hashless-record-uncommitted {
+    layer "changes/hashless"
+    step "git" "init" "-q" "-b" "main"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "initial import"
+    step "git" "update-ref" "refs/remotes/origin/main" "HEAD"
+    step "git" "switch" "-q" "-c" "work"
+    step "stub" "write" "src/lib.rs" "pub fn wren() -> u8 { 2 }"
+    step "git" "commit" "-q" "-am" "feat: wren"
+    step "sh" "-c" "mkdir -p changelog/changes/2026/01/01 && cp fixtures/wren-hashless.kdl changelog/changes/2026/01/01/"
+    run "coverage" "--base" "main"
+    exit 1
+    stdout "coverage verdict=fail"
+}
+
 // A changelog that holds only its configuration has released nothing:
 // its absent releases directory reads as no releases, so every verb
 // that walks the releases answers by content, not by a read error.

@@ -55,7 +55,8 @@ change add-console-widget {
   `relmap vet changelog` with `RELMAP-LINK008` (see "Released
   changes" below);
 - `commit HASH...` — the commits that carried the change, always full
-  hashes (SHA-1 or SHA-256) in quotes;
+  hashes (SHA-1 or SHA-256) in quotes; optional (below, "Records that
+  name no commit");
 - `detail`, `migration` — longer prose and the migration step a reader
   must run;
 - `note UNIT "TEXT"` — context for one unit, merged into its notes at
@@ -66,6 +67,29 @@ A change with no `category` or `impact` takes the configuration's
 defaults. Every change is dated by its commits, included by release
 records, and never derived from git state: a commit no change record
 names is surfaced by `relmap coverage`, not silently counted.
+
+## Records that name no commit
+
+A record may leave `commit` out. It can then be written in the same
+commit as the work it describes, and a rebase invalidates no hash. Its
+commits are those of the pull request that introduced it, read from
+git each time the changelog is read:
+
+- added by a merge on the first-parent history (a pull request merged
+  with a merge commit): the merge and every commit it brought in, so
+  the merge needs no `exempt-commit`;
+- added on a branch the default branch does not hold yet
+  (`origin/HEAD`, else `origin/main`, `origin/master`, `main`,
+  `master`): every commit of that branch, from where it left the
+  default branch to `HEAD`, merges of the default branch included;
+- otherwise (a squash merge, a commit on the default branch itself):
+  the commit that added it.
+
+Coverage, release decisions and resolution then read those commits as
+if the record named them. A record git does not hold yet (not
+committed) covers nothing. Its date directory is its author's: it is
+not judged against its commits' day (`RELMAP-PATH005`), since a merge
+or rebase would move that day; it must still name a calendar day.
 
 ## Released changes
 

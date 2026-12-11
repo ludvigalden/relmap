@@ -162,6 +162,12 @@ pub fn dated<'a>(raw: &str, rewrites: &'a Rewrites, resolution: &'a Resolution) 
 pub fn misfiled(index: &Index, rewrites: &Rewrites, resolution: &Resolution) -> Vec<Misfiled> {
     let mut found = Vec::new();
     for entry in index.family(Family::Changes) {
+        // A record that names no commit is filed where its author put
+        // it: its commits are derived, and a merge or rebase would move
+        // the day they give.
+        if index.derived(entry.path()) {
+            continue;
+        }
         for value in entry.values() {
             let ItemKind::Change(change) = value else {
                 continue;

@@ -1,0 +1,6 @@
+change wren-hashless {
+    summary "Wren, written in the same commit as its record"
+    category added
+    impact public
+    touches "src"
+}
