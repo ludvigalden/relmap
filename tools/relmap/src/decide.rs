@@ -29,6 +29,9 @@ pub(crate) struct Args {
     /// A commit an earlier run already judged coverage at.
     pub(crate) assume_covered: Option<String>,
     pub(crate) json: bool,
+    /// `--explain`: the release plan after the decisions, with the
+    /// commits `--green` names as gated.
+    pub(crate) explain: Option<Vec<String>>,
 }
 
 /// Everything one decide run read and judged, for a renderer.
@@ -65,17 +68,22 @@ pub(crate) fn run(session: &Session<'_>, args: Args) -> Exit {
         Err(Exit::Usage) => return Exit::Usage,
         Err(_) => return Exit::Withheld,
     };
+    let mut doc = document(
+        &args.branch,
+        &evaluated.head,
+        &evaluated.channels,
+        evaluated.watermark.as_deref(),
+        &evaluated.decisions,
+    );
+    let plan = args
+        .explain
+        .as_ref()
+        .map(|green| crate::as_if_merged::plan(&doc, green));
     if args.json {
-        if let Err(exit) = vet::print_json(
-            document(
-                &args.branch,
-                &evaluated.head,
-                &evaluated.channels,
-                evaluated.watermark.as_deref(),
-                &evaluated.decisions,
-            ),
-            Some(evaluated.mapped),
-        ) {
+        if let Some(plan) = &plan {
+            doc["plan"] = plan.clone();
+        }
+        if let Err(exit) = vet::print_json(doc, Some(evaluated.mapped)) {
             return exit;
         }
     } else {
@@ -86,6 +94,9 @@ pub(crate) fn run(session: &Session<'_>, args: Args) -> Exit {
             evaluated.watermark.as_deref(),
             &evaluated.decisions,
         );
+        if let Some(plan) = &plan {
+            crate::as_if_merged::print_plan(plan);
+        }
     }
     let errors = evaluated
         .decisions
@@ -1043,7 +1054,7 @@ fn publish_json(publish: &Publish) -> Value {
     Value::Object(value)
 }
 
-fn document(
+pub(crate) fn document(
     branch: &str,
     head: &str,
     channels: &[String],

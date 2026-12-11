@@ -162,8 +162,8 @@ while IFS= read -r release; do
   echo "::warning title=release-plan::$what is built from $commit, which has no green run of $workflow_file: re-run that commit's $workflow_file run, then this one" >&2
   echo "$release" >>"$work/waiting.ndjson"
   printf '%s\t%s\n' "$pair" "$what" >>"$work/held"
-  printf '%s\tis built from %s, and %s has no green run of %s there to gate the tree that would be built\tmerge a commit that makes %s the release commit, or run %s on %s, then run this plan again\n' \
-    "$what" "$commit" "$workflow_file" "$workflow_file" "$sha" "$workflow_file" "$commit" >>"$work/reasons"
+  printf '%s\tis built from %s, and %s has no green run of %s to gate the tree that would be built\tmerge a commit that touches its release record, so that commit is the release commit and is gated, or run %s on %s, then run this plan again\n' \
+    "$what" "$commit" "$commit" "$workflow_file" "$workflow_file" "$commit" >>"$work/reasons"
 done <"$work/releases.ndjson"
 
 releases="$(jq -cs . "$work/publish.ndjson")"
