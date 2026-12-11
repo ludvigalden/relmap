@@ -175,6 +175,39 @@ pub fn findings(findings: &[Finding]) -> String {
             first_line(&finding.message, 200),
             if finding.fixable { " [fixable]" } else { "" },
         ));
+        out.push_str(&detail_lines(finding));
+    }
+    out
+}
+
+/// The most lines of a finding's detail the human view shows.
+const DETAIL_LINES: usize = 12;
+
+/// The end of a finding's detail, indented under it: for a failure its
+/// parsers read nothing from, the tool's own words; for a failed test,
+/// its output. The JSON form and the task's log keep all of it.
+fn detail_lines(finding: &Finding) -> String {
+    let Some(detail) = finding.detail.as_deref() else {
+        return String::new();
+    };
+    let lines: Vec<&str> = detail
+        .lines()
+        .map(str::trim_end)
+        .filter(|line| !line.is_empty())
+        .collect();
+    if lines.is_empty() || (lines.len() == 1 && lines[0].trim() == finding.message.trim()) {
+        return String::new();
+    }
+    let mut out = String::new();
+    let shown = lines.len().min(DETAIL_LINES);
+    if lines.len() > shown {
+        out.push_str(&format!(
+            "          … {} earlier line(s)\n",
+            lines.len() - shown
+        ));
+    }
+    for line in &lines[lines.len() - shown..] {
+        out.push_str(&format!("          {}\n", first_line(line, 200)));
     }
     out
 }
