@@ -1,0 +1,18 @@
+// A tool whose versions are the tags of a git repository the case
+// makes, each download with its digest in a .sha256 beside it; the
+// newest tag has neither yet, as binaryen's version_134 had none.
+repo demo {
+    tool ft {
+        version "ft" "--version" match=#"ft (?<version>\S+)"#
+        versions git "file://{repo}/upstream" \
+                tag=#"^v(?<version>\d+\.\d+\.\d+)$"# require-asset=#true
+        default-version "1.2.0"
+        pin line ".ft-version" #"^(?<version>\S+)"#
+        provide recipe {
+            fetch "file://{repo}/dist/{version}/ft" as="bin/ft" {
+                sha256-from "{url}.sha256"
+            }
+            bin ft "bin/ft"
+        }
+    }
+}

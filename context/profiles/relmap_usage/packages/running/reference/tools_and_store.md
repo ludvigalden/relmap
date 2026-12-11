@@ -322,7 +322,9 @@ Each request is resolved by the first of these that yields a version:
    complete entry of, the entry confirmed against this declaration;
 3. **listed**: the newest version the tool lists (`versions recipes`:
    the versions its recipes name) in range with a recipe for this
-   platform, installed now.
+   platform, installed now; with `require-asset=#true`, the newest of
+   those whose download (and the digest list beside it) exists, so a
+   tag published without its assets is passed over.
 
 The **effective range** is the tool's `accept` and the request's range
 together. When no version can be in both, the request is refused with

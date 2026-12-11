@@ -223,6 +223,21 @@ case serve-wrong-digest kind=relmap {
     stdout-lacks "exe"
 }
 
+// With require-asset, the newest tag whose download and digest list
+// exist is served: a newer tag published without its assets is passed
+// over, as binaryen's version_134 was beside version_133.
+case serve-require-asset-skips-bare-tag kind=relmap {
+    step "sh" "fixtures/place.sh" "%tree%"
+    step "git" "init" "-q" "upstream"
+    step "git" "-C" "upstream" "commit" "-q" "--allow-empty" "-m" "one"
+    step "git" "-C" "upstream" "tag" "v1.0.4"
+    step "git" "-C" "upstream" "tag" "v1.0.7"
+    run "tools" "path" "--library" "libraries/asset.kdl" "asset.lp"
+    exit 0
+    stdout "exe lp tool asset.lp version 1.0.4"
+    stderr "served 1.0.4 (listed)"
+}
+
 // The upstream's published digests: a version its list names is served
 // with origin upstream; one it does not name has no trusted digest.
 case serve-published-digest kind=relmap {

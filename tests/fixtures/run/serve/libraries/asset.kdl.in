@@ -1,0 +1,15 @@
+// Versions from the tags of a git repository the case makes, each
+// download with its digest list beside it; with require-asset, a tag
+// published before its download and its list (v1.0.7) is passed over.
+profile asset layer=ecosystem {
+    tool lp {
+        versions git "file://@TREE@/upstream" \
+                tag=#"^v(?<version>\d+\.\d+\.\d+)$"# require-asset=#true
+        provide recipe {
+            fetch "file://@TREE@/dist/lp-{version}" as="bin/lp" {
+                sha256-from "file://@TREE@/dist/SHA256SUMS-{version}"
+            }
+            bin lp "bin/lp"
+        }
+    }
+}
