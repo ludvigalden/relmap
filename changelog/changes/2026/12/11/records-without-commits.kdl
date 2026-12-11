@@ -1,0 +1,17 @@
+change records-without-commits {
+    summary "A change record may name no commit: its pull request's are used"
+    category added
+    impact public
+    touches "context" "pkg/kdl/schemas/changelog/changes.kdl" \
+            "pkg/rs/changelog-model"
+    commit "30090a682ab5e7867552a13f0ad31374053fd85e"
+    detail """
+        A change record may leave commit out, so it can be written in the same commit \
+        as its work and no rebase invalidates a hash. Its commits are then those of \
+        the pull request that introduced it: the merge that added it and every commit \
+        the merge brought in, the commits of a branch the default branch does not hold \
+        yet, or the one commit that added it. Coverage, decide and resolution read \
+        them as if the record named them, and its date directory is not judged against \
+        them.
+        """
+}
