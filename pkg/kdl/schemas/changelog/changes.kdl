@@ -1,5 +1,7 @@
 // Change records: changelog/changes/YYYY/MM/DD/<slug>.kdl, one change
-// per file, dated by the UTC committer date of its newest commit.
+// per file, dated by the UTC committer date of its newest commit. A
+// record may name no commit: relmap then derives its commits from the
+// pull request that introduced it.
 schema changelog version="0" {
     types {
         object Change {
@@ -91,7 +93,6 @@ schema changelog version="0" {
         children category max-occurs=1
         children impact max-occurs=1
         children touches min-occurs=1
-        children commit min-occurs=1
         children detail max-occurs=1
         children migration max-occurs=1
     }

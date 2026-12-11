@@ -1,15 +1,18 @@
 //! The index of a changelog's dated families, each document read on
 //! its own by one worker of a pool of the caller's size.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::io;
 use std::path::{Component, Path, PathBuf};
 use std::sync::Barrier;
 
+use changelog_kdl::types::Hash;
 use changelog_kdl::{DiagnosticRecord, ItemKind, ReadError, ReadOptions, Source, TypedItem};
+use changelog_kdl::{FromValue, Value};
 use kdlith_engine::Definition;
 use lock_model::Compat;
 
+use crate::introduced::Introduced;
 use crate::locks::{self, Listed, LockUse};
 use crate::walk;
 
@@ -180,6 +183,7 @@ pub struct Index {
     jobs: usize,
     locks: Vec<LockUse>,
     held: BTreeMap<PathBuf, String>,
+    derived: BTreeSet<PathBuf>,
 }
 
 impl Index {
@@ -220,6 +224,12 @@ impl Index {
     /// document read from its file.
     pub fn held(&self, path: &Path) -> Option<&str> {
         self.held.get(path).map(String::as_str)
+    }
+
+    /// Whether the change record at `path` names no commit and was given
+    /// the commits of the pull request that introduced it.
+    pub fn derived(&self, path: &Path) -> bool {
+        self.derived.contains(path)
     }
 
     /// Whether any document was served from a lock.
@@ -339,6 +349,11 @@ fn index_over(
             workers,
         });
     }
+    let derived = if families == Families::WithoutChanges {
+        BTreeSet::new()
+    } else {
+        derive_commits(dir, &mut entries)
+    };
     Ok(Index {
         dir: dir.to_path_buf(),
         entries,
@@ -346,7 +361,37 @@ fn index_over(
         jobs,
         locks: uses,
         held,
+        derived,
     })
+}
+
+/// Give each change record that names no commit the commits of the pull
+/// request that introduced it ([`crate::introduced`]); the paths of
+/// those records. Git is asked only where such a record exists.
+fn derive_commits(dir: &Path, entries: &mut [Entry]) -> BTreeSet<PathBuf> {
+    let mut derived = BTreeSet::new();
+    let mut introduced = None;
+    for entry in entries.iter_mut() {
+        if entry.family != Family::Changes || entry.failed {
+            continue;
+        }
+        for value in &mut entry.values {
+            let ItemKind::Change(change) = value else {
+                continue;
+            };
+            if !change.commits.is_empty() {
+                continue;
+            }
+            let introduced = introduced.get_or_insert_with(|| Introduced::new(dir));
+            change.commits = introduced
+                .commits(&entry.path)
+                .into_iter()
+                .filter_map(|hash| Hash::from_value(&Value::String(hash)).ok())
+                .collect();
+            derived.insert(entry.path.clone());
+        }
+    }
+    derived
 }
 
 /// Read the documents at `positions` on every worker of `pool`; how
