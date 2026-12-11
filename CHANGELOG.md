@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.29.0 (2026-12-11)
+
+--install, hashless records and decide --explain
+
+The run verbs install what a task needs with --install. A change record may name
+no commit and takes its pull request's. decide --explain says why a release
+waits, and release preflight runs the plan job's checks before a merge.
+
+### Added
+
+- decide --explain says why a release waits and the way out
+- --install installs what a task needs in place of needs-install
+- A change record may name no commit: its pull request's are used
+- release preflight runs the plan job's checks before a merge
+
+### Fixed
+
+- deploy plan's text lines end with the version they move from
+- Show the end of a finding's detail under it in the human view
+- A served tool skips a tag published without its assets
+
 ## 0.28.0 (2026-12-09)
 
 wasmtime, wasm-opt and sources place
@@ -42,16 +63,7 @@ relmap doctor names the release pipeline's traps with their fix.
 
 Recipes compare GNU libc and macOS versions
 
-A provide condition compares the host's GNU libc or macOS release, so a recipe
-states the floor it needs. playwright.webkit uses it: macOS 15 and later install
-it, and Linux below glibc 2.39 is refused before a fetch.
-
-### Added
-
 - A when condition compares the host's GNU libc and macOS versions
-
-### Changed
-
 - playwright.webkit installs on macOS 15+, refuses a GNU libc below 2.39
 
 ## 0.25.1 (2026-12-07)
@@ -94,12 +106,9 @@ Held pool slots and checked --with labels
 - Build again where a taken-over capture names a path that is gone
 - Take a comma list in --with and refuse a label nothing carries
 
-## 0.21.3 (2026-12-06)
-
-Publish with heavy past scoped mutation tests
-
 ## Older releases
 
+- 0.21.3 (2026-12-06): Publish with heavy past scoped mutation tests
 - 0.21.2 (2026-12-06): Publish with heavy past scoped mutation tests
 - 0.21.1 (2026-12-06): Deploy forms run after their needs
 - 0.21.0 (2026-12-06): Write and seal release records
