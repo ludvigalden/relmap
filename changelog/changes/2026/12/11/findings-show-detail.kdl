@@ -1,0 +1,14 @@
+change findings-show-detail {
+    summary "Show the end of a finding's detail under it in the human view"
+    category fixed
+    impact public
+    touches "context" "pkg/rs/run-model"
+    commit "0ea276f4268ccffc1d5a60e8b62c24c78eb92b82"
+    detail """
+        The human view printed a finding's message alone, so a check whose exit is all \
+        its parsers read said only "failed (exit 1)", and a failed test only its name: \
+        what the tool printed was in --json and the task's log, not on the screen a CI \
+        job shows. The last 12 lines of a finding's detail are now indented under it, \
+        with a count of the lines before them.
+        """
+}
