@@ -1,0 +1,13 @@
+// A check whose exit is all its parser reads: what the tool printed
+// is the finding's detail, and the report shows it.
+repo demo {
+    parser exited format=exit
+    action refuses kind=lint tool=demo.stub {
+        on repo
+        check "stub" "replay" "replay/refuses" {
+            ok 0
+            findings 1
+            parse demo.exited
+        }
+    }
+}

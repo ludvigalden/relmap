@@ -201,6 +201,17 @@ case run-parse-json-stream-spacing kind=relmap {
     stdout "\"message\":\"third\""
 }
 
+// A failure whose exit is all its parser reads shows, under the
+// finding, what the tool printed: the report names the cause.
+case run-exit-finding-shows-detail kind=relmap {
+    layer "run/exit-detail"
+    run "check" "--only" "demo.refuses"
+    exit 1
+    stderr "demo.refuses failed (exit 1)"
+    stderr "          error: the summary of change a is 76 graphemes, over the limit of 72"
+    stderr "            --> changelog/a.kdl"
+}
+
 // Parsers. An adapter that fails leaves nothing to read: the task is a
 // tool error, not a pass.
 case run-adapter-fails kind=relmap {

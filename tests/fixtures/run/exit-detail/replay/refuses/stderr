@@ -1,0 +1,2 @@
+error: the summary of change a is 76 graphemes, over the limit of 72
+  --> changelog/a.kdl
