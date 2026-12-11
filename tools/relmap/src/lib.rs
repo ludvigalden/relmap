@@ -706,6 +706,41 @@ enum ReleaseCommand {
     /// merge: doctor, vet, map --check, check .github and decide
     /// --explain (or --as-if-merged); the worst exit is the answer
     Preflight(PreflightArgs),
+    /// Prepare a release in one step: draft the records of uncovered
+    /// commits (with --base), write each line's next release record,
+    /// derive the version files, then vet and check them
+    Prepare(PrepareArgs),
+}
+
+#[derive(Debug, clap::Args)]
+struct PrepareArgs {
+    /// The repository root holding map/ and changelog/ (default: the
+    /// current directory)
+    #[arg(long, value_name = "DIR")]
+    root: Option<PathBuf>,
+    /// Draft records for the commits of BASE..HEAD no record covers
+    #[arg(long, value_name = "REF")]
+    base: Option<String>,
+    /// Release this line only; repeatable (default: every line whose
+    /// changes wait)
+    #[arg(long = "line", value_name = "LINE")]
+    lines: Vec<String>,
+    /// The channel to release on, for a line with several
+    #[arg(long, value_name = "CHANNEL")]
+    channel: Option<String>,
+    /// The summary of every release record written
+    #[arg(long, value_name = "TEXT")]
+    summary: Option<String>,
+    /// The paragraph of every release record written
+    #[arg(long, value_name = "TEXT")]
+    paragraph: Option<String>,
+    /// The YYYY/MM/DD date directory of the release records
+    #[arg(long, value_name = "DATE")]
+    date: Option<String>,
+    /// Write the drafts, the records and the derived files; without it
+    /// each step only shows what it would write
+    #[arg(long)]
+    write: bool,
 }
 
 #[derive(Debug, clap::Args)]
@@ -1508,6 +1543,18 @@ pub fn run(cli: Cli) -> Exit {
             as_if_merged: args.as_if_merged,
             green: args.green,
         }),
+        Command::Release(ReleaseCommand::Prepare(args)) => {
+            preflight::prepare(preflight::PrepareArgs {
+                root: args.root,
+                base: args.base,
+                lines: args.lines,
+                channel: args.channel,
+                summary: args.summary,
+                paragraph: args.paragraph,
+                date: args.date,
+                write: args.write,
+            })
+        }
         Command::Hook(HookCommand::Run(args)) => {
             hook::run(args.hook, args.root, args.args, !args.no_checks, &indexing)
         }

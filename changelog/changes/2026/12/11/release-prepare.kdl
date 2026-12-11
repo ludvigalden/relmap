@@ -1,0 +1,14 @@
+change release-prepare {
+    summary "release prepare drafts, records and derives a release in one step"
+    category added
+    impact public
+    touches "context" "tools/relmap"
+    commit "4de910d68d60abfe9fb06befd16f004c73825875"
+    commit "48bb8b8df49d5ad14fcc0d36df586c0cc8014db8"
+    detail """
+        relmap release prepare runs changes draft (with --base), changes release, map, \
+        vet changelog and versions as their own runs and reports each, so a release \
+        record, its includes and its derived version files are written and vetted in \
+        one step; without --write each step only shows what it would write.
+        """
+}
