@@ -50,7 +50,9 @@ fn caller(build: Option<&str>) -> Result<String, ()> {
 /// Write the caller unless a workflow already calls the reusable one.
 fn workflow(root: &Path, args: &Args) -> Exit {
     if let Some(file) = existing(root) {
-        outln!("init step workflow kept (.github/workflows/{file} calls relmap's reusable workflow)");
+        outln!(
+            "init step workflow kept (.github/workflows/{file} calls relmap's reusable workflow)"
+        );
         return Exit::Clean;
     }
     let Ok(text) = caller(args.build.as_deref()) else {
