@@ -234,6 +234,29 @@ case run-provision-recipe-env {
     file-holds "%case%/path.log" "/share/3.1\n"
 }
 
+// A host provider's env reaches the tasks of its tool, its {version}
+// the version the host's executable answered: how a rustup proxy is
+// held to the toolchain it was probed at, wherever cargo runs it.
+case run-provision-host-env {
+    step "stub" "subst" "map/base.kdl" "        provide host\n" "        provide host {\n            env STUB_TOOLCHAIN \"{version}-pinned\"\n        }\n"
+    step "stub" "subst" "map/tools.kdl" "action path kind=lint tool=demo.rt" "action path kind=lint tool=demo.stub"
+    step "stub" "subst" "map/tools.kdl" "echo \"$PATH\" > \"$OUT\"; echo {tool.rt} >> \"$OUT\"" "echo \"$STUB_TOOLCHAIN\" > \"$OUT\""
+    run "run" "demo.path"
+    exit 0
+    file-holds "%case%/path.log" "1.2.3-pinned\n"
+}
+
+// A placeholder a host provider does not know is refused, as a
+// recipe's is.
+case run-provision-host-env-unknown-placeholder {
+    step "stub" "subst" "map/base.kdl" "        provide host\n" "        provide host {\n            env STUB_TOOLCHAIN \"{prefix}\"\n        }\n"
+    step "stub" "subst" "map/tools.kdl" "action path kind=lint tool=demo.rt" "action path kind=lint tool=demo.stub"
+    run "run" "demo.path"
+    exit 3
+    errors "RELMAP-TOOL009"
+    stderr "host: `{prefix}`: unknown placeholder `{prefix}`"
+}
+
 // A placeholder a recipe does not know is refused where the recipe is
 // planned, as in its steps.
 case run-provision-recipe-env-unknown-placeholder {
