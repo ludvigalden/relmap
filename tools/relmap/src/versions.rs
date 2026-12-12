@@ -155,6 +155,34 @@ pub(crate) fn run(session: &Session<'_>, args: &Args) -> Exit {
     exit
 }
 
+/// The patterns of the files beside the changelog and the map whose
+/// change can move this check's verdict: each declared version file,
+/// and where a version file is read at a TOML key, which a Cargo
+/// manifest's is, every `Cargo.lock`, which repeats the versions it
+/// governs, and for a workspace version every `Cargo.toml`, whose
+/// members say whether they inherit it. Empty where the map declares
+/// no version file.
+pub(crate) fn inputs(model: &map_model::Model) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for file in model.lines().flat_map(|line| &line.version_files) {
+        out.push(
+            file.path
+                .strip_prefix("./")
+                .unwrap_or(&file.path)
+                .to_owned(),
+        );
+        if let Some(query) = file.toml.as_deref() {
+            out.push("**/Cargo.lock".to_owned());
+            if cargo::keys(query) == ["workspace", "package", "version"] {
+                out.push("**/Cargo.toml".to_owned());
+            }
+        }
+    }
+    out.sort();
+    out.dedup();
+    out
+}
+
 /// The graver of two exits.
 fn worse(one: Exit, other: Exit) -> Exit {
     if one == Exit::Clean { other } else { one }

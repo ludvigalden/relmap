@@ -969,10 +969,17 @@ profile core layer=core {
     // `relmap release prepare --write` runs, writes the changelog's
     // version into it. In effect in every map, so a release that leaves
     // a manifest stale fails the check; a map that declares no version
-    // file has nothing to check.
+    // file has nothing to check. A request runs it only where it names
+    // what can move the verdict: the changelog, which holds the latest
+    // releases, the map, which declares the version files, and the files
+    // `{version-files}` stands for, which the run reads from the map:
+    // each declared version file, and where a Cargo manifest's version
+    // governs packages, each Cargo.lock and the Cargo manifests that say
+    // which packages it governs. A whole check always runs it.
     action versions kind=lint {
         about "Checks that each declared version file holds its line's latest release"
         on repo
+        inputs "changelog/**" "map/**" "{version-files}"
         check "{relmap}" "versions" "--root" "{repo}" {
             ok 0
             findings 1

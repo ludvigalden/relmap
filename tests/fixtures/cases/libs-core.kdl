@@ -126,3 +126,21 @@ case libs-core-hadolint-error {
     exit 3
     records "expect/hadolint-error.jsonl"
 }
+
+// core.versions in a map that declares no version file: the placeholder
+// of its inputs names nothing, so a check of a file of the repository
+// leaves it out rather than running it always, a check of the map runs
+// it, and with nothing to check it is clean.
+case versions-without-version-files {
+    check versions-without-version-files-skips-other-files {
+        run "check" "--only" "core.versions" "scripts/good.sh"
+        exit 3
+        errors "RELMAP-EXE022"
+        stderr "no-targets: nothing it is attached to or reads is in the request"
+    }
+    check versions-without-version-files-runs-for-map {
+        run "check" "--only" "core.versions" "map/repo.kdl"
+        exit 0
+        stderr "1 task(s): 0 error(s)"
+    }
+}

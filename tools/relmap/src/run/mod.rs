@@ -306,6 +306,21 @@ pub(crate) fn decls_of(mapped: &Mapped, root: &Path) -> Decls {
     }
     decls.map_local = mapped.local.clone();
     decls.map_local.sort();
+    // The files the map's version-file declarations name stand in for
+    // the input that names them; with none declared it is kept, and
+    // matches nothing.
+    let version_files = crate::versions::inputs(&mapped.model);
+    if !version_files.is_empty() {
+        for resolved in decls.actions.values_mut() {
+            let inputs = &mut resolved.action.inputs;
+            if let Some(at) = inputs
+                .iter()
+                .position(|input| input == run_model::model::VERSION_FILES)
+            {
+                inputs.splice(at..=at, version_files.iter().cloned());
+            }
+        }
+    }
     // Diagnostics show a declaration's place from the root.
     let prefix = format!("{}/", root.display());
     for resolved in decls.actions.values_mut() {
