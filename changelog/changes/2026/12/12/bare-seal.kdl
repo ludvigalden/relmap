@@ -1,0 +1,16 @@
+change bare-seal {
+    summary "A release record may be sealed with a bare sealed that names no commit"
+    category added
+    impact public
+    touches "context" "pkg/kdl/schemas/changelog/releases.kdl" \
+            "pkg/rs/changelog-kdl" "pkg/rs/changelog-model" "tools/relmap"
+    commit "b16627c73b10fa45e043c1dfbcbb65825b22b90e"
+    detail """
+        A release record's seal may leave at out. It can then be written in the same \
+        commit as the record, with relmap changes seal --write --no-commit, and the \
+        merge of its pull request is where the release is sealed: no seal commit \
+        follows and no rebase invalidates it. relmap takes the commit that wrote the \
+        seal on the first-parent history, the record's release commit, or HEAD while \
+        the seal is not committed yet. sealed at=HASH works as before.
+        """
+}
