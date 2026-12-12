@@ -275,7 +275,7 @@ fn run_steps(kind: &str, about: &str, root: &Path, steps: &[(&str, Vec<String>)]
 
 /// The steps run so far: how many, which failed, and the worst exit.
 #[derive(Default)]
-struct Steps {
+pub(crate) struct Steps {
     count: usize,
     failed: Vec<String>,
     worst: Option<Exit>,
@@ -283,7 +283,7 @@ struct Steps {
 
 impl Steps {
     /// Run one step as relmap's own verb and report it.
-    fn run(&mut self, kind: &str, name: &str, root: &Path, argv: &[String]) {
+    pub(crate) fn run(&mut self, kind: &str, name: &str, root: &Path, argv: &[String]) {
         let exit = match std::env::current_exe() {
             Ok(exe) => {
                 let status = Command::new(exe).args(argv).current_dir(root).status();
@@ -307,7 +307,7 @@ impl Steps {
         self.record(name, exit);
     }
 
-    fn record(&mut self, name: &str, exit: Exit) {
+    pub(crate) fn record(&mut self, name: &str, exit: Exit) {
         self.count += 1;
         if exit != Exit::Clean && !self.failed.iter().any(|failed| failed == name) {
             self.failed.push(name.to_owned());
@@ -316,7 +316,7 @@ impl Steps {
     }
 
     /// The closing line; the worst exit.
-    fn close(self, kind: &str, about: &str) -> Exit {
+    pub(crate) fn close(self, kind: &str, about: &str) -> Exit {
         let named = if self.failed.is_empty() {
             String::new()
         } else {

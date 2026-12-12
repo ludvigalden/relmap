@@ -101,4 +101,9 @@ repo relmap {
         path "pkg/kdl"
         consumers "tools/relmap"
     }
+    // release init writes the caller workflow it embeds.
+    input caller-template kind=data {
+        path ".github/caller/relmap.yml"
+        consumers "tools/relmap"
+    }
 }

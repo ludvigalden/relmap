@@ -817,6 +817,16 @@ line's next release record), `map` (the derived version files, with
 `release preflight` does (`prepare written|dry-run steps=N failed=K`).
 Without `--write` each step only shows what it would write. A drafted
 record's empty summary fails `vet changelog` until it is written.
+`relmap release init [--root DIR] [--build ACTION] [--write]` gives a
+repository the caller workflow: unless a file under
+`.github/workflows` already calls relmap's reusable workflow
+(`init step workflow kept`), it writes relmap's caller as
+`.github/workflows/relmap.yml`, with `release-build: ACTION` set when
+`--build` names the run action that builds a release's files. Then it
+runs `map` (with `--write`) and `doctor`, which names what is left: the
+map entries for `.github/`, the workflow lint tasks, the delivery
+target. Without `--write` it prints the workflow it would write
+(`init written|dry-run steps=N failed=K`).
 `relmap doctor [--root DIR]` finds the traps of the release pipeline
 without changing anything, each as a `doctor error|warn|info CODE`
 line with a `fix:` line: `no-caller`, `no-push-trigger`,
@@ -824,8 +834,8 @@ line with a `fix:` line: `no-caller`, `no-push-trigger`,
 that omits `changelog/releases`), `github-untracked`,
 `workflow-lint-off`, `derived-stale` (`map --check` fails),
 `tags-not-fetched` and `private-workflow` (a public repository calling
-a private reusable workflow; asked of `gh`, `visibility-unchecked`
-when it cannot be). It exits 1 on an error.
+a private reusable workflow; asked of `gh` when `origin` is on
+GitHub, `visibility-unchecked` when it cannot be). It exits 1 on an error.
 `decide` takes its line order, its
 artifact order and each target's environments from the same
 functions that fill the delivery document of `export --target

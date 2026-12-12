@@ -326,3 +326,34 @@ case vet-input-names-own-marker-file {
     exit 0
     stderr-lacks "RELMAP-MAP029"
 }
+
+// Without --write, release init shows the caller it would write and
+// writes nothing.
+case release-init-dry-run {
+    step "git" "init" "-q" "-b" "main"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "initial import"
+    run "release" "init"
+    exit 0
+    stdout "init step workflow would-write .github/workflows/relmap.yml (rerun with --write)"
+    stdout "uses: ludvigalden/relmap/.github/workflows/relmap.yml@v0"
+    stdout "doctor warn no-caller"
+    stdout "init dry-run steps=2 failed=0"
+    no-files-below ".github"
+}
+
+// With --write and --build, the caller is written with the build
+// action as its release-build input; a second run keeps it.
+case release-init-write {
+    step "git" "init" "-q" "-b" "main"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "initial import"
+    step "relmap" "release" "init" "--build" "wren.dist" "--write"
+    run "release" "init" "--write"
+    exit 0
+    stdout "init step workflow kept (.github/workflows/relmap.yml calls relmap's reusable workflow)"
+    stdout "doctor warn github-untracked"
+    stdout-lacks "no-caller"
+    stdout "init written steps=3 failed=0"
+    file-holds ".github/workflows/relmap.yml" "      release-build: wren.dist"
+}
