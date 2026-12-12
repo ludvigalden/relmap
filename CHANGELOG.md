@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.30.0 (2026-12-12)
+
+deploy follow-ups and pinned release assets
+
+An environment can run follow-up actions once it is delivered, another
+repository's release asset can be pinned from a file of this one, and relmap
+release prepare writes a release in one step.
+
+### Added
+
+- deploy runs an environment's follow-up actions once it is delivered
+- release prepare drafts, records and derives a release in one step
+
+### Fixed
+
+- a recipe's resolve of a file:// document is read on every install
+
 ## 0.29.0 (2026-12-11)
 
 --install, hashless records and decide --explain
@@ -39,25 +56,13 @@ refusing a tree whose digest differs.
 
 Superseded releases stop failing the plan
 
-A never-tagged release that a later one supersedes is decided none instead of
-failing every run. decide --as-if-merged shows what a merge would release, and
-relmap doctor names the release pipeline's traps with their fix.
-
-### Added
-
 - Decide what a merge would release before it lands: decide --as-if-merged
 - Name the release pipeline's traps with their fix: relmap doctor
 - An env entry can append to or prepend to a variable the caller sets
-
-### Changed
-
-- Derive a superseded version's file on demand, not require it
-
-### Fixed
-
 - Read TypeScript imports without a panic on a non-ASCII character
 - Evict by size what has been idle first, a cache used minutes ago last
 - A never-tagged release a later one supersedes is decided none, not error
+- Derive a superseded version's file on demand, not require it
 
 ## 0.26.0 (2026-12-07)
 
@@ -98,16 +103,9 @@ Publish mints tags through GitHub's API
 
 - Mint a tag through GitHub's API when the remote refuses its push
 
-## 0.21.4 (2026-12-06)
-
-Held pool slots and checked --with labels
-
-- Hold a lent pool slot until the run that used it ends
-- Build again where a taken-over capture names a path that is gone
-- Take a comma list in --with and refuse a label nothing carries
-
 ## Older releases
 
+- 0.21.4 (2026-12-06): Held pool slots and checked --with labels
 - 0.21.3 (2026-12-06): Publish with heavy past scoped mutation tests
 - 0.21.2 (2026-12-06): Publish with heavy past scoped mutation tests
 - 0.21.1 (2026-12-06): Deploy forms run after their needs
