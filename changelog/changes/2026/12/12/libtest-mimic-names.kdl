@@ -1,0 +1,15 @@
+change libtest-mimic-names {
+    summary "rust.test reads a libtest-mimic trial whose name holds spaces"
+    category fixed
+    impact public
+    touches "input:library"
+    commit "8f78e966647b1bc07d808a4f2808de4b2885b6d0"
+    detail """
+        The rust profile's libtest parser takes a trial name that runs on through \
+        words not beginning with `-` (`spec::blocks with spaces`, `a::b [tag]`), \
+        leaves out a `[kind]` put before it and the padding before ` ... `, and reads \
+        a failure section headed `---- NAME ----`, as a libtest-mimic harness \
+        (`harness = false`) writes them. Such a run's tests were counted short, and \
+        its failures named no test.
+        """
+}
