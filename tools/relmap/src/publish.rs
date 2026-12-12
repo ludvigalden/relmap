@@ -258,7 +258,7 @@ fn reproduces(session: &Session<'_>, root: &Path, head: &str, mints: &[Mint]) ->
             mint.line, mint.commit
         );
         let ran = relmap(dir)
-            .args(["built", "--json", "--root"])
+            .args(["built", "--json", "--no-reach", "--root"])
             .arg(dir)
             .arg(&mint.line)
             .stderr(Stdio::inherit())

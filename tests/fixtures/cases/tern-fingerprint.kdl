@@ -175,6 +175,49 @@ case built-changed kind=relmap {
     exit 0
     stdout "\"verdict\": \"changed\""
     stdout "\"recorded\": \"blake3:3ab33ab17b2796c87ceec0c459d0a973f01d1437603f86e8b4dd8e1ca2129d3a\""
+    stdout "\"pending\": 2"
+    stderr-lacks "RELMAP-REL007"
+}
+
+// A build that changed with no change waiting to release it is
+// unreleased: once a carry takes api's changes, a new bundle is REL007.
+case built-changed-unreleased kind=relmap {
+    layer "valid/fingerprint"
+    step "stub" "subst" "map/lines.kdl" "    line api {" "    line api {\n        fingerprint action=tern.api-fingerprint"
+    step "stub" "subst" "changelog/releases/2026/10/05/api-2.7.0/release.kdl" "    sealed at=" "    built digest=\"blake3:3ab33ab17b2796c87ceec0c459d0a973f01d1437603f86e8b4dd8e1ca2129d3a\"\n    sealed at="
+    step "relmap" "changes" "release" "--channel" "stable" "--line" "api" "--date" "2026/10/30" "--write"
+    step "stub" "subst" "map/fingerprint.kdl" "api bundle 1" "api bundle 2"
+    run "built" "api" "--channel" "stable"
+    exit 1
+    stdout " release 2.7.0 changed"
+    errors "RELMAP-REL007"
+    stderr "line api builds blake3:"
+    stderr "changelog/releases/2026/10/05/api-2.7.0/release.kdl"
+}
+
+// --no-reach judges the digest alone, as publish asks it to.
+case built-changed-no-reach kind=relmap {
+    layer "valid/fingerprint"
+    step "stub" "subst" "map/lines.kdl" "    line api {" "    line api {\n        fingerprint action=tern.api-fingerprint"
+    step "stub" "subst" "changelog/releases/2026/10/05/api-2.7.0/release.kdl" "    sealed at=" "    built digest=\"blake3:3ab33ab17b2796c87ceec0c459d0a973f01d1437603f86e8b4dd8e1ca2129d3a\"\n    sealed at="
+    step "relmap" "changes" "release" "--channel" "stable" "--line" "api" "--date" "2026/10/30" "--write"
+    step "stub" "subst" "map/fingerprint.kdl" "api bundle 1" "api bundle 2"
+    run "built" "api" "--channel" "stable" "--no-reach"
+    exit 0
+    stdout " release 2.7.0 changed"
+    stderr-lacks "RELMAP-REL007"
+}
+
+// The build that changed is the one its carry kept: nothing to release.
+case built-unchanged-after-carry kind=relmap {
+    layer "valid/fingerprint"
+    step "stub" "subst" "map/lines.kdl" "    line api {" "    line api {\n        fingerprint action=tern.api-fingerprint"
+    step "stub" "subst" "changelog/releases/2026/10/05/api-2.7.0/release.kdl" "    sealed at=" "    built digest=\"blake3:3ab33ab17b2796c87ceec0c459d0a973f01d1437603f86e8b4dd8e1ca2129d3a\"\n    sealed at="
+    step "relmap" "changes" "release" "--channel" "stable" "--line" "api" "--date" "2026/10/30" "--write"
+    run "built" "api" "--channel" "stable"
+    exit 0
+    stdout " release 2.7.0 unchanged"
+    stderr-lacks "RELMAP-REL007"
 }
 
 case built-unrecorded kind=relmap {

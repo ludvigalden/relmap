@@ -152,6 +152,8 @@ pub(crate) struct Args {
     pub(crate) lines: Vec<String>,
     pub(crate) channel: Option<String>,
     pub(crate) json: bool,
+    /// Whether a changed build no pending change reaches is an error.
+    pub(crate) reach: bool,
 }
 
 /// One line's built digest, judged against its current release.
@@ -162,13 +164,18 @@ struct Judged {
     version: Option<String>,
     recorded: Option<String>,
     verdict: &'static str,
+    /// The changes that reach the line and wait for its release.
+    pending: usize,
+    /// The current release's record.
+    path: Option<String>,
 }
 
 /// Run `relmap built`: each line asked (every line that declares a
 /// fingerprint by default) has its fingerprint run in the working tree,
 /// and its digest is judged against the `built` digest of its current
 /// release: `unchanged`, `changed`, `unrecorded` (the release has no
-/// digest) or `unreleased` (the line has no release yet).
+/// digest) or `unreleased` (the line has no release yet). A `changed`
+/// line that no pending change reaches is RELMAP-REL007.
 pub(crate) fn run(session: &Session<'_>, args: &Args) -> Exit {
     let loaded = (|| Ok::<_, diagnostics::Failure>((session.root()?, session.mapped()?)))();
     let (root, mapped) = match loaded {
@@ -196,6 +203,13 @@ pub(crate) fn run(session: &Session<'_>, args: &Args) -> Exit {
         }
     }
     let state = release_model::ReleaseState::new(&declared.records, &declared.config);
+    let (_, waiting) = match crate::version::needs_by_line(mapped, declared) {
+        Ok(found) => found,
+        Err(why) => {
+            eprintln!("relmap: {why}");
+            return Exit::Findings;
+        }
+    };
     let mut judged = Vec::new();
     for line in &fingerprinted {
         if !args.lines.is_empty() && !args.lines.iter().any(|asked| asked == line) {
@@ -231,6 +245,14 @@ pub(crate) fn run(session: &Session<'_>, args: &Args) -> Exit {
             version: current.map(|release| release.version().to_owned()),
             recorded,
             verdict,
+            pending: waiting.get(*line).map_or(0, Vec::len),
+            path: current.map(|release| {
+                let path = release.path();
+                path.strip_prefix(root)
+                    .unwrap_or(path)
+                    .to_string_lossy()
+                    .replace('\\', "/")
+            }),
         });
     }
     if args.json {
@@ -244,6 +266,7 @@ pub(crate) fn run(session: &Session<'_>, args: &Args) -> Exit {
                     "release": judged.version,
                     "recorded": judged.recorded,
                     "verdict": judged.verdict,
+                    "pending": judged.pending,
                 })
             })
             .collect();
@@ -267,5 +290,27 @@ pub(crate) fn run(session: &Session<'_>, args: &Args) -> Exit {
         }
         outln!("built lines={}", judged.len());
     }
-    Exit::Clean
+    let mut exit = Exit::Clean;
+    for unreleased in judged
+        .iter()
+        .filter(|judged| args.reach && judged.verdict == "changed" && judged.pending == 0)
+    {
+        eprintln!(
+            "{}",
+            diagnostics::render(
+                diagnostics::Level::Error,
+                &diagnostics::UNRELEASED_BUILD,
+                &format!(
+                    "line {} builds {}, not the built digest of release {}, but no change waits for its release",
+                    unreleased.line,
+                    unreleased.digest,
+                    unreleased.version.as_deref().unwrap_or("-")
+                ),
+                unreleased.path.as_deref().unwrap_or("changelog"),
+                None,
+            )
+        );
+        exit = Exit::Findings;
+    }
+    exit
 }
