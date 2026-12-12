@@ -950,7 +950,11 @@ impl Store {
                         .iter()
                         .filter_map(|name| known.iter().find(|(known, _)| known == name).cloned())
                         .collect();
-                    let found = if !names.is_empty() && recorded.len() == names.len() {
+                    // A local document, such as a pin file of the repository,
+                    // is read each time: an edit to it is never hidden by
+                    // what the lock recorded.
+                    let local = url.starts_with("file://");
+                    let found = if !local && !names.is_empty() && recorded.len() == names.len() {
                         recorded
                     } else {
                         self.resolve_values(&decl.name, resolve, &url, &|name: &str| {

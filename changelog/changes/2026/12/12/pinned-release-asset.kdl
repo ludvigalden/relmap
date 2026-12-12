@@ -1,0 +1,15 @@
+change pinned-release-asset {
+    summary "a recipe's resolve of a file:// document is read on every install"
+    category fixed
+    impact public
+    touches "context" "pkg/rs/tool-store"
+    commit "f5c53ce0ea4be8e62b1c9c29ca7baf0d1264deb7"
+    detail """
+        A resolve step whose URL is a file:// document, such as a pin file of the \
+        repository, is no longer taken from the values the local lock recorded: an \
+        edited digest is the one checked, and an asset that does not match it is \
+        refused. With it, another repository's release asset is a tool pinned by a \
+        file of this one (the version and the digest), fetched through the API with \
+        the release token and verified; run_declarations.md shows the pattern.
+        """
+}
