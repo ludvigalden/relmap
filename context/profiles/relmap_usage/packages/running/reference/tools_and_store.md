@@ -468,7 +468,16 @@ tool runs it for that root, in the environment the tool hands it, from
 whatever directory. cargo runs `rustc` from each dependency's checkout:
 another map there must not choose another compiler for the one build,
 and the `RUSTUP_TOOLCHAIN` rustup set for it must not be dropped again.
-Any other name a shim reaches resolves where it is run.
+A task's tools are started the same way: the task's environment names
+its repository's root and its tools (`RELMAP_SHIM_TOOL` holds them,
+separated by spaces), so a `rustc` the task's cargo reaches through a
+shim in a git dependency's checkout is the one the task resolved.
+Where nothing names a root, a shim run in cargo's fetched sources
+(`$CARGO_HOME/git/checkouts` and `$CARGO_HOME/registry/src`,
+`CARGO_HOME` defaulting to `~/.cargo`) takes no map there: those are a
+dependency's files, not a repository, and the shim runs the next
+executable of its name on `PATH`. Any other name a shim reaches
+resolves where it is run.
 
 relmap's own failures exit 3 with one `relmap: EXE: …` line on stderr
 (a name several tools provide: the `RELMAP-REQ019` diagnostic), never

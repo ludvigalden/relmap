@@ -144,6 +144,15 @@ pub(crate) fn join_path(dirs: &[PathBuf], inherited: &str) -> String {
 /// resolves to the shim that stands for it.
 pub const SHIM_MARKER: &str = ".relmap-shims";
 
+/// Set on a tool relmap runs (a task's, or one a shim became): the root
+/// it was resolved for. A shim run beneath it for an executable of one
+/// of [`SHIM_TOOL`]'s tools resolves in that root, wherever it runs.
+pub const SHIM_ROOT: &str = "RELMAP_SHIM_ROOT";
+
+/// Beside [`SHIM_ROOT`]: the tools resolved there, `NS.TOOL` names
+/// separated by spaces.
+pub const SHIM_TOOL: &str = "RELMAP_SHIM_TOOL";
+
 /// `path` (a `PATH` value) without the directories that hold the shim
 /// marker, in the order written.
 pub fn without_shims(path: &str) -> String {

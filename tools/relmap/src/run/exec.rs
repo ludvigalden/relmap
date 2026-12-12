@@ -12,7 +12,7 @@ use std::time::UNIX_EPOCH;
 use diagnostics::Level;
 use run_exec::Options;
 use serde_json::{Value, json};
-use tool_store::{Provenance, Resolved, Store, TaskEnv};
+use tool_store::{Provenance, Resolved, SHIM_ROOT, SHIM_TOOL, Store, TaskEnv};
 
 use super::World;
 use super::store::{InUse, Record, header, unresolved, write_lock};
@@ -918,6 +918,7 @@ pub(super) fn exec(args: ToolsExecArgs) -> Exit {
     let inherited = args.shim.then(|| inherited(name, &options)).flatten();
     let found = match &inherited {
         Some(root) => Some(root.clone()),
+        None if args.shim && in_cargo_sources(&here, &options) => None,
         None => super::nearest_root(&here),
     };
     let Some(root) = found else {
@@ -963,17 +964,13 @@ pub(super) fn exec(args: ToolsExecArgs) -> Exit {
     resolve_and_exec(&args, &here, &root, &file, &path, &options, plain)
 }
 
-/// What a nested shim inherits: set on the tool relmap becomes, the
-/// root it was resolved for and the tool it is.
-const SHIM_ROOT: &str = "RELMAP_SHIM_ROOT";
-const SHIM_TOOL: &str = "RELMAP_SHIM_TOOL";
-
-/// The root of the tool relmap became, when `name` is that tool's own:
-/// cargo runs rustc from each dependency's directory, and another map
-/// there must not pick another compiler for one build.
+/// The root of the tool relmap became, or of the task that runs, when
+/// `name` is one of its tools' own: cargo runs rustc from each
+/// dependency's directory, and another map there must not pick another
+/// compiler for one build.
 fn inherited(name: &str, options: &Options) -> Option<PathBuf> {
     let root = PathBuf::from(options.env.get(SHIM_ROOT)?);
-    let tool = options.env.get(SHIM_TOOL)?;
+    let tools: Vec<&str> = options.env.get(SHIM_TOOL)?.split_whitespace().collect();
     if !root.join("map").is_dir() {
         return None;
     }
@@ -989,7 +986,32 @@ fn inherited(name: &str, options: &Options) -> Option<PathBuf> {
             provided(&store, &InUse::of(&world).all()).remove(name)
         }
     };
-    matches!(meaning, Some(Provided::One { tool: of, .. }) if &of == tool).then_some(root)
+    matches!(meaning, Some(Provided::One { tool: of, .. }) if tools.contains(&of.as_str()))
+        .then_some(root)
+}
+
+/// Whether `here` lies in cargo's fetched sources under `CARGO_HOME`
+/// (git checkouts, unpacked registry crates): a map there is the
+/// dependency's, so a shim run there never takes its pins.
+fn in_cargo_sources(here: &Path, options: &Options) -> bool {
+    let home = match options
+        .env
+        .get("CARGO_HOME")
+        .filter(|home| !home.is_empty())
+    {
+        Some(home) => PathBuf::from(home),
+        None => match options.env.get("HOME").filter(|home| !home.is_empty()) {
+            Some(home) => Path::new(home).join(".cargo"),
+            None => return false,
+        },
+    };
+    let home = home.canonicalize().unwrap_or(home);
+    [
+        home.join("git").join("checkouts"),
+        home.join("registry").join("src"),
+    ]
+    .iter()
+    .any(|sources| here.starts_with(sources))
 }
 
 /// The slow way of `tools exec`: the map is read and the tool resolved

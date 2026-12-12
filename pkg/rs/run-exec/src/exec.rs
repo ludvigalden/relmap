@@ -473,6 +473,16 @@ fn launch(
         },
     );
     cx.vault.withheld(withheld);
+    // A shim the task's tool runs from another directory (cargo runs
+    // rustc from each dependency's checkout, which may hold a map of its
+    // own) keeps to the root and the tools the task was resolved for.
+    if !names.is_empty() {
+        env.insert(
+            tool_store::SHIM_ROOT.to_string(),
+            cx.repo.to_string_lossy().into_owned(),
+        );
+        env.insert(tool_store::SHIM_TOOL.to_string(), names.join(" "));
+    }
     for (name, value, join) in &joined {
         let held = join.apply(env.get(name).map(String::as_str), value);
         env.insert(name.clone(), held);
