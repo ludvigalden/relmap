@@ -6,7 +6,9 @@
   "changes": [
     {
       "commits": [
-        "08ca1571c546b182bb3be0be974d2498d5952f67"
+        "08ca1571c546b182bb3be0be974d2498d5952f67",
+        "440567d075c1c6fc7ddd590f57e35f4059c14a3f",
+        "d688bd49f2d5e3a28cd3a65d0b9ee23c27cdd073"
       ],
       "id": "action-fixed-options",
       "via": [

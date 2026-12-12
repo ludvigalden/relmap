@@ -4,7 +4,6 @@ change provide-build {
     impact public
     touches "context" "input:library" "pkg/rs/diagnostics" "pkg/rs/map-kdl" \
             "pkg/rs/run-exec" "pkg/rs/run-model" "pkg/rs/tool-store" "tools/relmap"
-    commit "f1e25fba448affd2ae3ee55e72ea1b745bed966a"
     detail """
         provide build NS.ACTION capture="KEY" gives a tool the executable a build \
         action of the map captures: tools exec, tools path, a shim or {tool.NAME} \

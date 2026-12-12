@@ -4,7 +4,6 @@ change pin-sources-fail-closed {
     impact public
     touches "context" "pkg/rs/diagnostics" "pkg/rs/run-exec" "pkg/rs/run-model" \
             "pkg/rs/tool-store" "tools/relmap"
-    commit "f1e25fba448affd2ae3ee55e72ea1b745bed966a"
     detail """
         A pin source the map writes, in a tool of its own or in a configure of the map \
         or of map.local/ that replaces a library's pins, must yield a version. Where \

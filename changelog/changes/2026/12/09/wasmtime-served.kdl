@@ -3,7 +3,6 @@ change wasmtime-served {
     category added
     impact public
     touches "input:library"
-    commit "68e718db62ef4531a9d141be1f801122e412e021"
     detail """
         The wasm.wasmtime recipe carries a sha256 per platform (linux and macos, x64 \
         and arm64) for 51.0.0 and 51.0.1, so `tools path --builtin` and `--library` \

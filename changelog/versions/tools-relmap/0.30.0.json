@@ -6,7 +6,9 @@
   "changes": [
     {
       "commits": [
-        "82719f80fec3a1f055ec658acbafb3e8ba6c040e"
+        "2dfc9752b8185e71675673050bd7971d0df37310",
+        "82719f80fec3a1f055ec658acbafb3e8ba6c040e",
+        "ffd106a759014cfe0fc63111944ca5018eb6dd17"
       ],
       "id": "deploy-follow-ups",
       "via": [
@@ -15,6 +17,8 @@
     },
     {
       "commits": [
+        "363553db11023536ef56a4fc78e4f49b472833f3",
+        "5caa7bd61599caca9991084a365270fc62a3f30a",
         "f5c53ce0ea4be8e62b1c9c29ca7baf0d1264deb7"
       ],
       "id": "pinned-release-asset",
@@ -27,7 +31,10 @@
     {
       "commits": [
         "48bb8b8df49d5ad14fcc0d36df586c0cc8014db8",
-        "4de910d68d60abfe9fb06befd16f004c73825875"
+        "4de910d68d60abfe9fb06befd16f004c73825875",
+        "61fbc2169f85453708cbab305a900f9323595fc9",
+        "6cab9d85446b04d083abd9a4acfa50a80bf43f2b",
+        "9e5b5c182dc2fed5898a980b12b1325fc6769af2"
       ],
       "id": "release-prepare",
       "via": [
@@ -39,7 +46,7 @@
   "component": "tools-relmap",
   "evidence": "blake3:a3dffb7c3371baf8d60c51a725ebdaa54c75dda0810604538043d3b6eb934bf5",
   "heads": [
-    "f5c53ce0ea4be8e62b1c9c29ca7baf0d1264deb7"
+    "363553db11023536ef56a4fc78e4f49b472833f3"
   ],
   "id": "relmap",
   "identity": "blake3:5c851c24c50202ad5acac6504f37a5ff95fc30c1662f1d24491ea432ebf6611e",
@@ -63,7 +70,7 @@
   "path": "tools/relmap",
   "promotes": null,
   "reason": "affected",
-  "rebuilt_at": "f5c53ce0ea4be8e62b1c9c29ca7baf0d1264deb7",
+  "rebuilt_at": "363553db11023536ef56a4fc78e4f49b472833f3",
   "release": "changelog/releases/2026/12/12/relmap-0.30.0.kdl",
   "schema": 2,
   "version": "0.30.0"

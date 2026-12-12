@@ -3,7 +3,6 @@ change op-shared-tmpdir {
     category performance
     impact public
     touches "context" "input:library" "pkg/rs/run-exec"
-    commit "051b0f971a0fc209d2735910b4c427f291b6a0fe"
     detail """
         Every task and secret source ran with a private TMPDIR, and 1Password's op \
         keeps its encrypted cache and its daemon under TMPDIR: each security.op read \

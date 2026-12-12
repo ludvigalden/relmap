@@ -4,7 +4,6 @@ change action-finding-accept {
     impact public
     touches "context" "input:library" "pkg/rs/diagnostics" "pkg/rs/map-kdl" \
             "pkg/rs/run-model" "tools/relmap"
-    commit "f1e25fba448affd2ae3ee55e72ea1b745bed966a"
     detail """
         accept file="PATH" sha256="HEX" reason="…" on an action or a configure of one \
         accepts what the action finds in the file while its bytes have that digest; \

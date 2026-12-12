@@ -3,7 +3,6 @@ change release-record-merged-in {
     category fixed
     impact public
     touches "context" "pkg/rs/release-model" "tools/relmap"
-    commit "1e2b5a71961c40691e4bd2cd816131ccf1f3615b"
     detail """
         decide and a deployment took a release's commit to be the newest commit of the \
         first-parent history that touched its record, and called its tag moved \

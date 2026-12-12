@@ -3,7 +3,6 @@ change serve-workerd {
     category added
     impact public
     touches "@repo" "context" "input:library"
-    commit "8034a2282879d8391d75d4468e3e6d616f414885"
     detail """
         `cloudflare.workerd` installs workerd from the \
         `@cloudflare/workerd-{os}-{arch}` npm packages for Linux and macOS on x64 and \

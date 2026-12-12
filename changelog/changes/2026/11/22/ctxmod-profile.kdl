@@ -3,7 +3,6 @@ change ctxmod-profile {
     category added
     impact public
     touches "input:library" "tools/relmap" "context"
-    commit "66c2f3e89044eff6e39ea9e1e4a76f739d57100f"
     detail """
         The built-in library gains profiles/ctxmod: a directory holding a module.yaml \
         is a ctxmod-module component whose id is the manifest's path, private where it \

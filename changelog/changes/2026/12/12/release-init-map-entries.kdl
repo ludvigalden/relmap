@@ -5,7 +5,6 @@ change release-init-map-entries {
     category added
     impact public
     touches "context" "tools/relmap"
-    commit "7fe5d1e5520b0fa315cdd5ecf7786efeef76ac19"
     detail """
         relmap release init now adds the map entries doctor's github-untracked and \
         workflow-lint-off findings asked for: track ".github/" in map/git.kdl, and in \

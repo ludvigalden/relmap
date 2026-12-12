@@ -3,7 +3,6 @@ change input-keeps-own-workspace {
     category fixed
     impact public
     touches "context" "pkg/rs/map-model"
-    commit "b2e1bb4e5381d66e82afee69490a561e5b61fb29"
     detail """
         A marker file a map input covers marked no unit, so a pnpm workspace whose \
         lockfile, package.json and pnpm-workspace.yaml a map declared as an input its \

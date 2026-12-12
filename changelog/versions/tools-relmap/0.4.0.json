@@ -17,7 +17,9 @@
     },
     {
       "commits": [
-        "2b098d0337db3b6a9a893e6503389c507736af36"
+        "21813d393518225e252169ed7e2ac67eebb020fa",
+        "2b098d0337db3b6a9a893e6503389c507736af36",
+        "58bbfa78b207c37b39c3727b007607036ebf2c24"
       ],
       "id": "cloudflare-probe-helm-namespace",
       "via": [
@@ -82,7 +84,9 @@
     },
     {
       "commits": [
-        "66c2f3e89044eff6e39ea9e1e4a76f739d57100f"
+        "3aacdaeacc4c85b438926c3b1b4976e6de7f4921",
+        "66c2f3e89044eff6e39ea9e1e4a76f739d57100f",
+        "799991011e91fe35922b3cbd909c881aee492785"
       ],
       "id": "ctxmod-profile",
       "via": [
@@ -103,7 +107,16 @@
     },
     {
       "commits": [
-        "8cc27239dca332fe29630596dd1205f89fd896a5"
+        "59223d104050cf9a96fdab5e962fcc9c45e2b2b9",
+        "5cb4772e1f326b15f9a15ced9d473c39a359960f",
+        "7583c6e5351afd466694c38ac6780a12f57ef6bf",
+        "76f5b4d368f2564cb4808c15efaf50a802ab0a8a",
+        "7ca39023d686c6062395d9b2fde3f96f28753126",
+        "8cc27239dca332fe29630596dd1205f89fd896a5",
+        "934980495e203e710217e70fc30d85425829ba46",
+        "d1e5edd593825b54d654eea6023e31fe95e4121d",
+        "d5451980e76bdb32b98137235bcb1595740090b6",
+        "d61ba5378e554d3f530f17224bb7fbd423c018c4"
       ],
       "id": "decide-sealed-releases",
       "via": [
@@ -112,8 +125,18 @@
     },
     {
       "commits": [
+        "08d4fa8daf2093abba216f74356ef28daaa55ab4",
+        "1de8d34f3bc997fcf9aa83ec07246bcdcc62914e",
         "41cb63d6ed300035bd78b86cd10c7ffacc5458f2",
-        "8e18b8ddb609fd70dc594cdcaed669fb1529d2ee"
+        "420d209e0b764e86cfb9450d674d75ee71041c17",
+        "459fc9dbb50f1ce5bbc8ddabc9f47692b62f3849",
+        "4db83c54b8cc34a87e63206a749c0dbd0460a3f4",
+        "57718fa1194164668a477c9e616526a32824b74d",
+        "783cd1c6834077daa8dc27bcef6ccc342d85eda6",
+        "8bea226567939ad3eec90bdca522fb6132cae04f",
+        "8e18b8ddb609fd70dc594cdcaed669fb1529d2ee",
+        "bf45134a22b909c6f8e23a52c0c59147e7b6ff6b",
+        "cf84088519a9c76566e9a3a900e7ee040daaff0d"
       ],
       "id": "decide-targets-published",
       "via": [
@@ -122,17 +145,65 @@
     },
     {
       "commits": [
+        "023087ef9e634a0ceb2c49088917297402024a7b",
+        "035b75dcc25f44ab71bef88a4af2745fd552f28a",
+        "0454d4249ed8fa53aec27bf1165c4454893b647d",
+        "06a03e130a114ce6aad09f056ff8637531812c36",
+        "07c0cd768f37d20d4f63868b6cab0a221f3c1423",
+        "0fc4d385444b291ec31209dc4d0241716b9c0ef5",
+        "131531a4aa249b6e2035e0d95548b52fc449020c",
+        "1a8b349c3d1bee37937804cb846191237998e56e",
+        "1fd556ebd42f38301dd55775d32987a15f5c8c88",
+        "227ca1f88933ebc8c1db7dcfa26ea7af4c5a3a59",
+        "28bef502c38ce62757375b4ca811207ede9d1239",
+        "2e4cd615f16b077a6893747add2e8a175d5f7859",
+        "36bdb926d93be7bbdbfaf349e35a89043286c134",
         "37ae8a22723d9211099b57a87d72948ac91b2e32",
+        "3f2dce2ec2541ed09b60695263039331bf60f0dd",
+        "49e8189e71bee5a8c6a3a2013b58305af3c92fb9",
+        "4a6cfb66a5f3fe24598657cb84d0760a6711af71",
         "50bc333ebad0d60960d7a03aa3faac10e1b1175f",
+        "5152140467ce3f3aea14e7d78c330762d6b660ab",
         "541b905b887c7cdae84a49f3973d2168112996bf",
+        "584eba43c68ca900aebbdfac587e6662d5c72bb8",
+        "588a4ff82cbed066e6c2fdac10b68c8f106d126f",
+        "5daa3436fe1dfbaee2507b989e705c2d547a4e7e",
         "71c3a834199a388c67d4f4aa691cf0717118acf1",
         "726dfc23729e72192bdb782a2ae0bf0a6389bb50",
+        "7dd1dfc88514397bd9ebcc0ba96113196cd9f976",
+        "7e9296e44f1ffd4dd98ea0cbdd0273060c266cdc",
+        "7fb677db1bb7f025d697756f3b82ece223a4a173",
+        "827803eca968dfbdc51a27ab0bb7c212172b59e7",
         "854a988511c0b234b0c8e65a312526f219d5b48f",
+        "8bc1704cc3da8648e76d03d990dcf2035a987afd",
         "8cd0a3f98858e79265605032ac13a1f393d4f395",
+        "9150e6cfeda19cc63e048a4ab3b313e1a8f13a65",
+        "91bf3fb87617144306b96b3294eb57f0cd924137",
+        "932fe9033e2f9ad15f8a3c829f4b1ed1402ea6c7",
+        "9a850df8731916edab33eb0ef3541342cd95c3d5",
+        "9e58d458a1ad515f4120d5278350cda5f3952745",
+        "a01be5dbf6d282c24038921953f12e3dac9936f8",
+        "a5516fa26998e210be7223316f0e214b0deef16c",
+        "a694d97a8aa6b0cb193913ecf648cfb3f1c6ef9d",
+        "ac7f527ff80597d8aa3f49b1fb3a774efa10151d",
+        "b2f01ba9e6d79cdc1e6f6da02eb20285c480dffa",
+        "b62d9254becb34db8d9662f6ede91a6aa9bd8487",
+        "baa071dc36828f685acfe6c3e94b3c9e52872d69",
         "bb70af57393fd9e104c184d9de217ed4d9112dc8",
         "c3e22a6815bf863738be517e4cad67e28c18dcba",
+        "c580c1d0392a723d59f7bb7f098540b9b9ef12ff",
+        "c878929d6934e78e59c46fcdd02227c0456f9a3e",
+        "d1b4144128a5b3007f267ee8b4814bb5b8d5a0a3",
         "d5a090ecbcf268dacbc8008265970d4b0b0c4990",
-        "ed04de8167ddefb6c59529b68298093c77daa262"
+        "d820f4fac9ea035850a35f7afc7e6c6bebbb4a51",
+        "d9009edee693d9e9c0123a07258a4fa2a794e42b",
+        "df6a70cd0f09a980b1c62033e8e1d118ed631236",
+        "e411f9742d5791dbf0ad840a7111fb2590965b5c",
+        "e53325189744714492d96e15a5e319e13a04fc70",
+        "eaedf12edc1319eeb60458c84db0401b6e4fe3c4",
+        "ed04de8167ddefb6c59529b68298093c77daa262",
+        "f7dc09c7a4b93daeab447e5d7ea084b215b15c7e",
+        "fd432e234d93e3d10d1130e2e3ae959a0d23d740"
       ],
       "id": "deployments",
       "via": [
@@ -211,7 +282,9 @@
     },
     {
       "commits": [
-        "16479ada98e67e91c4cc0fa5abfece031d3ec9a4"
+        "16479ada98e67e91c4cc0fa5abfece031d3ec9a4",
+        "9c83dcfe4c8a8e452d035aa78990e2ac47ec73e4",
+        "a6c4a927d7898582a1620eee567b953450f93370"
       ],
       "id": "secret-source-positional",
       "via": [
@@ -251,7 +324,7 @@
   "channel": "stable",
   "component": "tools-relmap",
   "heads": [
-    "16479ada98e67e91c4cc0fa5abfece031d3ec9a4"
+    "9c83dcfe4c8a8e452d035aa78990e2ac47ec73e4"
   ],
   "id": "relmap",
   "identity": "blake3:e9bb6a901577314e4869b93c8042e20a03c88370d7b976b7b36997f023b93919",
@@ -259,7 +332,7 @@
   "path": "tools/relmap",
   "promotes": null,
   "reason": "affected",
-  "rebuilt_at": "16479ada98e67e91c4cc0fa5abfece031d3ec9a4",
+  "rebuilt_at": "9c83dcfe4c8a8e452d035aa78990e2ac47ec73e4",
   "release": "changelog/releases/2026/11/23/relmap-0.4.0.kdl",
   "schema": 1,
   "version": "0.4.0"

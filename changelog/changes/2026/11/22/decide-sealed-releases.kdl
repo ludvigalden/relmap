@@ -3,7 +3,6 @@ change decide-sealed-releases {
     category breaking
     impact public
     touches "pkg/rs/changelog-model" "pkg/rs/release-model" "tools/relmap"
-    commit "8cc27239dca332fe29630596dd1205f89fd896a5"
     detail """
         relmap decide publishes only sealed releases: a release record without sealed \
         is open and answers none with the reason release is not sealed, and a sealed \

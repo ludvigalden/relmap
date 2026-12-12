@@ -3,7 +3,6 @@ change wasi-repositories-reference {
     category added
     impact public
     touches "@repo"
-    commit "cf4f2b28095088700394eb3bebb8050718929b6e"
     detail """
         A usage page covers the wasm32-wasip1 build, the node:wasi fixture lane, the \
         real-wasmtime lane (stated as not provided yet), the kdlith.lock placement \

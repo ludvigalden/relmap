@@ -6,7 +6,9 @@
   "changes": [
     {
       "commits": [
-        "0e99e9434e57ebbb99377b6a57313ccfd9c8c80f"
+        "0e99e9434e57ebbb99377b6a57313ccfd9c8c80f",
+        "b4a4802734758ce013c3ade6cb6dc518f98ae88c",
+        "d83f2c4ee7b7b8bc3778a6c23ccf5028a3394241"
       ],
       "id": "commit-window-base",
       "via": [
@@ -15,7 +17,9 @@
     },
     {
       "commits": [
-        "08fcfae8a00084e54c017a43346b970fef7c1a52"
+        "08fcfae8a00084e54c017a43346b970fef7c1a52",
+        "1e0423cf75c58789ac72f8ba22b9db3719edf8d4",
+        "ace33d96c4da0d1a005f17df09aae2f8ec298fa1"
       ],
       "id": "fix-writer-tree",
       "via": [
@@ -27,8 +31,7 @@
   "component": "tools-relmap",
   "evidence": "blake3:b457e9f7d322fd29a8bc86ad4085967682433fc1546f429a9d793185dbb5958c",
   "heads": [
-    "08fcfae8a00084e54c017a43346b970fef7c1a52",
-    "0e99e9434e57ebbb99377b6a57313ccfd9c8c80f"
+    "d83f2c4ee7b7b8bc3778a6c23ccf5028a3394241"
   ],
   "id": "relmap",
   "identity": "blake3:1e73d8876fac94cde5145840fd17a46cbb149157d94896118ac3571b58c93ef9",
@@ -52,8 +55,7 @@
   "path": "tools/relmap",
   "promotes": null,
   "reason": "affected",
-  "rebuilt_at": null,
-  "rebuilt_at_reason": "divergent-heads",
+  "rebuilt_at": "d83f2c4ee7b7b8bc3778a6c23ccf5028a3394241",
   "release": "changelog/releases/2026/12/03/relmap-0.16.3.kdl",
   "schema": 2,
   "version": "0.16.3"

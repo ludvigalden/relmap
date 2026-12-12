@@ -24,6 +24,10 @@
     },
     {
       "commits": [
+        "62189052aca1758d5786e7e122457729e7853c06",
+        "68f818173d630c52c27f30ef2d4bcd4931bd6cc6",
+        "c3273ce4da04a1b3460498259426528f511d29c8",
+        "de55517bb65f6fee3078a169f3e9ba88d779effa",
         "f1e25fba448affd2ae3ee55e72ea1b745bed966a"
       ],
       "id": "action-finding-accept",
@@ -64,6 +68,9 @@
     },
     {
       "commits": [
+        "4008204c4ad5dabe84841655c15d1fb4b14544a1",
+        "854f78cf462b797ffd9a8ba975f23cf1338d8a09",
+        "b2864aad67c9abb2e1cd384eef035ff21cc20f5f",
         "d27478dd98dac1abe0df500d97147e9950c7a40f"
       ],
       "id": "cfg-gated-use-and-negated-compound",
@@ -87,6 +94,9 @@
     },
     {
       "commits": [
+        "4008204c4ad5dabe84841655c15d1fb4b14544a1",
+        "854f78cf462b797ffd9a8ba975f23cf1338d8a09",
+        "b2864aad67c9abb2e1cd384eef035ff21cc20f5f",
         "d27478dd98dac1abe0df500d97147e9950c7a40f"
       ],
       "id": "committed-tests-dir-and-name-classes",
@@ -341,6 +351,10 @@
     },
     {
       "commits": [
+        "62189052aca1758d5786e7e122457729e7853c06",
+        "68f818173d630c52c27f30ef2d4bcd4931bd6cc6",
+        "c3273ce4da04a1b3460498259426528f511d29c8",
+        "de55517bb65f6fee3078a169f3e9ba88d779effa",
         "f1e25fba448affd2ae3ee55e72ea1b745bed966a"
       ],
       "id": "pin-sources-fail-closed",
@@ -370,6 +384,10 @@
     },
     {
       "commits": [
+        "62189052aca1758d5786e7e122457729e7853c06",
+        "68f818173d630c52c27f30ef2d4bcd4931bd6cc6",
+        "c3273ce4da04a1b3460498259426528f511d29c8",
+        "de55517bb65f6fee3078a169f3e9ba88d779effa",
         "f1e25fba448affd2ae3ee55e72ea1b745bed966a"
       ],
       "id": "provide-build",
@@ -388,6 +406,10 @@
     },
     {
       "commits": [
+        "62189052aca1758d5786e7e122457729e7853c06",
+        "68f818173d630c52c27f30ef2d4bcd4931bd6cc6",
+        "c3273ce4da04a1b3460498259426528f511d29c8",
+        "de55517bb65f6fee3078a169f3e9ba88d779effa",
         "f1e25fba448affd2ae3ee55e72ea1b745bed966a"
       ],
       "id": "recipe-unit-inputs",
@@ -406,7 +428,12 @@
     },
     {
       "commits": [
-        "1e2b5a71961c40691e4bd2cd816131ccf1f3615b"
+        "112ab5f5508681c0757b39608227469ce3aa3e39",
+        "1e2b5a71961c40691e4bd2cd816131ccf1f3615b",
+        "25ac31e48480d7a4dfbd695b327f654fc689ce97",
+        "7931ac4446c728c9942fbfe8aef78d3db1d54f04",
+        "90317efd0400e693c3cbe2ea232b4fe3bcb7c9c0",
+        "e12d35da0c5106a48246b9cc936658367ce98a5b"
       ],
       "id": "release-record-merged-in",
       "via": [
@@ -600,6 +627,8 @@
     },
     {
       "commits": [
+        "26513370f82414e7d1baa11ec990566ba3fc24c2",
+        "5aaf2c1bd037857bb8461d600f966bd153cd9487",
         "f558d9dfc73e9459c5c79f19b3fcdff913b49f00"
       ],
       "id": "tools-probe-names",
@@ -662,7 +691,7 @@
   "channel": "stable",
   "component": "tools-relmap",
   "heads": [
-    "1e2b5a71961c40691e4bd2cd816131ccf1f3615b"
+    "e12d35da0c5106a48246b9cc936658367ce98a5b"
   ],
   "id": "relmap",
   "identity": "blake3:03ead2574cd1da2d73a2d549ac83998e335611c2be73036dbfcc6df5451c6e93",
@@ -670,7 +699,7 @@
   "path": "tools/relmap",
   "promotes": null,
   "reason": "affected",
-  "rebuilt_at": "1e2b5a71961c40691e4bd2cd816131ccf1f3615b",
+  "rebuilt_at": "e12d35da0c5106a48246b9cc936658367ce98a5b",
   "release": "changelog/releases/2026/11/26/relmap-0.7.0.kdl",
   "schema": 1,
   "version": "0.7.0"

@@ -3,7 +3,6 @@ change webprobe-from-its-release {
     category added
     impact public
     touches "input:library"
-    commit "b43c667154d802c8877243a1c5dda6feb10d91ae"
     detail """
         webprobe.webprobe was taken from the host alone, so a repository whose tests \
         start webprobe passed only where someone had installed it and failed on a CI \

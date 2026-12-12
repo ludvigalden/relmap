@@ -6,7 +6,9 @@
   "changes": [
     {
       "commits": [
-        "4bb2bab78b99e35572e750a3e2ab5f64638ede87"
+        "3fae479c9900493fdb996f0e4bd1f8336d5d3cf6",
+        "4bb2bab78b99e35572e750a3e2ab5f64638ede87",
+        "9b304c245b1a8fbb8281091aec6ac04bb322d025"
       ],
       "id": "kept-task-output",
       "via": [
@@ -15,7 +17,12 @@
     },
     {
       "commits": [
-        "b43c667154d802c8877243a1c5dda6feb10d91ae"
+        "1670029b8852344fe380f76022e5488bea31df1a",
+        "183e9a65c837b74589b9468668e467c47948fe61",
+        "686f8586863ec77d1d8e7d94441abea4d2274800",
+        "b43c667154d802c8877243a1c5dda6feb10d91ae",
+        "b652ead4bd02b8639f94a36844bacac1f7263795",
+        "f6f8a117dd5dfe0f74cceb8797468f16b2d7e837"
       ],
       "id": "webprobe-from-its-release",
       "via": [
@@ -29,7 +36,7 @@
   "component": "tools-relmap",
   "evidence": "blake3:4443174c8192a4677019e4004dc3dbf37baa7614b047b7a5eb5a8024fa05e85e",
   "heads": [
-    "b43c667154d802c8877243a1c5dda6feb10d91ae"
+    "f6f8a117dd5dfe0f74cceb8797468f16b2d7e837"
   ],
   "id": "relmap",
   "identity": "blake3:51a331355a8e378af7a89b704194181cf1aff0bdd70681658395d5d4dc7a8b0a",
@@ -53,7 +60,7 @@
   "path": "tools/relmap",
   "promotes": null,
   "reason": "affected",
-  "rebuilt_at": "b43c667154d802c8877243a1c5dda6feb10d91ae",
+  "rebuilt_at": "f6f8a117dd5dfe0f74cceb8797468f16b2d7e837",
   "release": "changelog/releases/2026/12/07/relmap-0.24.0.kdl",
   "schema": 2,
   "version": "0.24.0"

@@ -4,7 +4,6 @@ change deploy-follow-ups {
     impact public
     touches "context" "pkg/kdl/schemas/map/artifacts.kdl" "pkg/rs/map-kdl" \
             "tools/relmap"
-    commit "82719f80fec3a1f055ec658acbafb3e8ba6c040e"
     detail """
         after NS.ACTION on a deployment target's env names a kind=run action the \
         environment runs once every deployment is deployed or live: after each apply \

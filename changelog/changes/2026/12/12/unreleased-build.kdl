@@ -3,7 +3,6 @@ change unreleased-build {
     category added
     impact public
     touches "context" "pkg/rs/diagnostics" "tools/relmap"
-    commit "2269c2a72355b2138999d29ac33eeab4474ae66c"
     detail """
         A line whose fingerprint prints a digest its current release was not built to, \
         while no pending change reaches it, changed through something its reach does \

@@ -4,7 +4,6 @@ change lfs-rule {
     impact public
     touches "pkg/rs/run-model" "pkg/rs/map-model" "pkg/rs/file-model" \
             "pkg/rs/map-kdl" "pkg/rs/diagnostics" "tools/relmap" "input:library"
-    commit "8f7a4951452e95c19d70bc9d29eda7ef80e0729c"
     detail """
         A map can write lfs over="500k" { glob …; except … }: of the files git tracks \
         and the untracked ones it would add, each a glob takes (every file without \

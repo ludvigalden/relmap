@@ -4,7 +4,6 @@ change cgroup-memory {
     impact public
     touches "context" "pkg/rs/run-exec" "pkg/rs/run-model" \
             "tests/tools/relmap-fixtures"
-    commit "106a0be887fddfda7313b393c82a891aeb112ecb"
     detail """
         A memory claim was held against MemAvailable of /proc/meminfo alone, the \
         host's figure, so inside a container whose cgroup allows less a run admitted \

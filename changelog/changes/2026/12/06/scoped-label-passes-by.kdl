@@ -3,7 +3,6 @@ change scoped-label-passes-by {
     category fixed
     impact public
     touches "context" "pkg/rs/run-model"
-    commit "8dae89390b2e758b187bd3434c40cf63243c1803"
     detail """
         A scoped action, such as node.stryker-test or go.gremlins-test, refused a \
         whole-repository request whenever its label opted it in, so relmap publish \

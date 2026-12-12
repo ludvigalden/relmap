@@ -3,7 +3,6 @@ change size-eviction-spares-recent {
     category fixed
     impact public
     touches "@repo" "context" "pkg/rs/tool-store"
-    commit "ea90a855ff0b467d990ae24524a287ba455baa2f"
     detail """
         Upkeep's size eviction took the least recently used cache first, so the slot \
         of a checkout used minutes earlier could go between two relmap runs of one \

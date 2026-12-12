@@ -5,7 +5,6 @@ change hcl-parsed {
     category changed
     impact public
     touches "@repo" "context" "pkg/rs/diagnostics" "pkg/rs/map-model" "tools/relmap"
-    commit "858f841463ace80dac4e2cd47b58e069c39c0cd8"
     detail """
         Module sources and worker bindings were read from a file's lines, so a heredoc \
         holding an unbalanced brace before a module block could hide it. The files are \

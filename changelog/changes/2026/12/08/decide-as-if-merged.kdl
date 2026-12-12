@@ -5,7 +5,6 @@ change decide-as-if-merged {
     category added
     impact public
     touches "@repo" "context" "tools/relmap"
-    commit "666bbb1953bf1c132548057636699cafd7a90af8"
     detail """
         decide --as-if-merged REF merges REF into the branch CD builds in a scratch \
         worktree, decides there and prints the plan action's judgement: which releases \

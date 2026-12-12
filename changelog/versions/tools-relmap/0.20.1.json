@@ -6,7 +6,9 @@
   "changes": [
     {
       "commits": [
-        "1acebb90e6ad52242e667f6a6a4205593691b2cd"
+        "1acebb90e6ad52242e667f6a6a4205593691b2cd",
+        "8b6e0b4ec813a8240a700f81feb05e916bceb48e",
+        "9dd6f21b5ad169900c42daad6b5b3cf4d0622be5"
       ],
       "id": "store-entry-never-host",
       "via": [
@@ -20,7 +22,7 @@
   "component": "tools-relmap",
   "evidence": "blake3:29a95c3713af4874a1b2d0428d86c117b87292566702e88350d8c64d0c59781e",
   "heads": [
-    "1acebb90e6ad52242e667f6a6a4205593691b2cd"
+    "9dd6f21b5ad169900c42daad6b5b3cf4d0622be5"
   ],
   "id": "relmap",
   "identity": "blake3:62b633183ef228bc58221848a9afaabf7be2cdecaa83fda5ebec073853c5bedb",
@@ -44,7 +46,7 @@
   "path": "tools/relmap",
   "promotes": null,
   "reason": "affected",
-  "rebuilt_at": "1acebb90e6ad52242e667f6a6a4205593691b2cd",
+  "rebuilt_at": "9dd6f21b5ad169900c42daad6b5b3cf4d0622be5",
   "release": "changelog/releases/2026/12/06/relmap-0.20.1.kdl",
   "schema": 2,
   "version": "0.20.1"

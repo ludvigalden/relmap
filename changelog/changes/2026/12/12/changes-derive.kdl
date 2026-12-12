@@ -3,7 +3,6 @@ change changes-derive {
     category added
     impact public
     touches "context" "pkg/rs/changelog-model" "tools/relmap"
-    commit "f00bf408cef9313004f948d6c016f6eb2207ead2"
     detail """
         relmap changes derive is the migration to change records that name no commit. \
         It lists each record added by a pull request merge that brings in every commit \

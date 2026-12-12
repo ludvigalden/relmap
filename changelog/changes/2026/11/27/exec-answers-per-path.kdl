@@ -3,7 +3,6 @@ change exec-answers-per-path {
     category fixed
     impact public
     touches "context" "pkg/rs/tool-store" "tools/relmap"
-    commit "df4e579d69f9c2b808949e42a36487d10efa0d3b"
     detail """
         A checkout had one answer file, and a call whose PATH differed from the one it \
         was written under voided it, read the map again and rewrote it. A package \

@@ -3,7 +3,6 @@ change worker-bindings-attribute {
     category added
     impact public
     touches "context" "input:library" "pkg/rs/map-kdl" "pkg/rs/map-model"
-    commit "c7ac788e97d7b1b2568100a19e7c60fd92cb4fe4"
     detail """
         A topology input's binding inference reads, beside the nested *_binding \
         blocks, each entry of a top-level block's bindings attribute: a map or a list \

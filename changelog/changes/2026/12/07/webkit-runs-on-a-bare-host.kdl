@@ -3,7 +3,6 @@ change webkit-runs-on-a-bare-host {
     category fixed
     impact public
     touches "context" "input:library"
-    commit "6176678ff4063b09862917b9d51037db90fde3fb"
     detail """
         On a GitHub runner the MiniBrowser of playwright.webkit exited at once: \
         libicudata.so.74 was missing, one of many libraries the recipe took from the \

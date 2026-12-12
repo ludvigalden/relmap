@@ -5,7 +5,6 @@ change cloudflare-probe-helm-namespace {
     category fixed
     impact public
     touches "context" "input:library"
-    commit "2b098d0337db3b6a9a893e6503389c507736af36"
     detail """
         cloudflare.worker-deploy's probe reads the relmap message of the active \
         deployment's one version from wrangler versions list (else wrangler versions \

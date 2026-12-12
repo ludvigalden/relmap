@@ -3,7 +3,6 @@ change changelog-commit-type {
     category changed
     impact public
     touches "pkg/rs/run-model"
-    commit "d8e7be5c5bf44f7ba75996aea5b8ec2189e28006"
     detail """
         style conventional refused changelog: and changelog(release): subjects, \
         although the core changelog layer exempts changelog: for the commits that only \

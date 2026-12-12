@@ -3,7 +3,6 @@ change commit-identities-history {
     category added
     impact public
     touches "context" "pkg/rs/run-exec" "tools/relmap"
-    commit "3c3ebf30ed4cd261425ae90736fcbe872c9a3c05"
     detail """
         The commits task of relmap check judges the author and committer of every \
         commit of its window against the committed lists, merges included; a merge's \

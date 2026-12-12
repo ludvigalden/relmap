@@ -4,7 +4,6 @@ change longest-first {
     impact public
     touches "context" "context.internal" "pkg/rs/run-exec" "pkg/rs/run-model" \
             "tools/relmap"
-    commit "ad8480dd6eab261aef1631940d42d2ed2400ade4"
     detail """
         A run queued its ready tasks in plan order, so a long batch the plan put last \
         started last and set the run's end. A batch is now expected to take the \

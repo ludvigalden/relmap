@@ -3,7 +3,6 @@ change decide-sealed-touches {
     category fixed
     impact public
     touches "pkg/rs/changelog-model" "tools/relmap"
-    commit "bda3cdd26f98dae36695087b5176b182ca410ac4"
     detail """
         decide, affected and version walked every change, released ones included, and \
         stopped (exit 3) on a touch the map no longer claims, although vet changelog \

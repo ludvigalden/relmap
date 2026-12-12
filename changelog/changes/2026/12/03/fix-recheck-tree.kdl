@@ -3,7 +3,6 @@ change fix-recheck-tree {
     category fixed
     impact public
     touches "context" "pkg/rs/run-exec" "pkg/rs/run-model" "tools/relmap"
-    commit "19a4059706b52faad316d07c37280b4a6e9388ac"
     detail """
         relmap fix planned its re-check over the file list it read before the fixers \
         ran. A check after a fixer that removed a file was handed the gone path \

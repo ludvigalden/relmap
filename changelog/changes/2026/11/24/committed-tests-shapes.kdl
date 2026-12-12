@@ -3,7 +3,6 @@ change committed-tests-shapes {
     category added
     impact public
     touches "context" "input:library" "pkg/rs/map-model" "tools/relmap"
-    commit "7d48992a52c66994c059b1c0e52068ee81a6db66"
     detail """
         The Rust test action's test-names find a fn under any attribute whose path \
         ends in test (#[tokio::test(...)], #[wasm_bindgen_test]), #[test_case(...)], \

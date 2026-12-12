@@ -4,7 +4,6 @@ change claim-exclusive {
     impact public
     touches "context" "input:library" "pkg/rs/diagnostics" "pkg/rs/map-kdl" \
             "pkg/rs/run-exec" "pkg/rs/run-model" "pkg/rs/test-model" "tools/relmap"
-    commit "af4e23bae2eca1401acf7cc71cd5f986da38c3be"
     detail """
         A suite or a provider may now say claim exclusive. A batch it reaches starts \
         only once no other task of the run runs, and no task starts beside it until it \

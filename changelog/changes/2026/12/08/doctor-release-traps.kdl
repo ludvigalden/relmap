@@ -3,7 +3,6 @@ change doctor-release-traps {
     category added
     impact public
     touches "@repo" "context" "tools/relmap"
-    commit "80924bebf617975eab08bb58c7a7dec17f645553"
     detail """
         relmap doctor reads the repository and reports, each with a fix, a caller \
         workflow whose trigger starts no release (a paths filter that omits the \

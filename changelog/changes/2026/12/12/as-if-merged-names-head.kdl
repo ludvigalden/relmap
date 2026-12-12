@@ -5,7 +5,6 @@ change as-if-merged-names-head {
     category fixed
     impact public
     touches "@repo" "context" "tools/relmap"
-    commit "a138c8d5871e9baad24d6b29d8a705ab23428cbe"
     detail """
         `relmap decide --as-if-merged REF` resolves REF to a commit in the caller's \
         checkout before it makes the scratch worktree at `--branch`, so `HEAD` is the \

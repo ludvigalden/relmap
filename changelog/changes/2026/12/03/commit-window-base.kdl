@@ -3,7 +3,6 @@ change commit-window-base {
     category fixed
     impact public
     touches "context" "pkg/rs/run-model" "tools/relmap"
-    commit "0e99e9434e57ebbb99377b6a57313ccfd9c8c80f"
     detail """
         relmap check without --base started the commits task's window at the map's \
         floor, and so judged every commit of the default branch since the floor as if \
