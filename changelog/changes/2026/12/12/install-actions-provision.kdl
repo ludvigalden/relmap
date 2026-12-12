@@ -1,0 +1,17 @@
+change install-actions-provision {
+    summary "check and test place kdlith schema sources a fresh checkout lacks"
+    category added
+    impact public
+    touches "@repo" "context" "input:library" "pkg/rs/diagnostics" "pkg/rs/map-kdl" \
+            "pkg/rs/run-exec" "pkg/rs/run-model"
+    commit "ec4b54757ca94710dbff2952f0d3025478722dc5"
+    detail """
+        An install action may declare `provision #true`: `relmap check` and `relmap \
+        test` then run its install where its probe does not hold, as they provision a \
+        tool, instead of withholding what needs it. kdl.kdlith-sources provisions, so \
+        a fresh checkout's schema vet runs without a `relmap install` first. Under \
+        `--no-install` and in the pre-commit hook it is only probed, and the skip \
+        names `relmap install --only kdl.kdlith-sources`. A tampered tree is still \
+        refused, never repaired. `provision` on any other action is RELMAP-RUN034.
+        """
+}
