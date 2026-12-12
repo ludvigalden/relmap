@@ -630,3 +630,67 @@ case publish-reproduced-build-passes {
     stderr "relmap: publish: relmap install"
     stderr-lacks "RELMAP-PUB007"
 }
+
+// --as-if-merged resolves its REF in the checkout: on a branch one
+// commit past main, HEAD is that commit, not the HEAD of the scratch
+// worktree made at main, so the merge brings it and the decision is
+// taken at a merge commit.
+case decide-as-if-merged-head kind=program {
+    layer "changes/hashless"
+    layer "changes/preflight-build"
+    // The scratch worktree lies under the temporary directory, where the
+    // library's relative path would not resolve: it is named absolutely.
+    step "stub" "subst" "sources.kdl" "../../../../pkg/kdl" "%case%/pkg/kdl"
+    step "git" "init" "-q" "-b" "main"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "initial import"
+    step "sh" "-c" "mkdir -p changelog/changes/2026/01/01 && cp fixtures/wren-hashless.kdl changelog/changes/2026/01/01/"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "feat: wren"
+    step "relmap" "release" "prepare" "--line" "wren" "--summary" "Wren" "--paragraph" "The first wren." "--date" "2026/01/02" "--write"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "changelog(release): release wren 0.1.0"
+    step "relmap" "changes" "seal" "--write"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "changelog(release): seal wren 0.1.0"
+    // An absolute remote: the scratch worktree resolves it too.
+    step "git" "init" "-q" "--bare" "%case%/fixture-remote.git"
+    step "git" "remote" "add" "origin" "%case%/fixture-remote.git"
+    step "git" "push" "-q" "origin" "main"
+    step "git" "switch" "-q" "-c" "topic"
+    step "git" "commit" "-q" "--allow-empty" "-m" "docs: a commit main does not hold"
+    // Taken at main's own head, the decision would be the one the bug
+    // gave: the merge of HEAD into main must make a commit of its own.
+    run "sh" "-c" "out=$(relmap decide --branch main --as-if-merged HEAD) || echo \"decide: exit $?\"; echo \"$out\" | grep '^as-if-merged'; case \"$out\" in *\"($(git rev-parse HEAD)) into main at $(git rev-parse main)\"*) echo 'decided at main' ;; *\"($(git rev-parse HEAD)) into main at \"*) echo 'decided at the merge of HEAD' ;; esac"
+    exit 0
+    stdout "as-if-merged HEAD ("
+    stdout "decided at the merge of HEAD"
+    stdout-lacks "decided at main"
+    stdout-lacks "decide: exit"
+}
+
+// A REF main already holds would merge as nothing: refused, rather than
+// a decision that is main's own.
+case decide-as-if-merged-held {
+    layer "changes/hashless"
+    layer "changes/preflight-build"
+    step "git" "init" "-q" "-b" "main"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "initial import"
+    step "sh" "-c" "mkdir -p changelog/changes/2026/01/01 && cp fixtures/wren-hashless.kdl changelog/changes/2026/01/01/"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "feat: wren"
+    step "relmap" "release" "prepare" "--line" "wren" "--summary" "Wren" "--paragraph" "The first wren." "--date" "2026/01/02" "--write"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "changelog(release): release wren 0.1.0"
+    step "relmap" "changes" "seal" "--write"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "changelog(release): seal wren 0.1.0"
+    // An absolute remote: the scratch worktree resolves it too.
+    step "git" "init" "-q" "--bare" "%case%/fixture-remote.git"
+    step "git" "remote" "add" "origin" "%case%/fixture-remote.git"
+    step "git" "push" "-q" "origin" "main"
+    run "decide" "--branch" "main" "--as-if-merged" "HEAD"
+    exit 2
+    stderr "which main already holds"
+}

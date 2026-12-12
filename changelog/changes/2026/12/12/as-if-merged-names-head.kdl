@@ -1,0 +1,18 @@
+change as-if-merged-names-head {
+    summary """
+        decide --as-if-merged HEAD merges the caller's HEAD, not the branch tip
+        """
+    category fixed
+    impact public
+    touches "@repo" "context" "tools/relmap"
+    commit "a138c8d5871e9baad24d6b29d8a705ab23428cbe"
+    detail """
+        `relmap decide --as-if-merged REF` resolves REF to a commit in the caller's \
+        checkout before it makes the scratch worktree at `--branch`, so `HEAD` is the \
+        branch being checked, and the decision is taken at the merge of that commit. \
+        It was resolved inside the worktree, where `HEAD` is the branch tip, so the \
+        merge brought nothing and the plan was the branch's own. A REF the branch \
+        already holds is refused (exit 2). The `as-if-merged` line and its JSON name \
+        the merged commit.
+        """
+}
