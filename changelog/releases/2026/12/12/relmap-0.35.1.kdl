@@ -1,0 +1,9 @@
+release relmap version="0.35.1" channel=stable {
+    summary "core.versions runs only for its inputs"
+    paragraph """
+        core.versions now runs only when a request names the changelog, the map, a \
+        declared version file or a Cargo.lock it governs; a whole check still runs it. \
+        A new {version-files} input placeholder names those files.
+        """
+    includes versions-inputs
+}

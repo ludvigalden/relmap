@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.35.1 (2026-12-12)
+
+core.versions runs only for its inputs
+
+core.versions now runs only when a request names the changelog, the map, a
+declared version file or a Cargo.lock it governs; a whole check still runs it. A
+new {version-files} input placeholder names those files.
+
+### Performance
+
+- core.versions runs only when a request names what can move its verdict
+
 ## 0.35.0 (2026-12-12)
 
 release prepare writes version files
@@ -29,17 +41,8 @@ linked worktree's hooks.
 
 Serve podman, read libtest from stdout
 
-The containers library serves podman, the static podman-static build pinned at
-5.8.11, for programs that run tools in containers, and rust.test reads libtest
-verdicts from standard output only, so a test's children no longer add verdicts.
-
-### Added
-
-- the containers library serves podman, a container runtime for programs
-
-### Fixed
-
 - rust.test reads libtest verdicts from standard output only
+- the containers library serves podman, a container runtime for programs
 
 ## 0.34.0 (2026-12-12)
 
@@ -101,16 +104,9 @@ deploy follow-ups and pinned release assets
 - release preflight runs the plan job's checks before a merge
 - A served tool skips a tag published without its assets
 
-## 0.28.0 (2026-12-09)
-
-wasmtime, wasm-opt and sources place
-
-- Place the trees a kdlith.lock pins into kdlith's store
-- Serve binaryen's wasm-opt as wasm.wasm-opt
-- Serve wasm.wasmtime from sha256 digests pinned per platform
-
 ## Older releases
 
+- 0.28.0 (2026-12-09): wasmtime, wasm-opt and sources place
 - 0.27.0 (2026-12-09): Superseded releases stop failing the plan
 - 0.26.0 (2026-12-07): Recipes compare GNU libc and macOS versions
 - 0.25.1 (2026-12-07): WebKit from the store starts on CI runners
