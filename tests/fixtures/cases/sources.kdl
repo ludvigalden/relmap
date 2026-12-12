@@ -357,11 +357,24 @@ case sources-digest-sha256sum kind=program {
 
 // ---- the action: install, then check ---------------------------------------------
 
-// A vet action that needs kdl.kdlith-sources is withheld until the
-// trees are placed: the probe (sources verify) fails on an absent tree,
-// and the task that needs it is skipped, exit 3.
-case sources-check-before-install {
+// kdl.kdlith-sources provisions: check places the trees where the probe
+// does not hold, as it installs a tool, then runs the vet that needs
+// them. A fresh checkout needs no relmap install first.
+case sources-check-provisions {
     run "check" "--only" "demo.vet"
+    exit 0
+    errors
+    stderr "installed; the probe confirms"
+    stderr "demo.vet@.            check clean"
+    stderr-lacks "needs-install"
+    file-holds "map.local/kdlith-store/sha256/ad6416ccbc8d3f4731c2e90de281f2dd1a43a821bacf9c17e01273cda585e0be/webprobe.kdl" "schema webprobe version=\"2\""
+}
+
+// Under --no-install a vet action that needs kdl.kdlith-sources is
+// withheld until the trees are placed: the probe (sources verify) fails
+// on an absent tree, and the task that needs it is skipped, exit 3.
+case sources-check-before-install {
+    run "check" "--no-install" "--only" "demo.vet"
     exit 3
     errors "RELMAP-EXE021" "RELMAP-EXE021"
     stderr "kdl.kdlith-sources@. is not satisfied; run install"
@@ -371,7 +384,7 @@ case sources-check-before-install {
 
 // The skip names the command that installs what is missing.
 case sources-check-names-install {
-    run "check" "--only" "demo.vet"
+    run "check" "--no-install" "--only" "demo.vet"
     exit 3
     stderr "relmap install --only kdl.kdlith-sources` installs it"
 }
@@ -421,9 +434,20 @@ case sources-install-then-check {
 case sources-check-tampered-withheld {
     step "relmap" "install" "--only" "kdl.kdlith-sources"
     step "sh" "-c" "echo TAMPERED >> map.local/kdlith-store/sha256/ad6416ccbc8d3f4731c2e90de281f2dd1a43a821bacf9c17e01273cda585e0be/header.kdl"
-    run "check" "--only" "demo.vet"
+    run "check" "--no-install" "--only" "demo.vet"
     exit 3
     stderr "needs-install"
+    file-holds "map.local/kdlith-store/sha256/ad6416ccbc8d3f4731c2e90de281f2dd1a43a821bacf9c17e01273cda585e0be/header.kdl" "TAMPERED"
+}
+
+// Provisioning does not repair a tampered tree either: the install
+// check runs fails, the vet is withheld, and the tree is left as it is.
+case sources-check-provision-tampered {
+    step "relmap" "install" "--only" "kdl.kdlith-sources"
+    step "sh" "-c" "echo TAMPERED >> map.local/kdlith-store/sha256/ad6416ccbc8d3f4731c2e90de281f2dd1a43a821bacf9c17e01273cda585e0be/header.kdl"
+    run "check" "--only" "demo.vet"
+    exit 3
+    stderr "prerequisite-failed"
     file-holds "map.local/kdlith-store/sha256/ad6416ccbc8d3f4731c2e90de281f2dd1a43a821bacf9c17e01273cda585e0be/header.kdl" "TAMPERED"
 }
 

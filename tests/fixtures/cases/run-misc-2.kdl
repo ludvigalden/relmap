@@ -155,6 +155,16 @@ case run-interactive-kind kind=relmap {
     errors "RELMAP-RUN022"
 }
 
+// Only an install action with a check and a run form can provision.
+case run-provision-kind kind=relmap {
+    layer "invalid/run-provision-kind"
+    run "vet" "map"
+    exit 1
+    errors "RELMAP-RUN034" "RELMAP-RUN034"
+    stderr "demo.watch provisions, which only an install action with a check and a run form can"
+    stderr "demo.fetch provisions"
+}
+
 // A test action must read test verdicts: an exit code counts nothing.
 case run-test-exit-only kind=relmap {
     layer "invalid/run-test-exit-only"

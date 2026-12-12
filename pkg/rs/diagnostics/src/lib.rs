@@ -711,6 +711,10 @@ codes! {
     /// secret and carries no label, so a plain run needs credentials.
     SECRET_WITHOUT_LABEL = "RELMAP-RUN033", "secret-without-label", Warning,
         "<action> requires <name> and carries no label; give it a label so that only a run that asks for it needs credentials";
+    /// `provision #true` on an action that is not an install action with
+    /// both a probe (`check`) and an install (`run`) form.
+    PROVISION_KIND = "RELMAP-RUN034", "provision-kind", Error,
+        "<action> provisions, which only an install action with a check and a run form can";
     /// A requested path leaves the repository.
     PATH_OUTSIDE_REPOSITORY = "RELMAP-REQ001", "path-outside-repository", Error,
         "<path> is outside the repository";

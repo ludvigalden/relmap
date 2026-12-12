@@ -1,0 +1,19 @@
+// Only an install action with a probe (check) and an install (run) can
+// provision: check and test run the install where the probe does not
+// hold. A lint action and an install action without a probe cannot.
+repo demo {
+    action watch kind=lint tool=demo.stub {
+        on repo
+        check "stub" "echo" "watch" {
+            ok 0
+        }
+        provision #true
+    }
+    action fetch kind=install tool=demo.stub {
+        on repo
+        run "stub" "echo" "fetch" {
+            ok 0
+        }
+        provision #true
+    }
+}

@@ -420,10 +420,14 @@ action vet-schema kind=lint tool=kdl.kdlith {
 }
 ```
 
-Under `relmap check` the probe (`relmap sources verify`) runs first: a
-tree that is absent, or no longer what its pin names, leaves the vet
-skipped as `needs-install` (exit 3), and once it is placed the vet reads
-the schema `via=store`. The install form declares the network, so
+Under `relmap check` and `relmap test` the probe (`relmap sources
+verify`) runs first, and since the action provisions (`provision
+#true`), a tree that is absent, or no longer what its pin names, is
+placed before the vet runs, as a tool is installed: a fresh checkout
+needs no `relmap install` first. Under `--no-install` or in the
+pre-commit hook the vet is skipped as `needs-install` (exit 3) instead,
+naming `relmap install --only kdl.kdlith-sources`, and once the tree is
+placed the vet reads the schema `via=store`. The install form declares the network, so
 `relmap install --offline` skips it as `network-denied`; place from the
 fetch cache with `relmap sources place --offline` instead. A lock that
 does not read, or a tree that is not what it pins, fails the install

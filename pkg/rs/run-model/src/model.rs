@@ -871,6 +871,9 @@ pub struct Action {
     pub network: bool,
     /// A run action whose task owns the terminal.
     pub interactive: bool,
+    /// An install action check and test run where its probe does not
+    /// hold (`provision #true`), as they provision a tool.
+    pub provision: bool,
     /// Where its tasks run.
     pub cwd: WorkDir,
     /// The secrets its tasks receive.
@@ -929,6 +932,7 @@ impl Action {
             deploy: DeployForms::default(),
             network: false,
             interactive: false,
+            provision: false,
             cwd: WorkDir::Group,
             secrets: Vec::new(),
             work: None,

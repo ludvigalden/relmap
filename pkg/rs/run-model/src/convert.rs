@@ -1062,6 +1062,7 @@ fn action(effective: &EffectiveAction, state: State, site: &str) -> Action {
         },
         network: declared.network.unwrap_or(false),
         interactive: declared.interactive.unwrap_or(false),
+        provision: declared.provision.unwrap_or(false),
         cwd: declared
             .cwd
             .as_ref()
