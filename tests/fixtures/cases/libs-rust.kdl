@@ -77,6 +77,24 @@ case libs-rust-test-names {
     stdout-lacks "should panic"
 }
 
+// rust.test: a libtest-mimic harness (harness = false) prints any string
+// as a trial's name, spaces and tags included, pads it to a column, and
+// may put a [kind] before it; each line is one verdict, named without
+// the padding or the kind, the failure's `---- NAME ----` section is its
+// output, and the totals agree.
+case libs-rust-test-mimic-names {
+    env "STUB_TOOLS" "%tree%/rec/test-mimic:%tree%/rec/versions"
+    env "STUB_ROOT" "%tree%"
+    step "stub" "link" "%case%/bin" "cargo" "rustfmt" "cargo-clippy"
+    run "test" "--only" "rust.test" "crates/good" "crates/lint" "--json"
+    exit 1
+    stdout "\"message\":\"test failed: parse::expect_fail_demo::pull_jsonl [demo]\""
+    stdout "\"tests\":{\"passed\":4,\"failed\":1,\"skipped\":1}"
+    stdout "expected 2 nodes, found 1"
+    stdout-lacks "test-count-mismatch"
+    stdout-lacks "[slow]"
+}
+
 // ---- profiles: rust ----
 // Every cargo command that resolves the workspace runs --locked: a lock
 // that no longer matches the manifests is refused, not rewritten, and
