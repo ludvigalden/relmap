@@ -7,4 +7,5 @@ release relmap version="0.34.0" channel=stable {
         accounts for.
         """
     includes changes-derive release-build
+    sealed at="f7790316cdeeb3426fbd264e7b95c18b9e8ef8e9"
 }
