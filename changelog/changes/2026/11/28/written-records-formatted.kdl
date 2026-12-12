@@ -3,7 +3,6 @@ change written-records-formatted {
     category fixed
     impact public
     touches "context" "tests/tools/relmap-fixtures" "tools/relmap"
-    commit "3fdabb42872e1f65a9cea52b19fa32b6934f6c9f"
     detail """
         The post-rewrite hook staged its rewrite record with each replace pair on one \
         line, past the width core.kdl-format allows, so committing the record as the \

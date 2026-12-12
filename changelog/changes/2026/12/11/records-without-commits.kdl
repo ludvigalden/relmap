@@ -4,7 +4,6 @@ change records-without-commits {
     impact public
     touches "context" "pkg/kdl/schemas/changelog/changes.kdl" \
             "pkg/rs/changelog-model"
-    commit "30090a682ab5e7867552a13f0ad31374053fd85e"
     detail """
         A change record may leave commit out, so it can be written in the same commit \
         as its work and no rebase invalidates a hash. Its commits are then those of \

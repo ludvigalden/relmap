@@ -6,7 +6,12 @@
   "changes": [
     {
       "commits": [
-        "6176678ff4063b09862917b9d51037db90fde3fb"
+        "6176678ff4063b09862917b9d51037db90fde3fb",
+        "756aefec07a226eb9694f6eca45b83ff41b1ac59",
+        "7fc9afb6f2780cb0e2d65fe0117d7d521141b4c1",
+        "bd979eca2f3f54e7b2f99216a08a0287ce2a9732",
+        "e94161869840c9e2930a6fd109a1f79659476f40",
+        "f35a90dd484717f39d23ae215ae015c132f37fe9"
       ],
       "id": "webkit-runs-on-a-bare-host",
       "via": [
@@ -20,7 +25,7 @@
   "component": "tools-relmap",
   "evidence": "blake3:c9fb44e46e671c3c98691720c0c24237827e985a46ea9300a5d54509e860343c",
   "heads": [
-    "6176678ff4063b09862917b9d51037db90fde3fb"
+    "e94161869840c9e2930a6fd109a1f79659476f40"
   ],
   "id": "relmap",
   "identity": "blake3:3e3c4b6e59f8904b12cb8eebaa4d2f713bc452d8e454dc9c833365cdbb1cec98",
@@ -44,7 +49,7 @@
   "path": "tools/relmap",
   "promotes": null,
   "reason": "affected",
-  "rebuilt_at": "6176678ff4063b09862917b9d51037db90fde3fb",
+  "rebuilt_at": "e94161869840c9e2930a6fd109a1f79659476f40",
   "release": "changelog/releases/2026/12/07/relmap-0.25.1.kdl",
   "schema": 2,
   "version": "0.25.1"

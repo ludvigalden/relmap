@@ -3,7 +3,6 @@ change owned-file-lacks-lines {
     category fixed
     impact public
     touches "@repo" "context" "tools/relmap"
-    commit "aa1440d1012d246383f14dcc95bdf191346e203c"
     detail """
         A committed owned file whose non-blank lines are all lines of what the map \
         renders, in order, holds nothing of its own: it only lacks what the map \

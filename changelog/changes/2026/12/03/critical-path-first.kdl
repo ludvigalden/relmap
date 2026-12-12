@@ -5,7 +5,6 @@ change critical-path-first {
     category performance
     impact public
     touches "context" "context.internal" "pkg/rs/run-exec" "pkg/rs/run-model"
-    commit "1e2ef6ec0f1ee82176207ae9ae3bdd6a45c57af0"
     detail """
         Ready tasks were tried longest expected first, and a gate or a build had no \
         expectation of its own, so fixture batches no gate held back took every slot \

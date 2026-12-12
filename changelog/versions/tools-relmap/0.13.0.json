@@ -25,7 +25,9 @@
     },
     {
       "commits": [
-        "106a0be887fddfda7313b393c82a891aeb112ecb"
+        "106a0be887fddfda7313b393c82a891aeb112ecb",
+        "9e64253813e3c41abeeed858aa69d8321d35d0df",
+        "d97899ae57eb0b315a20f045b2a253fb86aef4fe"
       ],
       "id": "cgroup-memory",
       "via": [
@@ -36,7 +38,9 @@
     },
     {
       "commits": [
-        "6a178224242390a1f97699f32eaf8f8b1cd34c2c"
+        "09b7c634efd3f2aa0f8aa0181d6949817ff02376",
+        "6a178224242390a1f97699f32eaf8f8b1cd34c2c",
+        "ab3bbc20cf9b228d38ac4d354d6c172cf0c30b90"
       ],
       "id": "counted-run-lock",
       "via": [
@@ -64,7 +68,9 @@
     },
     {
       "commits": [
-        "ad8480dd6eab261aef1631940d42d2ed2400ade4"
+        "6f491af8420e627d6c61f21a6dda0d94b11c6c1d",
+        "ad8480dd6eab261aef1631940d42d2ed2400ade4",
+        "eadcd6eed44e9dbab417cf02975d11cc66679590"
       ],
       "id": "longest-first",
       "via": [
@@ -102,7 +108,7 @@
   "channel": "stable",
   "component": "tools-relmap",
   "heads": [
-    "ad8480dd6eab261aef1631940d42d2ed2400ade4"
+    "6f491af8420e627d6c61f21a6dda0d94b11c6c1d"
   ],
   "id": "relmap",
   "identity": "blake3:0f28aadc496a74d294938ff52e33f1062c685192a796faeb309cf1de38d5f485",
@@ -110,7 +116,7 @@
   "path": "tools/relmap",
   "promotes": null,
   "reason": "affected",
-  "rebuilt_at": "ad8480dd6eab261aef1631940d42d2ed2400ade4",
+  "rebuilt_at": "6f491af8420e627d6c61f21a6dda0d94b11c6c1d",
   "release": "changelog/releases/2026/12/01/relmap-0.13.0.kdl",
   "schema": 1,
   "version": "0.13.0"

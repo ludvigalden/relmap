@@ -3,7 +3,6 @@ change sealed-record-history {
     category fixed
     impact public
     touches "context" "pkg/rs/changelog-model" "tools/relmap"
-    commit "4da62118e239c5f7cdb087a14dce318a40699a5d"
     detail """
         vet changelog judged a sealed record against the work tree for most of the \
         names it uses, so dropping a category, channel or line, or moving a unit to \

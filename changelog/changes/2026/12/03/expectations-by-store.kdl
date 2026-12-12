@@ -4,7 +4,6 @@ change expectations-by-store {
     impact public
     touches "context" "context.internal" "pkg/rs/run-model" "pkg/rs/tool-store" \
             "tools/relmap"
-    commit "6c4e8b1567a5fd529e87b09cccd27ceb90912367"
     detail """
         A batch's expected seconds came from the latest finished green run of any \
         kind, so a run in an emptied store was ordered by warm seconds and the \

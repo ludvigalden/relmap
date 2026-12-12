@@ -3,7 +3,6 @@ change private-dependency-token {
     category added
     impact public
     touches "@repo" "context" "input:caller-template" "tests/tools/relmap-fixtures"
-    commit "bb7c9865a64f28847ce27ef39481f2b4e3aab4de"
     detail """
         The reusable workflow takes a secret `RELMAP_DEPENDENCY_TOKEN`, or mints the \
         relmap App's read-only token for the inputs `dependency-repositories` and \

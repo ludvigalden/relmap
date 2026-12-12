@@ -3,7 +3,6 @@ change floor-bounds-explicit-base {
     category fixed
     impact public
     touches "context" "tools/relmap"
-    commit "8da0edf667434638ebf8b2f78d762a1049a4692e"
     detail """
         The commit policy's `floor` bounded the messages `relmap check` reads under \
         `--from-root` and the default window, but an explicit `--base` older than the \

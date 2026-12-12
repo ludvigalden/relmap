@@ -3,7 +3,6 @@ change whole-allow-settles-topology {
     category fixed
     impact public
     touches "context" "pkg/rs/test-model"
-    commit "e3aa0672e3b78e9dc9c494b2715cf3f4dd04829e"
     detail """
         A suite declared whole allow ran every case for a scope-only path, but a \
         changed map document (topology-changed) or a path in its scope that is gone \

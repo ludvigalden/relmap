@@ -3,7 +3,6 @@ change no-committed-tests-run {
     category changed
     impact public
     touches "context" "pkg/rs/run-exec" "pkg/rs/run-model"
-    commit "4fb4aaa4ffa974f2809da59d97cc45b56f14d90f"
     detail """
         A relmap test run of a map that holds the tree to no committed test code \
         (committed-tests strict, no tests allow exception, in the committed map) ended \

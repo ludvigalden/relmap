@@ -3,7 +3,6 @@ change release-preflight {
     category added
     impact public
     touches "context" "tools/relmap"
-    commit "4d895dd537ef2280d1619cc723cd0aa724e00bf3"
     detail """
         relmap release preflight --branch BRANCH runs doctor, vet map, vet changelog, \
         map --check, check .github and decide --explain (or --as-if-merged REF) as \

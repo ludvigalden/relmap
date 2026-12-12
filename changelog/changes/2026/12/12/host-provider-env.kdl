@@ -3,7 +3,6 @@ change host-provider-env {
     category added
     impact public
     touches "context" "input:library" "pkg/rs/tool-store" "tools/relmap"
-    commit "eaa07c4d7ee97498d803d7e716e3e072412037df"
     detail """
         provide host takes env NAME "VALUE" children, as a recipe does: each is set, \
         after the tool's own env, for every task of the tool and for the tool run in \

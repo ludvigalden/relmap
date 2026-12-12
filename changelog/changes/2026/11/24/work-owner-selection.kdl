@@ -3,7 +3,6 @@ change work-owner-selection {
     category changed
     impact public
     touches "context"
-    commit "0003089646bb3232e4ab370c7a277fbe69effced"
     detail """
         The work tests reference says how work tests are selected by owner: a work \
         reference may be the key of the session or agent that wrote the work tests, \

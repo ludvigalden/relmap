@@ -3,7 +3,6 @@ change install-needed-prerequisites {
     category added
     impact public
     touches "context" "pkg/rs/run-exec" "pkg/rs/run-model" "tools/relmap"
-    commit "11fee36f2e01280c480be02a06d97d722dead5c0"
     detail """
         check, fix, test and run withheld their verdict (exit 3, needs-install) \
         whenever an install action a task needs had a probe that no longer held, as \

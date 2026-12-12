@@ -4,7 +4,6 @@ change env-append-prepend {
     impact public
     touches "context" "input:library" "pkg/rs/map-kdl" "pkg/rs/run-exec" \
             "pkg/rs/run-model" "tools/relmap"
-    commit "6fb0c95219445d716ac735e9f697dd575a0aed26"
     detail """
         An action's, and a configure's, env takes append="VALUE" or prepend="VALUE", \
         with an optional sep (":" by default). The task gets the variable it would \

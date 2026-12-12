@@ -5,7 +5,6 @@ change tar-links-judged-before-extracting {
     category fixed
     impact public
     touches "pkg/rs/tool-store"
-    commit "38aa3785ede34c8b4fe745038eb4231bd1b229e0"
     detail """
         An unpacked archive was judged only after extraction, by a walk over the links \
         it wrote. A host whose tar writes a link that leaves the entry as a plain \

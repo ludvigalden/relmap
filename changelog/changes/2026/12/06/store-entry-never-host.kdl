@@ -3,7 +3,6 @@ change store-entry-never-host {
     category fixed
     impact public
     touches "context" "pkg/rs/tool-store"
-    commit "1acebb90e6ad52242e667f6a6a4205593691b2cd"
     detail """
         Where a store entry's directory led PATH, as it leads a task's, a tool that \
         may come from the host resolved to that entry as a host tool, and the local \

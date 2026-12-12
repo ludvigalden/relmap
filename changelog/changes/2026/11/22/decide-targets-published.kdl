@@ -4,8 +4,6 @@ change decide-targets-published {
     impact public
     touches "input:library" "pkg/rs/diagnostics" "pkg/rs/map-kdl" "pkg/rs/map-model" \
             "pkg/rs/release-model" "tools/relmap"
-    commit "8e18b8ddb609fd70dc594cdcaed669fb1529d2ee"
-    commit "41cb63d6ed300035bd78b86cd10c7ffacc5458f2"
     detail """
         The map gains the target kinds oci-registry (registry, and repository, else \
         the artifact's package) and object-store (a bucket url, s3://, gs:// or an \

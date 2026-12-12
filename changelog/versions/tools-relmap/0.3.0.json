@@ -6,7 +6,10 @@
   "changes": [
     {
       "commits": [
-        "d8e7be5c5bf44f7ba75996aea5b8ec2189e28006"
+        "5124f505f803b0927bf5c193069af3734ef27e3f",
+        "d7891f892f9f8a16f22134c27dfea916f50451e7",
+        "d8e7be5c5bf44f7ba75996aea5b8ec2189e28006",
+        "e1471cacc0685e445ba0b98f71be08835ae48ccb"
       ],
       "id": "changelog-commit-type",
       "via": [
@@ -36,7 +39,12 @@
     },
     {
       "commits": [
-        "8f7a4951452e95c19d70bc9d29eda7ef80e0729c"
+        "0c4aa6d06805667903427265941b7c13fe6f2c46",
+        "1ef13f7f0717dc133a6c3d5fb3d9bf2f58b32ee0",
+        "72c3626512c0531cf15a45178200e4923fbbdcc4",
+        "8f7a4951452e95c19d70bc9d29eda7ef80e0729c",
+        "c1b92868ef343b6c2700620b05f79f0b7b50d897",
+        "d0b7162bf017a6c8aede16c3611831cc3c3f6d97"
       ],
       "id": "lfs-rule",
       "via": [
@@ -97,7 +105,7 @@
   "channel": "stable",
   "component": "tools-relmap",
   "heads": [
-    "d8e7be5c5bf44f7ba75996aea5b8ec2189e28006"
+    "d7891f892f9f8a16f22134c27dfea916f50451e7"
   ],
   "id": "relmap",
   "identity": "blake3:2ea24cc5c99c039eb049057ebdc16584b631d12a79dead377127dd64d0b2b7b8",
@@ -105,7 +113,7 @@
   "path": "tools/relmap",
   "promotes": null,
   "reason": "affected",
-  "rebuilt_at": "d8e7be5c5bf44f7ba75996aea5b8ec2189e28006",
+  "rebuilt_at": "d7891f892f9f8a16f22134c27dfea916f50451e7",
   "release": "changelog/releases/2026/11/22/relmap-0.3.0.kdl",
   "schema": 1,
   "version": "0.3.0"

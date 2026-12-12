@@ -4,7 +4,6 @@ change recipe-env {
     impact public
     touches "@repo" "context" "input:library" "pkg/rs/map-kdl" "pkg/rs/tool-store" \
             "tools/relmap"
-    commit "9cf4144fc853c2f178a0276936f0a08b0b1d86ae"
     detail """
         A Rust toolchain the store installed for a pin the host lacked still failed \
         cargo clippy and cargo fmt with "toolchain is not installed": cargo looks for \

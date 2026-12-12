@@ -3,7 +3,6 @@ change fix-writer-tree {
     category fixed
     impact public
     touches "context" "pkg/rs/run-exec" "tools/relmap"
-    commit "08fcfae8a00084e54c017a43346b970fef7c1a52"
     detail """
         Within one relmap fix, a fixer took its file list from before the fixers ahead \
         of it ran: a file an earlier fixer removed was still handed to it, and a file \

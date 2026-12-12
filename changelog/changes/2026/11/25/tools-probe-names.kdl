@@ -4,7 +4,6 @@ change tools-probe-names {
     impact public
     touches "context" "context.internal" "input:library" "pkg/rs/map-kdl" \
             "pkg/rs/run-model" "pkg/rs/tool-store" "tools/relmap"
-    commit "f558d9dfc73e9459c5c79f19b3fcdff913b49f00"
     detail """
         A provide host that lists no names, a provide env and a provide build gave \
         their tool the first word of its version probe as an executable name, so a \

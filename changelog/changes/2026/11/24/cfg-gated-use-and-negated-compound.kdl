@@ -3,7 +3,6 @@ change cfg-gated-use-and-negated-compound {
     category fixed
     impact public
     touches "input:library"
-    commit "d27478dd98dac1abe0df500d97147e9950c7a40f"
     detail """
         The Rust test action's test-names took the fn after a #[cfg(test)] use ...; \
         line for a test, and took a fn under #[cfg(not(all(test, ...)))] or \

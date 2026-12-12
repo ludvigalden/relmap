@@ -4,7 +4,6 @@ change action-fixed-options {
     impact public
     touches "@repo" "context" "input:library" "pkg/rs/map-kdl" "pkg/rs/run-exec" \
             "pkg/rs/run-model" "pkg/rs/tool-store" "tools/relmap"
-    commit "08ca1571c546b182bb3be0be974d2498d5952f67"
     detail """
         An action's `option NAME fixed="VALUE"` gives that value to its own tasks on \
         every run, as if each request named it, and is no option of the request: a \

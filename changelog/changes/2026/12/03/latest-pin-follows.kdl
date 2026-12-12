@@ -3,7 +3,6 @@ change latest-pin-follows {
     category changed
     impact public
     touches "context" "pkg/rs/tool-store" "tools/relmap"
-    commit "0c9bd7862410e209dfe316112be233d882048cff"
     detail """
         A moving pin the local lock had resolved stayed at its locked version until \
         `relmap tools install --refresh`, so a `latest` pin kept serving an old store \

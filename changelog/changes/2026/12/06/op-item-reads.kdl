@@ -6,7 +6,6 @@ change op-item-reads {
     impact public
     touches "context" "input:library" "pkg/rs/diagnostics" "pkg/rs/map-kdl" \
             "pkg/rs/run-exec" "pkg/rs/run-model" "tools/relmap"
-    commit "63dc7048ea1d3bdb3219f154f197f05b12e1beae"
     detail """
         security.op ran one op read per secret, and each counts against the account's \
         daily 1Password limit. A secret source may now batch its bindings: security.op \

@@ -3,7 +3,6 @@ change pinned-release-asset {
     category fixed
     impact public
     touches "context" "pkg/rs/tool-store"
-    commit "f5c53ce0ea4be8e62b1c9c29ca7baf0d1264deb7"
     detail """
         A resolve step whose URL is a file:// document, such as a pin file of the \
         repository, is no longer taken from the values the local lock recorded: an \

@@ -3,7 +3,6 @@ change publish-built-gate {
     category added
     impact public
     touches "context" "pkg/rs/diagnostics" "tools/relmap"
-    commit "dab09d14477b12f092ca9c89e3b0a5b525b26551"
     detail """
         relmap built LINE... runs each line's fingerprint and judges its digest \
         against the line's current release: unchanged, changed, unrecorded or \

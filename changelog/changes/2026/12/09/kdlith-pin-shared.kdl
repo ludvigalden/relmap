@@ -3,7 +3,6 @@ change kdlith-pin-shared {
     category changed
     impact internal
     touches "@repo"
-    commit "e7e091eb8372b9e1eac2245a51f97fd91c829d03"
     detail """
         relmap's kdlith dependencies, and the source its map declares for kdlith, move \
         from b723b2c6 to 62769222, the revision webprobe pins, so one kdlith revision \

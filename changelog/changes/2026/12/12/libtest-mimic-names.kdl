@@ -3,7 +3,6 @@ change libtest-mimic-names {
     category fixed
     impact public
     touches "input:library"
-    commit "8f78e966647b1bc07d808a4f2808de4b2885b6d0"
     detail """
         The rust profile's libtest parser takes a trial name that runs on through \
         words not beginning with `-` (`spec::blocks with spaces`, `a::b [tag]`), \

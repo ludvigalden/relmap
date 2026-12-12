@@ -4,8 +4,6 @@ change store-pools-and-upkeep {
     impact public
     touches "context" "context.internal" "input:library" "pkg/rs/map-kdl" \
             "pkg/rs/run-exec" "pkg/rs/tool-store" "tools/relmap"
-    commit "b00c8c540966dcddfecdcec59111e994f47d89bb"
-    commit "b0dea965c9b0965cb82bd4d1e920045f53f527ad"
     detail """
         A cache can be written scope=repository: a pool of slots per repository (the \
         git directory its worktrees share) and tool build, each lent to one checkout \

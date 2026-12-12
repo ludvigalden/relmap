@@ -6,7 +6,9 @@
   "changes": [
     {
       "commits": [
-        "666bbb1953bf1c132548057636699cafd7a90af8"
+        "666bbb1953bf1c132548057636699cafd7a90af8",
+        "b698c4fa989f003a30a8f4a238731741b68058fd",
+        "d86ee4ca0265fc5e16dc19c6e6a92f2a082dc316"
       ],
       "id": "decide-as-if-merged",
       "via": [
@@ -15,7 +17,9 @@
     },
     {
       "commits": [
-        "80924bebf617975eab08bb58c7a7dec17f645553"
+        "80924bebf617975eab08bb58c7a7dec17f645553",
+        "8dd0c698abd3c217ce6975ef21cd80935c571b37",
+        "bc2e09a7cc9ba7f871df933862e24646a64b4d20"
       ],
       "id": "doctor-release-traps",
       "via": [
@@ -24,7 +28,9 @@
     },
     {
       "commits": [
-        "6fb0c95219445d716ac735e9f697dd575a0aed26"
+        "6fb0c95219445d716ac735e9f697dd575a0aed26",
+        "801d35b1f81b8ccf5973a3b34f06576bfd35518c",
+        "f4e414d25f03b6a84fe0d65ea1973915869d4a11"
       ],
       "id": "env-append-prepend",
       "via": [
@@ -33,7 +39,9 @@
     },
     {
       "commits": [
-        "62150aa0968b6a8218a7e0ca75c73697ff9b5623"
+        "62150aa0968b6a8218a7e0ca75c73697ff9b5623",
+        "6931ee4aa47ccc847111e2c1a22b958a7657949a",
+        "cdbf95276c9b9476c8ff5f945d73bf20aa30f721"
       ],
       "id": "imports-multibyte-no-panic",
       "via": [
@@ -44,6 +52,8 @@
     },
     {
       "commits": [
+        "5c39bb5dd64b77abf9c2142814bd478726e0b3ca",
+        "cc31952dbf51074db1ad50543996fcc2367c6786",
         "ea90a855ff0b467d990ae24524a287ba455baa2f"
       ],
       "id": "size-eviction-spares-recent",
@@ -55,7 +65,9 @@
     },
     {
       "commits": [
-        "e80dd8abff39dbb42cb3071678b9e5a702ebea79"
+        "891e795e1d6b6d318d7df44e3da7b49b07bbe768",
+        "e80dd8abff39dbb42cb3071678b9e5a702ebea79",
+        "ec5f3e455027df278ad77b335dedb4013f8fa2e5"
       ],
       "id": "superseded-release-is-none",
       "via": [
@@ -66,6 +78,8 @@
     },
     {
       "commits": [
+        "25a2380e13e2c2f2087f69d1d6ed3a5a7ce0ace3",
+        "8fccd38d694de23e330817aeea698b7896eceb07",
         "9bdab6f96e80ec549526300993e14253e200c770"
       ],
       "id": "superseded-version-file-optional",
@@ -78,7 +92,7 @@
   "component": "tools-relmap",
   "evidence": "blake3:38bfef3765f4eb31d7ef3094825bb47128c7016fe6868a547162c6f6ce22258c",
   "heads": [
-    "9bdab6f96e80ec549526300993e14253e200c770"
+    "8fccd38d694de23e330817aeea698b7896eceb07"
   ],
   "id": "relmap",
   "identity": "blake3:f7d3c87435df1d27d455bad6bdb5e04e780db97744794ff4b67e6e2c06104d99",
@@ -102,7 +116,7 @@
   "path": "tools/relmap",
   "promotes": null,
   "reason": "affected",
-  "rebuilt_at": "9bdab6f96e80ec549526300993e14253e200c770",
+  "rebuilt_at": "8fccd38d694de23e330817aeea698b7896eceb07",
   "release": "changelog/releases/2026/12/09/relmap-0.27.0.kdl",
   "schema": 2,
   "version": "0.27.0"

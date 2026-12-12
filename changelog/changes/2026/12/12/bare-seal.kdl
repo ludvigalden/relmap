@@ -4,7 +4,6 @@ change bare-seal {
     impact public
     touches "context" "pkg/kdl/schemas/changelog/releases.kdl" \
             "pkg/rs/changelog-kdl" "pkg/rs/changelog-model" "tools/relmap"
-    commit "b16627c73b10fa45e043c1dfbcbb65825b22b90e"
     detail """
         A release record's seal may leave at out. It can then be written in the same \
         commit as the record, with relmap changes seal --write --no-commit, and the \

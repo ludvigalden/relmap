@@ -5,7 +5,6 @@ change deploy-form-after-needs {
     category fixed
     impact public
     touches "pkg/rs/run-exec" "tools/relmap"
-    commit "283ca1385062fdc2b2e409d269382c4ab2aa5124"
     detail """
         A deploy form planned its action with the action's needs and ran the first \
         task of the plan, so an action that needs another ran only that other task: \

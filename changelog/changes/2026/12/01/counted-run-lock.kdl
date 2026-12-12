@@ -4,7 +4,6 @@ change counted-run-lock {
     impact public
     touches "context" "context.internal" "input:library" "pkg/rs/map-kdl" \
             "pkg/rs/run-exec" "pkg/rs/run-model" "pkg/rs/test-model" "tools/relmap"
-    commit "6a178224242390a1f97699f32eaf8f8b1cd34c2c"
     detail """
         A suite or a provider can now write claim lock "KEY" scope=run count=N: at \
         most N tasks of the run hold the key at once, such as the stacks a host can \

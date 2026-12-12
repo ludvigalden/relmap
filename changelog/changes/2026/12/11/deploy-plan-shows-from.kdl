@@ -3,7 +3,6 @@ change deploy-plan-shows-from {
     category fixed
     impact public
     touches "context" "tools/relmap"
-    commit "3a0a07362f98dd1484ddbf33dec12fe9385a3d7a"
     detail """
         The text form of relmap deploy plan named only the version a deployment moves \
         to, so a plan shown to someone for confirmation had to be read from --json for \

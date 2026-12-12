@@ -3,7 +3,6 @@ change tool-missing-names-the-tool {
     category fixed
     impact public
     touches "pkg/rs/run-exec" "pkg/rs/run-model" "pkg/rs/tool-store" "tools/relmap"
-    commit "8bb1c32897459baf52a370064886171d2fd6ab43"
     detail """
         A run that installs nothing, such as the pre-commit hook, skips a tool that is \
         not in the store naming it and ending with `relmap tools install TOOL`. A tool \

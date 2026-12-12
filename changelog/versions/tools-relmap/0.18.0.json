@@ -6,7 +6,9 @@
   "changes": [
     {
       "commits": [
-        "6072bb9bcfd09d57e7ba075fa2af392450c03fbe"
+        "6072bb9bcfd09d57e7ba075fa2af392450c03fbe",
+        "6c4bdd9a64f5d774baf8dcd3c87ea1b8e5a9ad59",
+        "cbc5b2d93d29b4343be295c15320267009db1d63"
       ],
       "id": "serve-refusal-codes",
       "via": [
@@ -18,7 +20,7 @@
   "component": "tools-relmap",
   "evidence": "blake3:fd7570660312bd6ced9a29ed7e48d151e0ad8fe73fb829e84ca86c726c373130",
   "heads": [
-    "6072bb9bcfd09d57e7ba075fa2af392450c03fbe"
+    "cbc5b2d93d29b4343be295c15320267009db1d63"
   ],
   "id": "relmap",
   "identity": "blake3:b059d63070edead73f4aed4ceeb8f3a0b03df327fbdb9b2c361effe2b4b328e4",
@@ -42,7 +44,7 @@
   "path": "tools/relmap",
   "promotes": null,
   "reason": "affected",
-  "rebuilt_at": "6072bb9bcfd09d57e7ba075fa2af392450c03fbe",
+  "rebuilt_at": "cbc5b2d93d29b4343be295c15320267009db1d63",
   "release": "changelog/releases/2026/12/05/relmap-0.18.0.kdl",
   "schema": 2,
   "version": "0.18.0"

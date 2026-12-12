@@ -4,7 +4,6 @@ change shim-keeps-task-pin {
     impact public
     touches "context" "pkg/rs/run-exec" "pkg/rs/tool-store" \
             "tests/tools/relmap-fixtures" "tools/relmap"
-    commit "a73f837aca01bd79a95a6ac2fe13b3c191b3ba9c"
     detail """
         A task's environment now names its root and tools to the shims \
         (`RELMAP_SHIM_ROOT`, `RELMAP_SHIM_TOOL`), as `relmap tools exec` already did \

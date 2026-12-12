@@ -3,7 +3,6 @@ change superseded-version-file-optional {
     category changed
     impact public
     touches "@repo" "context" "pkg/rs/release-model" "tools/relmap"
-    commit "9bdab6f96e80ec549526300993e14253e200c770"
     detail """
         A version file of a version that a later one of the same component and channel \
         supersedes is no longer required: map --check, the delivery export and explain \

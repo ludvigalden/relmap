@@ -4,7 +4,6 @@ change recipe-unit-inputs {
     impact public
     touches "context" "input:library" "pkg/rs/diagnostics" "pkg/rs/map-kdl" \
             "pkg/rs/map-model" "pkg/rs/run-model" "pkg/rs/tool-store" "tools/relmap"
-    commit "f1e25fba448affd2ae3ee55e72ea1b745bed966a"
     detail """
         inputs unit="KIND:ROOT" keys a recipe's entry by the unit's files, those of \
         every unit and declared input it reaches by a build, generates, contract or \

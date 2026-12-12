@@ -3,7 +3,6 @@ change serve-refusal-codes {
     category added
     impact public
     touches "context" "context.internal" "pkg/rs/diagnostics" "tools/relmap"
-    commit "6072bb9bcfd09d57e7ba075fa2af392450c03fbe"
     detail """
         tools path --library and --builtin said a request refused before anything is \
         served in prose only. Each such refusal now carries a code: RELMAP-REQ040 \
