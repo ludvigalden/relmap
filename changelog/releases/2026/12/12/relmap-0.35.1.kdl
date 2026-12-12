@@ -6,4 +6,5 @@ release relmap version="0.35.1" channel=stable {
         A new {version-files} input placeholder names those files.
         """
     includes versions-inputs
+    sealed at="935f3415d4390605d5cf81c6502af18958fdaa7b"
 }
