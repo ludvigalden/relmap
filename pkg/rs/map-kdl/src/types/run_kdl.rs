@@ -659,6 +659,7 @@ object_type! {
         "destroy" => destroy: ::core::option::Option<Invocation>,
         "network" => network: ::core::option::Option<bool>,
         "interactive" => interactive: ::core::option::Option<bool>,
+        "provision" => provision: ::core::option::Option<bool>,
         "cwd" => cwd: ::core::option::Option<WorkDir>,
         "secrets" => secrets: ::std::vec::Vec<SecretUse>,
         "secrets-of" => secrets_of: ::core::option::Option<ActionRef>,

@@ -144,6 +144,10 @@ pub struct PlanRequest {
     /// its probe does not hold, as `install` would, instead of only
     /// probed.
     pub install_needed: bool,
+    /// An install action that provisions (`provision #true`) a task needs
+    /// is installed where its probe does not hold: on unless the request
+    /// is the hook's or runs no install (`--no-install`).
+    pub provision: bool,
     /// The revision `{base}` names: `--base`, else the merge base the
     /// caller found.
     pub base: Option<String>,
@@ -220,6 +224,7 @@ impl PlanRequest {
             platform_only: false,
             hook: false,
             install_needed: false,
+            provision: false,
             base: None,
             commits: BTreeMap::new(),
             deploy: BTreeMap::new(),
@@ -2116,7 +2121,13 @@ pub fn plan(decls: &Decls, index: &dyn Index, req: &PlanRequest) -> Plan {
                 (ActionKind::Install, Verb::Install) => {
                     action.run.as_ref().map(|_| (FormName::Run, Mode::Install))
                 }
-                (ActionKind::Install, _) if req.install_needed && action.run.is_some() => {
+                // `--install`, or an action that provisions (outside the
+                // hook, and unless `--no-install`): the install runs where
+                // its probe does not hold.
+                (ActionKind::Install, _)
+                    if (req.install_needed || action.provision && req.provision)
+                        && action.run.is_some() =>
+                {
                     Some((FormName::Run, Mode::Install))
                 }
                 (ActionKind::Install, _) => action

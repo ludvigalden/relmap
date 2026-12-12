@@ -327,6 +327,7 @@ impl Options {
         request.platform_only = self.platform.is_some();
         request.hook = self.hook;
         request.install_needed = self.install_needed && !self.hook;
+        request.provision = !self.hook && !self.no_install;
         request.base = self.base.clone();
         request.suites = self.suites.clone();
         request.cases_only = self.cases_only;

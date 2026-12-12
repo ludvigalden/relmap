@@ -68,6 +68,20 @@ pub fn vet(declared: &Declarations, catalog: &Catalog, index: &Index, root: &Pat
             .map(|declared| declared.site.clone());
         if let Some(site) = site {
             vet.action(action, &site);
+            if action.action.provision == Some(true)
+                && (action.action.kind != ActionKind::Install
+                    || action.action.check.is_none()
+                    || action.action.run.is_none())
+            {
+                vet.report(
+                    &diagnostics::PROVISION_KIND,
+                    format!(
+                        "{} provisions, which only an install action with a check and a run form can: check and test run its install where its probe does not hold",
+                        action.name
+                    ),
+                    &site,
+                );
+            }
             if action.action.interactive == Some(true) && action.action.kind != ActionKind::Run {
                 vet.report(
                     &diagnostics::INTERACTIVE_KIND,
