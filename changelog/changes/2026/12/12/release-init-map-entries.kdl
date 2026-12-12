@@ -1,0 +1,17 @@
+change release-init-map-entries {
+    summary """
+        release init adds the .github/ track and workflow lint tasks to the map
+        """
+    category added
+    impact public
+    touches "context" "tools/relmap"
+    commit "7fe5d1e5520b0fa315cdd5ecf7786efeef76ac19"
+    detail """
+        relmap release init now adds the map entries doctor's github-untracked and \
+        workflow-lint-off findings asked for: track ".github/" in map/git.kdl, and in \
+        map/run.kdl the core and github tools imports and enable core.workflow-lint \
+        github.act-list. It adds only what no repo block has, beside the nodes of its \
+        kind, and a second run adds nothing. Without --write it prints what it would \
+        add.
+        """
+}
