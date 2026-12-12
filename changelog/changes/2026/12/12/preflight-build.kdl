@@ -1,0 +1,14 @@
+change preflight-build {
+    summary "release preflight --build builds the planned releases locally"
+    category added
+    impact public
+    touches "context" "tools/relmap"
+    commit "5b821af86af25b93e56bcaa742a8e07bab476f00"
+    commit "7de1ca89d988bd448cea8791bab7fb1b668db8c1"
+    detail """
+        relmap release preflight --build ACTION runs the run action for each release \
+        decide plans that ships files, with the RELEASE_* variables the release \
+        workflow's build job sets, so the action's own checks run; a build that writes \
+        nothing or a file no artifact names is a finding. Nothing is published.
+        """
+}
