@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.32.0 (2026-12-12)
+
+Release by fingerprint, seal at merge
+
+A line may declare a fingerprint, so a release is minted only when its build
+changed and publish refuses one that does not reproduce. A release keeps the
+commit that wrote its seal, and a bare sealed needs no seal commit.
+
+### Added
+
+- A release record may be sealed with a bare sealed that names no commit
+- a line with a fingerprint gets no release while its build is unchanged
+- publish refuses a release whose build does not reproduce its digest
+- release init adds the .github/ track and workflow lint tasks to the map
+- relmap built reports a changed build that no pending change releases
+
+### Fixed
+
+- A rewrite of a release record that keeps its seal moves no release
+- a verdict withheld for a tool names it; one being installed is busy
+
 ## 0.31.0 (2026-12-12)
 
 preflight builds, hashless drafts, release init
@@ -35,21 +56,12 @@ release prepare writes a release in one step.
 
 --install, hashless records and decide --explain
 
-The run verbs install what a task needs with --install. A change record may name
-no commit and takes its pull request's. decide --explain says why a release
-waits, and release preflight runs the plan job's checks before a merge.
-
-### Added
-
 - decide --explain says why a release waits and the way out
+- deploy plan's text lines end with the version they move from
+- Show the end of a finding's detail under it in the human view
 - --install installs what a task needs in place of needs-install
 - A change record may name no commit: its pull request's are used
 - release preflight runs the plan job's checks before a merge
-
-### Fixed
-
-- deploy plan's text lines end with the version they move from
-- Show the end of a finding's detail under it in the human view
 - A served tool skips a tag published without its assets
 
 ## 0.28.0 (2026-12-09)
@@ -99,14 +111,9 @@ Fetch webprobe from its release; keep task output
 - Fetch webprobe from its GitHub release in the webprobe library
 - Keep each task's output in the store, read back by store log
 
-## 0.23.0 (2026-12-06)
-
-Read 1Password an item at a time
-
-- Read 1Password an item at a time, and count and budget what a run reads
-
 ## Older releases
 
+- 0.23.0 (2026-12-06): Read 1Password an item at a time
 - 0.22.0 (2026-12-06): Publish mints tags through GitHub's API
 - 0.21.4 (2026-12-06): Held pool slots and checked --with labels
 - 0.21.3 (2026-12-06): Publish with heavy past scoped mutation tests

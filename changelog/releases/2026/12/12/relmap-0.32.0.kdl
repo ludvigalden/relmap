@@ -1,0 +1,10 @@
+release relmap version="0.32.0" channel=stable {
+    summary "Release by fingerprint, seal at merge"
+    paragraph """
+        A line may declare a fingerprint, so a release is minted only when its build \
+        changed and publish refuses one that does not reproduce. A release keeps the \
+        commit that wrote its seal, and a bare sealed needs no seal commit.
+        """
+    includes bare-seal fingerprint-release publish-built-gate release-commit-by-seal \
+            release-init-map-entries tool-missing-names-the-tool unreleased-build
+}
