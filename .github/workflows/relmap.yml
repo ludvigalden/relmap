@@ -124,8 +124,10 @@ on:
       release-build:
         description: >-
           The `relmap run` action, as NS.NAME, that writes a planned
-          release's files into the directory RELEASE_DIR names. Empty:
-          only releases of no files (source tags) are published.
+          release's files into the directory RELEASE_DIR names:
+          core.release-build, relmap's own build, for archives of
+          binaries. Empty: only releases of no files (source tags) are
+          published.
         type: string
         default: ""
       release-build-runs-on:
@@ -572,7 +574,7 @@ jobs:
           esac
           enabled=true
           if [ -z "$BUILD" ] && { [ "$FILES" != 0 ] || [ "$PUBLISHED_FILES" != 0 ]; }; then
-            why="the releases decide plans (or has published) ship files, and no release-build input names the relmap run action that builds them"
+            why="the releases decide plans (or has published) ship files, and no release-build input names the relmap run action that builds them (core.release-build for archives of binaries)"
             if [ "$MODE" = true ]; then
               echo "::error title=relmap releases::$why"
               exit 1

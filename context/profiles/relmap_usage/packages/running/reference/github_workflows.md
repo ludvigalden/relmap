@@ -93,6 +93,31 @@ platform sets neither and never starts the job. The release jobs wait
 for `macos` when it runs; building release files on a Mac is
 `release-build-runs-on`'s.
 
+## Release builds
+
+A release that ships archives (`tarball` or `binary` artifacts) needs
+`release-build`, the `relmap run` action the build job runs on each
+runner of `release-build-runs-on`. `core.release-build`, of
+`$relmap/profiles/core/tools.kdl`, is relmap's own: it runs `relmap
+release build`, which builds each component's binaries with its build
+action for the runner's targets, packs them under the names the release
+expects and checks `--version` before writing them
+(`reference/verbs.md`). A runner builds the targets of its own system
+and architecture, so give one runner per platform:
+
+```yaml
+with:
+  release-build: core.release-build
+  release-build-runs-on: '["ubuntu-22.04", "ubuntu-22.04-arm", "macos-15"]'
+```
+
+The arm64 macOS runner builds both macOS archives. `relmap release
+init` writes both inputs into a new caller, and `relmap release
+preflight --branch main --build core.release-build` builds the planned
+releases here first. A repository whose files are of another kind (an
+npm tarball, an OCI image) names a `kind=build` action of its own that
+writes them into `RELEASE_DIR`.
+
 ## Triggers and minutes
 
 Every run bills Actions minutes, rounded up per job, against the

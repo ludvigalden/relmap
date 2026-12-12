@@ -471,7 +471,7 @@ case release-init-dry-run {
     stdout #"init step map-entries would-add map/run.kdl (new file): import "$relmap/profiles/github/tools.kdl""#
     stdout "init step map-entries would-add map/run.kdl (new file): enable core.workflow-lint github.act-list"
     stdout "doctor warn no-caller"
-    stdout "init dry-run steps=3 failed=0"
+    stdout "init dry-run steps=4 failed=0"
     no-files-below ".github"
     no-file "map/git.kdl"
     no-file "map/run.kdl"
@@ -494,7 +494,7 @@ case release-init-write {
     stdout-lacks "no-caller"
     stdout-lacks "github-untracked"
     stdout-lacks "workflow-lint-off"
-    stdout "init written steps=4 failed=0"
+    stdout "init written steps=5 failed=0"
     file-holds ".github/workflows/relmap.yml" "      release-build: wren.dist"
     file-holds "map/git.kdl" "repo wren {\n    track \".github/\"\n}\n"
     file-holds "map/run.kdl" #"""
@@ -524,7 +524,7 @@ case release-init-write-existing-map {
     stdout-lacks "profiles/core/tools.kdl"
     stdout-lacks "github-untracked"
     stdout-lacks "workflow-lint-off"
-    stdout "init written steps=4 failed=0"
+    stdout "init written steps=5 failed=0"
     file-holds "map/git.kdl" #"""
             track "src/" "Cargo.toml"
             track ".github/"
@@ -553,7 +553,7 @@ case release-init-idempotent {
     exit 0
     stdout "init step map-entries kept (map/ tracks .github/ and enables the workflow lint tasks)"
     stdout-lacks "map-entries added"
-    stdout "init written steps=4 failed=0"
+    stdout "init written steps=5 failed=0"
     file-holds "map/git.kdl" #"""
             track ".github/"
 
@@ -566,6 +566,183 @@ case release-init-idempotent {
             enable core.workflow-lint github.act-list
         }
         """#
+}
+
+// release build, relmap's own release build: the build action of the
+// release's component runs in its release profile, each file of the
+// runner's target is packed and written into the directory once the
+// binary unpacked from it answers --version with the release's version;
+// the archive of another target is left to its runner.
+case release-build-packs {
+    layer "changes/release-build"
+    env "RELEASE_DECISION" #"{"line":"wren","version":"0.1.0","tag":"v0.1.0","decision":"release","components":[{"component":".","publish":[{"artifact":"wren-archive","kind":"tarball","files":[{"platform":"x86_64-unknown-linux-gnu","name":"wren-0.1.0-x86_64-unknown-linux-gnu.tar.gz"},{"platform":"aarch64-apple-darwin","name":"wren-0.1.0-aarch64-apple-darwin.tar.gz"}]},{"artifact":"wren-binary","kind":"binary","files":[{"platform":"x86_64-unknown-linux-gnu","name":"wren-x86_64-linux"}]}]}]}"#
+    run "release" "build" "--out" "fixtures/out" "--target" "x86_64-unknown-linux-gnu"
+    exit 0
+    stdout "release build skip wren-0.1.0-aarch64-apple-darwin.tar.gz (aarch64-apple-darwin is built on another runner)"
+    stdout "release build wrote wren-0.1.0-x86_64-unknown-linux-gnu.tar.gz (wren-archive of . by wren.build for x86_64-unknown-linux-gnu; --version: wren 0.1.0)"
+    stdout "release build wrote wren-x86_64-linux (wren-binary of . by wren.build for x86_64-unknown-linux-gnu; --version: wren 0.1.0)"
+    stdout "release build wrote=2 skipped=1 into fixtures/out"
+    file-holds "fixtures/build-args.txt" "--profile release"
+    file-holds "fixtures/out/wren-x86_64-linux" "wren 0.1.0"
+    no-file "fixtures/out/wren-0.1.0-aarch64-apple-darwin.tar.gz"
+}
+
+// The archive holds the binary at its top level and nothing else.
+case release-build-archive-top-level kind=program {
+    layer "changes/release-build"
+    env "RELEASE_DECISION" #"{"line":"wren","version":"0.1.0","tag":"v0.1.0","decision":"release","components":[{"component":".","publish":[{"artifact":"wren-archive","kind":"tarball","files":[{"platform":"x86_64-unknown-linux-gnu","name":"wren-0.1.0-x86_64-unknown-linux-gnu.tar.gz"},{"platform":"aarch64-apple-darwin","name":"wren-0.1.0-aarch64-apple-darwin.tar.gz"}]},{"artifact":"wren-binary","kind":"binary","files":[{"platform":"x86_64-unknown-linux-gnu","name":"wren-x86_64-linux"}]}]}]}"#
+    step "relmap" "release" "build" "--out" "fixtures/out" "--target" "x86_64-unknown-linux-gnu"
+    run "sh" "-c" "tar -tzf fixtures/out/wren-0.1.0-x86_64-unknown-linux-gnu.tar.gz | tr '\\n' ';'"
+    exit 0
+    stdout "wren;"
+    stdout-lacks "/"
+}
+
+// A binary that answers --version with another version is refused, and
+// nothing is written.
+case release-build-version-mismatch {
+    layer "changes/release-build"
+    env "RELEASE_DECISION" #"{"line":"wren","version":"0.1.0","tag":"v0.1.0","decision":"release","components":[{"component":".","publish":[{"artifact":"wren-archive","kind":"tarball","files":[{"platform":"x86_64-unknown-linux-gnu","name":"wren-0.1.0-x86_64-unknown-linux-gnu.tar.gz"},{"platform":"aarch64-apple-darwin","name":"wren-0.1.0-aarch64-apple-darwin.tar.gz"}]},{"artifact":"wren-binary","kind":"binary","files":[{"platform":"x86_64-unknown-linux-gnu","name":"wren-x86_64-linux"}]}]}]}"#
+    step "stub" "write" "VERSION" "0.0.9"
+    run "release" "build" "--out" "fixtures/out" "--target" "x86_64-unknown-linux-gnu"
+    exit 1
+    stderr #"relmap: wren-0.1.0-x86_64-unknown-linux-gnu.tar.gz: it holds a wren that says "wren 0.0.9", not version 0.1.0"#
+    no-files-below "fixtures/out"
+}
+
+// A runner that builds none of the release's targets says so and
+// writes nothing.
+case release-build-no-target-here {
+    layer "changes/release-build"
+    env "RELEASE_DECISION" #"{"line":"wren","version":"0.1.0","tag":"v0.1.0","decision":"release","components":[{"component":".","publish":[{"artifact":"wren-archive","kind":"tarball","files":[{"platform":"x86_64-unknown-linux-gnu","name":"wren-0.1.0-x86_64-unknown-linux-gnu.tar.gz"},{"platform":"aarch64-apple-darwin","name":"wren-0.1.0-aarch64-apple-darwin.tar.gz"}]},{"artifact":"wren-binary","kind":"binary","files":[{"platform":"x86_64-unknown-linux-gnu","name":"wren-x86_64-linux"}]}]}]}"#
+    run "release" "build" "--out" "fixtures/out" "--target" "x86_64-unknown-linux-musl"
+    exit 1
+    stdout "release build skip wren-0.1.0-x86_64-unknown-linux-gnu.tar.gz (x86_64-unknown-linux-gnu is built on another runner)"
+    stderr "relmap: the release names no file this runner builds (--target names x86_64-unknown-linux-musl)"
+    no-files-below "fixtures/out"
+}
+
+// Files of a kind relmap does not pack are refused before anything is
+// built.
+case release-build-unpacked-kind {
+    layer "changes/release-build"
+    env "RELEASE_DECISION" #"{"line":"wren","version":"0.1.0","decision":"release","components":[{"component":".","publish":[{"artifact":"wren-npm","kind":"npm-tarball","files":[{"platform":null,"name":"wren-0.1.0.tgz"}]}]}]}"#
+    run "release" "build" "--out" "fixtures/out"
+    exit 2
+    stderr "relmap: wren-npm ships npm-tarball files, which relmap release build does not make"
+    no-file "fixtures/build-args.txt"
+}
+
+// The release workflow's build, as preflight runs it: core.release-build
+// builds the planned release's archive of this host's target, and the
+// others are left to their runners.
+case release-preflight-build-built-in {
+    layer "changes/hashless"
+    layer "changes/release-build"
+    step "git" "init" "-q" "-b" "main"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "initial import"
+    step "sh" "-c" "mkdir -p changelog/changes/2026/01/01 && cp fixtures/wren-hashless.kdl changelog/changes/2026/01/01/"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "feat: wren"
+    step "relmap" "release" "prepare" "--line" "wren" "--summary" "Wren" "--paragraph" "The first wren." "--date" "2026/01/02" "--write"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "changelog(release): release wren 0.1.0"
+    step "relmap" "changes" "seal" "--write"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "changelog(release): seal wren 0.1.0"
+    step "git" "init" "-q" "--bare" ".git/fixture-remote.git"
+    step "git" "remote" "add" "origin" ".git/fixture-remote.git"
+    step "git" "push" "-q" "origin" "main"
+    run "release" "preflight" "--branch" "main" "--build" "core.release-build" "--build-dir" "fixtures/built"
+    exit 0
+    stdout "preflight step build wren 0.1.0 ok (relmap run core.release-build) into fixtures/built/wren-0.1.0"
+    stdout "preflight branch=main steps=6 failed=0"
+    file-holds "fixtures/build-args.txt" "--profile release"
+}
+
+// With a crate that builds a binary and a GitHub origin, release init
+// declares the binary's archives and their GitHub release target, and
+// writes the caller with relmap's own build and a runner per platform;
+// doctor then finds the release build named.
+case release-init-delivery {
+    layer "changes/release-init-bin"
+    step "git" "init" "-q" "-b" "main"
+    step "git" "remote" "add" "origin" "https://github.com/example/wren.git"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "initial import"
+    run "release" "init" "--write"
+    exit 0
+    stdout #"init step delivery added map/delivery.kdl (new file): target github kind=github-release repo="example/wren""#
+    stdout #"init step delivery added map/delivery.kdl (new file): artifact wren-archive component="." kind=tarball"#
+    stdout-lacks "no-release-build"
+    stdout "init written steps=5 failed=0"
+    file-holds ".github/workflows/relmap.yml" "      release-build: core.release-build\n"
+    file-holds ".github/workflows/relmap.yml" #"      release-build-runs-on: '["ubuntu-22.04", "ubuntu-22.04-arm", "macos-15"]'"#
+    file-holds "map/delivery.kdl" #"""
+        repo wren {
+            target github kind=github-release repo="example/wren"
+
+            artifact wren-archive component="." kind=tarball {
+                name "wren-{version}-{triple}.tar.gz"
+                checksum sha256
+                platforms "x86_64-unknown-linux-gnu" "aarch64-unknown-linux-gnu" \
+                        "x86_64-apple-darwin" "aarch64-apple-darwin"
+                to github
+            }
+        }
+        """#
+}
+
+// Run again, release init keeps the delivery it wrote.
+case release-init-delivery-idempotent {
+    layer "changes/release-init-bin"
+    step "git" "init" "-q" "-b" "main"
+    step "git" "remote" "add" "origin" "https://github.com/example/wren.git"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "initial import"
+    step "relmap" "release" "init" "--write"
+    run "release" "init" "--write"
+    exit 0
+    stdout "init step delivery kept (each binary of the map's lines has an artifact)"
+    stdout-lacks "delivery added"
+}
+
+// Without --write it shows the delivery it would add and writes none;
+// without a GitHub origin it adds none and says why.
+case release-init-delivery-dry-run {
+    layer "changes/release-init-bin"
+    step "git" "init" "-q" "-b" "main"
+    step "git" "remote" "add" "origin" "https://github.com/example/wren.git"
+    run "release" "init"
+    exit 0
+    stdout #"init step delivery would-add map/delivery.kdl (new file): artifact wren-archive component="." kind=tarball"#
+    stdout "      release-build: core.release-build"
+    no-file "map/delivery.kdl"
+}
+
+case release-init-delivery-no-github {
+    layer "changes/release-init-bin"
+    step "git" "init" "-q" "-b" "main"
+    run "release" "init"
+    exit 0
+    stdout "init step delivery skipped (. build(s) binaries, and origin is not on GitHub"
+    stdout "      # release-build: \"\""
+}
+
+// A caller that names no release-build while the map ships archives is
+// a doctor finding that names relmap's own build.
+case doctor-no-release-build {
+    layer "changes/release-build"
+    step "git" "init" "-q" "-b" "main"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "initial import"
+    step "relmap" "release" "init" "--write"
+    step "stub" "subst" ".github/workflows/relmap.yml" "      release-build: core.release-build\n" ""
+    run "doctor"
+    exit 0
+    stdout "doctor warn no-release-build relmap.yml names no release-build, and the map's artifacts ship archives"
+    stdout "fix: set `release-build: core.release-build`"
 }
 
 // publish runs a line's fingerprint again at the build commit of each

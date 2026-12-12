@@ -42,6 +42,7 @@ pub(crate) fn run(args: Args) -> Exit {
     let callers = callers(&root, &mut report);
     for (file, text) in &callers {
         trigger(file, text, &mut report);
+        release_build(&root, file, text, &mut report);
     }
     map_entries(&root, &mut report);
     derived_files(&root, &mut report);
@@ -165,6 +166,45 @@ fn trigger(file: &str, text: &str, report: &mut Report) {
     }
 }
 
+/// The caller's `release-build` input, where it sets one.
+fn release_build_input(text: &str) -> Option<&str> {
+    text.lines().find_map(|line| {
+        let value = line.trim().strip_prefix("release-build:")?.trim();
+        let value = value.trim_matches(['"', '\'']);
+        (!value.is_empty()).then_some(value)
+    })
+}
+
+/// A release of archives with no build to make them, or made by a script
+/// where relmap's own build would make them.
+fn release_build(root: &Path, file: &str, text: &str, report: &mut Report) {
+    let kinds = crate::release_map::artifact_kinds(root);
+    if !kinds
+        .iter()
+        .any(|kind| kind == "tarball" || kind == "binary")
+    {
+        return;
+    }
+    let built_in = crate::release_init::BUILT_IN;
+    match release_build_input(text) {
+        None => report.add(
+            Level::Warn,
+            "no-release-build",
+            format!("{file} names no release-build, and the map's artifacts ship archives: the workflow publishes none of them"),
+            &format!("set `release-build: {built_in}`, relmap's own build of the archives, with `release-build-runs-on` naming a runner per platform (`relmap release init` writes both into a new caller)"),
+        ),
+        Some(action) if action != built_in && root.join(".github/release/dist.sh").is_file() => {
+            report.add(
+                Level::Info,
+                "dist-script",
+                format!("{file} builds the archives with {action} and .github/release/dist.sh, which relmap's own build does from the map"),
+                &format!("set `release-build: {built_in}` and remove the script and its action, once `relmap release preflight --build {built_in}` builds the release"),
+            );
+        }
+        Some(_) => {}
+    }
+}
+
 fn map_entries(root: &Path, report: &mut Report) {
     let mut text = String::new();
     if let Ok(entries) = std::fs::read_dir(root.join("map")) {
@@ -257,19 +297,7 @@ fn visibility(root: &Path, callers: &[(String, String)], report: &mut Report) {
             .success()
             .then(|| String::from_utf8_lossy(&output.stdout).trim() == "true")
     };
-    let origin = Command::new("git")
-        .arg("-C")
-        .arg(root)
-        .args(["remote", "get-url", "origin"])
-        .output()
-        .ok()
-        .map(|output| String::from_utf8_lossy(&output.stdout).trim().to_string())
-        .unwrap_or_default();
-    let this = origin.split("github.com").nth(1).map(|rest| {
-        rest.trim_start_matches([':', '/'])
-            .trim_end_matches(".git")
-            .to_string()
-    });
+    let this = github_repo(root);
     for (file, text) in callers {
         let Some(used) = text
             .lines()
@@ -302,4 +330,21 @@ fn visibility(root: &Path, callers: &[(String, String)], report: &mut Report) {
             );
         }
     }
+}
+
+/// OWNER/NAME of the repository `origin` names, where it is on GitHub.
+pub(crate) fn github_repo(root: &Path) -> Option<String> {
+    let origin = Command::new("git")
+        .arg("-C")
+        .arg(root)
+        .args(["remote", "get-url", "origin"])
+        .output()
+        .ok()
+        .map(|output| String::from_utf8_lossy(&output.stdout).trim().to_string())
+        .unwrap_or_default();
+    origin.split("github.com").nth(1).map(|rest| {
+        rest.trim_start_matches([':', '/'])
+            .trim_end_matches(".git")
+            .to_string()
+    })
 }

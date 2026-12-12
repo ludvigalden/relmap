@@ -958,4 +958,32 @@ profile core layer=core {
             ok 0 1
         }
     }
+
+    // ---- release build -------------------------------------------------------
+
+    // The release workflow's built-in release-build (`release-build:
+    // core.release-build`): `relmap release build` makes the files of the
+    // planned release that this runner's platform builds, from what the
+    // map declares. For each tarball or binary file of the release (the
+    // decision in RELEASE_DECISION), it runs the component's build action
+    // (the one kind=build action that builds it, rust.build for a Rust
+    // crate) for the file's target, packs the binaries the component
+    // names (its identity's binaries, as the build captured them) at the
+    // top level of the archive, and writes the file into RELEASE_DIR only
+    // once each binary unpacked from it answers `--version` with the
+    // release's version. A runner builds the targets of its own system
+    // and architecture, an arm64 Mac the x86_64 macOS one too; the
+    // other files are left to their runners. Like every build, it runs
+    // only when named.
+    action release-build kind=build {
+        about """
+            Builds, packs and version-checks this runner's release files into RELEASE_DIR
+            """
+        on repo
+        timeout "2h"
+        run "{relmap}" "release" "build" "--root" "{repo}" {
+            ok 0
+            findings 1
+        }
+    }
 }

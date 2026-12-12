@@ -3,7 +3,7 @@
 //! resolved; what it built before never stands in.
 
 use std::collections::BTreeMap;
-use std::io::Write as _;
+use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -35,6 +35,74 @@ fn build(
 ) -> Result<PathBuf, String> {
     let world = World::open(Some(root.to_path_buf()), false)
         .map_err(|_| format!("the map at {} does not read", root.display()))?;
+    let captures = run_capturing(&world, options, store, action, Scope::whole(), None)?;
+    let Some(value) = captures.get(&(action.to_owned(), capture.to_owned())) else {
+        let keys: Vec<&str> = captures
+            .keys()
+            .filter(|(of, _)| of == action)
+            .map(|(_, key)| key.as_str())
+            .collect();
+        return Err(format!(
+            "the build captured nothing under {capture} (it captured {})",
+            if keys.is_empty() {
+                "nothing".to_owned()
+            } else {
+                keys.join(", ")
+            }
+        ));
+    };
+    let path = PathBuf::from(value);
+    Ok(if path.is_absolute() {
+        path
+    } else {
+        world.root.join(path)
+    })
+}
+
+/// The kind=build actions in effect whose plan over `component` holds a
+/// task with the component among its members: the builds of it.
+pub(crate) fn builds_of(world: &World, options: &Options, component: &str) -> Vec<String> {
+    let index = world.index();
+    let mut found = Vec::new();
+    for (name, resolved) in &world.decls.actions {
+        if !resolved.enabled || resolved.action.kind != run_model::model::ActionKind::Build {
+            continue;
+        }
+        let mut request = options.plan_request(
+            Verb::Run,
+            Scope {
+                paths: vec![component.to_owned()],
+            },
+            &world.root,
+        );
+        request.byte_limit = super::byte_limit();
+        request.only = vec![name.clone()];
+        request.options.clear();
+        let planned = plan::plan(&world.decls, &index, &request);
+        if planned
+            .tasks
+            .iter()
+            .any(|task| &task.action == name && task.members.iter().any(|m| m == component))
+        {
+            found.push(name.clone());
+        }
+    }
+    found
+}
+
+/// Runs `action` and its prerequisites over `scope` in the checkout of
+/// `world`, and answers what its tasks captured, by action and key. Its
+/// report goes to `report` where one is given; otherwise a build that
+/// does not deliver has its report written to stderr, which is where
+/// the compiler's own words are.
+pub(crate) fn run_capturing(
+    world: &World,
+    options: &Options,
+    store: &Store,
+    action: &str,
+    scope: Scope,
+    report: Option<&mut dyn Write>,
+) -> Result<BTreeMap<(String, String), String>, String> {
     let earlier = Arc::new(Earlier::collecting());
     let quiet = Options {
         only: Vec::new(),
@@ -55,7 +123,7 @@ fn build(
         ..options.clone()
     };
     let index = world.index();
-    let mut request = quiet.plan_request(Verb::Run, Scope::whole(), &world.root);
+    let mut request = quiet.plan_request(Verb::Run, scope, &world.root);
     request.byte_limit = super::byte_limit();
     request.only = vec![action.to_owned()];
     let planned = plan::plan(&world.decls, &index, &request);
@@ -90,7 +158,15 @@ fn build(
         reindex: None,
     };
     let (mut out, mut err) = (Vec::new(), Vec::new());
-    let outcome = run_exec::run(&session, &planned, &mut out, &mut err);
+    let outcome = match report {
+        Some(report) => {
+            let outcome = run_exec::run(&session, &planned, report, &mut err);
+            let _ = report.write_all(&err);
+            err.clear();
+            outcome
+        }
+        None => run_exec::run(&session, &planned, &mut out, &mut err),
+    };
     earlier.close();
     let failed = outcome
         .tasks
@@ -110,26 +186,5 @@ fn build(
             task.status.as_str()
         ));
     }
-    let captures = earlier.captures();
-    let Some(value) = captures.get(&(action.to_owned(), capture.to_owned())) else {
-        let keys: Vec<&str> = captures
-            .keys()
-            .filter(|(of, _)| of == action)
-            .map(|(_, key)| key.as_str())
-            .collect();
-        return Err(format!(
-            "the build captured nothing under {capture} (it captured {})",
-            if keys.is_empty() {
-                "nothing".to_owned()
-            } else {
-                keys.join(", ")
-            }
-        ));
-    };
-    let path = PathBuf::from(value);
-    Ok(if path.is_absolute() {
-        path
-    } else {
-        world.root.join(path)
-    })
+    Ok(earlier.captures())
 }

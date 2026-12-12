@@ -43,6 +43,7 @@ mod publish;
 mod publish_github;
 mod reach;
 mod refs;
+mod release_build;
 mod release_init;
 mod release_map;
 mod release_records;
@@ -722,6 +723,37 @@ enum ReleaseCommand {
     /// entries it needs (.github/ tracked, the workflow lint tasks
     /// enabled), then derive the version files and run doctor
     Init(InitArgs),
+    /// Build, pack and version-check the files of a planned release that
+    /// this runner's platform builds, into RELEASE_DIR (the release
+    /// workflow's built-in release-build, core.release-build)
+    Build(BuildArgs),
+}
+
+#[derive(Debug, clap::Args)]
+struct BuildArgs {
+    /// The repository root holding map/ and changelog/ (default: the
+    /// current directory)
+    #[arg(long, value_name = "DIR")]
+    root: Option<PathBuf>,
+    /// Where the files are written (default: RELEASE_DIR)
+    #[arg(long, value_name = "DIR")]
+    out: Option<PathBuf>,
+    /// Build this line's release only; repeatable (default: the one
+    /// RELEASE_DECISION holds, else every release decide plans)
+    #[arg(long = "line", value_name = "LINE")]
+    lines: Vec<String>,
+    /// Without RELEASE_DECISION, the branch decide plans the releases of
+    #[arg(long, value_name = "BRANCH", default_value = "main")]
+    branch: String,
+    /// Build the files of this target triple; repeatable (default: the
+    /// targets of this runner's system and architecture, and on an arm64
+    /// Mac the x86_64 macOS one)
+    #[arg(long = "target", value_name = "TRIPLE")]
+    targets: Vec<String>,
+    /// The build action of the release's components (default: the one
+    /// kind=build action of the map that builds each)
+    #[arg(long, value_name = "ACTION")]
+    build: Option<String>,
 }
 
 #[derive(Debug, clap::Args)]
@@ -1655,6 +1687,14 @@ pub fn run(cli: Cli) -> Exit {
             root: args.root,
             build: args.build,
             write: args.write,
+        }),
+        Command::Release(ReleaseCommand::Build(args)) => release_build::run(release_build::Args {
+            root: args.root,
+            out: args.out,
+            lines: args.lines,
+            branch: args.branch,
+            targets: args.targets,
+            build: args.build,
         }),
         Command::Release(ReleaseCommand::Prepare(args)) => {
             preflight::prepare(preflight::PrepareArgs {

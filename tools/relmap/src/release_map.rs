@@ -114,6 +114,85 @@ pub(crate) fn plan(root: &Path) -> Result<Plan, String> {
     Ok(plan)
 }
 
+/// Plans the delivery entries `release init` adds: a target, where one
+/// is given, before the block's targets, and each artifact after its
+/// artifacts, in `map/delivery.kdl`.
+pub(crate) fn delivery(
+    root: &Path,
+    target: Option<String>,
+    artifacts: Vec<String>,
+) -> Result<Plan, String> {
+    let docs = read(root)?;
+    let mut name = None;
+    for doc in &docs {
+        let tree = parse(doc)?;
+        if let Some(repo) = repos(&tree.block).into_iter().next() {
+            name = strings(repo).into_iter().next();
+            break;
+        }
+    }
+    let Some(name) = name else {
+        return Err("map/ declares no repo block to add the delivery to".into());
+    };
+    let mut plan = Plan {
+        entries: Vec::new(),
+        writes: Vec::new(),
+    };
+    if target.is_none() && artifacts.is_empty() {
+        return Ok(plan);
+    }
+    let mut wanted = Wanted::default();
+    if let Some(target) = target {
+        wanted.first("target", target);
+    }
+    for artifact in artifacts {
+        wanted.after("artifact", artifact);
+    }
+    add(
+        &mut plan,
+        &docs,
+        &name,
+        "map/delivery.kdl",
+        DELIVERY_HEAD,
+        wanted,
+    )?;
+    Ok(plan)
+}
+
+/// The kinds of the artifacts the map's repo blocks declare, slashdashed
+/// ones left out.
+pub(crate) fn artifact_kinds(root: &Path) -> Vec<String> {
+    let Ok(docs) = read(root) else {
+        return Vec::new();
+    };
+    let mut kinds = Vec::new();
+    for doc in &docs {
+        let Ok(tree) = parse(doc) else {
+            continue;
+        };
+        for repo in repos(&tree.block) {
+            let Some(block) = repo.children() else {
+                continue;
+            };
+            for node in nodes(block) {
+                if node.name.as_str() != Some("artifact") {
+                    continue;
+                }
+                let kind = node
+                    .entries()
+                    .filter(|entry| !entry.slashdash)
+                    .find(|entry| entry.key.as_ref().and_then(|key| key.as_str()) == Some("kind"))
+                    .and_then(|entry| entry.value.as_str().map(str::to_owned));
+                kinds.extend(kind);
+            }
+        }
+    }
+    kinds
+}
+
+/// The comment a created `map/delivery.kdl` opens with.
+const DELIVERY_HEAD: &str = "// Where the releases go, and the files they ship: one archive per\n// platform, built by relmap (core.release-build).\n";
+
 /// The comment a created `map/git.kdl` opens with.
 const GIT_HEAD: &str = "// The git files: .github/ holds the release workflow.\n";
 /// The comment a created `map/run.kdl` opens with.
@@ -187,7 +266,7 @@ fn block_text<'w>(
         if last.is_some_and(|last| last != *kind) {
             text.push('\n');
         }
-        text.push_str(&format!("    {line}\n"));
+        text.push_str(&indented("    ", line));
         last = Some(*kind);
     }
     text.push_str("}\n");
@@ -238,7 +317,7 @@ fn splice(doc: &Doc, name: &str, wanted: &Wanted) -> Result<String, String> {
     // The lines of one kind go in together.
     let mut groups: Vec<(&str, Where, String)> = Vec::new();
     for (kind, place, line) in &wanted.lines {
-        let text = format!("{inner}{line}\n");
+        let text = indented(&inner, line);
         match groups.last_mut() {
             Some((last, _, lines)) if last == kind => lines.push_str(&text),
             _ => groups.push((kind, *place, text)),
@@ -312,6 +391,19 @@ fn indent(src: &str, at: usize) -> String {
     } else {
         lead.chars().take_while(|c| c.is_whitespace()).collect()
     }
+}
+
+/// `entry`, each of its lines indented by `inner`, ending in a newline.
+fn indented(inner: &str, entry: &str) -> String {
+    let mut text = String::new();
+    for line in entry.lines() {
+        if !line.is_empty() {
+            text.push_str(inner);
+        }
+        text.push_str(line);
+        text.push('\n');
+    }
+    text
 }
 
 /// `name` and its arguments as a line of a block.

@@ -298,11 +298,26 @@ whether this repository can build it:
 - `true` fails the run instead of skipping. `false` never plans.
 
 relmap's map says what a release ships (each artifact's file names,
-platforms and targets) but not how its files are made: an artifact
-names no action, and no action names an artifact. So the repository
-names a `relmap run` action of its map, `release-build`, that makes
-them. The `build` job runs it from the release's build commit, once per
-runner of `release-build-runs-on`, with:
+platforms and targets), and `release-build` names the `relmap run`
+action that makes the files. For archives of binaries (`tarball` and
+`binary` artifacts) that is relmap's own, `core.release-build` (of
+`$relmap/profiles/core/tools.kdl`): `relmap release build` runs each
+component's build action (`rust.build` for a Rust crate) for the
+runner's targets, packs the component's binaries at the top level of
+each archive the release names, and writes it only once each binary
+unpacked from it answers `--version` with the release's version. A
+runner builds the targets of its own system and architecture, the arm64
+macOS runner both macOS ones; the others are left to their runners.
+
+```yaml
+with:
+  release-build: core.release-build
+  release-build-runs-on: '["ubuntu-22.04", "ubuntu-22.04-arm", "macos-15"]'
+```
+
+Files of another kind need an action of the repository's own. The
+`build` job runs `release-build` from the release's build commit, once
+per runner of `release-build-runs-on`, with:
 
 | Variable           | Holds                                                              |
 | ------------------ | ------------------------------------------------------------------ |
@@ -325,16 +340,15 @@ npm package its `npm pack` tarball.
 
 ```kdl
 action dist kind=build tool=core.sh {
-    about "Writes this runner's release archives into RELEASE_DIR"
+    about "Writes this runner's npm package into RELEASE_DIR"
     on repo
-    run "sh" "scripts/dist.sh"
+    run "sh" "scripts/pack.sh"
 }
 ```
 
 ```yaml
 with:
   release-build: tern.dist
-  release-build-runs-on: '["ubuntu-22.04", "macos-15"]'
 ```
 
 The publishers' credentials stay the repository's:

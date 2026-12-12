@@ -542,6 +542,11 @@ profile rust layer=ecosystem {
     // action runs an executable it made by its name, as
     // {capture.build.NAME}, as a fixture harness runs the binary it
     // tests.
+    //
+    // `--option target=TRIPLE` builds for that target (`cargo build
+    // --target`; the cargo recipe adds its standard library), and
+    // `--option profile=NAME` in that profile (`--profile release`):
+    // what `relmap release build` gives it for a release's archives.
     action build kind=build tool=rust.cargo {
         about "Builds Rust crates and names the executables they make"
         on units {
@@ -549,8 +554,16 @@ profile rust layer=ecosystem {
         }
         group rust-workspace
         member "-p" "{unit.id}"
+        timeout "1h"
         exclusive "cargo-build-dir"
-        run "cargo" "build" "--locked" "--message-format=json" "{members}" {
+        option target \
+                about="The target triple to build for, as cargo's --target takes it" value=#true
+        option profile \
+                about="The cargo profile to build in, as cargo's --profile takes it" value=#true
+        args target "--target" "{option.target}" when="option target"
+        args profile "--profile" "{option.profile}" when="option profile"
+        run "cargo" "build" "--locked" "--message-format=json" "{target}" "{profile}" \
+                "{members}" {
             ok 0
             findings 101
             parse rust.diagnostics

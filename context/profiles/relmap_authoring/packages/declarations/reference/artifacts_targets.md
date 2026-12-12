@@ -4,7 +4,16 @@ A component with an artifact is a buildable; one whose artifact has a
 target is a releasable. Declaring them builds and publishes nothing:
 the declarations are what a pipeline reads to decide, and `relmap
 deploy` reads the deployment targets to deploy to them
-(`reference/deployments.md`).
+(`reference/deployments.md`). A `tarball` or `binary` artifact's files
+are made by relmap's own release build, `relmap release build` (the
+release workflow's `release-build: core.release-build`), from what the
+map declares beside it: the component's build action (`rust.build` for
+a Rust crate) builds its binaries (its identity's, `relmap identity`)
+for each platform, and each file holds them at its top level and is
+kept once every one answers `--version` with the release's version.
+Nothing more is declared for it; a file of another kind is made by a
+`release-build` action of the repository's own (the usage profile's
+`reference/verbs.md`).
 
 ## Targets
 
