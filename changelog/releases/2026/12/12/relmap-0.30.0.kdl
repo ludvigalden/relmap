@@ -1,0 +1,9 @@
+release relmap version="0.30.0" channel=stable {
+    summary "deploy follow-ups and pinned release assets"
+    paragraph """
+        An environment can run follow-up actions once it is delivered, another \
+        repository's release asset can be pinned from a file of this one, and relmap \
+        release prepare writes a release in one step.
+        """
+    includes deploy-follow-ups pinned-release-asset release-prepare
+}
