@@ -6,4 +6,5 @@ release relmap version="0.35.0" channel=stable {
         disagrees with its line's latest release.
         """
     includes versions-write
+    sealed at="3631e2d5f3e6d16dacb7fa0d4b3958d153e6f5cb"
 }
