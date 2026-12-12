@@ -1,0 +1,14 @@
+change unreleased-build {
+    summary "relmap built reports a changed build that no pending change releases"
+    category added
+    impact public
+    touches "context" "pkg/rs/diagnostics" "tools/relmap"
+    commit "2269c2a72355b2138999d29ac33eeab4474ae66c"
+    detail """
+        A line whose fingerprint prints a digest its current release was not built to, \
+        while no pending change reaches it, changed through something its reach does \
+        not cover: relmap built reports it as RELMAP-REL007 and exits 1. The JSON rows \
+        gain `pending`, the count of changes waiting for the line's release, and \
+        --no-reach judges the digests alone, as relmap publish does.
+        """
+}
