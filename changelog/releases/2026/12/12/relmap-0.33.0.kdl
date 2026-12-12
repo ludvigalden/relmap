@@ -1,0 +1,12 @@
+release relmap version="0.33.0" channel=stable {
+    summary "Provisioned sources, private deps, workerd"
+    paragraph """
+        Check and test place the kdlith sources a fresh checkout lacks, the release \
+        workflow fetches private git dependencies, and workerd is served. Shims keep a \
+        task's toolchain pin under cargo, and as-if-merged merges the caller's HEAD.
+        """
+    includes as-if-merged-names-head host-provider-env install-actions-provision \
+            libtest-mimic-names owned-file-lacks-lines private-dependency-token \
+            serve-workerd shim-keeps-task-pin
+    sealed at="9d77e9fd34a60887b0066b6bd50de529c2861d5a"
+}
