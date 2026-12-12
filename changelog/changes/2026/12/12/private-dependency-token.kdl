@@ -1,0 +1,17 @@
+change private-dependency-token {
+    summary "the workflow's jobs fetch private dependencies with a token"
+    category added
+    impact public
+    touches "@repo" "context" "input:caller-template" "tests/tools/relmap-fixtures"
+    commit "bb7c9865a64f28847ce27ef39481f2b4e3aab4de"
+    detail """
+        The reusable workflow takes a secret `RELMAP_DEPENDENCY_TOKEN`, or mints the \
+        relmap App's read-only token for the inputs `dependency-repositories` and \
+        `dependency-owner`, and its check, macos, plan and build jobs hand it to git's \
+        credential helper for github.com, with `CARGO_NET_GIT_FETCH_WITH_CLI` set, \
+        through the new `dependency-access` action. A build whose Cargo.lock takes a \
+        crate from a private repository by git URL fetches it instead of failing with \
+        `failed to authenticate when downloading repository`. Fixture cases may name \
+        the checkout under test as `%repo%`.
+        """
+}
