@@ -91,6 +91,12 @@ committed) covers nothing. Its date directory is its author's: it is
 not judged against its commits' day (`RELMAP-PATH005`), since a merge
 or rebase would move that day; it must still name a calendar day.
 
+`relmap changes draft --base REF --no-commits` (and `relmap release
+prepare --base REF --no-commits`) drafts such records: each lists its
+commits' subjects as comments and names no `commit`. A branch drafted
+into several records gives each of them every commit of the branch
+once committed, as above.
+
 ## Released changes
 
 A sealed record describes the past and is never edited, so what it

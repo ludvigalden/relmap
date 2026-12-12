@@ -721,6 +721,9 @@ struct PrepareArgs {
     /// Draft records for the commits of BASE..HEAD no record covers
     #[arg(long, value_name = "REF")]
     base: Option<String>,
+    /// With --base, draft records that name no commit
+    #[arg(long, requires = "base")]
+    no_commits: bool,
     /// Release this line only; repeatable (default: every line whose
     /// changes wait)
     #[arg(long = "line", value_name = "LINE")]
@@ -1037,6 +1040,10 @@ struct ChangesDraftArgs {
     /// Write one JSON document instead of the drafts as text
     #[arg(long)]
     json: bool,
+    /// Name no commit in the drafts: each record takes the commits of
+    /// the pull request that adds it
+    #[arg(long)]
+    no_commits: bool,
 }
 
 #[derive(Debug, clap::Args)]
@@ -1558,6 +1565,7 @@ pub fn run(cli: Cli) -> Exit {
             preflight::prepare(preflight::PrepareArgs {
                 root: args.root,
                 base: args.base,
+                no_commits: args.no_commits,
                 lines: args.lines,
                 channel: args.channel,
                 summary: args.summary,
@@ -1864,6 +1872,7 @@ fn decide_verb(command: Command, session: &session::Session<'_>) -> Exit {
                 base: args.base,
                 write: args.write,
                 json: args.json,
+                no_commits: args.no_commits,
             },
         ),
         Command::Changes(ChangesCommand::Place(args)) => changes::place(

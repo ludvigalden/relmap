@@ -28,6 +28,7 @@ pub(crate) struct DraftArgs {
     pub(crate) base: String,
     pub(crate) write: bool,
     pub(crate) json: bool,
+    pub(crate) no_commits: bool,
 }
 
 /// One proposed change record.
@@ -91,7 +92,7 @@ pub(crate) fn draft(session: &Session<'_>, args: &DraftArgs) -> Exit {
     }
     let mut drafts: Vec<Draft> = groups
         .iter()
-        .map(|(units, rows)| drafted(units, rows, &|touch| mapped.claims(touch)))
+        .map(|(units, rows)| drafted(units, rows, args.no_commits, &|touch| mapped.claims(touch)))
         .collect();
     let mut written = 0usize;
     if args.write {
@@ -189,7 +190,12 @@ pub(crate) fn draft(session: &Session<'_>, args: &DraftArgs) -> Exit {
 }
 
 /// The draft for the commits `rows`, which all change exactly `units`.
-fn drafted(units: &[String], rows: &[&UncoveredRow], claims: &dyn Fn(&str) -> bool) -> Draft {
+fn drafted(
+    units: &[String],
+    rows: &[&UncoveredRow],
+    hashless: bool,
+    claims: &dyn Fn(&str) -> bool,
+) -> Draft {
     let named: Vec<&String> = units
         .iter()
         .filter(|unit| unit.as_str() != map_model::REPOSITORY_UNIT)
@@ -245,8 +251,12 @@ fn drafted(units: &[String], rows: &[&UncoveredRow], claims: &dyn Fn(&str) -> bo
         let quoted: Vec<String> = touches.iter().map(|touch| quoted(touch)).collect();
         text.push_str(&format!("    touches {}\n", quoted.join(" ")));
     }
-    for commit in &commits {
-        text.push_str(&format!("    commit \"{commit}\"\n"));
+    // Without commit lines, the record takes the commits of the pull
+    // request that adds it; the subjects above say which they are.
+    if !hashless {
+        for commit in &commits {
+            text.push_str(&format!("    commit \"{commit}\"\n"));
+        }
     }
     text.push_str("}\n");
     Draft {

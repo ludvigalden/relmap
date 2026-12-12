@@ -200,6 +200,7 @@ fn build_one(
 pub(crate) struct PrepareArgs {
     pub(crate) root: Option<PathBuf>,
     pub(crate) base: Option<String>,
+    pub(crate) no_commits: bool,
     pub(crate) lines: Vec<String>,
     pub(crate) channel: Option<String>,
     pub(crate) summary: Option<String>,
@@ -223,15 +224,16 @@ pub(crate) fn prepare(args: PrepareArgs) -> Exit {
     };
     let mut steps: Vec<(&str, Vec<String>)> = Vec::new();
     if let Some(base) = &args.base {
-        steps.push((
-            "draft",
-            write(vec![
-                "changes".to_owned(),
-                "draft".to_owned(),
-                "--base".to_owned(),
-                base.clone(),
-            ]),
-        ));
+        let mut draft = vec![
+            "changes".to_owned(),
+            "draft".to_owned(),
+            "--base".to_owned(),
+            base.clone(),
+        ];
+        if args.no_commits {
+            draft.push("--no-commits".to_owned());
+        }
+        steps.push(("draft", write(draft)));
     }
     let mut release = vec!["changes".to_owned(), "release".to_owned()];
     for line in &args.lines {
