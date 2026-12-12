@@ -6,4 +6,5 @@ release relmap version="0.34.1" channel=stable {
         verdicts from standard output only, so a test's children no longer add verdicts.
         """
     includes libtest-stdout-only serve-podman
+    sealed at="cdbb20aad8cfef0f4dada16cb6cc66f67650ddbf"
 }
