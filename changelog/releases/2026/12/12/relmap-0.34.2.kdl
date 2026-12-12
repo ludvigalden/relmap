@@ -1,0 +1,9 @@
+release relmap version="0.34.2" channel=stable {
+    summary "Tags at seal merges; worktree hooks"
+    paragraph """
+        A release sealed on a branch and tagged at its merge reads as published from \
+        that branch too, and the changelog finds the merges its records come from in a \
+        linked worktree's hooks.
+        """
+    includes changelog-git-dir tag-at-seal-merge
+}

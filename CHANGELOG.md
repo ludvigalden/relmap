@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.34.2 (2026-12-12)
+
+Tags at seal merges; worktree hooks
+
+A release sealed on a branch and tagged at its merge reads as published from
+that branch too, and the changelog finds the merges its records come from in a
+linked worktree's hooks.
+
+### Fixed
+
+- The changelog finds merges in a linked worktree's hook
+- A tag at the merge that brought a branch's seal in is not moved
+
 ## 0.34.1 (2026-12-12)
 
 Serve podman, read libtest from stdout
@@ -34,22 +47,13 @@ accounts for.
 
 Provisioned sources, private deps, workerd
 
-Check and test place the kdlith sources a fresh checkout lacks, the release
-workflow fetches private git dependencies, and workerd is served. Shims keep a
-task's toolchain pin under cargo, and as-if-merged merges the caller's HEAD.
-
-### Added
-
+- decide --as-if-merged HEAD merges the caller's HEAD, not the branch tip
 - A host provider may set env for its tool's tasks, naming {version}
 - check and test place kdlith schema sources a fresh checkout lacks
-- the workflow's jobs fetch private dependencies with a token
-- the cloudflare library serves workerd, the Workers runtime
-
-### Fixed
-
-- decide --as-if-merged HEAD merges the caller's HEAD, not the branch tip
 - rust.test reads a libtest-mimic trial whose name holds spaces
 - an owned file that only lacks declared lines is written, not FILE004
+- the workflow's jobs fetch private dependencies with a token
+- the cloudflare library serves workerd, the Workers runtime
 - a shim cargo runs in a dependency's checkout keeps the task's pin
 
 ## 0.32.0 (2026-12-12)
@@ -112,15 +116,9 @@ Superseded releases stop failing the plan
 - A never-tagged release a later one supersedes is decided none, not error
 - Derive a superseded version's file on demand, not require it
 
-## 0.26.0 (2026-12-07)
-
-Recipes compare GNU libc and macOS versions
-
-- A when condition compares the host's GNU libc and macOS versions
-- playwright.webkit installs on macOS 15+, refuses a GNU libc below 2.39
-
 ## Older releases
 
+- 0.26.0 (2026-12-07): Recipes compare GNU libc and macOS versions
 - 0.25.1 (2026-12-07): WebKit from the store starts on CI runners
 - 0.25.0 (2026-12-07): Playwright's WebKit from the store; unpack deb
 - 0.24.0 (2026-12-07): Fetch webprobe from its release; keep task output
