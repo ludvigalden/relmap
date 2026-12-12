@@ -45,6 +45,26 @@ struct Proposed {
     bump: &'static str,
     path: String,
     includes: Vec<String>,
+    /// The line's built digest, when it declares a fingerprint.
+    built: Option<String>,
+    text: String,
+}
+
+/// One proposed carry record: a line whose built digest equals its
+/// current release's, which carries its waiting changes without a
+/// version.
+struct Carried {
+    line: String,
+    channel: String,
+    /// The current release whose build the line still ships.
+    version: String,
+    path: String,
+    /// The changes it carries, those of a record of the same path
+    /// written earlier included.
+    includes: Vec<String>,
+    /// The changes this run adds to it.
+    added: usize,
+    built: String,
     text: String,
 }
 
@@ -52,9 +72,14 @@ struct Proposed {
 /// default) whose changes need its release and that no release of the
 /// line carries, one open record at the next version its largest bump
 /// gives on the channel, including those changes. A line with an open
-/// record already is named and left alone. Printed, or written with
-/// `--write`, which refuses a path that exists; the version files are
-/// regenerated when the records vet as written.
+/// record already is named and left alone. A line that declares a
+/// fingerprint has it run: when the digest equals the one its current
+/// release on the channel was written with, the line's build is
+/// unchanged, and a carry record takes its changes in place of a
+/// release; otherwise the release records the digest as `built`.
+/// Printed, or written with `--write`, which refuses a release path
+/// that exists; the version files are regenerated when the records vet
+/// as written.
 pub(crate) fn release(session: &Session<'_>, args: &ReleaseArgs) -> Exit {
     let loaded = (|| Ok::<_, diagnostics::Failure>((session.root()?, session.mapped()?)))();
     let (root, mapped) = match loaded {
@@ -94,7 +119,9 @@ pub(crate) fn release(session: &Session<'_>, args: &ReleaseArgs) -> Exit {
         None => today(),
     };
     let mut proposed: Vec<Proposed> = Vec::new();
+    let mut carried: Vec<Carried> = Vec::new();
     let mut open: Vec<(String, String)> = Vec::new();
+    let state = release_model::ReleaseState::new(&declared.records, &declared.config);
     for line in mapped.model.lines() {
         let name = line.name.as_str();
         if !args.lines.is_empty() && !args.lines.iter().any(|asked| asked == name) {
@@ -136,6 +163,46 @@ pub(crate) fn release(session: &Session<'_>, args: &ReleaseArgs) -> Exit {
                 return Exit::Usage;
             }
         };
+        let built = match crate::built::action_of(mapped, name) {
+            Some(action) => match crate::built::digest(mapped, root, action) {
+                Ok(digest) => Some(digest),
+                Err(why) => {
+                    eprintln!("relmap: line {name}: {why}");
+                    return Exit::Findings;
+                }
+            },
+            None => None,
+        };
+        if let Some(digest) = &built
+            && let Some(current) = state.current(name, &channel)
+            && current.built() == Some(digest.as_str())
+        {
+            let version = current.version().to_owned();
+            let path = format!("{RELEASES}/{date}/carries/{name}-{version}.kdl");
+            let mut includes: BTreeSet<String> = declared
+                .records
+                .carries(name)
+                .iter()
+                .filter(|earlier| relative(root, earlier.path()) == path)
+                .flat_map(|earlier| earlier.includes().iter().cloned())
+                .collect();
+            let before = includes.len();
+            includes.extend(waiting.iter().cloned());
+            let added = includes.len() - before;
+            let includes: Vec<String> = includes.into_iter().collect();
+            let text = carry_text(name, &version, &includes, digest);
+            carried.push(Carried {
+                line: name.to_owned(),
+                channel,
+                version,
+                path,
+                includes,
+                added,
+                built: digest.clone(),
+                text,
+            });
+            continue;
+        }
         let mut bump = changelog_model::Bump::Patch;
         for id in waiting {
             let Some(change) = declared.changes.get(id) else {
@@ -177,6 +244,7 @@ pub(crate) fn release(session: &Session<'_>, args: &ReleaseArgs) -> Exit {
             args.summary.as_deref().unwrap_or(""),
             args.paragraph.as_deref().unwrap_or(""),
             waiting,
+            built.as_deref(),
         );
         proposed.push(Proposed {
             line: name.to_owned(),
@@ -185,11 +253,33 @@ pub(crate) fn release(session: &Session<'_>, args: &ReleaseArgs) -> Exit {
             bump: bump_word(bump),
             path,
             includes: waiting.clone(),
+            built,
             text,
         });
     }
     let mut written = 0usize;
     let mut mapped_again = None;
+    if args.write && !carried.is_empty() {
+        for record in &carried {
+            let path = root.join(&record.path);
+            let wrote = path
+                .parent()
+                .map_or(Ok(()), std::fs::create_dir_all)
+                .and_then(|()| std::fs::write(&path, &record.text));
+            if let Err(error) = wrote {
+                eprintln!("relmap: cannot write {}: {error}", record.path);
+                return Exit::Findings;
+            }
+            written += 1;
+        }
+        let paths: Vec<String> = carried.iter().map(|record| record.path.clone()).collect();
+        crate::run::format_written(root, &paths, "changes release");
+        for record in &mut carried {
+            if let Ok(text) = std::fs::read_to_string(root.join(&record.path)) {
+                record.text = text;
+            }
+        }
+    }
     if args.write && !proposed.is_empty() {
         if let Some(taken) = proposed
             .iter()
@@ -234,6 +324,21 @@ pub(crate) fn release(session: &Session<'_>, args: &ReleaseArgs) -> Exit {
                     "bump": record.bump,
                     "path": record.path,
                     "includes": record.includes,
+                    "built": record.built,
+                    "text": record.text,
+                })
+            })
+            .collect();
+        let carries: Vec<Value> = carried
+            .iter()
+            .map(|record| {
+                json!({
+                    "line": record.line,
+                    "channel": record.channel,
+                    "version": record.version,
+                    "path": record.path,
+                    "includes": record.includes,
+                    "built": record.built,
                     "text": record.text,
                 })
             })
@@ -246,6 +351,7 @@ pub(crate) fn release(session: &Session<'_>, args: &ReleaseArgs) -> Exit {
             "schema": SCHEMA,
             "query": "changes release",
             "records": rows,
+            "carries": carries,
             "open": open,
             "written": args.write,
             "mapped": mapped_again,
@@ -271,12 +377,26 @@ pub(crate) fn release(session: &Session<'_>, args: &ReleaseArgs) -> Exit {
                 out!("{}", record.text);
             }
         }
+        for record in &carried {
+            let verb = if args.write { "wrote" } else { "carry" };
+            outln!(
+                "{verb} {} {} {} built unchanged ({} change(s))",
+                record.path,
+                record.line,
+                record.version,
+                record.added
+            );
+            if !args.write {
+                out!("{}", record.text);
+            }
+        }
         outln!(
-            "changes release records={} written={written} open={}",
+            "changes release records={} carries={} written={written} open={}",
             proposed.len(),
+            carried.len(),
             open.len()
         );
-        if args.write && written > 0 && mapped_again.is_none() {
+        if args.write && !proposed.is_empty() && mapped_again.is_none() {
             outln!(
                 "next: write each summary and paragraph, run relmap map, commit changelog/, then relmap changes seal --write"
             );
@@ -345,6 +465,8 @@ pub(crate) fn seal(session: &Session<'_>, args: &SealArgs) -> Exit {
                 continue;
             }
             let mut accounted: BTreeSet<String> = record.deferred().iter().cloned().collect();
+            // Changes the line carries without a version need no release.
+            accounted.extend(state.unversioned(line));
             // The records decide counts: this one and those below it.
             let below = state.below(line, record.version(), |_| true);
             for counted in std::iter::once(record).chain(below) {
@@ -426,6 +548,7 @@ fn record_text(
     summary: &str,
     paragraph: &str,
     includes: &[String],
+    built: Option<&str>,
 ) -> String {
     let mut text = format!(
         "release {line} version={} channel={channel} {{\n",
@@ -438,7 +561,25 @@ fn record_text(
         text.push(' ');
         text.push_str(id);
     }
-    text.push_str("\n}\n");
+    text.push('\n');
+    if let Some(digest) = built {
+        text.push_str(&format!("    built digest={}\n", kdl_string(digest)));
+    }
+    text.push_str("}\n");
+    text
+}
+
+/// The carry record's text as `relmap fix` lays it out.
+fn carry_text(line: &str, version: &str, includes: &[String], built: &str) -> String {
+    let mut text = format!("carry {line} version={} {{\n", kdl_string(version));
+    text.push_str("    includes");
+    for id in includes {
+        text.push(' ');
+        text.push_str(id);
+    }
+    text.push('\n');
+    text.push_str(&format!("    built digest={}\n", kdl_string(built)));
+    text.push_str("}\n");
     text
 }
 

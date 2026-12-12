@@ -17,6 +17,7 @@ schema map version="0" {
             field tag "optional<Template>"
             field channels "list<Name>"
             field compat "optional<Compat>"
+            field fingerprint "optional<Fingerprint>"
         }
         // How a version file spells the release version: whole (`full`),
         // or without its prerelease and build metadata (`core`), for a
@@ -43,6 +44,12 @@ schema map version="0" {
         }
         // Every release of the line declares the range of the other line
         // it supports.
+        // The kind=run action, NS.NAME, that prints what the line would
+        // ship: its output's digest is the line's built digest, compared
+        // with the newest release's to tell whether the artifact changed.
+        object Fingerprint {
+            field action QualifiedSpelling
+        }
         object Compat {
             field with LineRef
             field required Bool {
@@ -88,6 +95,7 @@ schema map version="0" {
             }
         }
         field compat child=compat
+        field fingerprint child=fingerprint
         identity {
             domain lines
             compose qualified-name name
@@ -96,6 +104,11 @@ schema map version="0" {
         children initial-version max-occurs=1
         children tag max-occurs=1
         children compat max-occurs=1
+        children fingerprint max-occurs=1
+    }
+
+    node fingerprint type=Fingerprint parent=line {
+        field action property=action
     }
 
     node version-file type=VersionFile parent=line {

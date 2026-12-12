@@ -81,6 +81,13 @@ release demo version="0.1.0" channel=stable {
   which must be a declared change (`KDLITH-REF001` otherwise), or omits
   `covers` to add release prose that lists in its section beside the
   covered items and that a component filter never drops;
+- `built digest="blake3:…"` — the line's built digest when the record
+  was written: the hash of what the line's `fingerprint` action
+  printed (`reference/release_lines.md`, Releases by fingerprint).
+  `relmap changes release` writes it for a line that declares a
+  fingerprint, and the next run compares the line's digest with it.
+  Like a seal it is not content: it leaves the release's identity
+  unchanged;
 - `sealed at=HASH` — marks the release ready to publish; HASH names the
   commit the record was sealed at, which bounds its line's coverage.
   A record without it is open: it may sit on the branch collecting
@@ -126,12 +133,46 @@ placed release commits before. Any other tag is `tag-moved`
 `relmap changes release --write` writes the next open record of each
 line whose changes wait, with `includes` naming every change the line
 needs that no release of it carries, at the version the largest bump
-gives. Write its `summary` and `paragraph` (or pass `--summary` and
+gives. For a line that declares a fingerprint, the record keeps the
+line's `built digest`; when that digest equals the one of the line's
+current release, a carry record is written in place of a release
+(Carry records, below). Write its `summary` and `paragraph` (or pass `--summary` and
 `--paragraph`), commit it, then `relmap changes seal --write` adds
 `sealed at=` with the commit that recorded it. `seal` refuses a record
 that leaves a change its line needs unaccounted: a sealed record with
 no `includes` is a release `relmap decide` refuses as `unreleased-code`
 for every commit it holds.
+
+## Carry records
+
+A carry record names changes a line carries without a version: its
+fingerprint printed the same digest as its current release was built
+with, so its artifact is unchanged and no release was written.
+`relmap changes release --write` writes one at
+`changelog/releases/YYYY/MM/DD/carries/<line>-<version>.kdl`, VERSION
+being the release whose build the line still ships; a second run the
+same day adds its changes to the same file.
+
+```kdl
+carry web version="1.4.0" {
+    includes shared-model-field
+    built digest="blake3:9f2c…"
+}
+```
+
+- `version` — the line's release whose build is unchanged; a version
+  the line has no record of fails `relmap vet changelog` with
+  `RELMAP-REL006`, and a line the map does not declare with
+  `RELMAP-LINK003`;
+- `includes CHANGE...` — the changes the line carries; at least one;
+- `built digest` — the digest the fingerprint printed, equal to the
+  release's.
+
+A change a carry record names counts as released for its line on the
+release's channel: `relmap pending` leaves it out, `changes seal`
+counts it accounted for, and `relmap decide` never reports it as
+`unreleased-code` of a later release of the line. A carry is no
+release: it has no tag, publishes nothing and needs no seal.
 
 ## Notes files
 

@@ -10,7 +10,7 @@ mod rewrites_kdl;
 
 use kdlith_engine::item_type;
 
-use crate::types::{Change, Notes, Release, Rewrite};
+use crate::types::{Carry, Change, Notes, Release, Rewrite};
 use crate::{bindings, contexts, types};
 
 item_type! {
@@ -19,6 +19,7 @@ item_type! {
     pub enum ItemKind {
         Change,
         Release,
+        Carry,
         Notes,
         Rewrite,
     }

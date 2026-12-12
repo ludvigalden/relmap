@@ -1261,10 +1261,9 @@ impl DocumentSet {
             findings.extend(run_model::vet(&declared, &catalog, &index, &self.root));
             findings.extend(map_model::target::formulas(&model));
             findings.extend(map_model::target::packages(&model));
-            findings.extend(crate::deploy::vet::findings(
-                &model,
-                &run_model::convert::decls(&declared, &catalog),
-            ));
+            let decls = run_model::convert::decls(&declared, &catalog);
+            findings.extend(crate::deploy::vet::findings(&model, &decls));
+            findings.extend(crate::built::findings(&model, &decls));
             findings.extend(crate::run::input_findings(
                 &declared, &model, &index, &catalog, &self.root,
             ));

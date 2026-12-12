@@ -73,6 +73,7 @@ schema changelog version="0" {
         roots {
             allow Release
             allow Notes
+            allow Carry
         }
         match {
             path-prefix "changelog/releases"
@@ -107,7 +108,7 @@ schema changelog version="0" {
 
     document {
         first {
-            exactly-one change release notes rewrite changelog
+            exactly-one change release notes carry rewrite changelog
         }
     }
 }

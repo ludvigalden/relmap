@@ -1001,6 +1001,7 @@ fn unaccounted(
     };
     let mut accounted = state.carried(release)?;
     accounted.extend(release.deferred().iter().cloned());
+    accounted.extend(state.unversioned(line));
     for earlier in state.below(line, release.version(), |_| true) {
         accounted.extend(state.carried(earlier)?);
     }

@@ -163,8 +163,35 @@ impl<'r, 'c> ReleaseState<'r, 'c> {
                     found.extend(self.carried(release)?);
                 }
             }
+            // A change the line carries without a version is released
+            // where the release whose build it keeps is.
+            for carry in self.records.carries(name) {
+                let Some(release) = records
+                    .iter()
+                    .find(|release| release.version() == carry.version())
+                else {
+                    continue;
+                };
+                let scoped = match channel {
+                    Some(channel) => release.channel() == channel && self.admitted(release),
+                    None => self.counts(release),
+                };
+                if scoped {
+                    found.extend(carry.includes().iter().cloned());
+                }
+            }
         }
         Ok(found)
+    }
+
+    /// Every change `line` carries without a version, by slug: those
+    /// its carry records name, on whatever channel.
+    pub fn unversioned(&self, line: &str) -> BTreeSet<String> {
+        self.records
+            .carries(line)
+            .iter()
+            .flat_map(|carry| carry.includes().iter().cloned())
+            .collect()
     }
 
     /// Every change `release` carries, by slug: its own includes and

@@ -1,6 +1,8 @@
 // Release records: changelog/releases/YYYY/MM/DD/<line>-<version>.kdl,
 // or <line>-<version>/release.kdl beside per-component notes files. A
 // record names its line; the line and version together identify it.
+// Carry records, changelog/releases/YYYY/MM/DD/carries/<line>-<version>.kdl,
+// name the changes a line carries without a version.
 schema changelog version="0" {
     types {
         object Release {
@@ -25,6 +27,10 @@ schema changelog version="0" {
             // Added to a sealed release that must not be deployed any
             // more. Not content, like a seal: the identity is unchanged.
             field yanked "optional<Yank>"
+            // The digest of what the line's fingerprint action printed
+            // when the record was written. Evidence, not content: it
+            // leaves the release's identity unchanged.
+            field built "optional<Built>"
         }
         // Pending changes held back from this release, with the reason.
         object Deferral {
@@ -48,6 +54,21 @@ schema changelog version="0" {
         }
         object Yank {
             field reason Text
+        }
+        object Built {
+            field digest Digest
+        }
+        string Digest {
+            pattern "^blake3:[0-9a-f]{64}$"
+        }
+        // Changes a line carries without a version: its built digest
+        // equals that of `version`, the line's current release on its
+        // channel, so no release was written for them.
+        object Carry {
+            field line Name
+            field version SemVer
+            field includes "list<ChangeRef>"
+            field built Built
         }
         // Curated notes for one component of a release, replacing the
         // notes its included changes carry.
@@ -122,6 +143,7 @@ schema changelog version="0" {
         }
         field sealed child=sealed
         field yanked child=yanked
+        field built child=built
         identity {
             domain releases
             compose qualified-name line version
@@ -133,6 +155,7 @@ schema changelog version="0" {
         children promotes max-occurs=1
         children sealed max-occurs=1
         children yanked max-occurs=1
+        children built max-occurs=1
     }
 
     node defer type=Deferral parent=release {
@@ -170,6 +193,26 @@ schema changelog version="0" {
 
     node yanked type=Yank parent=release {
         field reason property=reason
+    }
+
+    node built type=Built {
+        parents release carry
+        field digest property=digest
+    }
+
+    node carry role=record type=Carry {
+        field line arg=0
+        field version property=version
+        field includes {
+            from {
+                children includes {
+                    args
+                }
+            }
+        }
+        field built child=built
+        children includes min-occurs=1
+        children built min-occurs=1 max-occurs=1
     }
 
     node notes role=record type=Notes {

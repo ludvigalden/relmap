@@ -157,6 +157,11 @@ impl Model {
         self.lines.values().map(|line| &line.value)
     }
 
+    /// Each release line with where it is declared, by name.
+    pub fn line_sites(&self) -> impl Iterator<Item = (&Line, &Site)> {
+        self.lines.values().map(|line| (&line.value, &line.site))
+    }
+
     /// Each input, by name.
     pub fn inputs(&self) -> impl Iterator<Item = &Input> {
         self.inputs.values().map(|input| &input.value)

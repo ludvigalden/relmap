@@ -1,0 +1,12 @@
+// The api's fingerprint: what the line would ship, printed for its
+// built digest. The cases edit what it prints to change the build.
+repo tern {
+    action api-fingerprint kind=run {
+        about "Prints the api bundle's manifest"
+        on repo
+        run "sh" "-c" "printf 'api bundle 1\\n'" {
+            ok 0
+            parse core.exit
+        }
+    }
+}

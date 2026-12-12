@@ -3,9 +3,10 @@
 //! Handlers for the items `releases.kdl` declares.
 
 use super::ItemKind;
-use crate::types::{Notes, Release};
+use crate::types::{Carry, Notes, Release};
 
 pub(crate) const HANDLERS: &[::kdlith_engine::Handler<ItemKind>] = &[
     ::kdlith_engine::Handler::declaration::<Release>(),
+    ::kdlith_engine::Handler::record::<Carry>(),
     ::kdlith_engine::Handler::record::<Notes>(),
 ];

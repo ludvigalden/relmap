@@ -29,6 +29,7 @@ pub struct Release {
     deferred: Vec<String>,
     base: Option<String>,
     promotes: Option<String>,
+    built: Option<String>,
     path: PathBuf,
 }
 
@@ -87,6 +88,12 @@ impl Release {
         self.promotes.as_deref()
     }
 
+    /// The built digest the record was written with, when its line
+    /// declares a fingerprint.
+    pub fn built(&self) -> Option<&str> {
+        self.built.as_deref()
+    }
+
     pub fn path(&self) -> &Path {
         &self.path
     }
@@ -102,10 +109,53 @@ impl Release {
     }
 }
 
-/// Every line's release records, newest first.
+/// One carry record: changes a line carries without a version, since
+/// its built digest equals that of the release `version`.
+#[derive(Clone, Debug)]
+pub struct Carry {
+    line: String,
+    version: String,
+    date: String,
+    includes: Vec<String>,
+    built: String,
+    path: PathBuf,
+}
+
+impl Carry {
+    pub fn line(&self) -> &str {
+        &self.line
+    }
+
+    /// The release whose build the line still ships.
+    pub fn version(&self) -> &str {
+        &self.version
+    }
+
+    /// The `YYYY/MM/DD` date directory the record is filed under.
+    pub fn date(&self) -> &str {
+        &self.date
+    }
+
+    /// The changes the line carries without a version, by slug.
+    pub fn includes(&self) -> &[String] {
+        &self.includes
+    }
+
+    /// The built digest the line had when the record was written.
+    pub fn built(&self) -> &str {
+        &self.built
+    }
+
+    pub fn path(&self) -> &Path {
+        &self.path
+    }
+}
+
+/// Every line's release records, newest first, and its carry records.
 #[derive(Clone, Debug, Default)]
 pub struct Releases {
     lines: BTreeMap<String, Vec<Release>>,
+    carries: BTreeMap<String, Vec<Carry>>,
 }
 
 impl Releases {
@@ -119,6 +169,11 @@ impl Releases {
     /// The records of `line`, newest first.
     pub fn line(&self, line: &str) -> &[Release] {
         self.lines.get(line).map_or(&[], Vec::as_slice)
+    }
+
+    /// The carry records of `line`, in path order.
+    pub fn carries(&self, line: &str) -> &[Carry] {
+        self.carries.get(line).map_or(&[], Vec::as_slice)
     }
 
     /// Every change a sealed release carries: the ones it includes, and
@@ -170,6 +225,7 @@ pub fn releases_with(index: &Index, changes: &ChangeFacts) -> (Releases, Vec<Pro
     let mut problems = Vec::new();
     let under = index.dir().join("releases");
     let mut lines: BTreeMap<String, Vec<Release>> = BTreeMap::new();
+    let mut carries: BTreeMap<String, Vec<Carry>> = BTreeMap::new();
     for entry in index.family(Family::Releases) {
         if entry
             .path()
@@ -184,6 +240,32 @@ pub fn releases_with(index: &Index, changes: &ChangeFacts) -> (Releases, Vec<Pro
         }
         let Some(date) = entry.date() else { continue };
         for value in entry.values() {
+            if let ItemKind::Carry(record) = value {
+                let carry = Carry {
+                    line: record.line.as_str().to_owned(),
+                    version: record.version.as_str().to_owned(),
+                    date: date.to_owned(),
+                    includes: record
+                        .includes
+                        .iter()
+                        .map(|change| change.written().to_owned())
+                        .collect(),
+                    built: record.built.digest.as_str().to_owned(),
+                    path: entry.path().to_path_buf(),
+                };
+                for slug in &carry.includes {
+                    if let Some(changed) = changes.date(slug)
+                        && changed > date
+                    {
+                        problems.push(Problem::new(carry.path.clone(), &diagnostics::RELEASE_PREDATES_CHANGE, format!(
+                            "carry {} {} is dated {date}, before change {slug} it includes (dated {changed})",
+                            carry.line, carry.version
+                        )));
+                    }
+                }
+                carries.entry(carry.line.clone()).or_default().push(carry);
+                continue;
+            }
             let ItemKind::Release(record) = value else {
                 continue;
             };
@@ -214,6 +296,10 @@ pub fn releases_with(index: &Index, changes: &ChangeFacts) -> (Releases, Vec<Pro
                     .collect(),
                 base: record.base.as_ref().map(|v| v.as_str().to_owned()),
                 promotes: record.promotes.as_ref().map(|v| v.as_str().to_owned()),
+                built: record
+                    .built
+                    .as_ref()
+                    .map(|built| built.digest.as_str().to_owned()),
                 path: entry.path().to_path_buf(),
             };
             if let Some(Identity::Release { line, version }) = entry.identity()
@@ -273,8 +359,26 @@ pub fn releases_with(index: &Index, changes: &ChangeFacts) -> (Releases, Vec<Pro
         problems.extend(out_of_order(records));
         problems.extend(below_stable(records));
     }
+    for records in carries.values_mut() {
+        records.sort_by(|a, b| a.path.cmp(&b.path));
+        for carry in records.iter() {
+            let held = lines
+                .get(&carry.line)
+                .is_some_and(|released| released.iter().any(|r| r.version == carry.version));
+            if !held {
+                problems.push(Problem::new(
+                    carry.path.clone(),
+                    &diagnostics::CARRY_UNKNOWN_RELEASE,
+                    format!(
+                        "carry {} {} names release {}, which line {} has no record of",
+                        carry.line, carry.version, carry.version, carry.line
+                    ),
+                ));
+            }
+        }
+    }
     problems.sort();
-    (Releases { lines }, problems)
+    (Releases { lines, carries }, problems)
 }
 
 /// Each record of one line, newest first, that is lower than the

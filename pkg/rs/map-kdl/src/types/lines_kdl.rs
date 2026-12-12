@@ -4,7 +4,7 @@
 
 use kdlith_engine::{enum_type, object_type, reference_type, string_type};
 
-use super::{Name, Template};
+use super::{Name, QualifiedSpelling, Template};
 
 string_type! {
     pub struct SemVer;
@@ -20,6 +20,7 @@ object_type! {
         "tag" => tag: ::core::option::Option<Template>,
         "channels" => channels: ::std::vec::Vec<Name>,
         "compat" => compat: ::core::option::Option<Compat>,
+        "fingerprint" => fingerprint: ::core::option::Option<Fingerprint>,
     }
 }
 
@@ -51,6 +52,13 @@ object_type! {
 
 object_type! {
     exhaustive;
+    pub struct Fingerprint {
+        "action" => action: QualifiedSpelling,
+    }
+}
+
+object_type! {
+    exhaustive;
     pub struct Compat {
         "with" => with: LineRef,
         "required" => required: bool,
@@ -70,6 +78,7 @@ pub(crate) const TYPES: &[::kdlith_engine::TypeShape] = &[
     <Line as ::kdlith_engine::Shaped>::SHAPE,
     <VersionSpelling as ::kdlith_engine::Shaped>::SHAPE,
     <VersionFile as ::kdlith_engine::Shaped>::SHAPE,
+    <Fingerprint as ::kdlith_engine::Shaped>::SHAPE,
     <Compat as ::kdlith_engine::Shaped>::SHAPE,
     <LineRef as ::kdlith_engine::Shaped>::SHAPE,
 ];

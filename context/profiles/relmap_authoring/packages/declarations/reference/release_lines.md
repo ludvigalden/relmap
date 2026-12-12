@@ -70,6 +70,15 @@ repo demo {
 - `channels NAME...` — the channels the line releases on, and the ones
   a deployment target's environments bind to
   (`reference/deployments.md`);
+- `fingerprint action=NS.ACTION` — the `kind=run` action on repo that
+  prints, on stdout, what the line would ship: a manifest of its
+  built artifact's files and their hashes, say, or the bytes of a
+  bundle. The line's built digest is `blake3:` and the hash of that
+  output, so the action must print the same bytes for the same build,
+  and it must need no secret. A fingerprint naming no declared action,
+  or one that is not `kind=run` on repo or is interactive, fails
+  `relmap vet map` with `RELMAP-MAP030` (see "Releases by fingerprint"
+  below);
 - `compat with=LINE required=#BOOL` — the other line this line's
   releases state a supported range for. With `required=#true`, every
   release record of the line must carry a `compat LINE "RANGE"` entry,
@@ -88,6 +97,37 @@ a member that delivers an artifact does. Publishing stays with the
 artifacts: `relmap decide` plans a release to publish only for a line
 with a delivered artifact, and a line with nothing delivered is told
 that its changes need a release record.
+
+## Releases by fingerprint
+
+Reach says which lines a change may alter; only the built artifact
+says which it did. A line that declares a `fingerprint` is released by
+it: `relmap changes release` runs the action for each such line whose
+changes wait, in the working tree, and compares the digest with the
+`built digest` its current release on the channel was written with.
+
+- When they are equal, the line's build is unchanged: no release is
+  written, and a carry record names the changes the line carries
+  without a version (`reference/release_records.md`, Carry records).
+  The changes count as released for the line, so `changes seal`,
+  `pending` and `decide` no longer ask a release for them.
+- When they differ, or the current release has no digest (it was
+  written before the line declared its fingerprint), the line is
+  released as without one, and its record keeps the digest as `built
+digest="blake3:…"`.
+
+A line without a fingerprint is released by reach alone, as above.
+
+```kdl
+line web {
+    components "apps/web"
+    fingerprint action=web.fingerprint
+}
+action fingerprint kind=run {
+    on repo
+    run "sh" "-c" "npm run --silent bundle && cd dist && sha256sum $(find . -type f | sort)"
+}
+```
 
 ## Templates
 

@@ -1,0 +1,4 @@
+carry tern version="0.3.0" {
+    includes report-csv-escape
+    built digest="blake3:0000000000000000000000000000000000000000000000000000000000000000"
+}
