@@ -5,6 +5,7 @@ change install-actions-provision {
     touches "@repo" "context" "input:library" "pkg/rs/diagnostics" "pkg/rs/map-kdl" \
             "pkg/rs/run-exec" "pkg/rs/run-model"
     commit "ec4b54757ca94710dbff2952f0d3025478722dc5"
+    commit "4b5ceac7390d9099b853769ab4e998357dad0caf"
     detail """
         An install action may declare `provision #true`: `relmap check` and `relmap \
         test` then run its install where its probe does not hold, as they provision a \
