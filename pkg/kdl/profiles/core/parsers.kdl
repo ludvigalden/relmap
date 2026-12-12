@@ -24,6 +24,18 @@ profile core layer=core {
     parser matched-lines format=lines {
         match #"^(?<path>[^:]+):(?<line>\d+):"#
     }
+    // relmap's own diagnostics: `error[RELMAP-…]: message`, then the
+    // file it is about on a `-->` line, with its line and column where
+    // it has them.
+    parser relmap-diagnostics format=lines {
+        match #"^(?<severity>error|warning|info)\[(?<rule>[A-Z]+-[A-Z]+\d+)\]: (?<message>.*)$"#
+        amend #"^\s+--> (?<path>[^:\s][^:]*?)(?::(?<line>\d+):(?<column>\d+))?$"#
+        severity {
+            map error error
+            map warning warn
+            map info info
+        }
+    }
     parser sarif format=sarif
     parser junit format=junit
     // No structured output: the exit class is the verdict and the tail

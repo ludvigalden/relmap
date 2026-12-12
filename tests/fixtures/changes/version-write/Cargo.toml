@@ -1,0 +1,18 @@
+[workspace]
+resolver = "2"
+members = ["crates/*"]
+# A workspace of its own, which takes wren-core by path.
+exclude = ["examples/perch"]
+
+[workspace.package]
+# The version every package of the workspace takes.
+version = "0.1.0" # written by relmap versions --write
+edition = "2024"
+
+[package]
+name = "wren"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+wren-core = { path = "crates/wren-core" }

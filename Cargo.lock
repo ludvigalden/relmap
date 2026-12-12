@@ -831,6 +831,7 @@ dependencies = [
  "source-store",
  "test-model",
  "toml",
+ "toml_edit",
  "tool-store",
  "tools-kdl",
 ]

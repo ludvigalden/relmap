@@ -507,6 +507,13 @@ codes! {
     /// A version file cannot be read for its version.
     UNREADABLE_VERSION_FILE = "RELMAP-VER002", "unreadable-version-file", Error,
         "version file <path> of line <line> cannot be read for its version: <reason>";
+    /// A `Cargo.lock` locks a package a version file governs at another
+    /// version than its manifest gives it.
+    LOCK_VERSION_DRIFT = "RELMAP-VER003", "lock-version-drift", Error,
+        "lockfile <path> locks package <name> at <version>, but its manifest gives it <version>";
+    /// A version file cannot be written: its format, or the file.
+    UNWRITABLE_VERSION_FILE = "RELMAP-VER004", "unwritable-version-file", Error,
+        "version file <path> of line <line> cannot be written: <reason>";
     /// A per-version file differs from what the changelog derives.
     STALE_RELEASE_FILE = "RELMAP-GEN001", "stale-release-file", Error,
         "version file <path> differs from what the changelog derives; run relmap map";

@@ -1,0 +1,7 @@
+[package]
+name = "wren-core"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+itoa = "0.1.0"

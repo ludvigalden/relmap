@@ -959,6 +959,29 @@ profile core layer=core {
         }
     }
 
+    // ---- version files ---------------------------------------------------------
+
+    // Each version file a line of the map declares (`version-file`) holds
+    // the changelog's latest release of its line, and each Cargo.lock
+    // entry of a package a Cargo manifest's version governs holds that
+    // version too. `relmap versions` reports each that disagrees
+    // (RELMAP-VER001, RELMAP-VER003); `relmap versions --write`, which
+    // `relmap release prepare --write` runs, writes the changelog's
+    // version into it. In effect in every map, so a release that leaves
+    // a manifest stale fails the check; a map that declares no version
+    // file has nothing to check.
+    action versions kind=lint {
+        about "Checks that each declared version file holds its line's latest release"
+        on repo
+        check "{relmap}" "versions" "--root" "{repo}" {
+            ok 0
+            findings 1
+            stream stderr
+            parse core.relmap-diagnostics
+        }
+        fix "{relmap}" "versions" "--write" "--root" "{repo}"
+    }
+
     // ---- release build -------------------------------------------------------
 
     // The release workflow's built-in release-build (`release-build:

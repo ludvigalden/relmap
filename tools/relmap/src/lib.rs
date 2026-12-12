@@ -223,9 +223,10 @@ enum Command {
     /// Show the changes no release record includes, optionally narrowed
     /// to the ones reaching one line
     Pending(PendingArgs),
-    /// Check every version file a line declares against the changelog's
-    /// latest release of that line; the changelog's version is the one
-    /// every output states
+    /// Check every version file a line declares, and the Cargo.lock
+    /// entries a Cargo manifest's version governs, against the line's
+    /// latest release; --write writes that version into each that
+    /// disagrees
     Versions(VersionsArgs),
     /// Show the version a build of one component presents: its line's
     /// newest release on the channel, unknown while a change it needs is
@@ -714,9 +715,10 @@ enum ReleaseCommand {
     /// merge: doctor, vet, map --check, check .github and decide
     /// --explain (or --as-if-merged); the worst exit is the answer
     Preflight(PreflightArgs),
-    /// Prepare a release in one step: draft the records of uncovered
+    /// Prepare a release in one step: draft records for uncovered
     /// commits (with --base), write each line's next release record,
-    /// derive the version files, then vet and check them
+    /// derive the per-version files, write the version files, then
+    /// vet and check them
     Prepare(PrepareArgs),
     /// Give the repository the caller workflow that runs relmap's
     /// reusable release workflow, unless one calls it, and the map
@@ -800,8 +802,8 @@ struct PrepareArgs {
     /// The YYYY/MM/DD date directory of the release records
     #[arg(long, value_name = "DATE")]
     date: Option<String>,
-    /// Write the drafts, the records and the derived files; without it
-    /// each step only shows what it would write
+    /// Write the drafts, the records, the derived files and the version
+    /// files; without it each step only shows what it would write
     #[arg(long)]
     write: bool,
 }
@@ -1387,6 +1389,27 @@ struct VersionsArgs {
     /// current directory)
     #[arg(long, value_name = "DIR")]
     root: Option<PathBuf>,
+    /// Write the changelog's version into each version file that
+    /// disagrees, its formatting and comments kept, and into the
+    /// Cargo.lock entries of the packages a Cargo manifest's version
+    /// governs
+    #[arg(long, conflicts_with = "plan")]
+    write: bool,
+    /// Show what --write would write were VERSION the line's latest
+    /// release, and write nothing; repeatable (release prepare's dry run
+    /// names the releases it would write)
+    #[arg(long, value_name = "LINE=VERSION", value_parser = line_version)]
+    plan: Vec<(String, String)>,
+}
+
+/// A `LINE=VERSION` pair.
+fn line_version(text: &str) -> Result<(String, String), String> {
+    match text.split_once('=') {
+        Some((line, version)) if !line.is_empty() && !version.is_empty() => {
+            Ok((line.to_owned(), version.to_owned()))
+        }
+        _ => Err(format!("{text} is no LINE=VERSION")),
+    }
 }
 
 #[derive(Debug, clap::Args)]
@@ -2099,7 +2122,13 @@ fn decide_verb(command: Command, session: &session::Session<'_>) -> Exit {
                 json: args.json,
             },
         ),
-        Command::Versions(_) => versions::run(session),
+        Command::Versions(args) => versions::run(
+            session,
+            &versions::Args {
+                write: args.write,
+                plan: args.plan.clone(),
+            },
+        ),
         Command::Version(args) => version::run(
             session,
             version::Args {

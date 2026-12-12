@@ -1,0 +1,23 @@
+// The repository of valid/no-releases-dir as a Cargo workspace whose
+// version three kinds of version file carry: the workspace manifest,
+// which its packages and two lockfiles repeat, an npm wrapper and a
+// properties file. The line was at 0.1.0 before it adopted the
+// changelog, so its first release is 0.2.0.
+repo wren {
+    import "$relmap/profiles/core/profile.kdl"
+    import "$relmap/profiles/rust/profile.kdl"
+    import "$relmap/profiles/core/tools.kdl"
+    area "."
+    line wren {
+        components "."
+        version-file "Cargo.toml" toml="workspace.package.version"
+        version-file "pkg/wren-js/package.json" json="/version"
+        version-file "wren.properties" assign="version"
+        initial-version "0.2.0"
+        tag "v{version}"
+        channels stable
+    }
+    exclude "the synthetic commit graph the harness materialises" {
+        path "fixtures"
+    }
+}

@@ -1,0 +1,142 @@
+defaults kind=relmap fixture="valid/no-releases-dir"
+
+// A Cargo workspace whose version a workspace manifest, an npm wrapper
+// and a properties file carry, two lockfiles repeating it, with one
+// change waiting for the first release, 0.2.0.
+//
+// release prepare --write writes the new version into every version file
+// the line declares, comments and layout kept, and into each lockfile
+// entry of a package the workspace version governs, the second
+// workspace's lock among them; a registry package and a package of
+// another version stay as they are, and the release ends green.
+case release-prepare-writes-version-files {
+    layer "changes/hashless"
+    layer "changes/version-write"
+    step "git" "init" "-q" "-b" "main"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "initial import"
+    step "sh" "-c" "mkdir -p changelog/changes/2026/01/01 && cp fixtures/wren-hashless.kdl changelog/changes/2026/01/01/"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "feat: wren"
+    run "release" "prepare" "--line" "wren" "--summary" "Wren" "--paragraph" "The first wren." "--date" "2026/01/02" "--write"
+    exit 0
+    stdout "wrote Cargo.toml 0.1.0 -> 0.2.0"
+    stdout "wrote pkg/wren-js/package.json 0.1.0 -> 0.2.0"
+    stdout "wrote wren.properties 0.1.0 -> 0.2.0"
+    stdout "wrote Cargo.lock wren 0.1.0 -> 0.2.0"
+    stdout "wrote Cargo.lock wren-core 0.1.0 -> 0.2.0"
+    stdout "wrote examples/perch/Cargo.lock wren-core 0.1.0 -> 0.2.0"
+    stdout "versions written=5"
+    stdout "prepare step version-files ok (relmap versions --write)"
+    stdout "prepare step vet-changelog ok"
+    stdout "prepare step versions ok (relmap versions)"
+    stdout "prepare written steps=5 failed=0"
+    stdout-lacks "perch 0.1.0"
+    file-holds "Cargo.toml" #"# The version every package of the workspace takes.\nversion = "0.2.0" # written by relmap versions --write\n"#
+    file-holds "Cargo.lock" #"name = "wren"\nversion = "0.2.0"\ndependencies = [\n "wren-core",\n]"#
+    file-holds "Cargo.lock" #"name = "wren-core"\nversion = "0.2.0"\n"#
+    file-holds "Cargo.lock" #"name = "itoa"\nversion = "0.1.0"\n"#
+    file-holds "examples/perch/Cargo.lock" #"name = "perch"\nversion = "0.1.0"\n"#
+    file-holds "examples/perch/Cargo.lock" #"name = "wren-core"\nversion = "0.2.0"\n"#
+    file-holds "pkg/wren-js/package.json" #"{\n  "name": "wren",\n  "version": "0.2.0",\n  "private": true\n}\n"#
+    file-holds "wren.properties" #"# version=0.0.1\nversionCode=3\nversion = "0.2.0"\n"#
+    file-holds "changelog/releases/2026/01/02/wren-0.2.0.kdl" "includes wren-hashless"
+}
+
+// Without --write the version files are shown against the release the
+// release step would write, and nothing is written.
+case release-prepare-dry-run-plans-version-files {
+    layer "changes/hashless"
+    layer "changes/version-write"
+    step "git" "init" "-q" "-b" "main"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "initial import"
+    step "sh" "-c" "mkdir -p changelog/changes/2026/01/01 && cp fixtures/wren-hashless.kdl changelog/changes/2026/01/01/"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "feat: wren"
+    run "release" "prepare" "--line" "wren" "--summary" "Wren" "--paragraph" "The first wren."
+    exit 0
+    stdout "would write Cargo.toml 0.1.0 -> 0.2.0"
+    stdout "would write wren.properties 0.1.0 -> 0.2.0"
+    stdout "would write examples/perch/Cargo.lock wren-core 0.1.0 -> 0.2.0"
+    stdout "versions planned=5"
+    stdout "prepare step version-files ok (relmap versions --plan=wren=0.2.0)"
+    stdout "prepare dry-run steps=4 failed=0"
+    file-holds "Cargo.toml" #"version = "0.1.0" # written"#
+    file-holds "examples/perch/Cargo.lock" #"name = "wren-core"\nversion = "0.1.0"\n"#
+    no-files-below "changelog/releases"
+}
+
+// Once the release is written, a manifest left at the old version is
+// drift: relmap check fails on it with no task of the map's own, through
+// core.versions.
+case check-fails-on-version-drift {
+    layer "changes/hashless"
+    layer "changes/version-write"
+    step "git" "init" "-q" "-b" "main"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "initial import"
+    step "sh" "-c" "mkdir -p changelog/changes/2026/01/01 && cp fixtures/wren-hashless.kdl changelog/changes/2026/01/01/"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "feat: wren"
+    step "relmap" "changes" "release" "--line" "wren" "--summary" "Wren" "--paragraph" "The first wren." "--date" "2026/01/02" "--write"
+    run "check" "--only" "core.versions"
+    exit 1
+    stderr "core.versions@.  check findings"
+    stderr "error    RELMAP-VER001  version file Cargo.toml of line wren says 0.1.0, but the changelog's latest release of that line is 0.2.0"
+    stderr "error    RELMAP-VER001  version file wren.properties of line wren says 0.1.0"
+    stderr "1 task(s): 3 error(s)"
+}
+
+// relmap versions names each file that disagrees; a lockfile that locks
+// a package of the workspace at another version than its manifest is
+// drift too.
+case versions-reports-lock-drift {
+    layer "changes/hashless"
+    layer "changes/version-write"
+    step "git" "init" "-q" "-b" "main"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "initial import"
+    step "sh" "-c" "mkdir -p changelog/changes/2026/01/01 && cp fixtures/wren-hashless.kdl changelog/changes/2026/01/01/"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "feat: wren"
+    step "relmap" "release" "prepare" "--line" "wren" "--summary" "Wren" "--paragraph" "The first wren." "--date" "2026/01/02" "--write"
+    step "stub" "subst" "examples/perch/Cargo.lock" "version = \"0.2.0\"" "version = \"0.1.9\""
+    run "versions"
+    exit 1
+    errors "RELMAP-VER003"
+    stdout "manifest Cargo.toml 0.2.0 agrees"
+    stderr "error[RELMAP-VER003]: lockfile examples/perch/Cargo.lock locks package wren-core at 0.1.9, but its manifest gives it 0.2.0"
+}
+
+// Files that already agree are left as they are: a second write writes
+// nothing.
+case versions-write-leaves-agreeing-files {
+    layer "changes/hashless"
+    layer "changes/version-write"
+    step "git" "init" "-q" "-b" "main"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "initial import"
+    step "sh" "-c" "mkdir -p changelog/changes/2026/01/01 && cp fixtures/wren-hashless.kdl changelog/changes/2026/01/01/"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "feat: wren"
+    step "relmap" "release" "prepare" "--line" "wren" "--summary" "Wren" "--paragraph" "The first wren." "--date" "2026/01/02" "--write"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "changelog(release): release wren 0.2.0"
+    run "versions" "--write"
+    exit 0
+    errors
+    stdout "manifest Cargo.toml 0.2.0 agrees"
+    stdout "manifest pkg/wren-js/package.json 0.2.0 agrees"
+    stdout "manifest wren.properties 0.2.0 agrees"
+    stdout "versions written=0"
+    stdout-lacks "wrote "
+}
+
+// A line named to --plan must be one the map declares.
+case versions-plan-unknown-line {
+    layer "changes/version-write"
+    run "versions" "--plan" "heron=1.0.0"
+    exit 2
+    stderr "relmap: no line heron is declared by the map"
+}
