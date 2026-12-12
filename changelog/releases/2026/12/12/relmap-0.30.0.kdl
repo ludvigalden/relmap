@@ -6,4 +6,5 @@ release relmap version="0.30.0" channel=stable {
         release prepare writes a release in one step.
         """
     includes deploy-follow-ups pinned-release-asset release-prepare
+    sealed at="431eeced9e5be8d6faaaa9cccf85583e29e9c4b5"
 }
