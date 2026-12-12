@@ -102,16 +102,23 @@ changelog` where that commit held it (see "Released changes" in
   yanked (`reference/deployments.md`). Registry channel tags, npm
   deprecation and the forge's release are left as they are.
 
-A release's release commit is the newest commit of the branch's
-first-parent history that touched its record (in the directory form,
-anything under its directory): usually the commit that sealed it, a
-later fix of the record before publication, or the merge that brought
-it in. `relmap decide` builds the release at that commit, and its tag
-must name it, or an ancestor of it whose record is the same file (in
-the directory form, the same directory): a later commit of the
-first-parent history that only brought the record in as it stood, such
-as a merge pushed as the branch whose other parent held it, does not
-move a published release. Any other tag is `tag-moved`
+A release's release commit is the commit of the branch's first-parent
+history that introduced its record's seal as it stands: of the newest
+run of first-parent commits that touched the record (in the directory
+form, anything under its directory) and left its `sealed` as it is
+now, the oldest. That is usually the commit that sealed it, or the
+merge that brought the sealed record in. A later rewrite of the record
+that keeps its seal, such as a reformatting of every record, does not
+move it; a new seal (another `sealed at=`) does, so a record resealed
+before publication is built where it was resealed. `relmap decide`
+builds the release at that commit, and its tag must name it, or an
+ancestor of it whose record is the same file (in the directory form,
+the same directory): a later commit of the first-parent history that
+only brought the record in as it stood, such as a merge pushed as the
+branch whose other parent held it, does not move a published release.
+A tag at the newest first-parent commit that touched the record, or at
+such an ancestor of it, names the release too: that is where relmap
+placed release commits before. Any other tag is `tag-moved`
 (`RELMAP-DEP017`), for `decide` and for a deployment alike.
 
 ## Writing and sealing records

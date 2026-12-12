@@ -798,7 +798,7 @@ fn tags(
         .collect::<BTreeSet<_>>()
         .into_iter()
         .collect();
-    let (touched, _) = match changelog_model::last_touched(root, &releases) {
+    let (touched, _) = match changelog_model::release_commits(root, &releases) {
         Ok(found) => found,
         Err(error) => {
             eprintln!("relmap: the release commits cannot be read: {error:?}");
@@ -848,16 +848,12 @@ fn tags(
                 candidate.tagged = Tagged::Failed(judge::PUBLISHED_VERSION_CHANGED);
                 continue;
             }
+            let names = |at: &String| {
+                at == peeled
+                    || crate::decide::unchanged_between(root, &candidate.release, peeled, at)
+            };
             match touched.get(&crate::decide::written(&candidate.release)) {
-                Some(expected)
-                    if expected != peeled
-                        && !crate::decide::unchanged_between(
-                            root,
-                            &candidate.release,
-                            peeled,
-                            expected,
-                        ) =>
-                {
+                Some(expected) if !names(&expected.at) && !names(&expected.last) => {
                     candidate.tagged = Tagged::Failed(judge::TAG_MOVED);
                 }
                 // Where the release was made cannot be read: the tag

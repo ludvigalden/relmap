@@ -716,6 +716,148 @@ pub fn last_touched(
     Ok((found, probes))
 }
 
+/// Where a release record was released, read from HEAD's first-parent
+/// history.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ReleaseCommit {
+    /// The release commit: the oldest commit of the newest run of
+    /// first-parent commits that touched the record and left its seal
+    /// as it stands. A later rewrite that keeps the seal never moves
+    /// it; a new seal does.
+    pub at: String,
+    /// The newest first-parent commit that touched the record, the
+    /// release commit relmap took before: a tag made at it, or at an
+    /// ancestor whose record is the same, still names the release.
+    pub last: String,
+}
+
+/// The release commit of each release record of `paths` (a file, or a
+/// directory form's directory, from `root`), by path; a path no
+/// first-parent commit touched is left out. Each path costs one `git
+/// log`, and one `git cat-file --batch` where several commits touched
+/// it.
+pub fn release_commits(
+    root: &Path,
+    paths: &[String],
+) -> Result<(BTreeMap<String, ReleaseCommit>, Vec<Probe>), GitError> {
+    const LOG: &str = "log --first-parent";
+    const BATCH: &str = "cat-file --batch";
+    let mut found = BTreeMap::new();
+    let mut probes = Vec::new();
+    for path in paths {
+        probes.push(Probe::new(LOG, 1));
+        let output = git(
+            root,
+            &["log", "--format=%H", "--first-parent", "--", path],
+            b"",
+        )?;
+        let touched: Vec<String> = String::from_utf8_lossy(&output)
+            .lines()
+            .map(str::trim)
+            .filter(|line| !line.is_empty())
+            .map(str::to_owned)
+            .collect();
+        let Some(last) = touched.first().cloned() else {
+            continue;
+        };
+        let at = if touched.len() == 1 {
+            last.clone()
+        } else {
+            probes.push(Probe::new(BATCH, touched.len()));
+            let file = if path.ends_with(".kdl") {
+                path.clone()
+            } else {
+                format!("{path}/release.kdl")
+            };
+            let seals = seals_at(root, &touched, &file)?;
+            let mut at = last.clone();
+            for (commit, seal) in touched.iter().zip(&seals) {
+                if seal.is_none() || *seal != seals[0] {
+                    break;
+                }
+                at = commit.clone();
+            }
+            at
+        };
+        found.insert(path.clone(), ReleaseCommit { at, last });
+    }
+    Ok((found, probes))
+}
+
+/// The seal of the release record `file` at each of `commits`, in
+/// order: `None` where the commit does not hold the file, else its
+/// [`seal_of`].
+fn seals_at(
+    root: &Path,
+    commits: &[String],
+    file: &str,
+) -> Result<Vec<Option<Option<String>>>, GitError> {
+    let mut input = String::new();
+    for commit in commits {
+        input.push_str(&format!("{commit}:./{file}\n"));
+    }
+    let output = git(root, &["cat-file", "--batch"], input.as_bytes())?;
+    let unreadable = |detail: String| GitError::Output {
+        command: "cat-file --batch".to_owned(),
+        detail,
+    };
+    let mut seals = Vec::with_capacity(commits.len());
+    let mut rest = output.as_slice();
+    for commit in commits {
+        let end = rest
+            .iter()
+            .position(|byte| *byte == b'\n')
+            .ok_or_else(|| unreadable(format!("no answer for {commit}:{file}")))?;
+        let header = String::from_utf8_lossy(&rest[..end]).into_owned();
+        rest = &rest[end + 1..];
+        // `<oid> <type> <size>`, or `<name> missing` and no content.
+        let fields: Vec<&str> = header.split(' ').collect();
+        let [_, kind, size] = fields.as_slice() else {
+            seals.push(None);
+            continue;
+        };
+        let size: usize = size
+            .parse()
+            .map_err(|_| unreadable(format!("{commit}:{file}: a size {size:?}")))?;
+        if rest.len() < size + 1 {
+            return Err(unreadable(format!(
+                "{commit}:{file}: fewer bytes than {size}"
+            )));
+        }
+        seals.push((*kind == "blob").then(|| seal_of(&String::from_utf8_lossy(&rest[..size]))));
+        rest = &rest[size + 1..];
+    }
+    Ok(seals)
+}
+
+/// The seal a release record's text holds, as text: `Some(AT)` for
+/// `sealed at=AT`, `Some("")` for a bare `sealed`, `None` for an open
+/// record. Read line by line, without parsing the document, so a record
+/// of any past commit is read the same.
+pub(crate) fn seal_of(text: &str) -> Option<String> {
+    for line in text.lines() {
+        let line = line.trim_start();
+        let Some(rest) = line.strip_prefix("sealed") else {
+            continue;
+        };
+        if !rest.is_empty() && !rest.starts_with([' ', '\t', '{', ';']) {
+            continue;
+        }
+        let Some((_, value)) = rest.split_once("at=") else {
+            return Some(String::new());
+        };
+        let value = match value.strip_prefix('"') {
+            Some(quoted) => quoted.split('"').next().unwrap_or_default(),
+            None => value
+                .split([' ', '\t', ';', '}'])
+                .next()
+                .unwrap_or_default(),
+        };
+        return Some(value.to_owned());
+    }
+    None
+}
+
 /// Every commit HEAD reaches that `commit` does not: what landed after
 /// it. One `git rev-list`.
 pub fn after(root: &Path, commit: &str) -> Result<(BTreeSet<String>, Probe), GitError> {

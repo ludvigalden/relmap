@@ -185,6 +185,63 @@ case release-preflight-build {
     file-holds "fixtures/built/wren-0.1.0/wren-0.1.0.txt" "wren 0.1.0"
 }
 
+// A later rewrite of a sealed release record that leaves its seal as it
+// stands, such as a reformatting, does not move its release commit: the
+// release is still built at the commit that sealed it, not at HEAD.
+case decide-release-commit-kept-by-rewrite {
+    layer "changes/hashless"
+    layer "changes/preflight-build"
+    step "git" "init" "-q" "-b" "main"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "initial import"
+    step "sh" "-c" "mkdir -p changelog/changes/2026/01/01 && cp fixtures/wren-hashless.kdl changelog/changes/2026/01/01/"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "feat: wren"
+    step "relmap" "release" "prepare" "--line" "wren" "--summary" "Wren" "--paragraph" "The first wren." "--date" "2026/01/02" "--write"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "changelog(release): release wren 0.1.0"
+    step "relmap" "changes" "seal" "--write"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "changelog(release): seal wren 0.1.0"
+    step "sh" "-c" "printf '// reformatted\\n' >> changelog/releases/2026/01/02/wren-0.1.0.kdl"
+    step "git" "commit" "-q" "-am" "changelog(rewrite): reformat the records"
+    step "git" "init" "-q" "--bare" ".git/fixture-remote.git"
+    step "git" "remote" "add" "origin" ".git/fixture-remote.git"
+    step "git" "push" "-q" "origin" "main"
+    run "decide" "--branch" "main" "--json"
+    exit 0
+    stdout "\"decision\": \"release\""
+    stdout "\"at_head\": false"
+}
+
+// A new seal moves the release commit: the release is built at the
+// commit that wrote it.
+case decide-release-commit-moved-by-reseal {
+    layer "changes/hashless"
+    layer "changes/preflight-build"
+    step "git" "init" "-q" "-b" "main"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "initial import"
+    step "sh" "-c" "mkdir -p changelog/changes/2026/01/01 && cp fixtures/wren-hashless.kdl changelog/changes/2026/01/01/"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "feat: wren"
+    step "relmap" "release" "prepare" "--line" "wren" "--summary" "Wren" "--paragraph" "The first wren." "--date" "2026/01/02" "--write"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "changelog(release): release wren 0.1.0"
+    step "relmap" "changes" "seal" "--write"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "changelog(release): seal wren 0.1.0"
+    step "sh" "-c" "sed -i \"s/sealed at=.*/sealed at=\\\"$(git rev-parse HEAD)\\\"/\" changelog/releases/2026/01/02/wren-0.1.0.kdl"
+    step "git" "commit" "-q" "-am" "changelog(release): seal wren 0.1.0 again"
+    step "git" "init" "-q" "--bare" ".git/fixture-remote.git"
+    step "git" "remote" "add" "origin" ".git/fixture-remote.git"
+    step "git" "push" "-q" "origin" "main"
+    run "decide" "--branch" "main" "--json"
+    exit 0
+    stdout "\"decision\": \"release\""
+    stdout "\"at_head\": true"
+}
+
 // A build that writes a file no artifact of the release names fails the
 // build step, as the release workflow's build job would.
 case release-preflight-build-stray {
