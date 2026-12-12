@@ -729,6 +729,10 @@ fn run_checks(
             command.env_remove("RELMAP_STORE");
             command.env_remove("RELMAP_STORE_FAULT");
             command.env_remove("RELMAP_MEMINFO");
+            // The harness runs as a task: its own root and tools are no
+            // case's.
+            command.env_remove("RELMAP_SHIM_ROOT");
+            command.env_remove("RELMAP_SHIM_TOOL");
             // No case reads the cgroup the harness runs in: one names
             // a cgroup of its own tree where it needs one.
             command.env("RELMAP_CGROUP", "");

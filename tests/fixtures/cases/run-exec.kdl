@@ -335,3 +335,20 @@ case env-tools-shims-nested kind=program {
     stdout "c's hrt, hrt in d: hrt 1.0.0"
     stdout "c's hrt, another tool at the top: stub 1.2.3"
 }
+
+// A task's tools keep their own executables to the task's root too:
+// c's task runs c's hrt, whose hrt-extra, reached through the shim
+// directory in d, is c's version, as a host cargo's rustc is in a git
+// dependency's checkout. cargo's fetched sources are no root, whatever
+// map a dependency there holds: a shim there runs the next executable
+// on PATH in the environment it is handed.
+case env-tools-shims-task kind=program {
+    run "sh" "shim-task.sh"
+    exit 0
+    stdout "d alone: hrt 2.0.0"
+    stdout "c's task, hrt-extra in d: hrt 1.0.0"
+    stdout "git dependency alone: hrt 2.0.0"
+    stdout "git dependency under 1.0.0: hrt 1.0.0"
+    stdout "registry crate under 1.0.0: hrt 1.0.0"
+    stdout-lacks "check: exit"
+}

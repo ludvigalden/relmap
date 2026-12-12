@@ -1,0 +1,18 @@
+change shim-keeps-task-pin {
+    summary "a shim cargo runs in a dependency's checkout keeps the task's pin"
+    category fixed
+    impact public
+    touches "context" "pkg/rs/run-exec" "pkg/rs/tool-store" \
+            "tests/tools/relmap-fixtures" "tools/relmap"
+    commit "a73f837aca01bd79a95a6ac2fe13b3c191b3ba9c"
+    detail """
+        A task's environment now names its root and tools to the shims \
+        (`RELMAP_SHIM_ROOT`, `RELMAP_SHIM_TOOL`), as `relmap tools exec` already did \
+        for the tool it became, so the rustc a task's host cargo runs from a \
+        dependency's directory is the task's pinned one. A shim run under cargo's \
+        fetched sources (`$CARGO_HOME/git/checkouts`, `registry/src`) with no task \
+        around it never takes the map it finds there: a git dependency that carries a \
+        map of its own, such as kdlith, no longer switches a build's compiler half-way \
+        and leaves crates compiled by two rustc versions.
+        """
+}
