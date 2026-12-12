@@ -1,0 +1,16 @@
+change release-commit-by-seal {
+    summary "A rewrite of a release record that keeps its seal moves no release"
+    category fixed
+    impact public
+    touches "context" "pkg/rs/changelog-model" "pkg/rs/release-model" "tools/relmap"
+    commit "6ccc64c80e48e24a721da27e70447842c37d61dc"
+    detail """
+        A release's release commit is now the commit that wrote its record's seal as \
+        it stands: of the newest run of first-parent commits that touched the record \
+        and left its sealed as it is, the oldest. A later rewrite of the record that \
+        keeps the seal, such as a reformatting of every record, no longer moves the \
+        release to a commit holding work it does not include; a new seal still does. A \
+        tag at the newest commit that touched the record, where relmap placed release \
+        commits before, still names the release, for decide and for a deployment.
+        """
+}
