@@ -1,0 +1,14 @@
+change libtest-stdout-only {
+    summary "rust.test reads libtest verdicts from standard output only"
+    category fixed
+    impact public
+    touches "input:library"
+    commit "395b7fabd36968b3a3e80dcd01df86a2e46799b1"
+    detail """
+        Since trial names may hold spaces and tags, lines a test's children write to \
+        standard error, such as trybuild's `test tests/ui/x.rs [should pass] ... ok`, \
+        read as verdicts, and the count no longer matched libtest's totals \
+        (test-count-mismatch). `rust.test` and `rust.crate-tests` now read verdicts \
+        from standard output, where libtest and libtest-mimic report.
+        """
+}
