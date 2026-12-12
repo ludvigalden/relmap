@@ -1,0 +1,18 @@
+// Another repository's release asset pinned by a file of this one: the
+// pin file names the version and the asset's digest, and a recipe reads
+// both, so bumping the pin is an edit to that file alone.
+repo demo {
+    tool pa {
+        about "The bundle data/pin.json pins"
+        pin json "data/pin.json" "/version"
+        provide recipe {
+            resolve json "file://{repo}/data/pin.json" {
+                value sha256 "sha256"
+            }
+            fetch "file://{repo}/dist/{version}/bundle.txt" as="pa" {
+                sha256 "{resolved.sha256}"
+            }
+            bin pa "pa"
+        }
+    }
+}

@@ -269,6 +269,27 @@ case registry-signature-rejected kind=relmap {
 // ---- end registry: archives, platforms and digests ----
 
 // ==== registry: lookups, conditional recipes and templates ====
+
+// A pin file names the version and the digest of another repository's
+// asset: the recipe reads both, and the asset is verified against it.
+case registry-pinned-asset kind=relmap {
+    layer "registry/pinned-asset"
+    run "tools" "install" "demo.pa"
+    exit 0
+    stdout "tool demo.pa ok version 1.2.0"
+}
+
+// The pin file's digest is read each time, never taken from the lock:
+// an edit that no longer matches the asset is refused.
+case registry-pinned-asset-digest-edited kind=relmap {
+    layer "registry/pinned-asset"
+    step "relmap" "tools" "install" "demo.pa"
+    step "stub" "subst" "data/pin.json" "2ea4" "0000"
+    run "tools" "install" "demo.pa"
+    exit 3
+    errors "RELMAP-TOOL006"
+    stderr "the upstream digest is sha256:0000"
+}
 case registry-template-args kind=relmap {
     layer "registry/template-bad"
     run "vet" "map"

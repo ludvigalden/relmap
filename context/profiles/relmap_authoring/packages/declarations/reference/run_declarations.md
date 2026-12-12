@@ -604,6 +604,46 @@ that names it with `from=` runs its steps first, then its own, with
 and `requires` add to the recipe's. An argument the template does not
 declare, or one without a default left out, is `RELMAP-RUN020`.
 
+### Another repository's release asset
+
+A file another repository releases, such as a data bundle, is taken as
+a tool whose pin is a file of this repository. The pin file names the
+version and the asset's digest. A recipe reads the digest with a
+`resolve` of that file and fetches the asset through the release URL,
+which goes through GitHub's API with the token relmap reads for private
+releases:
+
+```kdl
+tool pd-bundle {
+    about "The public-domain bundle data/pd/pin.json pins"
+    pin json "data/pd/pin.json" "/version"
+    provide recipe {
+        resolve json "file://{repo}/data/pd/pin.json" {
+            value sha256 "sha256"
+        }
+        fetch "https://github.com/OWNER/REPO/releases/download/v{version}/bundle.tar.gz" \
+                as="pd-bundle" {
+            sha256 "{resolved.sha256}"
+        }
+        bin pd-bundle "pd-bundle"
+    }
+}
+action pd-sync kind=run tool=site.pd-bundle {
+    on repo
+    run "scripts/pd-import" "{tool.pd-bundle}"
+}
+```
+
+The pin file is the one source of truth: bumping it is an edit to that
+file alone. A `resolve` of a `file://` document is read on every
+install, never taken from the local lock, so an edited digest is the
+one checked: an asset that does not match it is refused before
+anything is installed (`RELMAP-TOOL006`), by `tools install` or by the
+first run that needs the tool. The digest keys the store entry, so a
+changed digest is a new entry: `{tool.NAME}` names the new file, and a
+kept verdict of a task that uses the tool is not taken again. The
+asset is saved under the name `as` gives it, which its `bin` repeats.
+
 ## Parser
 
 A parser is declared once and named by each action form that reads
