@@ -609,6 +609,9 @@ struct Released {
     root: std::path::PathBuf,
     /// The release commit of each record, by its path from the root.
     commits: BTreeMap<String, String>,
+    /// The newest first-parent commit that touched each record, by its
+    /// path from the root.
+    last: BTreeMap<String, String>,
     /// The commits HEAD reaches that each release commit does not.
     after: BTreeMap<String, BTreeSet<String>>,
 }
@@ -624,15 +627,15 @@ impl Released {
         publish: &[String],
     ) -> Result<(Self, Vec<changelog_model::Probe>), changelog_model::GitError> {
         let paths: Vec<String> = releases.iter().map(|release| written(release)).collect();
-        let (touched, mut probes) = changelog_model::last_touched(root, &paths)?;
-        let commits: BTreeMap<String, String> = releases
-            .iter()
-            .filter_map(|release| {
-                touched
-                    .get(&written(release))
-                    .map(|commit| (release.clone(), commit.clone()))
-            })
-            .collect();
+        let (found, mut probes) = changelog_model::release_commits(root, &paths)?;
+        let mut commits = BTreeMap::new();
+        let mut last = BTreeMap::new();
+        for release in releases {
+            if let Some(found) = found.get(&written(release)) {
+                commits.insert(release.clone(), found.at.clone());
+                last.insert(release.clone(), found.last.clone());
+            }
+        }
         let mut after = BTreeMap::new();
         for commit in publish.iter().filter_map(|release| commits.get(release)) {
             if commit == head || after.contains_key(commit) {
@@ -646,6 +649,7 @@ impl Released {
             Self {
                 root: root.to_path_buf(),
                 commits,
+                last,
                 after,
             },
             probes,
@@ -665,6 +669,10 @@ pub(crate) fn written(release: &str) -> String {
 impl release_model::decide::History for Released {
     fn release_commit(&self, release: &str) -> Option<&str> {
         self.commits.get(release).map(String::as_str)
+    }
+
+    fn last_written(&self, release: &str) -> Option<&str> {
+        self.last.get(release).map(String::as_str)
     }
 
     fn reaches(&self, at: &str, commit: &str) -> bool {

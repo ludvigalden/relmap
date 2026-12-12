@@ -286,9 +286,16 @@ pub enum Tag {
 /// What [`decide`] asks of the branch's history.
 pub trait History {
     /// The release commit of a release record (its path from the
-    /// repository root): the newest commit of HEAD's first-parent
-    /// history that touched it. `None` when none did.
+    /// root): the first-parent commit that wrote its seal as it stands,
+    /// so a rewrite that keeps the seal does not move it. `None` when
+    /// no first-parent commit touched it.
     fn release_commit(&self, release: &str) -> Option<&str>;
+    /// The newest commit of HEAD's first-parent history that touched
+    /// the record: a tag made there, as relmap made them before the
+    /// release commit kept to the seal, still names the release.
+    fn last_written(&self, _release: &str) -> Option<&str> {
+        None
+    }
     /// Whether `commit`, a commit HEAD reaches, is `at` or one of its
     /// ancestors.
     fn reaches(&self, at: &str, commit: &str) -> bool;
@@ -716,10 +723,10 @@ fn tagged(
             published: identity.clone(),
         };
     }
+    let names = |at: &str| at == commit || history.unchanged_between(&latest.release, commit, at);
     match history.release_commit(&latest.release) {
         Some(expected)
-            if expected != commit
-                && !history.unchanged_between(&latest.release, commit, expected) =>
+            if !names(expected) && !history.last_written(&latest.release).is_some_and(names) =>
         {
             Outcome::Moved {
                 version: latest.version,
