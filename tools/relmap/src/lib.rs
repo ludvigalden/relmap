@@ -43,6 +43,7 @@ mod publish_github;
 mod reach;
 mod refs;
 mod release_init;
+mod release_map;
 mod release_records;
 mod repositories;
 mod rewrites;
@@ -713,8 +714,9 @@ enum ReleaseCommand {
     /// derive the version files, then vet and check them
     Prepare(PrepareArgs),
     /// Give the repository the caller workflow that runs relmap's
-    /// reusable release workflow, unless one calls it, then derive the
-    /// version files and run doctor
+    /// reusable release workflow, unless one calls it, and the map
+    /// entries it needs (.github/ tracked, the workflow lint tasks
+    /// enabled), then derive the version files and run doctor
     Init(InitArgs),
 }
 
@@ -728,8 +730,8 @@ struct InitArgs {
     /// caller's release-build input
     #[arg(long, value_name = "ACTION")]
     build: Option<String>,
-    /// Write the workflow and the derived files; without it, show the
-    /// workflow it would write
+    /// Write the workflow, the map entries and the derived files;
+    /// without it, show what it would write
     #[arg(long)]
     write: bool,
 }

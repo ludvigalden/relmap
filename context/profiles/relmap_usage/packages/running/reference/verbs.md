@@ -826,10 +826,20 @@ repository the caller workflow: unless a file under
 (`init step workflow kept`), it writes relmap's caller as
 `.github/workflows/relmap.yml`, with `release-build: ACTION` set when
 `--build` names the run action that builds a release's files. Then it
-runs `map` (with `--write`) and `doctor`, which names what is left: the
-map entries for `.github/`, the workflow lint tasks, the delivery
-target. Without `--write` it prints the workflow it would write
-(`init written|dry-run steps=N failed=K`).
+gives the map the entries doctor's `github-untracked` and
+`workflow-lint-off` ask for, each only where no `repo` block has it:
+`track ".github/"` in `map/git.kdl`, and in `map/run.kdl` the imports
+`$relmap/profiles/core/tools.kdl` and `$relmap/profiles/github/tools.kdl`
+and `enable core.workflow-lint github.act-list` (one `init step
+map-entries added FILE: ENTRY` line each, `(new file)` where it creates
+the document; `init step map-entries kept` when nothing is missing).
+Each goes on a line of its own after the block's last node of its kind,
+or else at the start (imports) or end of the file's first `repo` block,
+and the rest of the file stays as written; a second run adds nothing.
+Then it runs `map` (with `--write`) and `doctor`, which names what is
+left, such as the delivery target. Without `--write` it prints the
+workflow and the entries it would write (`would-add`) and writes
+nothing (`init written|dry-run steps=N failed=K`).
 `relmap doctor [--root DIR]` finds the traps of the release pipeline
 without changing anything, each as a `doctor error|warn|info CODE`
 line with a `fix:` line: `no-caller`, `no-push-trigger`,

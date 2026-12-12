@@ -1,6 +1,6 @@
-//! `relmap release init`: give a repository the caller workflow that
-//! runs relmap's reusable release workflow, then derive the version
-//! files and report the pipeline's remaining traps with doctor.
+//! `relmap release init`: give a repository the caller workflow of
+//! relmap's reusable release workflow and the map entries it needs,
+//! then derive the version files and run doctor.
 
 use std::path::{Path, PathBuf};
 
@@ -27,12 +27,56 @@ pub(crate) fn run(args: Args) -> Exit {
     let mut steps = crate::preflight::Steps::default();
     let exit = workflow(&root, &args);
     steps.record("workflow", exit);
+    let exit = map_entries(&root, args.write);
+    steps.record("map-entries", exit);
     if args.write {
         steps.run("init", "map", &root, &["map".to_owned()]);
     }
     steps.run("init", "doctor", &root, &["doctor".to_owned()]);
     let what = if args.write { "written" } else { "dry-run" };
     steps.close("init", what)
+}
+
+/// Add the map entries doctor's `github-untracked` and
+/// `workflow-lint-off` findings ask for, where the map lacks them.
+fn map_entries(root: &Path, write: bool) -> Exit {
+    let plan = match crate::release_map::plan(root) {
+        Ok(plan) => plan,
+        Err(error) => {
+            eprintln!("relmap: {error}; no map entry was added");
+            return Exit::Withheld;
+        }
+    };
+    if plan.entries.is_empty() {
+        outln!(
+            "init step map-entries kept (map/ tracks .github/ and enables the workflow lint tasks)"
+        );
+        return Exit::Clean;
+    }
+    let verb = if write { "added" } else { "would-add" };
+    for entry in &plan.entries {
+        let new = if entry.creates { " (new file)" } else { "" };
+        outln!(
+            "init step map-entries {verb} {}{new}: {}",
+            entry.file,
+            entry.line
+        );
+    }
+    if !write {
+        outln!("init step map-entries rerun with --write to add them");
+        return Exit::Clean;
+    }
+    let mut written = Vec::new();
+    for (file, text) in &plan.writes {
+        if let Err(error) = std::fs::write(root.join(file), text) {
+            eprintln!("relmap: cannot write {file}: {error}");
+            return Exit::Withheld;
+        }
+        written.push(file.clone());
+    }
+    // Laid out as the repository's format actions hold map/ to.
+    crate::run::format_written(root, &written, "release init");
+    Exit::Clean
 }
 
 /// The caller with the build action filled in, when one is named.
