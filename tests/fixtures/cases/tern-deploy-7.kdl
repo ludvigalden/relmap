@@ -1,0 +1,95 @@
+defaults kind=relmap fixture="tern" {
+    layer "valid/deploy"
+}
+
+// ---- follow-ups --------------------------------------------------------
+// staging's stack is followed by tern.warm after each delivery and by
+// tern.seed when asked. The plan lists both and records what was asked.
+case deploy-plan-follow-ups {
+    overlay "sealed-releases"
+    layer "valid/deploy-follow-up"
+    layer "contract/deploy" at="expected/contract"
+    in-history
+    remote-tags "fixtures/deploy-tags.txt"
+    step "sh" "fixtures/cloud/seed-plan"
+    run "deploy" "plan" "--branch" "main" "--env" "staging" "--with" "seed" "--now" "2026-11-22T12:00:00Z"
+    exit 0
+    stdout "follow-up staging tern.warm always"
+    stdout "follow-up staging tern.seed asked"
+}
+
+// The plan asked for the seed: once the stack is deployed and the worker
+// live, the warm-up runs, then the seed, and the result records both.
+case deploy-apply-follow-ups {
+    overlay "sealed-releases"
+    layer "valid/deploy-follow-up"
+    layer "contract/deploy" at="expected/contract"
+    in-history
+    remote-tags "fixtures/deploy-tags.txt"
+    step "sh" "fixtures/cloud/seed-plan"
+    step "sh" "fixtures/cloud/relmap-into" "fixtures/plan.json" "deploy" "plan" "--branch" "main" "--env" "staging" "--with" "tern.seed" "--now" "2026-11-22T12:00:00Z" "--json"
+    env "FAKE_CLOUD_NOW" "2026-11-22T12:07:40Z"
+    run "deploy" "apply" "--plan" "fixtures/plan.json" "--env" "staging" "--now" "2026-11-22T12:03:10Z"
+    exit 0
+    stdout "follow-up tern.warm ran"
+    stdout "follow-up tern.seed ran"
+    file-holds "fixtures/cloud/state/follow-ups.log" "warm\nseed\n"
+}
+
+// Not asked, the seed is skipped and the warm-up still runs; the result
+// document says why the seed did not.
+case deploy-apply-follow-up-not-asked {
+    overlay "sealed-releases"
+    layer "valid/deploy-follow-up"
+    layer "contract/deploy" at="expected/contract"
+    in-history
+    remote-tags "fixtures/deploy-tags.txt"
+    step "sh" "fixtures/cloud/seed-plan"
+    step "sh" "fixtures/cloud/relmap-into" "fixtures/plan.json" "deploy" "plan" "--branch" "main" "--env" "staging" "--now" "2026-11-22T12:00:00Z" "--json"
+    env "FAKE_CLOUD_NOW" "2026-11-22T12:07:40Z"
+    run "deploy" "apply" "--plan" "fixtures/plan.json" "--env" "staging" "--now" "2026-11-22T12:03:10Z" "--json"
+    exit 0
+    stdout "\"reason\": \"not-asked\""
+    file-holds "fixtures/cloud/state/follow-ups.log" "warm"
+    file-lacks "fixtures/cloud/state/follow-ups.log" "seed"
+}
+
+// A failed warm-up fails the apply (exit 3) and stops the seed after it.
+case deploy-apply-follow-up-fails {
+    overlay "sealed-releases"
+    layer "valid/deploy-follow-up"
+    layer "contract/deploy" at="expected/contract"
+    in-history
+    remote-tags "fixtures/deploy-tags.txt"
+    step "sh" "fixtures/cloud/seed-plan"
+    step "sh" "fixtures/cloud/relmap-into" "fixtures/plan.json" "deploy" "plan" "--branch" "main" "--env" "staging" "--now" "2026-11-22T12:00:00Z" "--json"
+    step "stub" "write" "fixtures/cloud/warm.fail" "yes"
+    env "FAKE_CLOUD_NOW" "2026-11-22T12:07:40Z"
+    run "deploy" "apply" "--plan" "fixtures/plan.json" "--env" "staging" "--with" "seed" "--now" "2026-11-22T12:03:10Z"
+    exit 3
+    stdout "follow-up tern.warm failed"
+    stdout "follow-up tern.seed skipped reason follow-up-failed"
+    stderr "relmap: follow-up tern.warm exited"
+}
+
+// --with names an optional follow-up of an environment, or is refused.
+case deploy-plan-with-unknown {
+    overlay "sealed-releases"
+    layer "valid/deploy-follow-up"
+    layer "contract/deploy" at="expected/contract"
+    in-history
+    remote-tags "fixtures/deploy-tags.txt"
+    run "deploy" "plan" "--branch" "main" "--with" "warm" "--no-probe"
+    exit 2
+    stderr "--with warm names no optional follow-up"
+}
+
+// A follow-up runs a kind=run action: a deploy action is refused.
+case vet-follow-up-kind {
+    layer "valid/deploy-follow-up"
+    step "stub" "subst" "map/artifacts.kdl" "after tern.seed optional=#true" "after tern.worker-deploy"
+    run "vet" "map"
+    exit 1
+    errors "RELMAP-MAP017"
+    stderr "after tern.worker-deploy, which is a kind=deploy action"
+}

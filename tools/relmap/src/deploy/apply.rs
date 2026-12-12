@@ -197,6 +197,24 @@ pub(super) fn run(session: &Session<'_>, args: &ApplyArgs) -> Exit {
         );
         return Exit::Usage;
     }
+    if let Err(exit) = world.check_with(&args.with) {
+        return exit;
+    }
+    // The optional follow-ups the plan was made to run, and those asked
+    // for here.
+    let mut asked: Vec<String> = args.with.clone();
+    for env in plan["environments"].as_array().into_iter().flatten() {
+        if env["name"].as_str() != Some(args.env.as_str()) {
+            continue;
+        }
+        for follow_up in env["follow_ups"].as_array().into_iter().flatten() {
+            if follow_up["with"] == true
+                && let Some(action) = follow_up["action"].as_str()
+            {
+                asked.push(action.to_owned());
+            }
+        }
+    }
     if plan["head"].as_str() != Some(world.head.as_str()) {
         report(
             &diagnostics::DOCUMENT_ELSEWHERE,
@@ -263,7 +281,7 @@ pub(super) fn run(session: &Session<'_>, args: &ApplyArgs) -> Exit {
                 tasks: Vec::new(),
             });
         }
-        return finish(&world, args, started, outcomes, false);
+        return finish(&world, args, started, outcomes, Vec::new(), false);
     }
     // Probe again: the plan's view of what is live is advice only. Each
     // probe is handed the version the plan deploys.
@@ -364,7 +382,111 @@ pub(super) fn run(session: &Session<'_>, args: &ApplyArgs) -> Exit {
         finished.insert(deployment.id.clone(), outcome.outcome);
         outcomes.push(outcome);
     }
-    finish(&world, args, started, outcomes, failed)
+    let follow_ups = follow_ups(&world, &args.env, &asked, &outcomes, &mut failed);
+    finish(&world, args, started, outcomes, follow_ups, failed)
+}
+
+/// What became of one follow-up action of the environment.
+struct FollowedUp {
+    action: String,
+    outcome: &'static str,
+    reason: Option<&'static str>,
+    exit: Option<i32>,
+    seconds: u64,
+}
+
+/// Run the environment's follow-ups, in order, once every deployment is
+/// deployed or live: an optional one when asked, any other when this
+/// apply deployed something. One that fails stops the rest.
+fn follow_ups(
+    world: &super::World<'_>,
+    env: &str,
+    asked: &[String],
+    outcomes: &[Outcome],
+    failed: &mut bool,
+) -> Vec<FollowedUp> {
+    let complete = !*failed
+        && outcomes
+            .iter()
+            .all(|outcome| matches!(outcome.outcome, Done::Deployed | Done::Live));
+    let deployed = outcomes
+        .iter()
+        .any(|outcome| outcome.outcome == Done::Deployed);
+    let mut stopped = false;
+    let mut done = Vec::new();
+    for follow_up in world.follow_ups.get(env).into_iter().flatten() {
+        let skipped = |reason| FollowedUp {
+            action: follow_up.action.clone(),
+            outcome: "skipped",
+            reason: Some(reason),
+            exit: None,
+            seconds: 0,
+        };
+        let wanted = if follow_up.optional {
+            asked.iter().any(|name| follow_up.named(name))
+        } else {
+            deployed
+        };
+        if !wanted {
+            done.push(skipped(if follow_up.optional {
+                "not-asked"
+            } else {
+                "nothing-deployed"
+            }));
+            continue;
+        }
+        if !complete {
+            done.push(skipped("environment-incomplete"));
+            continue;
+        }
+        if stopped {
+            done.push(skipped("follow-up-failed"));
+            continue;
+        }
+        let ran = run_follow_up(world, &follow_up.action);
+        if ran.outcome == "failed" {
+            stopped = true;
+            *failed = true;
+        }
+        done.push(ran);
+    }
+    done
+}
+
+/// Run one follow-up as `relmap run ACTION` does, its output on stderr
+/// so the result document stays the only stdout.
+fn run_follow_up(world: &super::World<'_>, action: &str) -> FollowedUp {
+    let started = std::time::Instant::now();
+    let status = std::env::current_exe().and_then(|exe| {
+        std::process::Command::new(exe)
+            .args(["run", action])
+            .current_dir(world.root)
+            .stdin(std::process::Stdio::null())
+            .stdout(std::io::stderr())
+            .status()
+    });
+    let seconds = started.elapsed().as_secs();
+    let exit = match &status {
+        Ok(status) => status.code(),
+        Err(error) => {
+            eprintln!("relmap: follow-up {action} cannot be run: {error}");
+            None
+        }
+    };
+    if exit != Some(0) {
+        eprintln!(
+            "relmap: follow-up {action} exited {}",
+            exit.map_or("by a signal or not at all".to_owned(), |code| code
+                .to_string())
+        );
+    }
+    FollowedUp {
+        action: action.to_owned(),
+        outcome: if exit == Some(0) { "ran" } else { "failed" },
+        reason: None,
+        exit,
+        seconds,
+    }
 }
 
 /// What a judgement of the environment is made with.
@@ -819,6 +941,7 @@ fn finish(
     args: &ApplyArgs,
     started: i64,
     outcomes: Vec<Outcome>,
+    follow_ups: Vec<FollowedUp>,
     failed: bool,
 ) -> Exit {
     let finished = match args.now.as_deref() {
@@ -860,6 +983,13 @@ fn finish(
         "finished_at": judge::format_time(finished),
         "complete": complete,
         "deployments": deployments,
+        "follow_ups": follow_ups.iter().map(|follow_up| json!({
+            "action": follow_up.action,
+            "outcome": follow_up.outcome,
+            "reason": follow_up.reason,
+            "exit": follow_up.exit,
+            "seconds": follow_up.seconds,
+        })).collect::<Vec<_>>(),
     });
     if args.common.json {
         if let Err(exit) = super::print(document) {
@@ -873,6 +1003,16 @@ fn finish(
                 outcome.outcome.as_str(),
                 outcome.version.as_deref().unwrap_or("null")
             );
+        }
+        for follow_up in &follow_ups {
+            match follow_up.reason {
+                Some(reason) => outln!(
+                    "follow-up {} {} reason {reason}",
+                    follow_up.action,
+                    follow_up.outcome
+                ),
+                None => outln!("follow-up {} {}", follow_up.action, follow_up.outcome),
+            }
         }
         outln!(
             "deploy apply environment={} head={} deployments={} complete={complete}",

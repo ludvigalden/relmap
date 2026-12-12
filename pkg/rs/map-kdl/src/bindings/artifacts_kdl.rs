@@ -13,6 +13,7 @@ pub(crate) const NODES: &[NodeShape] = &[
         .under(&["target"])
         .ty("ChannelTag"),
     NodeShape::new("env").under(&["target"]).ty("TargetEnv"),
+    NodeShape::new("after").under(&["env"]).ty("FollowUp"),
     NodeShape::new("setting")
         .under(&["target", "env"])
         .ty("Setting"),

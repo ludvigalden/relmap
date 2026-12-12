@@ -108,6 +108,11 @@ elif [ -n "$expected" ]; then
   fi
 fi
 [ -z "$to" ] || args+=(--to "$to")
+if [ "$stage" = decide ]; then
+  while IFS= read -r follow_up; do
+    [ -z "$follow_up" ] || args+=(--with "$follow_up")
+  done <<<"${INPUT_WITH:-}"
+fi
 [ -z "${INPUT_NOW:-}" ] || args+=(--now "$INPUT_NOW")
 
 relmap_deploy "$plan" "${args[@]}"

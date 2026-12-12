@@ -55,6 +55,29 @@ repo tern {
 | `promote from=ENV soak="DUR" approval=environment` | env         | the env deploys a build only once the same target's `ENV` holds it live for `soak` (default: no soak); `approval` is `environment` (the GitHub environment's required reviewers, the default) or `none`                                                                                               |
 | `drift report` or `drift reconcile`                | env         | what a drift the probe reports does: the deployment is `blocked` (`report`, the default) or the live build is applied again (`reconcile`)                                                                                                                                                             |
 | `steps newest` or `steps all`                      | env         | which release the env moves to: the newest it may take (`newest`, the default) or each release in turn, the lowest published one above what is live (`all`); see "What is deployed"                                                                                                                   |
+| `after NS.ACTION optional=#true`                   | env         | a follow-up `kind=run` action, run once the environment is delivered; `optional` (default `#false`) runs it only when `--with` asks (below)                                                                                                                                                           |
+
+`after NS.ACTION` on an env names a follow-up: a `kind=run` action
+the environment runs once it is delivered, in the order written, as
+`relmap run NS.ACTION` runs it (its own tool, `secret` and `env`; none
+of the deploy action's). Without `optional`, it runs after each apply
+of the environment that deployed something; with `optional=#true`,
+only when asked, by `deploy plan --with ACTION` (the plan records it)
+or `deploy apply --with ACTION`, even when every delivery is already
+live. Either runs only once every deployment of the environment is
+`deployed` or `live`, and one that fails stops those after it and fails
+the apply. The plan lists each follow-up of an environment, and the
+apply's result says what became of each (`reference/exports.md`).
+
+```kdl
+target api-run kind=deployment {
+    deploy terraform.tofu-deploy
+    env production name="tern-api" channel=stable {
+        after tern.cache-warm
+        after tern.import-sync optional=#true
+    }
+}
+```
 
 `{branch-slug}` in an env's `name` and a `destroy` form are reserved
 for preview environments and the removal of a deployment; neither is
@@ -66,14 +89,14 @@ build edges.
 
 `vet map` refuses or warns:
 
-| Code          | Level   | Condition                                                                                                                                                                                                                                                                                                                                                                                            |
-| ------------- | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| RELMAP-MAP016 | error   | `env`, `setting` or `deploy` on a kind that deploys nothing; `route` or `main` on an env of any kind but `cloudflare-worker`                                                                                                                                                                                                                                                                         |
-| RELMAP-MAP017 | error   | a `deployment` target without `deploy`; `deploy` naming no action or one not `kind=deploy`; `promote from` naming no env of the target or itself; promotions in a cycle; two artifacts on one target; an env with `steps all` promoted from one without it; an `oci-image` delivered to a deployment target whose `name` does not end `.oci.tar` (the tag lists the image's OCI digest by that file) |
-| RELMAP-MAP018 | error   | an `oci-image` delivered to a deployment target and to no `oci-registry` target                                                                                                                                                                                                                                                                                                                      |
-| RELMAP-MAP019 | warning | `promote from` an env on another channel of an artifact that embeds its version: the builds never equal                                                                                                                                                                                                                                                                                              |
-| RELMAP-MAP020 | warning | a file artifact delivered to a deployment target and to no `github-release` or `object-store` target: `deploy apply` needs `--files`                                                                                                                                                                                                                                                                 |
-| RELMAP-MAP021 | warning | a preset target whose default deploy action no imported library declares                                                                                                                                                                                                                                                                                                                             |
+| Code          | Level   | Condition                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| ------------- | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| RELMAP-MAP016 | error   | `env`, `setting` or `deploy` on a kind that deploys nothing; `route` or `main` on an env of any kind but `cloudflare-worker`                                                                                                                                                                                                                                                                                                                         |
+| RELMAP-MAP017 | error   | a `deployment` target without `deploy`; `deploy` naming no action or one not `kind=deploy`; `promote from` naming no env of the target or itself; promotions in a cycle; two artifacts on one target; an env with `steps all` promoted from one without it; `after` naming no action or one not `kind=run`; an `oci-image` delivered to a deployment target whose `name` does not end `.oci.tar` (the tag lists the image's OCI digest by that file) |
+| RELMAP-MAP018 | error   | an `oci-image` delivered to a deployment target and to no `oci-registry` target                                                                                                                                                                                                                                                                                                                                                                      |
+| RELMAP-MAP019 | warning | `promote from` an env on another channel of an artifact that embeds its version: the builds never equal                                                                                                                                                                                                                                                                                                                                              |
+| RELMAP-MAP020 | warning | a file artifact delivered to a deployment target and to no `github-release` or `object-store` target: `deploy apply` needs `--files`                                                                                                                                                                                                                                                                                                                 |
+| RELMAP-MAP021 | warning | a preset target whose default deploy action no imported library declares                                                                                                                                                                                                                                                                                                                                                                             |
 
 ## Deploy actions
 

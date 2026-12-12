@@ -76,18 +76,19 @@ environment off a release, yank the release in its release record.
 
 ## Inputs and outputs
 
-| Input               | Default                           | What it does                                                      |
-| ------------------- | --------------------------------- | ----------------------------------------------------------------- |
-| `stage`             |                                   | `desired` or `decide`                                             |
-| `live`              |                                   | `decide`: the directory holding the probe jobs' `live-*.json`     |
-| `environments`      |                                   | `decide`: the desired stage's `environments`; plan those probed   |
-| `branch`            | `github.ref_name`                 | the branch whose channels may deploy                              |
-| `environment`       |                                   | plan only this environment                                        |
-| `to`                |                                   | with `environment`, at `decide`: the published version to roll to |
-| `now`               |                                   | the time to judge soaks at (RFC 3339), for tests                  |
-| `remote`            | `origin`                          | the remote whose tags relmap reads                                |
-| `out`               | `$RUNNER_TEMP/relmap-deploy-plan` | where `plan.json` is written                                      |
-| `working-directory` | `.`                               | the repository root holding `map/`                                |
+| Input               | Default                           | What it does                                                          |
+| ------------------- | --------------------------------- | --------------------------------------------------------------------- |
+| `stage`             |                                   | `desired` or `decide`                                                 |
+| `live`              |                                   | `decide`: the directory holding the probe jobs' `live-*.json`         |
+| `environments`      |                                   | `decide`: the desired stage's `environments`; plan those probed       |
+| `branch`            | `github.ref_name`                 | the branch whose channels may deploy                                  |
+| `environment`       |                                   | plan only this environment                                            |
+| `to`                |                                   | with `environment`, at `decide`: the published version to roll to     |
+| `with`              |                                   | at `decide`: optional follow-up actions to run, one a line (`--with`) |
+| `now`               |                                   | the time to judge soaks at (RFC 3339), for tests                      |
+| `remote`            | `origin`                          | the remote whose tags relmap reads                                    |
+| `out`               | `$RUNNER_TEMP/relmap-deploy-plan` | where `plan.json` is written                                          |
+| `working-directory` | `.`                               | the repository root holding `map/`                                    |
 
 | Output                  | What it holds                                                                                                        |
 | ----------------------- | -------------------------------------------------------------------------------------------------------------------- |
