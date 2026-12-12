@@ -1,0 +1,12 @@
+change release-init {
+    summary "release init writes the caller workflow and runs doctor"
+    category added
+    impact public
+    touches "context" "tools/relmap"
+    commit "74a905790a0b6474254fdcfa19cd588bec014429"
+    detail """
+        relmap release init [--build ACTION] [--write] writes relmap's caller workflow \
+        as .github/workflows/relmap.yml unless one calls the reusable workflow, with \
+        release-build set to ACTION, then runs map and doctor.
+        """
+}
