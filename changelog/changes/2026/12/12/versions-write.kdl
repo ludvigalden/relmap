@@ -1,0 +1,19 @@
+change versions-write {
+    summary "release prepare writes version files; relmap check fails on drift"
+    category added
+    impact public
+    touches "context" "input:library" "pkg/rs/diagnostics" "tools/relmap"
+    commit "21a7bbf64d1f197296589535133896d74ee09715"
+    detail """
+        relmap versions --write writes the line's latest release (spelled as spell= \
+        asks) into each version file that disagrees, keeping comments and layout: \
+        TOML, JSON, XML property lists and assignment files; a YAML version file is \
+        reported as unwritable (RELMAP-VER004). For a Cargo manifest it also writes \
+        the version of the workspace's own path packages into every Cargo.lock that \
+        locks them, another workspace's included, and relmap versions reports a stale \
+        entry (RELMAP-VER003). relmap release prepare --write runs it before its \
+        versions step, so the release commit carries the bumped files; the dry run \
+        shows what it would write (versions --plan). core.versions, on wherever \
+        core/tools.kdl is imported, makes relmap check fail on version drift.
+        """
+}
