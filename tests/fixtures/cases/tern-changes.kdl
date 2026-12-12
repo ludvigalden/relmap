@@ -74,6 +74,20 @@ case changes-draft kind=relmap {
     no-files-below "changelog/changes/2026/10/23"
 }
 
+// --no-commits drafts records that name no commit: each takes the
+// commits of the pull request that adds it. The subjects still say which.
+case changes-draft-no-commits kind=relmap {
+    layer "changes/branch"
+    in-history "beef000000000000000000000000000000000005"
+    run "changes" "draft" "--base" "main" "--no-commits"
+    exit 0
+    errors
+    stdout "// feat(notify): quiet hours"
+    stdout #"touches "." "tools/syncd""#
+    stdout "changes draft base=main uncovered=3 drafts=3 written=0"
+    stdout-lacks "    commit \""
+}
+
 case changes-draft-json kind=relmap {
     layer "changes/branch"
     in-history "beef000000000000000000000000000000000005"
