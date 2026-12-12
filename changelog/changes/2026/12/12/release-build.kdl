@@ -1,0 +1,20 @@
+change release-build {
+    summary "relmap release build makes the release archives; release init wires it"
+    category added
+    impact public
+    touches "context" "input:caller-template" "input:library" "tools/relmap"
+    commit "d82ad0b95dc9dbe7961d18697f654cf0d018db17"
+    detail """
+        relmap release build, run by the release workflow as release-build: \
+        core.release-build, builds each component of a planned release with its build \
+        action for the runner's targets (rust.build now takes the target and profile \
+        options), packs its binaries at the top level of each tarball the release \
+        names, and writes it only once every binary answers --version with the \
+        release's version; the other targets are left to their runners, so no dist \
+        script is needed. relmap release init declares an archive artifact and a \
+        GitHub release target for each line's binary that ships nothing yet, and \
+        writes the caller with core.release-build and a runner per platform. doctor \
+        reports a caller that names no release-build (no-release-build) and a dist \
+        script the built-in build replaces (dist-script).
+        """
+}
