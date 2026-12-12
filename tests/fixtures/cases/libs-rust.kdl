@@ -81,7 +81,8 @@ case libs-rust-test-names {
 // as a trial's name, spaces and tags included, pads it to a column, and
 // may put a [kind] before it; each line is one verdict, named without
 // the padding or the kind, the failure's `---- NAME ----` section is its
-// output, and the totals agree.
+// output, and the totals agree. Lines of the same form on standard error
+// (trybuild's, from a test's children) are no verdicts.
 case libs-rust-test-mimic-names {
     env "STUB_TOOLS" "%tree%/rec/test-mimic:%tree%/rec/versions"
     env "STUB_ROOT" "%tree%"
@@ -93,6 +94,7 @@ case libs-rust-test-mimic-names {
     stdout "expected 2 nodes, found 1"
     stdout-lacks "test-count-mismatch"
     stdout-lacks "[slow]"
+    stdout-lacks "should pass"
 }
 
 // ---- profiles: rust ----

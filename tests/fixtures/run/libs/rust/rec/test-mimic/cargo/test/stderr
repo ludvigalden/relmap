@@ -2,6 +2,9 @@
    Compiling lint v0.1.0 (@ROOT@/crates/lint)
     Finished `test` profile [unoptimized + debuginfo] target(s) in 0.24s
      Running unittests src/lib.rs (@STORE@/v1/cache/rust.cargo/target/co-eea93029153840ca/debug/deps/good-c14bf229ca5c216a)
+test tests/ui/derive_pass.rs [should pass] ... ok
+test tests/ui/reserved_field.rs [should fail to compile] ... ok
+
      Running tests/harness.rs (@STORE@/v1/cache/rust.cargo/target/co-eea93029153840ca/debug/deps/harness-8d15ecae86413a76)
 error: test failed, to rerun pass `-p lint --test harness`
 error: 1 target failed:

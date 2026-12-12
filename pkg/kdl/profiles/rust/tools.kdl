@@ -428,7 +428,10 @@ profile rust layer=ecosystem {
             ok 0
             findings 101
             stream both
-            parse rust.libtest
+            // libtest reports on standard output; a test's children
+            // write to standard error lines that read like verdicts
+            // (trybuild's `test tests/ui/x.rs [should pass] ... ok`).
+            parse rust.libtest stream=stdout
             parse rust.locked stream=stderr rule="lockfile" severity=error message="""
                 Cargo.lock does not match the manifests; cargo refused to update it (--locked)
                 """ fixable=#true path="{group.root}"
@@ -524,7 +527,10 @@ profile rust layer=ecosystem {
             ok 0
             findings 101
             stream both
-            parse rust.libtest
+            // libtest reports on standard output; a test's children
+            // write to standard error lines that read like verdicts
+            // (trybuild's `test tests/ui/x.rs [should pass] ... ok`).
+            parse rust.libtest stream=stdout
             parse rust.locked stream=stderr rule="lockfile" severity=error message="""
                 Cargo.lock does not match the manifest; cargo refused to update it (--locked)
                 """ path="Cargo.lock"
