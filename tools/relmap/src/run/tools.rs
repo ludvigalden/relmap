@@ -350,6 +350,11 @@ fn provide(
             names: provider.values.clone(),
             unnamed: provider.names == Some(false),
             when,
+            env: provider
+                .env
+                .iter()
+                .map(|(name, value)| (name.as_str().to_owned(), value.value.clone()))
+                .collect(),
         },
         read::ProvideMethod::Env => Provide::Env {
             var: provider.values.first().cloned().unwrap_or_default(),

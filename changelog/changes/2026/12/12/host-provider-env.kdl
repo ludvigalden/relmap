@@ -1,0 +1,16 @@
+change host-provider-env {
+    summary "A host provider may set env for its tool's tasks, naming {version}"
+    category added
+    impact public
+    touches "context" "input:library" "pkg/rs/tool-store" "tools/relmap"
+    commit "eaa07c4d7ee97498d803d7e716e3e072412037df"
+    detail """
+        provide host takes env NAME "VALUE" children, as a recipe does: each is set, \
+        after the tool's own env, for every task of the tool and for the tool run in \
+        the caller's place, where the tool comes from the host. A value may name \
+        {version}, the version the host's executable answered; any other placeholder \
+        is RELMAP-TOOL009. It lets a host's rustup proxies be held to the probed \
+        toolchain where cargo runs them from a registry crate's directory, where no \
+        rust-toolchain.toml is and rustup would take its default.
+        """
+}

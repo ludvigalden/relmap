@@ -1279,8 +1279,13 @@ schema map version="0" {
         children size max-occurs=0 {
             when property=method equals=recipe
         }
+        // A recipe's variables, or a host tool's: what pins the host's
+        // program to the version it probed (a rustup proxy's toolchain).
         children env max-occurs=0 {
-            when property=method equals=recipe
+            when-any {
+                when property=method equals=recipe
+                when property=method equals=host
+            }
         }
     }
 

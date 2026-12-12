@@ -504,7 +504,17 @@ impl Store {
         {
             names.push(exe.to_owned());
         }
-        let draft = match self.host(decl, &names, None) {
+        // The variables of the tool's host provider, as a resolution
+        // from the host would set them.
+        let env = decl
+            .provides
+            .iter()
+            .find_map(|provide| match provide {
+                Provide::Host { env, .. } => Some(env.clone()),
+                _ => None,
+            })
+            .unwrap_or_default();
+        let draft = match self.host(decl, &names, &env, None) {
             Ok(draft) => draft,
             Err(error) => return Ok(Err(error.cause)),
         };
@@ -532,7 +542,7 @@ impl Store {
             bins: draft.bins,
             facts: draft.facts,
             prefix: None,
-            env: Vec::new(),
+            env: draft.env,
             recipe: None,
             installed: false,
             fetches: Vec::new(),

@@ -1172,6 +1172,7 @@ impl Store {
             names: Vec::new(),
             unnamed: false,
             when: None,
+            env: Vec::new(),
         }];
         let provides = if decl.provides.is_empty() {
             &host_only[..]
@@ -1213,7 +1214,9 @@ impl Store {
                 }
             }
             let (label, result) = match provide {
-                Provide::Host { names, .. } => ("host", self.host(decl, names, pin.as_ref())),
+                Provide::Host { names, env, .. } => {
+                    ("host", self.host(decl, names, env, pin.as_ref()))
+                }
                 Provide::Env { var, .. } => ("env", self.env(decl, var, pin.as_ref())),
                 Provide::Recipe(recipe) => {
                     ("recipe", self.recipe(decl, recipe, pin.as_ref(), given))
@@ -1409,6 +1412,7 @@ impl Store {
         &self,
         decl: &ToolDecl,
         names: &[String],
+        env: &[(String, String)],
         pin: Option<&Pin>,
     ) -> Result<Draft, Fail> {
         let own = [Self::exe_name(decl)];
@@ -1459,13 +1463,34 @@ impl Store {
             self.answers(decl, path)
                 .map_err(|e| Fail::soft(Failure::Missing, format!("{name} does not run: {e}")))?;
         }
+        // The provider's variables, `{version}` the version the host's
+        // executable answered: what keeps a proxy on the toolchain it
+        // probed. A placeholder it does not know is the declaration's
+        // fault, as in a recipe's.
+        let lookup = |name: &str| match name {
+            "version" => version.clone(),
+            _ => None,
+        };
+        let env = env
+            .iter()
+            .map(|(name, value)| {
+                Template::parse(value)
+                    .and_then(|template| {
+                        template
+                            .finish(&lookup)
+                            .map_err(|e| format!("`{value}`: {e}"))
+                    })
+                    .map(|value| (name.clone(), value))
+                    .map_err(|e| Fail::hard(Failure::Declaration, format!("host: {e}")))
+            })
+            .collect::<Result<Vec<_>, _>>()?;
         Ok(Draft {
             version,
             provenance: Provenance::Host(bins[0].1.clone()),
             bins,
             facts: facts.unwrap_or_default(),
             prefix: None,
-            env: Vec::new(),
+            env,
             recipe: None,
             installed: false,
             fetches: Vec::new(),
