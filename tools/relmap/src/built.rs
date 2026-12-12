@@ -8,7 +8,10 @@ use map_model::{Finding, Model};
 use run_model::model::{ActionKind, Decls, On};
 use run_model::plan::{Task, Verb};
 use run_model::scope::Scope;
+use serde_json::{Value, json};
 
+use crate::Exit;
+use crate::session::Session;
 use crate::vet::Mapped;
 
 /// Every finding of the lines' fingerprints: each must name a
@@ -142,4 +145,127 @@ pub(crate) fn digest(mapped: &Mapped, root: &Path, action: &str) -> Result<Strin
 /// The built digest of `stdout`.
 pub(crate) fn of_bytes(stdout: &[u8]) -> String {
     format!("blake3:{}", blake3::hash(stdout).to_hex())
+}
+
+/// What `relmap built` was asked.
+pub(crate) struct Args {
+    pub(crate) lines: Vec<String>,
+    pub(crate) channel: Option<String>,
+    pub(crate) json: bool,
+}
+
+/// One line's built digest, judged against its current release.
+struct Judged {
+    line: String,
+    digest: String,
+    channel: Option<String>,
+    version: Option<String>,
+    recorded: Option<String>,
+    verdict: &'static str,
+}
+
+/// Run `relmap built`: each line asked (every line that declares a
+/// fingerprint by default) has its fingerprint run in the working tree,
+/// and its digest is judged against the `built` digest of its current
+/// release: `unchanged`, `changed`, `unrecorded` (the release has no
+/// digest) or `unreleased` (the line has no release yet).
+pub(crate) fn run(session: &Session<'_>, args: &Args) -> Exit {
+    let loaded = (|| Ok::<_, diagnostics::Failure>((session.root()?, session.mapped()?)))();
+    let (root, mapped) = match loaded {
+        Ok(loaded) => loaded,
+        Err(failure) => return failure.into(),
+    };
+    let declared = match session.declared() {
+        Ok(declared) => declared,
+        Err(failure) => return failure.into(),
+    };
+    let fingerprinted: Vec<&str> = mapped
+        .model
+        .lines()
+        .filter(|line| line.fingerprint.is_some())
+        .map(|line| line.name.as_str())
+        .collect();
+    for asked in &args.lines {
+        if !mapped.model.lines().any(|line| line.name.as_str() == asked) {
+            eprintln!("relmap: no line {asked} is declared by the map");
+            return Exit::Usage;
+        }
+        if !fingerprinted.contains(&asked.as_str()) {
+            eprintln!("relmap: line {asked} declares no fingerprint");
+            return Exit::Usage;
+        }
+    }
+    let state = release_model::ReleaseState::new(&declared.records, &declared.config);
+    let mut judged = Vec::new();
+    for line in &fingerprinted {
+        if !args.lines.is_empty() && !args.lines.iter().any(|asked| asked == line) {
+            continue;
+        }
+        let Some(action) = action_of(mapped, line) else {
+            continue;
+        };
+        let digest = match digest(mapped, root, action) {
+            Ok(digest) => digest,
+            Err(why) => {
+                eprintln!("relmap: line {line}: {why}");
+                return Exit::Findings;
+            }
+        };
+        let current = match &args.channel {
+            Some(channel) => state.current(line, channel),
+            None => state.current_of_line(line),
+        };
+        let recorded = current
+            .and_then(|release| release.built())
+            .map(str::to_owned);
+        let verdict = match (current, &recorded) {
+            (None, _) => "unreleased",
+            (Some(_), None) => "unrecorded",
+            (Some(_), Some(recorded)) if *recorded == digest => "unchanged",
+            (Some(_), Some(_)) => "changed",
+        };
+        judged.push(Judged {
+            line: (*line).to_owned(),
+            digest,
+            channel: current.map(|release| release.channel().to_owned()),
+            version: current.map(|release| release.version().to_owned()),
+            recorded,
+            verdict,
+        });
+    }
+    if args.json {
+        let rows: Vec<Value> = judged
+            .iter()
+            .map(|judged| {
+                json!({
+                    "line": judged.line,
+                    "digest": judged.digest,
+                    "channel": judged.channel,
+                    "release": judged.version,
+                    "recorded": judged.recorded,
+                    "verdict": judged.verdict,
+                })
+            })
+            .collect();
+        let document = json!({
+            "schema": 1,
+            "query": "built",
+            "lines": rows,
+        });
+        if let Err(exit) = crate::vet::print_json(document, Some(mapped)) {
+            return exit;
+        }
+    } else {
+        for judged in &judged {
+            outln!(
+                "built {} {} release {} {}",
+                judged.line,
+                judged.digest,
+                judged.version.as_deref().unwrap_or("-"),
+                judged.verdict
+            );
+        }
+        outln!("built lines={}", judged.len());
+    }
+    Exit::Clean
 }

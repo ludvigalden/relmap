@@ -1,0 +1,15 @@
+change publish-built-gate {
+    summary "publish refuses a release whose build does not reproduce its digest"
+    category added
+    impact public
+    touches "context" "pkg/rs/diagnostics" "tools/relmap"
+    commit "dab09d14477b12f092ca9c89e3b0a5b525b26551"
+    detail """
+        relmap built LINE... runs each line's fingerprint and judges its digest \
+        against the line's current release: unchanged, changed, unrecorded or \
+        unreleased, also as --json. relmap publish runs the fingerprint at each minted \
+        release's commit, in a worktree beside the checkout, and refuses with \
+        RELMAP-PUB007 when a release that records `built digest=` does not reproduce \
+        it. A release without a digest publishes as before.
+        """
+}

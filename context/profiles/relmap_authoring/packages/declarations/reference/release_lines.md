@@ -116,6 +116,13 @@ changes wait, in the working tree, and compares the digest with the
   released as without one, and its record keeps the digest as `built
 digest="blake3:…"`.
 
+`relmap built [LINE]...` runs the fingerprints and shows each digest
+beside the current release's. `relmap publish` runs a line's
+fingerprint again at the build commit of each release it mints whose
+record keeps a `built` digest, in a clean checkout of that commit, and
+refuses one that prints another digest (`RELMAP-PUB007`): the action
+must set up what it builds from itself, through its `needs`.
+
 A line without a fingerprint is released by reach alone, as above.
 
 ```kdl

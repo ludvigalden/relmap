@@ -31,6 +31,8 @@ pub(crate) struct Args {
 
 /// One tag to mint: a release decision of `decide`.
 struct Mint {
+    line: String,
+    version: String,
     tag: String,
     commit: String,
     message: String,
@@ -154,6 +156,8 @@ pub(crate) fn run(session: &Session<'_>, args: Args) -> Exit {
             return Exit::Withheld;
         };
         mints.push(Mint {
+            line: decision["line"].as_str().unwrap_or_default().to_owned(),
+            version: decision["version"].as_str().unwrap_or_default().to_owned(),
             tag: tag.to_owned(),
             commit: commit.to_owned(),
             // release-mint's message of a release of no files.
@@ -165,6 +169,11 @@ pub(crate) fn run(session: &Session<'_>, args: Args) -> Exit {
     mints.dedup_by(|a, b| a.tag == b.tag && a.commit == b.commit);
     if mints.is_empty() {
         return say(&args, &head, &mints, &[], "nothing to release");
+    }
+    // A release written with a built digest must build to it again at
+    // its build commit: the record's claim is checked, not hoped.
+    if let Some(exit) = reproduces(session, &root, &head, &mints) {
+        return exit;
     }
     // The workflow's check job, at HEAD. A release built from an older
     // commit is vouched for by decide, which refuses a line that any
@@ -207,6 +216,137 @@ pub(crate) fn run(session: &Session<'_>, args: Args) -> Exit {
         Err(_) => return Exit::Withheld,
     }
     say(&args, &head, &mints, &minted, "minted")
+}
+
+/// Each release to mint whose record keeps a `built` digest has its
+/// fingerprint run again by `relmap built` in its build commit's tree:
+/// HEAD's, or a worktree made for it. `Some` is the refusal.
+fn reproduces(session: &Session<'_>, root: &Path, head: &str, mints: &[Mint]) -> Option<Exit> {
+    let declared = match session.declared() {
+        Ok(declared) => declared,
+        Err(_) => return Some(Exit::Withheld),
+    };
+    for mint in mints {
+        let Some(recorded) = declared
+            .records
+            .line(&mint.line)
+            .iter()
+            .find(|release| release.version() == mint.version)
+            .and_then(|release| release.built())
+        else {
+            continue;
+        };
+        let worktree = if mint.commit == head {
+            None
+        } else {
+            match Worktree::add(root, &mint.commit) {
+                Ok(worktree) => Some(worktree),
+                Err(why) => {
+                    eprintln!(
+                        "relmap: publish: cannot check out {} to fingerprint {}: {why}",
+                        mint.commit, mint.what
+                    );
+                    return Some(Exit::Withheld);
+                }
+            }
+        };
+        let dir = worktree
+            .as_ref()
+            .map_or(root, |worktree| worktree.dir.as_path());
+        eprintln!(
+            "relmap: publish: relmap built {} at {}",
+            mint.line, mint.commit
+        );
+        let ran = relmap(dir)
+            .args(["built", "--json", "--root"])
+            .arg(dir)
+            .arg(&mint.line)
+            .stderr(Stdio::inherit())
+            .output();
+        let digest = ran.ok().and_then(|output| {
+            output
+                .status
+                .success()
+                .then(|| serde_json::from_slice::<Value>(&output.stdout).ok())
+                .flatten()
+                .and_then(|document| document["lines"][0]["digest"].as_str().map(str::to_owned))
+        });
+        let Some(digest) = digest else {
+            refuse(
+                &diagnostics::PUBLISH_BUILT_MISMATCH,
+                &format!(
+                    "{} was written with built digest {recorded}, but its fingerprint could not be run at {}; nothing was minted",
+                    mint.what, mint.commit
+                ),
+                &mint.tag,
+            );
+            return Some(Exit::Findings);
+        };
+        if digest != recorded {
+            refuse(
+                &diagnostics::PUBLISH_BUILT_MISMATCH,
+                &format!(
+                    "{} was written with built digest {recorded}, but its fingerprint prints {digest} at {}: the build does not reproduce, and nothing was minted",
+                    mint.what, mint.commit
+                ),
+                &mint.tag,
+            );
+            return Some(Exit::Findings);
+        }
+    }
+    None
+}
+
+/// A detached worktree of one commit, removed with it.
+struct Worktree {
+    repo: std::path::PathBuf,
+    dir: std::path::PathBuf,
+}
+
+impl Worktree {
+    fn add(repo: &Path, commit: &str) -> Result<Worktree, String> {
+        use std::sync::atomic::{AtomicU32, Ordering};
+        static COUNT: AtomicU32 = AtomicU32::new(0);
+        // Beside the checkout, so a path its declarations name relative
+        // to it, out of it, resolves in the worktree as it does there.
+        let name = format!(
+            ".{}.relmap-publish-{}-{}",
+            repo.file_name()
+                .map_or_else(|| "root".into(), |name| name.to_string_lossy()),
+            std::process::id(),
+            COUNT.fetch_add(1, Ordering::SeqCst)
+        );
+        let dir = repo.parent().map_or_else(
+            || std::env::temp_dir().join(&name),
+            |parent| parent.join(&name),
+        );
+        let output = crate::git::command(repo)
+            .args(["worktree", "add", "--detach", "--quiet"])
+            .arg(&dir)
+            .arg(commit)
+            .output()
+            .map_err(|error| error.to_string())?;
+        if !output.status.success() {
+            return Err(String::from_utf8_lossy(&output.stderr).trim().to_owned());
+        }
+        Ok(Worktree {
+            repo: repo.to_path_buf(),
+            dir,
+        })
+    }
+}
+
+impl Drop for Worktree {
+    fn drop(&mut self) {
+        let _ = crate::git::command(&self.repo)
+            .args(["worktree", "remove", "--force"])
+            .arg(&self.dir)
+            .output();
+        let _ = std::fs::remove_dir_all(&self.dir);
+        let _ = crate::git::command(&self.repo)
+            .args(["worktree", "prune"])
+            .output();
+    }
 }
 
 /// The decision's word: release, published, none or error.
