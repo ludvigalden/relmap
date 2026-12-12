@@ -1,0 +1,15 @@
+change tag-at-seal-merge {
+    summary "A tag at the merge that brought a branch's seal in is not moved"
+    category fixed
+    impact public
+    touches "context" "pkg/rs/release-model" "tools/relmap"
+    commit "e00a4a546a769e5f7014990dfc60d0495e2ecdf2"
+    detail """
+        A release sealed on a branch is tagged at the merge that brings it in. Read \
+        from a history whose first parents run through that branch, such as the branch \
+        itself or one made from it, its release commit is the branch's seal commit, \
+        and decide and deploy called the tag at the merge tag-moved. A tag at a \
+        descendant of the release commit that holds the record as it stands and \
+        brought it in on its own first-parent line now names the release too.
+        """
+}
