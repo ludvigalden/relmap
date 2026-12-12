@@ -5,6 +5,7 @@ change preflight-build {
     touches "context" "tools/relmap"
     commit "5b821af86af25b93e56bcaa742a8e07bab476f00"
     commit "7de1ca89d988bd448cea8791bab7fb1b668db8c1"
+    commit "6dc8e554668b475d11474cc70753b0f13786a2d1"
     detail """
         relmap release preflight --build ACTION runs the run action for each release \
         decide plans that ships files, with the RELEASE_* variables the release \
