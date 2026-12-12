@@ -90,8 +90,30 @@ pub(crate) fn run(session: &Session<'_>, args: Args, merged: &str, green: &[Stri
         );
         return Exit::Withheld;
     };
-    if !resolves(root, merged) {
+    // The name is the caller's: resolved here, where HEAD is the
+    // caller's checkout, never in the scratch worktree, whose HEAD is
+    // the base it was made at.
+    let Ok(commit) = git(
+        root,
+        &[
+            "rev-parse",
+            "--verify",
+            "--quiet",
+            &format!("{merged}^{{commit}}"),
+        ],
+    ) else {
         eprintln!("relmap: --as-if-merged {merged:?} is not a commit here");
+        return Exit::Usage;
+    };
+    // Already in the base, the merge would change nothing, and the
+    // decision would be the base's own: no check of what the branch
+    // brings.
+    if git(root, &["merge-base", "--is-ancestor", &commit, &base]).is_ok() {
+        eprintln!(
+            "relmap: --as-if-merged {merged} is {commit}, which {base} already holds: \
+             the merge would bring nothing, so there is no merged decision to take; \
+             name a commit {base} does not hold yet, or run decide without --as-if-merged"
+        );
         return Exit::Usage;
     }
     let dir = std::env::temp_dir().join(format!("relmap-as-if-merged-{}", std::process::id()));
@@ -109,7 +131,7 @@ pub(crate) fn run(session: &Session<'_>, args: Args, merged: &str, green: &[Stri
     let message = format!("Merge {merged} into {}", args.branch);
     if let Err(error) = git(
         &scratch.dir,
-        &["merge", "--no-ff", "--no-edit", "-m", &message, merged],
+        &["merge", "--no-ff", "--no-edit", "-m", &message, &commit],
     ) {
         eprintln!("relmap: {merged} does not merge into {base} cleanly: {error}");
         return Exit::Withheld;
@@ -154,7 +176,8 @@ pub(crate) fn run(session: &Session<'_>, args: Args, merged: &str, green: &[Stri
     let plan = plan(&parsed, green);
     if args.json {
         let mut parsed = parsed;
-        parsed["as_if_merged"] = json!({"branch": merged, "base": base, "plan": plan});
+        parsed["as_if_merged"] =
+            json!({"branch": merged, "commit": commit, "base": base, "plan": plan});
         outln!(
             "{}",
             serde_json::to_string_pretty(&parsed).unwrap_or_default()
@@ -165,7 +188,7 @@ pub(crate) fn run(session: &Session<'_>, args: Args, merged: &str, green: &[Stri
             out!("{}", String::from_utf8_lossy(&text.stdout));
         }
         outln!(
-            "as-if-merged {merged} into {base} at {}",
+            "as-if-merged {merged} ({commit}) into {base} at {}",
             parsed["head"].as_str().unwrap_or("")
         );
         print_plan(&plan);

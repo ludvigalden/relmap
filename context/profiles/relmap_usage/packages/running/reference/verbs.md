@@ -773,13 +773,16 @@ the derivation or the version files stopped it) prints no decision and
 exits 3, since it cannot vouch for what the branch must publish.
 `--assume-covered <COMMIT>` starts the coverage walk after a commit an
 earlier run already checked. `--as-if-merged <REF>` decides as the
-pipeline will once REF is merged into `--branch`: it merges REF in a
-scratch worktree (HEAD and the working tree are untouched; exit 3 on a
-conflict), runs decide there and prints the plan action's judgement as
+pipeline will once REF is merged into `--branch`: it resolves REF in
+the checkout (so `HEAD` is the caller's commit), merges that commit in
+a scratch worktree (HEAD and the working tree are untouched; exit 3 on
+a conflict), runs decide there and prints the plan action's judgement as
 `plan` lines (JSON: `as_if_merged.plan`): a release built from the merge
 commit is `release`, one built from an older commit is `waiting` unless
 `--green <COMMIT>` names it, since GitHub is not asked, and a waiting
-release holds back the later ones of its line and channel. Tags are
+release holds back the later ones of its line and channel. A REF the
+branch already holds is refused (exit 2): the merge would bring
+nothing, and the decision would be the branch's own. Tags are
 read as decide reads them (`RELMAP-TAG001` when not fetched).
 `--explain` adds the same `plan` lines for HEAD as it stands (JSON:
 `plan`), with `--green` as above. Each `waiting` line ends with its
