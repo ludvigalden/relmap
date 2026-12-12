@@ -46,6 +46,7 @@ env:
     tests/tools
     map
     sources.kdl
+    .github/caller
   # Beside the map, what the schema tool's pin and recipe read: the
   # generator stamp and the root manifest naming its rev.
   TOOL_INPUTS: |

@@ -8,7 +8,7 @@ use std::process::Command;
 use crate::Exit;
 
 /// The reusable workflow a caller names.
-const REUSABLE: &str = "/.github/workflows/relmap.yml@";
+pub(crate) const REUSABLE: &str = "/.github/workflows/relmap.yml@";
 
 /// What to diagnose, as the command line gives it.
 pub(crate) struct Args {
@@ -278,7 +278,11 @@ fn visibility(root: &Path, callers: &[(String, String)], report: &mut Report) {
         else {
             continue;
         };
-        let (Some(this), Some(called)) = (this.as_deref(), private(used)) else {
+        // No GitHub origin: nothing to compare, and gh is not asked.
+        let Some(this) = this.as_deref() else {
+            return;
+        };
+        let Some(called) = private(used) else {
             report.add(
                 Level::Info,
                 "visibility-unchecked",

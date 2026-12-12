@@ -41,6 +41,7 @@ mod publish;
 mod publish_github;
 mod reach;
 mod refs;
+mod release_init;
 mod release_records;
 mod repositories;
 mod rewrites;
@@ -710,6 +711,26 @@ enum ReleaseCommand {
     /// commits (with --base), write each line's next release record,
     /// derive the version files, then vet and check them
     Prepare(PrepareArgs),
+    /// Give the repository the caller workflow that runs relmap's
+    /// reusable release workflow, unless one calls it, then derive the
+    /// version files and run doctor
+    Init(InitArgs),
+}
+
+#[derive(Debug, clap::Args)]
+struct InitArgs {
+    /// The repository root holding map/ and changelog/ (default: the
+    /// current directory)
+    #[arg(long, value_name = "DIR")]
+    root: Option<PathBuf>,
+    /// The run action that builds a release's files, set as the
+    /// caller's release-build input
+    #[arg(long, value_name = "ACTION")]
+    build: Option<String>,
+    /// Write the workflow and the derived files; without it, show the
+    /// workflow it would write
+    #[arg(long)]
+    write: bool,
 }
 
 #[derive(Debug, clap::Args)]
@@ -1560,6 +1581,11 @@ pub fn run(cli: Cli) -> Exit {
             green: args.green,
             build: args.build,
             build_dir: args.build_dir,
+        }),
+        Command::Release(ReleaseCommand::Init(args)) => release_init::run(release_init::Args {
+            root: args.root,
+            build: args.build,
+            write: args.write,
         }),
         Command::Release(ReleaseCommand::Prepare(args)) => {
             preflight::prepare(preflight::PrepareArgs {
