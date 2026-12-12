@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.31.0 (2026-12-12)
+
+preflight builds, hashless drafts, release init
+
+relmap release preflight --build builds the planned releases before a merge,
+changes draft --no-commits drafts records that name no commit, and relmap
+release init writes the caller workflow and runs doctor.
+
+### Added
+
+- changes draft --no-commits drafts records that name no commit
+- release preflight --build builds the planned releases locally
+- release init writes the caller workflow and runs doctor
+
 ## 0.30.0 (2026-12-12)
 
 deploy follow-ups and pinned release assets
@@ -41,12 +55,6 @@ waits, and release preflight runs the plan job's checks before a merge.
 ## 0.28.0 (2026-12-09)
 
 wasmtime, wasm-opt and sources place
-
-wasm.wasmtime 51.0.1 and wasm.wasm-opt 133 serve from vouched digests, and
-relmap sources place puts the trees a kdlith.lock pins into kdlith's store,
-refusing a tree whose digest differs.
-
-### Added
 
 - Place the trees a kdlith.lock pins into kdlith's store
 - Serve binaryen's wasm-opt as wasm.wasm-opt
@@ -97,14 +105,9 @@ Read 1Password an item at a time
 
 - Read 1Password an item at a time, and count and budget what a run reads
 
-## 0.22.0 (2026-12-06)
-
-Publish mints tags through GitHub's API
-
-- Mint a tag through GitHub's API when the remote refuses its push
-
 ## Older releases
 
+- 0.22.0 (2026-12-06): Publish mints tags through GitHub's API
 - 0.21.4 (2026-12-06): Held pool slots and checked --with labels
 - 0.21.3 (2026-12-06): Publish with heavy past scoped mutation tests
 - 0.21.2 (2026-12-06): Publish with heavy past scoped mutation tests

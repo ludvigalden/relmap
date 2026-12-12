@@ -1,0 +1,10 @@
+release relmap version="0.31.0" channel=stable {
+    summary "preflight builds, hashless drafts, release init"
+    paragraph """
+        relmap release preflight --build builds the planned releases before a merge, \
+        changes draft --no-commits drafts records that name no commit, and relmap \
+        release init writes the caller workflow and runs doctor.
+        """
+    includes hashless-drafts preflight-build release-init
+    sealed at="f919759b1f6154a382a2e766f1bfb4990266596b"
+}

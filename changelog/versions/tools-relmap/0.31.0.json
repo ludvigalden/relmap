@@ -1,0 +1,70 @@
+{
+  "artifacts": [
+    "relmap-archive"
+  ],
+  "bump": "minor",
+  "changes": [
+    {
+      "commits": [
+        "f36f7ceba31309e8896c293444545dab36cd872a"
+      ],
+      "id": "hashless-drafts",
+      "via": [
+        "tools/relmap"
+      ]
+    },
+    {
+      "commits": [
+        "5b821af86af25b93e56bcaa742a8e07bab476f00",
+        "6dc8e554668b475d11474cc70753b0f13786a2d1",
+        "7de1ca89d988bd448cea8791bab7fb1b668db8c1"
+      ],
+      "id": "preflight-build",
+      "via": [
+        "tools/relmap"
+      ]
+    },
+    {
+      "commits": [
+        "74a905790a0b6474254fdcfa19cd588bec014429",
+        "aed2969c141b0840ac7de2199144c2d8a93dde94"
+      ],
+      "id": "release-init",
+      "via": [
+        "tools/relmap"
+      ]
+    }
+  ],
+  "channel": "stable",
+  "component": "tools-relmap",
+  "evidence": "blake3:d4de74ab0ec21374c5863b85ec7821135f6a391cee3461dc6ec625036c262736",
+  "heads": [
+    "aed2969c141b0840ac7de2199144c2d8a93dde94"
+  ],
+  "id": "relmap",
+  "identity": "blake3:a24fcd282566562465197915fc1781ef15c05ee2f5ea1edd1a403e5dee628b55",
+  "library": {
+    "core-changelog": "blake3:b8f525bac9ed09c5809b979d6596a7ab6c14240eb1acdfbd3a2ab4d2d8956f22"
+  },
+  "limits": {
+    "change-summary": {
+      "max": 72
+    },
+    "release-paragraph": {
+      "max": 249
+    },
+    "release-summary": {
+      "max": 49
+    },
+    "unit": "graphemes"
+  },
+  "line": "relmap",
+  "notes": null,
+  "path": "tools/relmap",
+  "promotes": null,
+  "reason": "affected",
+  "rebuilt_at": "aed2969c141b0840ac7de2199144c2d8a93dde94",
+  "release": "changelog/releases/2026/12/12/relmap-0.31.0.kdl",
+  "schema": 2,
+  "version": "0.31.0"
+}
