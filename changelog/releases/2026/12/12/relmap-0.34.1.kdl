@@ -1,0 +1,10 @@
+release relmap version="0.34.1" channel=stable {
+    summary "Serve podman, read libtest from stdout"
+    paragraph """
+        The containers library serves podman, the static podman-static build pinned at \
+        5.8.11, for programs that run tools in containers, and rust.test reads libtest \
+        verdicts from standard output only, so a test's children no longer add verdicts.
+        """
+    includes libtest-stdout-only serve-podman
+    sealed at="cdbb20aad8cfef0f4dada16cb6cc66f67650ddbf"
+}

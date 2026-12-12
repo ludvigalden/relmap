@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.34.1 (2026-12-12)
+
+Serve podman, read libtest from stdout
+
+The containers library serves podman, the static podman-static build pinned at
+5.8.11, for programs that run tools in containers, and rust.test reads libtest
+verdicts from standard output only, so a test's children no longer add verdicts.
+
+### Added
+
+- the containers library serves podman, a container runtime for programs
+
+### Fixed
+
+- rust.test reads libtest verdicts from standard output only
+
 ## 0.34.0 (2026-12-12)
 
 Build release archives, derive records
@@ -40,22 +56,13 @@ task's toolchain pin under cargo, and as-if-merged merges the caller's HEAD.
 
 Release by fingerprint, seal at merge
 
-A line may declare a fingerprint, so a release is minted only when its build
-changed and publish refuses one that does not reproduce. A release keeps the
-commit that wrote its seal, and a bare sealed needs no seal commit.
-
-### Added
-
 - A release record may be sealed with a bare sealed that names no commit
 - a line with a fingerprint gets no release while its build is unchanged
 - publish refuses a release whose build does not reproduce its digest
-- release init adds the .github/ track and workflow lint tasks to the map
-- relmap built reports a changed build that no pending change releases
-
-### Fixed
-
 - A rewrite of a release record that keeps its seal moves no release
+- release init adds the .github/ track and workflow lint tasks to the map
 - a verdict withheld for a tool names it; one being installed is busy
+- relmap built reports a changed build that no pending change releases
 
 ## 0.31.0 (2026-12-12)
 
@@ -112,14 +119,9 @@ Recipes compare GNU libc and macOS versions
 - A when condition compares the host's GNU libc and macOS versions
 - playwright.webkit installs on macOS 15+, refuses a GNU libc below 2.39
 
-## 0.25.1 (2026-12-07)
-
-WebKit from the store starts on CI runners
-
-- playwright.webkit starts on a host with no browser libraries, as CI's
-
 ## Older releases
 
+- 0.25.1 (2026-12-07): WebKit from the store starts on CI runners
 - 0.25.0 (2026-12-07): Playwright's WebKit from the store; unpack deb
 - 0.24.0 (2026-12-07): Fetch webprobe from its release; keep task output
 - 0.23.0 (2026-12-06): Read 1Password an item at a time
