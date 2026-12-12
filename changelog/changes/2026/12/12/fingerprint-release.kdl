@@ -1,0 +1,20 @@
+change fingerprint-release {
+    summary "a line with a fingerprint gets no release while its build is unchanged"
+    category added
+    impact public
+    touches "context" "input:library" "pkg/rs/changelog-kdl" \
+            "pkg/rs/changelog-model" "pkg/rs/diagnostics" "pkg/rs/map-kdl" \
+            "pkg/rs/map-model" "pkg/rs/release-model" "tools/relmap"
+    commit "a3278866c7547168eb61d99e9f442987ac2309e4"
+    detail """
+        A line may declare `fingerprint action=NS.ACTION`, a kind=run action on repo \
+        whose stdout's blake3 is the line's built digest. relmap changes release runs \
+        it for each line whose changes wait: a release it writes records the digest as \
+        `built digest=`, and a line whose digest equals its current release's gets a \
+        carry record under changelog/releases/YYYY/MM/DD/carries/ in place of a \
+        release. A change a carry names counts as released for the line in pending, \
+        changes seal and decide. The built digest is not content: it leaves a \
+        release's identity unchanged. A line without a fingerprint is released as \
+        before.
+        """
+}
