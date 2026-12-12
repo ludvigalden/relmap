@@ -1,0 +1,22 @@
+// The podman relmap serves, run for real: containers.podman 5.8.11 from
+// relmap's built-in library, on a one-file image of run/podman. Unlike
+// the cases that stub their tools, this one fetches the release, checked
+// against its digest, so it needs the network, and a Linux host where
+// podman can make a container (root, or rootless with user namespaces
+// and a subordinate id range).
+//
+// It is the evidence for the claims the library makes of the tool: a
+// caller that points podman at its entry's helpers, runc, conmon and
+// policy file runs a container with no network and with memory and CPU
+// limits, on a host whose cgroup hierarchy is hybrid (a cloud
+// session's), and a program the image lacks exits 127.
+defaults fixture="run/podman"
+
+case podman-runs-a-container kind=program {
+    run "sh" "podman.sh"
+    exit 0
+    stdout "version: podman version 5.8.11"
+    stdout "import: exit=0"
+    stdout "run: exit=0 stdout=tini version 0.2.1_catatonit"
+    stdout "run of a missing program: exit=127"
+}

@@ -58,6 +58,57 @@ profile containers layer=ecosystem {
         secret-name EARTHLY_TOKEN
     }
 
+    // Podman, the container runtime itself, for programs that run tools
+    // in containers (ctxmod's container effects run as `exec` of it).
+    // The static build mgoltzsche/podman-static publishes carries podman
+    // with runc, crun, conmon, fuse-overlayfs, netavark, pasta and
+    // catatonit, so the host needs no package of its own. Its releases
+    // carry no checksum: the digests were taken from the downloaded
+    // archives, and only the versions below have a recipe.
+    //
+    // The default is 5.8, the last line that runs on a host with cgroups
+    // v1 or a hybrid hierarchy (a cloud session's is hybrid): 6.x refuses
+    // to start there ("Cgroups v1 not supported"). runc is the OCI
+    // runtime for the same reason; crun refuses a hybrid hierarchy.
+    //
+    // The archive is laid out for / (usr/local/bin, usr/local/lib/podman,
+    // etc/containers) and is served as it is: a built-in recipe runs no
+    // installer, so nothing rewrites its configuration for the entry's
+    // place. Its bin is usr/local/bin/podman, and a caller points podman
+    // at the rest of the entry, three directories up from it:
+    // CONTAINERS_HELPER_BINARY_DIR=ENTRY/usr/local/lib/podman, ENTRY/usr/
+    // local/bin first on PATH (pasta, fuse-overlayfs), and the global flags
+    // `--runtime ENTRY/usr/local/bin/runc --conmon ENTRY/usr/local/lib/
+    // podman/conmon`; `--signature-policy ENTRY/etc/containers/policy.json`
+    // to a command that pulls or imports where the host has no policy
+    // file. Image storage is podman's own (~/.local/share/containers, or
+    // /var/lib/containers for root; CONTAINERS_GRAPHROOT and
+    // CONTAINERS_RUNROOT move it).
+    //
+    // Rootless runs need user namespaces and a subordinate id range for
+    // the user (/etc/subuid, /etc/subgid, newuidmap); as root, neither.
+    // Verified against 5.8.11 on Linux x64 as root, on a hybrid cgroup
+    // hierarchy (tests/fixtures/cases/run-podman.kdl).
+    tool podman {
+        about "Podman, a daemonless container engine (the static podman-static build)"
+        version "podman" "--version" match=#"podman version (?<version>\d+\.\d+\.\d+)"#
+        versions git "https://github.com/mgoltzsche/podman-static" require-asset=#true
+        default-version "5.8.11"
+        provide host
+        provide recipe when="os linux and version = 5.8.11" {
+            size "36MB"
+            fetch "https://github.com/mgoltzsche/podman-static/releases/download/v{version}/podman-linux-{arch}.tar.gz" {
+                arch x64="amd64" arm64="arm64"
+                sha256 linux-x64="52803062a9669ac11c2ab4666bc9ec84c53b940e0228c8a651ecf9926ec16486" \
+                        linux-arm64="22cc129e8dc29d0c6b27fe546beb1819d5af7b7f31de94f141c9c8fe74bff5ea"
+            }
+            unpack tar strip=1
+            bin podman "usr/local/bin/podman"
+        }
+        hint "the podman package of the host's distribution" when="os linux"
+        hint "brew install podman" when="os macos"
+    }
+
     fix-order generate lint format
 
     // ---- run ----------------------------------------------------------------
