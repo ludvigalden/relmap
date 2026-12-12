@@ -14,3 +14,10 @@ author would before committing them.
 `derive` adds `fixtures/record.sh SLUG REV...` for the real-git cases of
 `relmap changes derive`: it writes the change record `SLUG` naming the
 commit of each `REV`, filed under the UTC day of `HEAD`'s commit.
+
+`version-write` is a layer over `valid/no-releases-dir` (with
+`hashless`): the repository as a Cargo workspace whose version the
+workspace manifest, an npm wrapper and a properties file carry, with the
+workspace's lockfile and that of a second workspace, `examples/perch`,
+which takes `wren-core` by path, for `relmap versions --write` and
+`relmap release prepare`.

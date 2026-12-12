@@ -121,8 +121,8 @@ case release-preflight-names-failed-step {
 }
 
 // release prepare, without --write: each step shows what it would
-// write (the release record including the waiting change), and nothing
-// is written.
+// write (the release record including the waiting change, and the
+// version files against it), and nothing is written.
 case release-prepare-dry-run {
     layer "changes/hashless"
     step "git" "init" "-q" "-b" "main"
@@ -135,12 +135,14 @@ case release-prepare-dry-run {
     exit 0
     stdout "includes wren-hashless"
     stdout "prepare step release ok (relmap changes release --line wren --summary=Wren --paragraph=--- the first wren.)"
+    stdout "prepare step version-files ok (relmap versions --plan=wren=0.1.0)"
     stdout "prepare step vet-changelog ok"
-    stdout "prepare dry-run steps=3 failed=0"
+    stdout "prepare dry-run steps=4 failed=0"
     no-files-below "changelog/releases"
 }
 
-// With --write the record and the derived files are written, then vetted.
+// With --write the record, the derived files and the version files are
+// written, then vetted.
 case release-prepare-write {
     layer "changes/hashless"
     step "git" "init" "-q" "-b" "main"
@@ -152,8 +154,9 @@ case release-prepare-write {
     run "release" "prepare" "--line" "wren" "--summary" "Wren" "--paragraph" "The first wren." "--date" "2026/01/02" "--write"
     stdout "prepare step release ok"
     stdout "prepare step map ok (relmap map)"
+    stdout "prepare step version-files ok (relmap versions --write)"
     stdout "prepare step vet-changelog ok"
-    stdout "prepare written steps=4"
+    stdout "prepare written steps=5"
     file-holds "changelog/releases/2026/01/02/wren-0.1.0.kdl" "includes wren-hashless"
 }
 

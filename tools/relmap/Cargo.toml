@@ -28,5 +28,6 @@ serde_json = { workspace = true }
 sha2 = { workspace = true }
 test-model = { path = "../../pkg/rs/test-model" }
 toml = { workspace = true }
+toml_edit = { workspace = true }
 tool-store = { path = "../../pkg/rs/tool-store" }
 tools-kdl = { path = "../../pkg/rs/tools-kdl" }

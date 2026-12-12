@@ -66,8 +66,9 @@ its script signals `package.json` scripts.
 `core/parsers.kdl` holds the parsers every library reads output with:
 `core.paths` (one path per line), `core.positions`
 (`path:line[:column]: [severity:] message`), `core.matched-lines`
-(`grep -nH`: a path and a line), `core.sarif`, `core.junit` and
-`core.exit`. A map that wants the parsers alone imports that document.
+(`grep -nH`: a path and a line), `core.relmap-diagnostics` (relmap's
+own `error[RELMAP-…]: message` and its `-->` line), `core.sarif`,
+`core.junit` and `core.exit`. A map that wants the parsers alone imports that document.
 
 `core/tools.kdl` adds checks for the file classes of every repository,
 the tool `core.python3` (the host's CPython, which the recipes of
@@ -77,7 +78,8 @@ their digests checked against the project's own signing key): a recipe
 whose download carries a `signature minisign` may `requires
 core.minisign` to have the store provide the checker.
 The hygiene checks need nothing but POSIX tools from the host (`grep`,
-`sh`, `find`) and are in effect wherever the document is imported. The
+`sh`, `find`) and are in effect wherever the document is imported, as
+is `core.versions`, which runs the relmap running the check. The
 others are opt-in, each with a pinned tool and a recipe: prettier
 installs with the host's npm, yamllint into a virtual environment of
 the host's Python, the rest from their release archives. The
@@ -104,6 +106,7 @@ found at or above a file, which is also what makes them its owner.
 | `core.dprint-format`                | format | every file, not generated                                                                                                 | off     | -      | dprint 0.64.3; `dprint.json` (or `.dprint.json`, `.jsonc`) required; claims the file types of the plugins its configuration names (everything with the exec plugin), within its `includes` and `excludes`; needs the network; fix form                                                                                                                           |
 | `core.shell-format`                 | format | `shell-script`, `shell-executable`, not generated                                                                         | off     | -      | shfmt 3.14.1; reads `.editorconfig`; fix form                                                                                                                                                                                                                                                                                                                    |
 | `core.editorconfig-check`           | lint   | files tagged source, config, docs, test or manifest, not generated                                                        | off     | -      | editorconfig-checker 4.0.2; `.editorconfig` required, which the repository that enables it commits; indentation a multiple of `indent_size`, line endings, the final newline, trailing whitespace and line length where `max_line_length` is set; the baseline below the formatters, which own what a section `unset`s; its own exclusions still apply; fix form |
+| `core.versions`                     | lint   | the repository                                                                                                            | on      | -      | `relmap versions`: each version file a line declares holds the changelog's latest release of its line, and each `Cargo.lock` entry of a package a Cargo manifest's version governs holds that version; fix form `relmap versions --write`; nothing to check in a map that declares no version file                                                               |
 
 Every core tool with a recipe also says where its versions are listed
 and the version it installs when no pin applies, so a repository can

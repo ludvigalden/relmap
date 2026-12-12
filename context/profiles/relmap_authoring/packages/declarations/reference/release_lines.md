@@ -35,9 +35,26 @@ repo demo {
   patterns; at least one is required, and every pattern must match a
   component the map holds;
 - `version-file PATH toml=KEY | json=POINTER | yaml=POINTER | plist=KEY | assign=KEY [spell=full|core]`
-  — a manifest holding a copy of the line's version, checked against
-  the changelog's release records by `relmap versions`. Release records
-  own the version; these files are read, never authoritative. `PATH`
+  — a manifest holding a copy of the line's version. Release records
+  own the version, and relmap keeps each copy in step with them:
+  `relmap versions` reports a file that disagrees with the line's
+  latest release (`RELMAP-VER001`), `core.versions` makes that a
+  failure of `relmap check` in every map that imports
+  `$relmap/profiles/core/tools.kdl`, and `relmap versions --write`
+  writes the release's version into the file:
+  `relmap release prepare --write` runs it, so the release commit
+  carries it. Only the
+  value changes: comments, layout and quoting stay as they were. A
+  TOML, JSON, XML property list or assignment file is written; a YAML
+  one is not, and `--write` reports it (`RELMAP-VER004`) for a hand
+  edit. When the file is a Cargo manifest (`Cargo.toml` with
+  `toml="package.version"`, or `toml="workspace.package.version"` for
+  the workspace's packages that take `version.workspace = true`), each
+  `Cargo.lock` of the repository that locks one of those packages by
+  path (an entry with no `source`) must hold the same version: the
+  workspace's own lockfile, and that of another workspace that depends
+  on them by path. A stale entry is `RELMAP-VER003`, and `--write`
+  writes it, with the dependencies that name its old version. `PATH`
   may hold `*` globs. Exactly one of `toml`, `json`, `yaml`, `plist`
   or `assign` names the field, or `relmap vet map` fails with
   `KDLITH-BND013`, and `spell` says how the file writes the version:

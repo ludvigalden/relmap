@@ -1,9 +1,33 @@
 //! A `plist=` version file: enough of an XML property list to walk
-//! its dictionaries to one `<string>`.
+//! its dictionaries to one `<string>`, and to replace its text.
+
+use std::ops::Range;
 
 /// The `<string>` the `/`-joined dictionary keys of `path` lead to;
 /// a binary property list is refused.
 pub(super) fn string_at(bytes: &[u8], path: &str) -> Result<String, String> {
+    located(bytes, path).map(|(text, _)| text)
+}
+
+/// The property list with the `<string>` `path` leads to holding
+/// `version`, every other byte as it was.
+pub(super) fn with_string(bytes: &[u8], path: &str, version: &str) -> Result<Vec<u8>, String> {
+    let (_, span) = located(bytes, path)?;
+    let Some(span) = span else {
+        return Err(format!(
+            "holds an empty <string/> at {path}, which relmap does not rewrite"
+        ));
+    };
+    let mut out = Vec::with_capacity(bytes.len() + version.len());
+    out.extend_from_slice(&bytes[..span.start]);
+    out.extend_from_slice(escape(version).as_bytes());
+    out.extend_from_slice(&bytes[span.end..]);
+    Ok(out)
+}
+
+/// The `<string>` at `path`, and where its text lies (none for an
+/// empty `<string/>`).
+fn located(bytes: &[u8], path: &str) -> Result<(String, Option<Range<usize>>), String> {
     if bytes.starts_with(b"bplist") {
         return Err(
             "is a binary property list; relmap reads XML property lists (plutil -convert xml1 FILE)"
@@ -27,17 +51,25 @@ pub(super) fn string_at(bytes: &[u8], path: &str) -> Result<String, String> {
             .ok_or_else(|| format!("holds no key {path}"))?;
     }
     match value {
-        Value::String(text) => Ok(text.clone()),
+        Value::String(text, span) => Ok((text.clone(), span.clone())),
         _ => Err(format!("holds no string at {path}")),
     }
 }
 
+/// `text` with the characters XML reserves escaped.
+fn escape(text: &str) -> String {
+    text.replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+}
+
 /// One value of a property list; what is not a string or a container
-/// is kept only as being something else.
+/// is kept only as being something else. A string keeps where its text
+/// lies, between its tags.
 enum Value {
     Dict(Vec<(String, Value)>),
     Array,
-    String(String),
+    String(String, Option<Range<usize>>),
     Other,
 }
 
@@ -108,8 +140,13 @@ impl<'a> Reader<'a> {
                 }
                 self.value(&next)?;
             },
-            "string" if tag.empty => Ok(Value::String(String::new())),
-            "string" => Ok(Value::String(self.text_until("string")?)),
+            "string" if tag.empty => Ok(Value::String(String::new(), None)),
+            "string" => {
+                let start = self.at;
+                let text = self.text_until("string")?;
+                let end = self.at - "</string>".len();
+                Ok(Value::String(text, Some(start..end)))
+            }
             "true" | "false" if tag.empty => Ok(Value::Other),
             "integer" | "real" | "date" | "data" | "true" | "false" => {
                 if !tag.empty {

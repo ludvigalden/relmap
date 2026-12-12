@@ -211,9 +211,10 @@ pub(crate) struct PrepareArgs {
 
 /// Run `release prepare`: draft the records of the commits after
 /// `--base` no record covers, write each line's next release record,
-/// derive the version files, then vet the changelog and check the
-/// version files. Without `--write` every step only shows what it would
-/// write.
+/// derive the per-version files, write the new version into each
+/// version file the lines declare (and the lockfiles that repeat it),
+/// then vet the changelog and check the version files. Without
+/// `--write` every step only shows what it would write.
 pub(crate) fn prepare(args: PrepareArgs) -> Exit {
     let root = args.root.clone().unwrap_or_else(|| PathBuf::from("."));
     let write = |mut argv: Vec<String>| {
@@ -250,9 +251,24 @@ pub(crate) fn prepare(args: PrepareArgs) -> Exit {
             release.push(format!("{flag}={value}"));
         }
     }
-    steps.push(("release", write(release)));
+    steps.push(("release", write(release.clone())));
     if args.write {
         steps.push(("map", vec!["map".to_owned()]));
+        steps.push((
+            "version-files",
+            vec!["versions".to_owned(), "--write".to_owned()],
+        ));
+    } else {
+        // The records are not written, so the version files are shown
+        // against the releases the release step would write.
+        let planned = planned(&root, &release);
+        if !planned.is_empty() {
+            let mut plan = vec!["versions".to_owned()];
+            for (line, version) in planned {
+                plan.push(format!("--plan={line}={version}"));
+            }
+            steps.push(("version-files", plan));
+        }
     }
     steps.push((
         "vet-changelog",
@@ -261,6 +277,35 @@ pub(crate) fn prepare(args: PrepareArgs) -> Exit {
     steps.push(("versions", vec!["versions".to_owned()]));
     let what = if args.write { "written" } else { "dry-run" };
     run_steps("prepare", what, &root, &steps)
+}
+
+/// The line and version of each release record `changes release`
+/// (asked as `release`) would write; none where it cannot tell.
+fn planned(root: &Path, release: &[String]) -> Vec<(String, String)> {
+    let Ok(exe) = std::env::current_exe() else {
+        return Vec::new();
+    };
+    let output = Command::new(exe)
+        .args(release)
+        .arg("--json")
+        .current_dir(root)
+        .stderr(std::process::Stdio::null())
+        .output();
+    let document: Option<Value> = output
+        .ok()
+        .and_then(|output| serde_json::from_slice(&output.stdout).ok());
+    document
+        .as_ref()
+        .and_then(|document| document["records"].as_array())
+        .into_iter()
+        .flatten()
+        .filter_map(|record| {
+            Some((
+                record["line"].as_str()?.to_owned(),
+                record["version"].as_str()?.to_owned(),
+            ))
+        })
+        .collect()
 }
 
 /// Run each step as relmap's own verb in `root`, one `KIND step NAME

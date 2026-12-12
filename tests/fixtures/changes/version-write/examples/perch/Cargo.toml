@@ -1,0 +1,10 @@
+[package]
+name = "perch"
+version = "0.1.0"
+edition = "2024"
+
+# A workspace of its own, apart from wren's build.
+[workspace]
+
+[dependencies]
+wren-core = { path = "../../crates/wren-core" }
