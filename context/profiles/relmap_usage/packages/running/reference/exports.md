@@ -222,8 +222,9 @@ deployments in `order` and `deployments`), the total `order`,
 `counts` by state, and each deployment: its `target` (`name`, `kind`,
 `action`), `environment` (`name`, `deployment`, `channel`,
 `settings`, `promote`, `drift`), `line`, `component`, `channel`, the
-target `version`, `build`, `tag`, `build_commit` and `release`,
-`pending`, the `artifact` (`name`, `kind`, `files` with each file's
+target `version`, `build`, `built` (the release's
+built digest, present only when it keeps one), `tag`, `build_commit`
+and `release`, `pending`, the `artifact` (`name`, `kind`, `files` with each file's
 `sha256` from the tag, the `image` by digest, and its `sources`),
 `before_code`, what is `live` with `probed_at`, and the judgement:
 `state` (`deploy`, `live`, `waiting`, `blocked`, `error`, `unprobed`),
@@ -266,6 +267,10 @@ environment's `follow_ups` in order: each one's `action`, `outcome`
 (`not-asked`, `nothing-deployed`, `environment-incomplete` or
 `follow-up-failed`), `exit` and `seconds`.
 
+A `live` answer may carry `built`, the digest its stamp holds; one equal
+to the target's `built` makes the deployment `live` (`reference/deployments.md`
+of the authoring profile, "The built digest").
+
 `pending` is the outcome of a deployment whose target build the probe
 answers `pending`, `probe-pending` its reason: handed over by this
 apply (its `tasks` hold the apply form) or by an earlier one (nothing
@@ -276,7 +281,8 @@ document's `live` may carry `state: pending`, with the `version` and
 The input document holds `form`, `id`, `target` (`name`, `kind`),
 `environment` (`name`, `deployment`, `channel`, `settings`), `line`,
 `component`, `channel`, the `version`, `build`, `tag` and
-`build_commit` the form is handed, `direction`, `previous` (`version`
+`build_commit` the form is handed, `built` (the release's built digest,
+present only when it keeps one), `direction`, `previous` (`version`
 and `build` the probe saw live, or null), `pending` (since 1.1: the
 `version` and `build` the probe saw handed over and pending, which a
 deploy that moves past it replaces, or null), the `artifact` as the

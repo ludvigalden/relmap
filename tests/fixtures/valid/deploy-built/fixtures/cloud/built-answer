@@ -1,0 +1,14 @@
+#!/bin/sh
+# The worker's probe answer in the built-digest cases: the release 2.7.0
+# until the fake cloud was asked to deploy, then what that deploy
+# stamped, 3.0.0 with the digest the deploy form was handed; or the file
+# FAKE_CLOUD_ANSWER names.
+set -eu
+cloud=${FAKE_CLOUD:-fixtures/cloud/state}
+if [ -n "${FAKE_CLOUD_ANSWER:-}" ]; then
+    cat "$FAKE_CLOUD_ANSWER"
+elif grep -q "^worker/staging deploy" "$cloud/calls" 2>/dev/null; then
+    cat fixtures/cloud/deployed.json
+else
+    cat fixtures/cloud/live-other-digest.json
+fi

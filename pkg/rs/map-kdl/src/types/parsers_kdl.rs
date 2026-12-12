@@ -84,6 +84,7 @@ object_type! {
         "state" => state: ::core::option::Option<LiveField>,
         "version" => version: ::core::option::Option<LiveField>,
         "build" => build: ::core::option::Option<LiveField>,
+        "built" => built: ::core::option::Option<LiveField>,
         "since" => since: ::core::option::Option<LiveField>,
         "detail" => detail: ::core::option::Option<LiveField>,
     }

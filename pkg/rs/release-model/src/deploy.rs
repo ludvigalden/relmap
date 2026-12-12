@@ -12,6 +12,10 @@ pub struct Live {
     pub state: LiveState,
     pub version: Option<String>,
     pub build: Option<String>,
+    /// The built digest the deployment's stamp carries, when it does:
+    /// what the artifact that is live was built from, as a line's
+    /// fingerprint prints it.
+    pub built: Option<String>,
     /// RFC 3339, when the target can say.
     pub since: Option<String>,
     /// Whether a drift form found a drift; `None` when none ran.
@@ -57,10 +61,25 @@ impl Live {
             state: LiveState::Absent,
             version: None,
             build: None,
+            built: None,
             since: None,
             drift: None,
             detail: None,
         }
+    }
+
+    /// Whether the build live is the candidate's: the same build
+    /// identity, or the same built digest. A live answer whose stamp
+    /// carries a digest equal to the release's is the release's code,
+    /// whatever identity it was stamped with.
+    pub fn runs(&self, candidate: &Candidate) -> bool {
+        self.state == LiveState::Live
+            && (self.build.as_deref() == Some(candidate.build.as_str())
+                || self
+                    .built
+                    .as_deref()
+                    .zip(candidate.built.as_deref())
+                    .is_some_and(|(live, release)| live == release))
     }
 
     /// The build that is live, when one is.
@@ -112,6 +131,9 @@ pub struct Candidate {
     pub version: String,
     /// The identity of the build of the deployment's artifact.
     pub build: String,
+    /// The built digest the release record keeps, when its line declares
+    /// a fingerprint.
+    pub built: Option<String>,
     pub tag: String,
     /// The release record, from the root.
     pub release: String,
@@ -500,7 +522,7 @@ fn first_pass(item: &Item, to: Option<&str>) -> Result<Judged, Undeployable> {
                 judged.reason = Some(PROBE_PENDING);
                 return Ok(judged);
             }
-            if build == candidate.build {
+            if build == candidate.build || live.runs(candidate) {
                 match (live.drift, item.reconcile) {
                     (Some(true), true) => deploy(&mut judged, Direction::Reconcile),
                     (Some(true), false) => blocked(&mut judged, DRIFT, "RELMAP-DEP011"),
@@ -604,7 +626,9 @@ fn gates(
         .position(|other| other.id == source)
         .and_then(|at| items[at].live.as_ref());
     let live = evidence.get(&source).or(probed);
-    let holds = live.is_some_and(|live| live.live_build() == Some(target_build.as_str()));
+    let holds = live.is_some_and(|live| {
+        live.live_build() == Some(target_build.as_str()) || target.is_some_and(|at| live.runs(at))
+    });
     // An environment that takes every release in turn promotes one its
     // source has already moved past: the source stepped through it.
     let passed = item.steps == Steps::All

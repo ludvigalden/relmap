@@ -85,7 +85,10 @@ schema map version="0" {
         // or unknown). `absent-when-missing`: nothing at `path` reads as
         // nothing deployed. `absent-when-unstamped`: with field sources,
         // an answer with neither a version nor a build reads as nothing
-        // deployed, as a resource no deploy has stamped yet.
+        // deployed, as a resource no deploy has stamped yet. `built`: the
+        // built digest the stamp carries (`RELMAP_DEPLOY_BUILT` at deploy
+        // time); a live answer whose digest equals the target release's
+        // is live whatever its build identity.
         object LiveSource {
             field path JsonPath
             field absent-when-missing Bool {
@@ -97,6 +100,7 @@ schema map version="0" {
             field state "optional<LiveField>"
             field version "optional<LiveField>"
             field build "optional<LiveField>"
+            field built "optional<LiveField>"
             field since "optional<LiveField>"
             field detail "optional<LiveField>"
         }
@@ -441,16 +445,18 @@ schema map version="0" {
         field state child=state
         field version child=version
         field build child=build
+        field built child=built
         field since child=since
         field detail child=detail
         children state max-occurs=1
         children version max-occurs=1
         children build max-occurs=1
+        children built max-occurs=1
         children since max-occurs=1
         children detail max-occurs=1
     }
 
-    node state version build since detail type=LiveField parent=live {
+    node state version build built since detail type=LiveField parent=live {
         field path arg=0
         field default property=default
         field prefix property=prefix
@@ -483,7 +489,7 @@ schema map version="0" {
 
     node map type=MappedValue {
         parents path line column end-line end-column rule message detail dir state \
-                version build since
+                version build built since
         field value arg=1
     }
 

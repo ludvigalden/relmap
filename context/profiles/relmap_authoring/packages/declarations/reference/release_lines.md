@@ -145,6 +145,11 @@ record keeps a `built` digest, in a clean checkout of that commit, and
 refuses one that prints another digest (`RELMAP-PUB007`): the action
 must set up what it builds from itself, through its `needs`.
 
+`relmap deploy plan` uses the digest too (`reference/deployments.md`,
+"The built digest"): a deployment whose stamp carries the built digest
+of the release it should run is `live`, whatever build identity it was
+stamped with.
+
 A line without a fingerprint is released by reach alone, as above.
 
 ```kdl

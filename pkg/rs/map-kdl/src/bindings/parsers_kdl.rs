@@ -42,6 +42,7 @@ pub(crate) const NODES: &[NodeShape] = &[
     NodeShape::new("state").under(&["live"]).ty("LiveField"),
     NodeShape::new("version").under(&["live"]).ty("LiveField"),
     NodeShape::new("build").under(&["live"]).ty("LiveField"),
+    NodeShape::new("built").under(&["live"]).ty("LiveField"),
     NodeShape::new("since").under(&["live"]).ty("LiveField"),
     NodeShape::new("detail").under(&["live"]).ty("LiveField"),
     NodeShape::new("dir").under(&["test"]).ty("FieldSource"),
@@ -59,6 +60,7 @@ pub(crate) const NODES: &[NodeShape] = &[
             "state",
             "version",
             "build",
+            "built",
             "since",
         ])
         .ty("MappedValue"),

@@ -183,6 +183,7 @@ pub const DEPLOY_PLACEHOLDERS: &[&str] = &[
     "deploy.channel",
     "deploy.version",
     "deploy.build",
+    "deploy.built",
     "deploy.build-commit",
     "deploy.tag",
     "deploy.image",

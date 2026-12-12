@@ -1,0 +1,102 @@
+defaults kind=relmap fixture="tern" {
+    layer "valid/deploy"
+}
+
+// A deployment whose stamp carries a built digest. api's 3.0.0 release
+// records the digest its fingerprint printed (`built digest=`); the
+// worker in staging runs 2.7.0, a different build identity, with a
+// stamp whose `built` tag (read by the probe's parser) is that digest.
+// It is the release's code, so the plan reports it live: no deploy.
+case deploy-plan-live-by-built-digest {
+    overlay "sealed-releases"
+    layer "valid/deploy-built"
+    layer "contract/deploy" at="expected/contract"
+    in-history
+    remote-tags "fixtures/deploy-tags.txt"
+    step "stub" "subst" "changelog/releases/2026/10/24/api-3.0.0.kdl" "    sealed at=" "    built digest=\"blake3:7a1f0c2e5d9b84a6c3e1f0d2b4a69587c3e1f0d2b4a69587c3e1f0d2b4a69587\"\n    sealed at="
+    env "FAKE_CLOUD_ANSWER" "fixtures/cloud/live-same-digest.json"
+    run "deploy" "plan" "--branch" "main" "--env" "staging" "--now" "2026-11-22T12:00:00Z"
+    exit 0
+    errors
+    stdout "deployment api-bundle@api-worker/staging live version 3.0.0 from 2.7.0\n"
+}
+
+// The same stamp with another digest: the code differs, so the worker
+// is deployed as it always was.
+case deploy-plan-built-digest-differs {
+    overlay "sealed-releases"
+    layer "valid/deploy-built"
+    layer "contract/deploy" at="expected/contract"
+    in-history
+    remote-tags "fixtures/deploy-tags.txt"
+    step "stub" "subst" "changelog/releases/2026/10/24/api-3.0.0.kdl" "    sealed at=" "    built digest=\"blake3:7a1f0c2e5d9b84a6c3e1f0d2b4a69587c3e1f0d2b4a69587c3e1f0d2b4a69587\"\n    sealed at="
+    env "FAKE_CLOUD_ANSWER" "fixtures/cloud/live-other-digest.json"
+    run "deploy" "plan" "--branch" "main" "--env" "staging" "--now" "2026-11-22T12:00:00Z"
+    exit 0
+    errors
+    stdout "deployment api-bundle@api-worker/staging deploy version 3.0.0 direction forward from 2.7.0\n"
+}
+
+// A stamp without a digest, or a release without one, is judged by the
+// build identity alone.
+case deploy-plan-built-stamp-without-digest {
+    overlay "sealed-releases"
+    layer "valid/deploy-built"
+    layer "contract/deploy" at="expected/contract"
+    in-history
+    remote-tags "fixtures/deploy-tags.txt"
+    step "stub" "subst" "changelog/releases/2026/10/24/api-3.0.0.kdl" "    sealed at=" "    built digest=\"blake3:7a1f0c2e5d9b84a6c3e1f0d2b4a69587c3e1f0d2b4a69587c3e1f0d2b4a69587\"\n    sealed at="
+    env "FAKE_CLOUD_ANSWER" "fixtures/cloud/live-no-digest.json"
+    run "deploy" "plan" "--branch" "main" "--env" "staging" "--now" "2026-11-22T12:00:00Z"
+    exit 0
+    errors
+    stdout "deployment api-bundle@api-worker/staging deploy version 3.0.0 direction forward from 2.7.0\n"
+}
+
+case deploy-plan-built-release-without-digest {
+    overlay "sealed-releases"
+    layer "valid/deploy-built"
+    layer "contract/deploy" at="expected/contract"
+    in-history
+    remote-tags "fixtures/deploy-tags.txt"
+    env "FAKE_CLOUD_ANSWER" "fixtures/cloud/live-same-digest.json"
+    run "deploy" "plan" "--branch" "main" "--env" "staging" "--now" "2026-11-22T12:00:00Z"
+    exit 0
+    errors
+    stdout "deployment api-bundle@api-worker/staging deploy version 3.0.0 direction forward from 2.7.0\n"
+}
+
+// The plan document carries the release's digest and the stamp's, and
+// a deploy form is handed the release's: in the input file, as
+// {deploy.built} and as RELMAP_DEPLOY_BUILT.
+case deploy-plan-built-json {
+    overlay "sealed-releases"
+    layer "valid/deploy-built"
+    layer "contract/deploy" at="expected/contract"
+    in-history
+    remote-tags "fixtures/deploy-tags.txt"
+    step "stub" "subst" "changelog/releases/2026/10/24/api-3.0.0.kdl" "    sealed at=" "    built digest=\"blake3:7a1f0c2e5d9b84a6c3e1f0d2b4a69587c3e1f0d2b4a69587c3e1f0d2b4a69587\"\n    sealed at="
+    env "FAKE_CLOUD_ANSWER" "fixtures/cloud/live-other-digest.json"
+    run "deploy" "plan" "--branch" "main" "--env" "staging" "--now" "2026-11-22T12:00:00Z" "--json"
+    exit 0
+    errors
+    stdout "\"built\": \"blake3:7a1f0c2e5d9b84a6c3e1f0d2b4a69587c3e1f0d2b4a69587c3e1f0d2b4a69587\""
+    stdout "\"built\": \"blake3:9999999999999999999999999999999999999999999999999999999999999999\""
+}
+
+case deploy-apply-hands-built-digest {
+    overlay "sealed-releases"
+    layer "valid/deploy-built"
+    layer "contract/deploy" at="expected/contract"
+    in-history
+    remote-tags "fixtures/deploy-tags.txt"
+    step "stub" "subst" "changelog/releases/2026/10/24/api-3.0.0.kdl" "    sealed at=" "    built digest=\"blake3:7a1f0c2e5d9b84a6c3e1f0d2b4a69587c3e1f0d2b4a69587c3e1f0d2b4a69587\"\n    sealed at="
+    step "sh" "fixtures/cloud/fake-tf" "seed" "run/staging" "3.0.0" "blake3:aa4d609a9b24c7e5b915b4b83d53d15ea2d9f32a0c669c4bf8f74783ebad35c2" "2026-11-22T09:00:00Z" "42" "tern-api-staging"
+    step "sh" "fixtures/cloud/relmap-into" "fixtures/plan.json" "deploy" "plan" "--branch" "main" "--env" "staging" "--now" "2026-11-22T12:00:00Z" "--json"
+    run "deploy" "apply" "--plan" "fixtures/plan.json" "--env" "staging" "--now" "2026-11-22T12:03:10Z"
+    exit 0
+    errors
+    stdout "deployment api-bundle@api-worker/staging deployed version 3.0.0\n"
+    file-holds "fixtures/cloud/state/worker/staging/input.json" "\"built\": \"blake3:7a1f0c2e5d9b84a6c3e1f0d2b4a69587c3e1f0d2b4a69587c3e1f0d2b4a69587\""
+    file-holds "fixtures/cloud/state/calls" "worker/staging deploy --message relmap 3.0.0 blake3:aa4d609a9b24c7e5b915b4b83d53d15ea2d9f32a0c669c4bf8f74783ebad35c2 blake3:7a1f0c2e5d9b84a6c3e1f0d2b4a69587c3e1f0d2b4a69587c3e1f0d2b4a69587"
+}
