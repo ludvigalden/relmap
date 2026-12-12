@@ -85,10 +85,12 @@ impl Store {
             cause,
             detail: String::new(),
             installable: false,
+            busy: false,
             hints: Vec::new(),
         };
         let from = |error: Fail| Unresolved {
             installable: error.installable,
+            busy: error.busy,
             detail: error.detail,
             ..fail(error.kind, error.cause)
         };
@@ -407,6 +409,7 @@ impl Store {
             cause,
             detail: String::new(),
             installable: false,
+            busy: false,
             hints: Vec::new(),
         };
         let accept = decl.accept.clone().unwrap_or_else(|| "*".to_owned());
@@ -477,6 +480,7 @@ impl Store {
                 cause: format!("the carried library {} declares no such tool", library.name),
                 detail: String::new(),
                 installable: false,
+                busy: false,
                 hints: Vec::new(),
             });
         };

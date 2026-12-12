@@ -4,7 +4,7 @@
 use crate::codes;
 use crate::model::Decls;
 use crate::record::{Finding, SummaryRecord, TaskRecord};
-use crate::status::{Cause, RunState, Skip, TaskStatus};
+use crate::status::{Cause, RunState, Skip, SkipReason, TaskStatus};
 
 fn first_line(text: &str, limit: usize) -> String {
     let line = text.lines().next().unwrap_or("");
@@ -351,7 +351,25 @@ pub fn problems(
         let detail = task.detail.as_deref().unwrap_or_default();
         if let Some(code) = codes::of_cause(cause, detail) {
             let said = if detail.is_empty() {
-                cause.as_str().to_string()
+                // A tool that could not be had is named, with what
+                // installs it, though nothing said more.
+                match (
+                    cause,
+                    decls.action(&task.action).and_then(|a| a.tool.as_ref()),
+                ) {
+                    (
+                        Cause::Skip(
+                            SkipReason::ToolMissing
+                            | SkipReason::ToolUnusable
+                            | SkipReason::ToolPinMismatch,
+                        ),
+                        Some(tool),
+                    ) => format!(
+                        "{}: {tool}; `relmap tools doctor {tool}` says why, `relmap tools install {tool}` installs it",
+                        cause.as_str()
+                    ),
+                    _ => cause.as_str().to_string(),
+                }
             } else {
                 first_line(detail, 240)
             };

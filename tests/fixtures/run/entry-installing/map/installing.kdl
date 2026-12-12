@@ -1,0 +1,19 @@
+// A tool a recipe installs slowly: its installer says it has begun,
+// then waits to be let go, as another run's install does while a hook
+// runs beside it.
+repo demo {
+    tool rt {
+        version "rt" "--version" match=#"rt (?<version>\S+)"#
+        default-version "3.1.4"
+        provide recipe {
+            run "sh" "{repo}/tools/install.sh" "{prefix}" "{version}" "{repo}"
+            bin rt "bin/rt"
+        }
+    }
+    action lint kind=lint tool=demo.rt {
+        on repo
+        check "rt" "--version" {
+            ok 0
+        }
+    }
+}

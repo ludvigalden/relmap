@@ -975,7 +975,39 @@ fn run_plan(
         },
     };
     emit(session, &outcome, &unselected, &redactor, stdout, stderr);
-    outputs.finish(&redactor.text(&outcome.summary.to_json()));
+    // Each task and skip that withholds the verdict, with why: the run
+    // log says what the error report said of it.
+    let withholding: Vec<serde_json::Value> = outcome
+        .tasks
+        .iter()
+        .filter(|task| match (&task.status, &task.cause) {
+            (TaskStatus::Error | TaskStatus::Unverified, _) => true,
+            (TaskStatus::Skipped, Some(Cause::Skip(reason))) => reason.prominent(),
+            _ => false,
+        })
+        .map(|task| {
+            serde_json::json!({
+                "id": task.id,
+                "cause": task.cause.as_ref().map(Cause::as_str),
+                "detail": task.detail.as_deref().map(|detail| redactor.text(detail)),
+            })
+        })
+        .chain(
+            outcome
+                .summary
+                .skipped
+                .iter()
+                .filter(|skip| skip.reason.prominent())
+                .map(|skip| {
+                    serde_json::json!({
+                        "id": skip.id,
+                        "cause": skip.reason.as_str(),
+                        "detail": redactor.text(&skip.evidence),
+                    })
+                }),
+        )
+        .collect();
+    outputs.finish(&redactor.text(&outcome.summary.to_json()), &withholding);
     if let Some(evidence) = &options.evidence {
         for case in &outcome.unrun {
             evidence.journal(&redactor.text(&case.to_json()));

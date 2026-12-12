@@ -171,7 +171,13 @@ pub fn tool_skip(unresolved: &Unresolved) -> (SkipReason, String) {
         | Failure::VerifierMissing
         | Failure::NoVersion => SkipReason::ToolMissing,
     };
-    let mut evidence = if unresolved.kind.code() == reason.as_str() {
+    // Another process is installing it: it is busy, not missing.
+    let reason = if unresolved.busy {
+        SkipReason::ResourceBusy
+    } else {
+        reason
+    };
+    let mut evidence = if unresolved.kind.code() == reason.as_str() || unresolved.busy {
         format!("{}: {}", unresolved.tool, unresolved.cause)
     } else {
         format!(
@@ -183,6 +189,13 @@ pub fn tool_skip(unresolved: &Unresolved) -> (SkipReason, String) {
     };
     for hint in &unresolved.hints {
         evidence.push_str(&format!("; hint: {}: {hint}", unresolved.tool));
+    }
+    // What only refusing to install kept from it, relmap installs.
+    if unresolved.installable && !unresolved.busy {
+        evidence.push_str(&format!(
+            "; hint: {}: relmap tools install {}",
+            unresolved.tool, unresolved.tool
+        ));
     }
     (reason, evidence)
 }
@@ -355,10 +368,26 @@ fn launch(
             Late::Slots => Some(task.slots.clamp(1, cx.options.max_tools.max(1)).to_string()),
         }
     };
-    let missing = |late: Late| match late {
+    let missing = |late: Late| match &late {
         Late::Capture { .. } => TaskResult::skipped(
             SkipReason::PrerequisiteFailed,
             &format!("{late} was not produced"),
+        ),
+        // Each names the tool the value was to come from.
+        Late::Tool(name) => TaskResult::skipped(
+            SkipReason::ToolMissing,
+            &format!("{late} is not available: {name} was had without an executable"),
+        ),
+        Late::Bin { tool, name } => TaskResult::skipped(
+            SkipReason::ToolMissing,
+            &format!("{late} is not available: {tool} was had without the executable {name}"),
+        ),
+        Late::Fact {
+            tool: Some(tool),
+            name,
+        } => TaskResult::skipped(
+            SkipReason::ToolMissing,
+            &format!("{late} is not available: the version probe of {tool} yields no {name}"),
         ),
         _ => TaskResult::skipped(SkipReason::ToolMissing, &format!("{late} is not available")),
     };
@@ -511,11 +540,15 @@ fn launch(
                 .map(|(_, path)| path.clone())
         });
     let Some(exe) = own.or_else(|| env::which(&program, &cwd, path)) else {
-        let evidence = if program.contains('/') {
+        let mut evidence = if program.contains('/') {
             format!("{program} is not an executable file")
         } else {
             format!("{program} is not on the task's PATH")
         };
+        // The task's own tool, had, is not what provides it.
+        if let Some(tool) = &task.tool {
+            evidence.push_str(&format!(", and {tool} has no executable of that name"));
+        }
         return Err(Box::new(TaskResult::skipped(
             SkipReason::ToolMissing,
             &evidence,

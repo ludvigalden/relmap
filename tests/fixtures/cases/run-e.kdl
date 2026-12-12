@@ -77,6 +77,18 @@ case run-e5-tool-missing {
     records "scenarios/records/e5.jsonl"
 }
 
+// The run log says what withheld the verdict: a skipped task kept no
+// output of its own, so the log names each, with its tool (relmap#222).
+case run-e5-tool-missing-in-the-run-log {
+    layer "run/e5"
+    try "relmap" "check"
+    run "store" "log" "last"
+    exit 0
+    stdout "withheld demo.with-ghost@.: tool-missing: demo.ghost: host: no-such-tool-anywhere is not on PATH"
+    stdout "withheld demo.with-pinned@.: tool-pin-mismatch: demo.pinned"
+    stdout "is not on the task's PATH"
+}
+
 // ---- end run: engine rules ----
 
 // ---- run: engine rules, continued ----

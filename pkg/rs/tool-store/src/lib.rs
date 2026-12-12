@@ -397,6 +397,10 @@ pub struct Unresolved {
     /// A provider would have installed it, had installing been allowed
     /// (`no_install`): a run that may install has it.
     pub installable: bool,
+    /// Another process holds the tool's store entry (installing it, or
+    /// collecting it) while `no_install` kept this one from waiting for
+    /// it: the tool is being had, not missing.
+    pub busy: bool,
     /// The hints in effect of the tool the failure is about: commands
     /// that would make the host provide it.
     pub hints: Vec<String>,
