@@ -495,3 +495,66 @@ case release-init-idempotent {
         }
         """#
 }
+
+// publish runs a line's fingerprint again at the build commit of each
+// release whose record keeps a built digest, in a worktree of that
+// commit when it is not HEAD. One that prints another digest than the
+// record was written with is refused, and nothing is minted.
+case publish-refuses-unreproduced-build {
+    layer "changes/hashless"
+    layer "fingerprint/publish"
+    step "stub" "subst" "map/repo.kdl" "    line wren {" "    line wren {\n        fingerprint action=wren.fingerprint"
+    step "git" "init" "-q" "-b" "main"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "initial import"
+    step "sh" "-c" "mkdir -p changelog/changes/2026/01/01 && cp fixtures/wren-hashless.kdl changelog/changes/2026/01/01/"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "feat: wren"
+    step "relmap" "release" "prepare" "--line" "wren" "--summary" "Wren" "--paragraph" "The first wren." "--date" "2026/01/02" "--write"
+    step "stub" "subst" "map/delivery.kdl" "wren build 1" "wren build 2"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "changelog(release): release wren 0.1.0"
+    step "relmap" "changes" "seal" "--write"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "changelog(release): seal wren 0.1.0"
+    step "git" "commit" "-q" "--allow-empty" "-m" "chore: after the seal"
+    step "git" "init" "-q" "--bare" ".git/fixture-remote.git"
+    step "git" "remote" "add" "origin" ".git/fixture-remote.git"
+    step "git" "push" "-q" "origin" "main"
+    run "publish" "--branch" "main"
+    exit 1
+    errors "RELMAP-PUB007"
+    stderr "relmap: publish: relmap built wren at "
+    stderr "but its fingerprint prints blake3:"
+    stderr "the build does not reproduce, and nothing was minted"
+    stderr-lacks "relmap: publish: relmap install"
+}
+
+// A build that reproduces passes the fingerprint gate, and publish goes
+// on to gate the commit.
+case publish-reproduced-build-passes {
+    layer "changes/hashless"
+    layer "fingerprint/publish"
+    step "stub" "subst" "map/repo.kdl" "    line wren {" "    line wren {\n        fingerprint action=wren.fingerprint"
+    step "git" "init" "-q" "-b" "main"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "initial import"
+    step "sh" "-c" "mkdir -p changelog/changes/2026/01/01 && cp fixtures/wren-hashless.kdl changelog/changes/2026/01/01/"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "feat: wren"
+    step "relmap" "release" "prepare" "--line" "wren" "--summary" "Wren" "--paragraph" "The first wren." "--date" "2026/01/02" "--write"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "changelog(release): release wren 0.1.0"
+    step "relmap" "changes" "seal" "--write"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "changelog(release): seal wren 0.1.0"
+    step "git" "commit" "-q" "--allow-empty" "-m" "chore: after the seal"
+    step "git" "init" "-q" "--bare" ".git/fixture-remote.git"
+    step "git" "remote" "add" "origin" ".git/fixture-remote.git"
+    step "git" "push" "-q" "origin" "main"
+    run "publish" "--branch" "main" "--dry-run"
+    file-holds "changelog/releases/2026/01/02/wren-0.1.0.kdl" "built digest=\"blake3:"
+    stderr "relmap: publish: relmap built wren at "
+    stderr "relmap: publish: relmap install"
+    stderr-lacks "RELMAP-PUB007"
+}

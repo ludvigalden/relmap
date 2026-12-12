@@ -338,6 +338,10 @@ codes! {
     /// A tag could not be minted, pushed or found on the remote after.
     PUBLISH_TAG_FAILED = "RELMAP-PUB006", "publish-tag-failed", Error,
         "<remote> refused the tag <tag>";
+    /// A release written with a built digest does not build to it
+    /// again at its build commit.
+    PUBLISH_BUILT_MISMATCH = "RELMAP-PUB007", "publish-built-mismatch", Error,
+        "<release> was written with built digest <digest>, but its fingerprint prints <digest> at <commit>: the build does not reproduce";
     /// A deploy probe answered nothing relmap can read.
     PROBE_UNREADABLE = "RELMAP-DEP001", "probe-unreadable", Error,
         "<deployment>: the probe <reason>";

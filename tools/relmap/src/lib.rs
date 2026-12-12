@@ -207,6 +207,9 @@ enum Command {
     /// that reach it, the edges its build reads through, and its
     /// identifiers, which an undeclared edit never moves
     Fingerprint(FingerprintArgs),
+    /// Run each line's fingerprint and show its built digest beside the
+    /// one its current release was written with
+    Built(BuiltArgs),
     /// Show the changelog configuration in effect: the repository's
     /// changelog/config.kdl merged over the built-in core layer, with the
     /// layer each value was taken from
@@ -1239,6 +1242,25 @@ struct FingerprintArgs {
 }
 
 #[derive(Debug, clap::Args)]
+struct BuiltArgs {
+    /// The repository root holding map/ and changelog/ (default: the
+    /// current directory)
+    #[arg(long, value_name = "DIR")]
+    root: Option<PathBuf>,
+    /// Judge against the line's current release on this channel
+    /// (default: its current release over every channel)
+    #[arg(long, value_name = "CHANNEL")]
+    channel: Option<String>,
+    /// Write one JSON document instead of one line per line
+    #[arg(long)]
+    json: bool,
+    /// The lines, by name (default: every line that declares a
+    /// fingerprint)
+    #[arg(value_name = "LINE")]
+    lines: Vec<String>,
+}
+
+#[derive(Debug, clap::Args)]
 struct ConfigArgs {
     /// The repository root holding changelog/ (default: the current
     /// directory)
@@ -1459,6 +1481,7 @@ fn indexes(command: &Command) -> bool {
         | Command::Rewrites(_)
         | Command::Affected(_)
         | Command::Fingerprint(_)
+        | Command::Built(_)
         | Command::Pending(_)
         | Command::Versions(_)
         | Command::Version(_)
@@ -1830,6 +1853,7 @@ fn session_of(command: &Command) -> Option<(Option<PathBuf>, Families)> {
         // read, so an unreadable one cannot stop them.
         Command::Affected(args) => (args.root.clone(), without),
         Command::Fingerprint(args) => (args.root.clone(), without),
+        Command::Built(args) => (args.root.clone(), without),
         Command::Pending(args) => (args.root.clone(), without),
         Command::Versions(args) => (args.root.clone(), without),
         Command::Config(args) => (args.root.clone(), all),
@@ -1954,6 +1978,14 @@ fn decide_verb(command: Command, session: &session::Session<'_>) -> Exit {
             },
         ),
         Command::Fingerprint(args) => fingerprint::run(session, &args.component, args.json),
+        Command::Built(args) => built::run(
+            session,
+            &built::Args {
+                lines: args.lines,
+                channel: args.channel,
+                json: args.json,
+            },
+        ),
         Command::Config(args) => config::run(session, args.json),
         Command::Latest(args) => latest::run(
             session,

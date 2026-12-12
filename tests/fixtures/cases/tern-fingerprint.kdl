@@ -153,3 +153,41 @@ case decide-carried-not-unreleased kind=relmap {
     stdout "decision api stable error uncovered-commits"
     stdout-lacks "unreleased-code"
 }
+
+// `built` runs each fingerprint and judges its digest against the
+// current release's: unchanged, changed, or unrecorded.
+case built-unchanged kind=relmap {
+    layer "valid/fingerprint"
+    step "stub" "subst" "map/lines.kdl" "    line api {" "    line api {\n        fingerprint action=tern.api-fingerprint"
+    step "stub" "subst" "changelog/releases/2026/10/05/api-2.7.0/release.kdl" "    sealed at=" "    built digest=\"blake3:3ab33ab17b2796c87ceec0c459d0a973f01d1437603f86e8b4dd8e1ca2129d3a\"\n    sealed at="
+    run "built" "--channel" "stable"
+    exit 0
+    stdout "built api blake3:3ab33ab17b2796c87ceec0c459d0a973f01d1437603f86e8b4dd8e1ca2129d3a release 2.7.0 unchanged"
+    stdout "built lines=1"
+}
+
+case built-changed kind=relmap {
+    layer "valid/fingerprint"
+    step "stub" "subst" "map/lines.kdl" "    line api {" "    line api {\n        fingerprint action=tern.api-fingerprint"
+    step "stub" "subst" "changelog/releases/2026/10/05/api-2.7.0/release.kdl" "    sealed at=" "    built digest=\"blake3:3ab33ab17b2796c87ceec0c459d0a973f01d1437603f86e8b4dd8e1ca2129d3a\"\n    sealed at="
+    step "stub" "subst" "map/fingerprint.kdl" "api bundle 1" "api bundle 2"
+    run "built" "api" "--channel" "stable" "--json"
+    exit 0
+    stdout "\"verdict\": \"changed\""
+    stdout "\"recorded\": \"blake3:3ab33ab17b2796c87ceec0c459d0a973f01d1437603f86e8b4dd8e1ca2129d3a\""
+}
+
+case built-unrecorded kind=relmap {
+    layer "valid/fingerprint"
+    step "stub" "subst" "map/lines.kdl" "    line api {" "    line api {\n        fingerprint action=tern.api-fingerprint"
+    run "built" "api" "--channel" "stable"
+    exit 0
+    stdout "built api blake3:3ab33ab17b2796c87ceec0c459d0a973f01d1437603f86e8b4dd8e1ca2129d3a release 2.7.0 unrecorded"
+}
+
+// A line that declares no fingerprint has no built digest to show.
+case built-no-fingerprint kind=relmap {
+    run "built" "site-docs"
+    exit 2
+    stderr "relmap: line site-docs declares no fingerprint"
+}

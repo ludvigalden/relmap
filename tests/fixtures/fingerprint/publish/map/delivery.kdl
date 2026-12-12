@@ -1,0 +1,15 @@
+// wren released as a source tag, and its fingerprint: the crate's
+// source, as a build of it would read it. The cases edit what it prints.
+repo wren {
+    target github kind=github-release repo="example/wren"
+    artifact wren-source component="." kind=source-tag {
+        to github
+    }
+    action fingerprint kind=run {
+        about "Prints what wren's build reads"
+        on repo
+        run "sh" "-c" "printf 'wren build 1\\n'; cat src/lib.rs" {
+            ok 0
+        }
+    }
+}
