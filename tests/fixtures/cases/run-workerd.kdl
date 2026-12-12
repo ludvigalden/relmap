@@ -1,0 +1,24 @@
+// The workerd relmap serves, run for real: cloudflare.workerd
+// 1.20261210.1 from relmap's built-in library, on the worker of
+// run/workerd. Unlike the cases that stub their tools, this one fetches
+// the release, checked against the npm registry's integrity, so it
+// needs the network.
+//
+// It is the evidence for a claim made of the Workers runtime: a worker
+// may instantiate a WebAssembly module its configuration imports, but
+// compiling a module from bytes at run time (new WebAssembly.Module,
+// WebAssembly.compile, WebAssembly.instantiate on bytes) is refused
+// with "Wasm code generation disallowed by embedder".
+defaults fixture="run/workerd"
+
+case workerd-wasm-from-bytes kind=program {
+    run "sh" "workerd.sh"
+    exit 0
+    stdout "version: workerd 2026-12-10"
+    stdout "test: exit=0"
+    stdout "imported module: add(2, 3) = 5"
+    stdout "new WebAssembly.Module(bytes): refused: WebAssembly.Module(): Wasm code generation disallowed by embedder"
+    stdout "WebAssembly.compile(bytes): refused: WebAssembly.compile(): Wasm code generation disallowed by embedder"
+    stdout "WebAssembly.instantiate(bytes): refused: WebAssembly.instantiate(): Wasm code generation disallowed by embedder"
+    stdout "test: [ PASS ] main"
+}

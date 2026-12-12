@@ -1,0 +1,16 @@
+change serve-workerd {
+    summary "the cloudflare library serves workerd, the Workers runtime"
+    category added
+    impact public
+    touches "@repo" "context" "input:library"
+    commit "8034a2282879d8391d75d4468e3e6d616f414885"
+    detail """
+        `cloudflare.workerd` installs workerd from the \
+        `@cloudflare/workerd-{os}-{arch}` npm packages for Linux and macOS on x64 and \
+        arm64, checked against the registry's sha512, at 1.20261210.1 by default, or \
+        at the version a package.json pins (`workerd`). Its version is read from the \
+        package it was installed from. The fixture case `workerd-wasm-from-bytes` runs \
+        it on a worker that imports a Wasm module and is refused compiling one from \
+        bytes at run time.
+        """
+}
