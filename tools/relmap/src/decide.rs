@@ -686,9 +686,15 @@ impl release_model::decide::History for Released {
     }
 }
 
-/// Whether a release record (its path from the root) is the same at
-/// `tagged` as at `at`, `tagged` being one of its ancestors: the git
-/// object of its file, or of its directory in the directory form.
+/// Whether a tag at `tagged` names the release made at `at`: a release
+/// record (its path from the root) is the same at both (the git object
+/// of its file, or of its directory in the directory form), and either
+/// `tagged` is an ancestor of `at`, or `tagged` is a descendant of `at`
+/// that brought the record in on its own first-parent line (its first
+/// parent holds another record, or none). The second is a release
+/// sealed on a branch and tagged at the merge that brought it in, read
+/// from a history whose first parents run through that branch, such as
+/// the branch itself or one made from it.
 pub(crate) fn unchanged_between(root: &Path, release: &str, tagged: &str, at: &str) -> bool {
     let quiet = |args: &[&str]| {
         crate::git::command(root)
@@ -710,8 +716,15 @@ pub(crate) fn unchanged_between(root: &Path, release: &str, tagged: &str, at: &s
         .map(|done| String::from_utf8_lossy(&done.stdout).trim().to_owned())
         .filter(|object| !object.is_empty())
     };
-    quiet(&["merge-base", "--is-ancestor", tagged, at]).is_some()
-        && object(tagged).is_some_and(|object_at_tag| object(at) == Some(object_at_tag))
+    let Some(object_at_tag) = object(tagged).filter(|found| object(at).as_ref() == Some(found))
+    else {
+        return false;
+    };
+    if quiet(&["merge-base", "--is-ancestor", tagged, at]).is_some() {
+        return true;
+    }
+    quiet(&["merge-base", "--is-ancestor", at, tagged]).is_some()
+        && object(&format!("{tagged}^1")) != Some(object_at_tag)
 }
 
 /// Why the remote's tags could not be read; it always names the

@@ -242,6 +242,72 @@ case decide-release-commit-moved-by-reseal {
     stdout "\"at_head\": true"
 }
 
+// A release sealed on a branch and merged with --no-ff is tagged at the
+// merge, the first-parent commit that brought its seal in: decide on
+// the default branch calls it published.
+case decide-release-tagged-at-merge {
+    layer "changes/hashless"
+    layer "changes/preflight-build"
+    step "git" "init" "-q" "-b" "main"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "initial import"
+    step "sh" "-c" "mkdir -p changelog/changes/2026/01/01 && cp fixtures/wren-hashless.kdl changelog/changes/2026/01/01/"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "feat: wren"
+    step "git" "checkout" "-q" "-b" "release"
+    step "relmap" "release" "prepare" "--line" "wren" "--summary" "Wren" "--paragraph" "The first wren." "--date" "2026/01/02" "--write"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "changelog(release): release wren 0.1.0"
+    step "relmap" "changes" "seal" "--write"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "changelog(release): seal wren 0.1.0"
+    step "git" "checkout" "-q" "main"
+    step "git" "merge" "-q" "--no-ff" "-m" "release wren 0.1.0 (#1)" "release"
+    step "git" "init" "-q" "--bare" ".git/fixture-remote.git"
+    step "git" "remote" "add" "origin" ".git/fixture-remote.git"
+    step "sh" "-c" "git tag -a -m \"$(relmap decide --branch main --json | sed -n 's/.*\"identity\": \"\\(.*\\)\".*/\\1/p' | head -n 1)\" v0.1.0"
+    step "git" "push" "-q" "origin" "main" "release" "v0.1.0"
+    run "decide" "--branch" "main"
+    exit 0
+    stdout "decision wren stable published 0.1.0 tag v0.1.0"
+    stdout "decisions=1 release=0 published=1 none=0 error=0"
+    stdout-lacks "tag-moved"
+}
+
+// The same release read from the branch that sealed it, whose first
+// parents run through its seal commit: the tag at the merge, which
+// holds that commit and brought the record in as it stands, still
+// names the release.
+case decide-release-tagged-at-merge-from-branch {
+    layer "changes/hashless"
+    layer "changes/preflight-build"
+    step "git" "init" "-q" "-b" "main"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "initial import"
+    step "sh" "-c" "mkdir -p changelog/changes/2026/01/01 && cp fixtures/wren-hashless.kdl changelog/changes/2026/01/01/"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "feat: wren"
+    step "git" "checkout" "-q" "-b" "release"
+    step "relmap" "release" "prepare" "--line" "wren" "--summary" "Wren" "--paragraph" "The first wren." "--date" "2026/01/02" "--write"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "changelog(release): release wren 0.1.0"
+    step "relmap" "changes" "seal" "--write"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "changelog(release): seal wren 0.1.0"
+    step "git" "checkout" "-q" "main"
+    step "git" "merge" "-q" "--no-ff" "-m" "release wren 0.1.0 (#1)" "release"
+    step "git" "init" "-q" "--bare" ".git/fixture-remote.git"
+    step "git" "remote" "add" "origin" ".git/fixture-remote.git"
+    step "sh" "-c" "git tag -a -m \"$(relmap decide --branch main --json | sed -n 's/.*\"identity\": \"\\(.*\\)\".*/\\1/p' | head -n 1)\" v0.1.0"
+    step "git" "push" "-q" "origin" "main" "release" "v0.1.0"
+    step "git" "checkout" "-q" "release"
+    run "decide" "--branch" "main"
+    exit 0
+    stdout "decision wren stable published 0.1.0 tag v0.1.0"
+    stdout "decisions=1 release=0 published=1 none=0 error=0"
+    stdout-lacks "tag-moved"
+}
+
 // changes seal --no-commit seals a record that is not committed yet
 // with a bare `sealed`: the record and its seal land in one commit,
 // which is the release commit, and no seal commit follows.
