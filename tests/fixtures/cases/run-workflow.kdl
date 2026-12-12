@@ -1,0 +1,24 @@
+defaults fixture="run/base" {
+    layer "run/workflow"
+}
+
+// ---- the reusable workflow's actions ----
+
+// dependency-access: no token does nothing; repositories without one
+// fail; a token reaches git's credential helper for github.com alone,
+// is never printed, and cargo is told to fetch with git.
+case dependency-access kind=program {
+    run "sh" "dependency-access.sh" "%repo%/.github/actions/dependency-access/access.sh"
+    exit 0
+    stdout "no token: exit=0 dependency access: none asked for"
+    stdout "no token, config: none"
+    stdout "repositories, no token: exit=1 1 error(s)"
+    stdout "a token with a space: exit=1"
+    stdout "token: exit=0 dependency access: github.com reads through the dependency token (webprobe); cargo fetches with git"
+    stdout "helpers: 2"
+    stdout "github.com: the token"
+    stdout "example.com: nothing"
+    stdout "env: CARGO_NET_GIT_FETCH_WITH_CLI=true"
+    stdout "store mode: 600"
+    stdout-lacks "PRINTED"
+}

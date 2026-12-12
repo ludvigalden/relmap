@@ -107,6 +107,20 @@ on:
         description: The repository root holding map/, from the checkout's root.
         type: string
         default: "."
+      dependency-repositories:
+        description: >-
+          Private repositories the build fetches (a crate Cargo.lock takes
+          by git URL, say), comma-separated names under dependency-owner:
+          the jobs that run the repository's actions mint the relmap App's
+          token for them, read-only, where the secret
+          RELMAP_DEPENDENCY_TOKEN is not given. The App must be installed
+          on each.
+        type: string
+        default: ""
+      dependency-owner:
+        description: The owner of dependency-repositories; empty is the calling repository's.
+        type: string
+        default: ""
       release-build:
         description: >-
           The `relmap run` action, as NS.NAME, that writes a planned
@@ -171,6 +185,11 @@ on:
       RELMAP_READ_TOKEN:
         description: Reads ludvigalden/relmap while it is private, where the App is not installed on it.
         required: false
+      RELMAP_DEPENDENCY_TOKEN:
+        description: >-
+          Reads the private repositories the build fetches (Contents
+          read on each); git and cargo send it to github.com alone.
+        required: false
       RELMAP_RELEASE_TOKEN:
         description: Writes tags and releases where no App is set up (Contents and Workflows write).
         required: false
@@ -223,6 +242,17 @@ jobs:
           persist-credentials: false
       - name: Keep relmap's actions out of the repository's status
         run: echo /.relmap-workflow/ >>"$(git rev-parse --git-path info/exclude)"
+      # Private repositories the build fetches (a git dependency in
+      # Cargo.lock, say): git and cargo read them with
+      # RELMAP_DEPENDENCY_TOKEN, else the App's token minted for
+      # dependency-repositories. Neither set: nothing.
+      - uses: ./.relmap-workflow/.github/actions/dependency-access
+        with:
+          token: ${{ secrets.RELMAP_DEPENDENCY_TOKEN }}
+          repositories: ${{ inputs.dependency-repositories }}
+          owner: ${{ inputs.dependency-owner }}
+          app-id: ${{ inputs.app-id || vars.RELMAP_APP_ID }}
+          private-key: ${{ secrets.RELMAP_APP_KEY }}
       - uses: ./.relmap-workflow/.github/actions/setup-relmap
         with:
           repository: ${{ job.workflow_repository }}
@@ -375,6 +405,17 @@ jobs:
           persist-credentials: false
       - name: Keep relmap's actions out of the repository's status
         run: echo /.relmap-workflow/ >>"$(git rev-parse --git-path info/exclude)"
+      # Private repositories the build fetches (a git dependency in
+      # Cargo.lock, say): git and cargo read them with
+      # RELMAP_DEPENDENCY_TOKEN, else the App's token minted for
+      # dependency-repositories. Neither set: nothing.
+      - uses: ./.relmap-workflow/.github/actions/dependency-access
+        with:
+          token: ${{ secrets.RELMAP_DEPENDENCY_TOKEN }}
+          repositories: ${{ inputs.dependency-repositories }}
+          owner: ${{ inputs.dependency-owner }}
+          app-id: ${{ inputs.app-id || vars.RELMAP_APP_ID }}
+          private-key: ${{ secrets.RELMAP_APP_KEY }}
       - uses: ./.relmap-workflow/.github/actions/setup-relmap
         with:
           repository: ${{ job.workflow_repository }}
@@ -480,6 +521,17 @@ jobs:
           persist-credentials: false
       - name: Keep relmap's actions out of the repository's status
         run: echo /.relmap-workflow/ >>"$(git rev-parse --git-path info/exclude)"
+      # Private repositories the build fetches (a git dependency in
+      # Cargo.lock, say): git and cargo read them with
+      # RELMAP_DEPENDENCY_TOKEN, else the App's token minted for
+      # dependency-repositories. Neither set: nothing.
+      - uses: ./.relmap-workflow/.github/actions/dependency-access
+        with:
+          token: ${{ secrets.RELMAP_DEPENDENCY_TOKEN }}
+          repositories: ${{ inputs.dependency-repositories }}
+          owner: ${{ inputs.dependency-owner }}
+          app-id: ${{ inputs.app-id || vars.RELMAP_APP_ID }}
+          private-key: ${{ secrets.RELMAP_APP_KEY }}
       - uses: ./.relmap-workflow/.github/actions/setup-relmap
         with:
           repository: ${{ job.workflow_repository }}
@@ -595,6 +647,17 @@ jobs:
           persist-credentials: false
       - name: Keep relmap's actions out of the repository's status
         run: echo /.relmap-workflow/ >>"$(git rev-parse --git-path info/exclude)"
+      # Private repositories the build fetches (a git dependency in
+      # Cargo.lock, say): git and cargo read them with
+      # RELMAP_DEPENDENCY_TOKEN, else the App's token minted for
+      # dependency-repositories. Neither set: nothing.
+      - uses: ./.relmap-workflow/.github/actions/dependency-access
+        with:
+          token: ${{ secrets.RELMAP_DEPENDENCY_TOKEN }}
+          repositories: ${{ inputs.dependency-repositories }}
+          owner: ${{ inputs.dependency-owner }}
+          app-id: ${{ inputs.app-id || vars.RELMAP_APP_ID }}
+          private-key: ${{ secrets.RELMAP_APP_KEY }}
       - uses: ./.relmap-workflow/.github/actions/setup-relmap
         with:
           repository: ${{ job.workflow_repository }}

@@ -21,6 +21,16 @@ beside it; this page is what a repository sets up and decides.
   the repository's; `.github/app/README.md` says how to create the
   App and store them), else a secret `RELMAP_READ_TOKEN`, a read-only
   token for relmap's repository.
+- **Private dependencies.** A build that fetches a private repository
+  (a crate `Cargo.lock` takes by git URL, a `git+https` npm package)
+  needs a token that reads it: the secret `RELMAP_DEPENDENCY_TOKEN`, a
+  read-only token (Contents: read) for those repositories, or the
+  relmap App installed on them and named in `dependency-repositories`
+  (with `dependency-owner` when another owner holds them). The check,
+  macos, plan and build jobs hand it to git's credential helper for
+  github.com and set `CARGO_NET_GIT_FETCH_WITH_CLI`, through the
+  `dependency-access` action; without it cargo fails with `failed to
+authenticate when downloading repository`.
 - **The default branch.** The caller file runs on pushes to `main`; a
   repository whose default branch has another name names it under
   `push`.

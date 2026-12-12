@@ -190,12 +190,13 @@ with:
 
 ## Tokens
 
-| Token              | Used for                                                         | Order                                                                                         |
-| ------------------ | ---------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
-| relmap's own       | reading `ludvigalden/relmap` while it is private                 | the App's (`owner: ludvigalden`, `repositories: relmap`), `RELMAP_READ_TOKEN`, `github.token` |
-| the release token  | the draft, the tag and the GitHub release                        | the App's (Contents and Workflows write), `RELMAP_RELEASE_TOKEN`, `github.token`              |
-| the tap token      | the Homebrew formulas                                            | the App's (owner and repositories of the taps), `RELMAP_TAP_TOKEN`                            |
-| the workflow's own | the caller's checkout, decide's run query, reading tags, ghcr.io | `github.token`                                                                                |
+| Token                | Used for                                                             | Order                                                                                               |
+| -------------------- | -------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| relmap's own         | reading `ludvigalden/relmap` while it is private                     | the App's (`owner: ludvigalden`, `repositories: relmap`), `RELMAP_READ_TOKEN`, `github.token`       |
+| the release token    | the draft, the tag and the GitHub release                            | the App's (Contents and Workflows write), `RELMAP_RELEASE_TOKEN`, `github.token`                    |
+| the tap token        | the Homebrew formulas                                                | the App's (owner and repositories of the taps), `RELMAP_TAP_TOKEN`                                  |
+| the workflow's own   | the caller's checkout, decide's run query, reading tags, ghcr.io     | `github.token`                                                                                      |
+| the dependency token | git and cargo fetching the private repositories the build depends on | `RELMAP_DEPENDENCY_TOKEN`, the App's (`dependency-owner`, `dependency-repositories`, Contents read) |
 
 Each job mints its App tokens itself, with
 `actions/create-github-app-token@v3`, asking only for what the job
