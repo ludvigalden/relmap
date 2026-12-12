@@ -1,0 +1,6 @@
+// The run library.
+repo wren {
+    import "$relmap/profiles/core/tools.kdl"
+
+    enable core.taplo-format
+}

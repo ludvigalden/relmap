@@ -385,7 +385,7 @@ case vet-input-names-own-marker-file {
 }
 
 // Without --write, release init shows the caller it would write and
-// writes nothing.
+// the map entries it would add, and writes nothing.
 case release-init-dry-run {
     step "git" "init" "-q" "-b" "main"
     step "git" "add" "-A"
@@ -394,13 +394,22 @@ case release-init-dry-run {
     exit 0
     stdout "init step workflow would-write .github/workflows/relmap.yml (rerun with --write)"
     stdout "uses: ludvigalden/relmap/.github/workflows/relmap.yml@v0"
+    stdout #"init step map-entries would-add map/git.kdl (new file): track ".github/""#
+    stdout #"init step map-entries would-add map/run.kdl (new file): import "$relmap/profiles/core/tools.kdl""#
+    stdout #"init step map-entries would-add map/run.kdl (new file): import "$relmap/profiles/github/tools.kdl""#
+    stdout "init step map-entries would-add map/run.kdl (new file): enable core.workflow-lint github.act-list"
     stdout "doctor warn no-caller"
-    stdout "init dry-run steps=2 failed=0"
+    stdout "init dry-run steps=3 failed=0"
     no-files-below ".github"
+    no-file "map/git.kdl"
+    no-file "map/run.kdl"
 }
 
 // With --write and --build, the caller is written with the build
-// action as its release-build input; a second run keeps it.
+// action as its release-build input, and the map gets the .github/
+// track and the workflow lint tasks in files of their own; doctor then
+// finds neither missing. A second run keeps the caller and adds no
+// entry.
 case release-init-write {
     step "git" "init" "-q" "-b" "main"
     step "git" "add" "-A"
@@ -409,8 +418,80 @@ case release-init-write {
     run "release" "init" "--write"
     exit 0
     stdout "init step workflow kept (.github/workflows/relmap.yml calls relmap's reusable workflow)"
-    stdout "doctor warn github-untracked"
+    stdout "init step map-entries kept (map/ tracks .github/ and enables the workflow lint tasks)"
     stdout-lacks "no-caller"
-    stdout "init written steps=3 failed=0"
+    stdout-lacks "github-untracked"
+    stdout-lacks "workflow-lint-off"
+    stdout "init written steps=4 failed=0"
     file-holds ".github/workflows/relmap.yml" "      release-build: wren.dist"
+    file-holds "map/git.kdl" "repo wren {\n    track \".github/\"\n}\n"
+    file-holds "map/run.kdl" #"""
+        repo wren {
+            import "$relmap/profiles/core/tools.kdl"
+            import "$relmap/profiles/github/tools.kdl"
+
+            enable core.workflow-lint github.act-list
+        }
+        """#
+}
+
+// The entries go beside their kind in the map documents there are: the
+// track after the block's tracks, the import after its imports, the
+// enable after its enables. Only what is missing is added, and the map
+// still reads.
+case release-init-write-existing-map {
+    layer "changes/release-init-map"
+    step "git" "init" "-q" "-b" "main"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "initial import"
+    run "release" "init" "--write"
+    exit 0
+    stdout #"init step map-entries added map/git.kdl: track ".github/""#
+    stdout #"init step map-entries added map/run.kdl: import "$relmap/profiles/github/tools.kdl""#
+    stdout "init step map-entries added map/run.kdl: enable core.workflow-lint github.act-list"
+    stdout-lacks "profiles/core/tools.kdl"
+    stdout-lacks "github-untracked"
+    stdout-lacks "workflow-lint-off"
+    stdout "init written steps=4 failed=0"
+    file-holds "map/git.kdl" #"""
+            track "src/" "Cargo.toml"
+            track ".github/"
+
+            ignore "fixtures/scratch/"
+        """#
+    file-holds "map/run.kdl" #"""
+            import "$relmap/profiles/core/tools.kdl"
+            import "$relmap/profiles/github/tools.kdl"
+
+            enable core.taplo-format
+            enable core.workflow-lint github.act-list
+        }
+        """#
+}
+
+// Run again over the entries it added, release init finds each and
+// adds none: the documents keep one of each.
+case release-init-idempotent {
+    layer "changes/release-init-map"
+    step "git" "init" "-q" "-b" "main"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "initial import"
+    step "relmap" "release" "init" "--write"
+    run "release" "init" "--write"
+    exit 0
+    stdout "init step map-entries kept (map/ tracks .github/ and enables the workflow lint tasks)"
+    stdout-lacks "map-entries added"
+    stdout "init written steps=4 failed=0"
+    file-holds "map/git.kdl" #"""
+            track ".github/"
+
+            ignore
+        """#
+    file-holds "map/run.kdl" #"""
+            import "$relmap/profiles/github/tools.kdl"
+
+            enable core.taplo-format
+            enable core.workflow-lint github.act-list
+        }
+        """#
 }

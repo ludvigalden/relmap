@@ -1,0 +1,7 @@
+// The git files.
+repo wren {
+    // The sources and the manifest.
+    track "src/" "Cargo.toml"
+
+    ignore "fixtures/scratch/"
+}
