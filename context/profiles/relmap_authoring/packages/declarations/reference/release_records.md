@@ -128,7 +128,11 @@ ancestor of it whose record is the same file (in the directory form,
 the same directory): a later commit of the first-parent history that
 only brought the record in as it stood, such as a merge pushed as the
 branch whose other parent held it, does not move a published release.
-A tag at the newest first-parent commit that touched the record, or at
+Nor does a tag at a later commit that brought the record in as it
+stands on its own first-parent line: a release sealed on a branch is
+tagged at the merge, and read from that branch, or from one made from
+it, its release commit is the branch's seal commit, which the merge
+holds. A tag at the newest first-parent commit that touched the record, or at
 such an ancestor of it, names the release too: that is where relmap
 placed release commits before. Any other tag is `tag-moved`
 (`RELMAP-DEP017`), for `decide` and for a deployment alike.
