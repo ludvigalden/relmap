@@ -64,7 +64,38 @@ impl Item {
     /// nor tracked, or forced. A tracked path is taken over as a
     /// committed one, whatever the declaration says.
     fn writable(&self, force: bool) -> bool {
-        force || self.file.adopted || (!self.file.commit && !self.tracked)
+        force
+            || self.file.adopted
+            || (!self.file.commit && !self.tracked)
+            || (self.status == Status::Stale && self.only_lacks().is_some())
+    }
+
+    /// The declared lines the file lacks, when that is all that differs:
+    /// its non-blank lines are the rendering's, in order, so writing adds
+    /// lines and takes none (a new `track`). `None` where it holds a
+    /// line of its own, or out of order.
+    fn only_lacks(&self) -> Option<Vec<String>> {
+        let existing = self.existing.as_deref()?;
+        let rendered = self.rendered.as_ref().ok()?;
+        let mut wanted = rendered.text.lines();
+        let mut lacking = Vec::new();
+        for line in existing.lines().filter(|line| !line.trim().is_empty()) {
+            loop {
+                let next = wanted.next()?;
+                if next == line {
+                    break;
+                }
+                if !next.trim().is_empty() {
+                    lacking.push(next.to_owned());
+                }
+            }
+        }
+        lacking.extend(
+            wanted
+                .filter(|line| !line.trim().is_empty())
+                .map(str::to_owned),
+        );
+        Some(lacking)
     }
 
     /// Whether a run verb writes it before it plans: it is declared not
@@ -610,6 +641,30 @@ fn markers_of(context: &Context<'_>, kinds: &[String]) -> BTreeSet<String> {
         .collect()
 }
 
+/// What a committed file that only lacks declared lines is told: the
+/// lines (the first few), and that `relmap files` writes them.
+fn lacks(path: &str, lacking: &[String]) -> String {
+    const SHOWN: usize = 3;
+    let mut shown: Vec<String> = lacking
+        .iter()
+        .take(SHOWN)
+        .map(|line| format!("`{line}`"))
+        .collect();
+    if lacking.len() > SHOWN {
+        shown.push(format!("and {} more", lacking.len() - SHOWN));
+    }
+    let count = lacking.len();
+    let (lines, them) = if count == 1 {
+        ("line", "it")
+    } else {
+        ("lines", "them")
+    };
+    format!(
+        "{path} lacks {count} {lines} the map declares ({}) and holds nothing else of its own: relmap files writes {them}",
+        shown.join(", ")
+    )
+}
+
 /// The findings of a survey: what `relmap files --check` and the
 /// `files` task report.
 pub(crate) fn problems(survey: &Survey) -> Vec<Problem> {
@@ -625,7 +680,10 @@ pub(crate) fn problems(survey: &Survey) -> Vec<Problem> {
             }),
             Status::Stale if item.writable(false) => found.push(Problem {
                 code: &diagnostics::FILE_STALE,
-                message: format!("{path} is not what the map declares"),
+                message: match item.only_lacks().filter(|_| item.file.commit || item.tracked) {
+                    Some(lacking) if !lacking.is_empty() => lacks(&path, &lacking),
+                    _ => format!("{path} is not what the map declares"),
+                },
                 at: path,
             }),
             Status::Stale | Status::Unreadable(_) if !item.writable(false) => found.push(Problem {
@@ -2522,7 +2580,13 @@ pub(crate) fn explain(root: Option<PathBuf>, path: &str) -> Exit {
     let state = match &item.status {
         Status::Current => "current".to_owned(),
         Status::Missing => "missing".to_owned(),
-        Status::Stale if item.writable(false) => "not current; relmap files writes it".to_owned(),
+        Status::Stale if item.writable(false) => match item.only_lacks() {
+            Some(lacking) if !lacking.is_empty() && !item.file.adopted => format!(
+                "lacks {} line(s) the map declares; relmap files writes them",
+                lacking.len()
+            ),
+            _ => "not current; relmap files writes it".to_owned(),
+        },
         Status::Stale => "differs and is not adopted (RELMAP-FILE004)".to_owned(),
         Status::Unreadable(why) => format!("does not read: {why}"),
         Status::NotText(why) => format!("cannot be read as text: {why}"),

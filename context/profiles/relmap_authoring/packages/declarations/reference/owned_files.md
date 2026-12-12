@@ -201,7 +201,12 @@ current, not committed, or adopted. A file in effect that exists and
 differs is `RELMAP-FILE004 PATH holds content the map does not declare`
 and is left alone until the map adopts it (`relmap files adopt PATH`),
 disables it, or a write is forced (`--force`). Once the map says `adopt
-NS.F`, relmap writes the file whenever it is not current. Something at
+NS.F`, relmap writes the file whenever it is not current. A file that
+only lacks lines the map declares (every line it holds, blank lines
+aside, is a line of the rendering, in its order, as after a new `track`
+or a new output) holds nothing of its own: it is
+`RELMAP-FILE001 PATH lacks N lines the map declares (…)`, and `relmap
+files` and `relmap fix` write it without `--force`. Something at
 the path that relmap cannot read as text (not UTF-8, unreadable, a pipe)
 is never missing: it is `RELMAP-FILE004` too, and only `--force`
 replaces it, adopted or not. A file declared `commit #false` that git
