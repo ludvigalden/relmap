@@ -1916,15 +1916,23 @@ impl Store {
             return Ok(adopt(meta.clone(), false, notes));
         }
         if self.opts.no_install {
+            // Another process that holds the entry is installing it, or
+            // collecting it: the tool is being had, and a run that
+            // installs would wait for it.
+            let busy = self.entry_held(&plan.key);
             let mut fail = Fail::soft(
                 Failure::Missing,
-                if present.is_some() {
+                if busy {
+                    "another relmap process holds its store entry, installing or removing it; \
+                     run again once it is done (no-install)"
+                } else if present.is_some() {
                     "the store entry is damaged (no-install)"
                 } else {
                     "not in the store (no-install)"
                 },
             );
             fail.installable = true;
+            fail.busy = busy;
             return Err(fail);
         }
         let locked = self.locked(tool);

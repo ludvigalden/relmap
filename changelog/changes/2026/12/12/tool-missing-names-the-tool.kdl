@@ -1,0 +1,19 @@
+change tool-missing-names-the-tool {
+    summary "a verdict withheld for a tool names it; one being installed is busy"
+    category fixed
+    impact public
+    touches "pkg/rs/run-exec" "pkg/rs/run-model" "pkg/rs/tool-store" "tools/relmap"
+    commit "8bb1c32897459baf52a370064886171d2fd6ab43"
+    detail """
+        A run that installs nothing, such as the pre-commit hook, skips a tool that is \
+        not in the store naming it and ending with `relmap tools install TOOL`. A tool \
+        whose store entry another relmap process holds (installing it, as a background \
+        `relmap install` does) is skipped resource-busy, saying to run again once it \
+        is done, instead of tool-missing. Every other tool-missing skip names its \
+        tool: a run interrupted before it provisioned one, a `{tool.NAME}` or \
+        `{fact.NAME}` the tool was had without, and a program that is no executable of \
+        the task's tool. The run log keeps each task and skip that withheld the \
+        verdict, and `relmap store log RUN` lists them, since a skipped task keeps no \
+        output of its own.
+        """
+}

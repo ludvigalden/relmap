@@ -217,6 +217,19 @@ pub(crate) fn log(store: &Path, args: &StoreLogArgs) -> Exit {
         }
     }
     if listing && !args.json {
+        // What withheld the verdict: a task the run skipped kept no
+        // output that would say it.
+        let document = document(&run);
+        let withholding = document.get("withholding").and_then(|list| list.as_array());
+        for task in withholding.into_iter().flatten() {
+            let field = |name: &str| task.get(name).and_then(|value| value.as_str());
+            outln!(
+                "withheld {}: {}: {}",
+                field("id").unwrap_or("?"),
+                field("cause").unwrap_or("?"),
+                field("detail").unwrap_or("-"),
+            );
+        }
         outln!("run: {id} files={shown} dir={}", run.display());
     }
     Exit::Clean

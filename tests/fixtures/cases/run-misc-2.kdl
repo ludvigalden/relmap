@@ -250,6 +250,21 @@ case store-entry-held-while-running kind=relmap {
     file-holds "gc.log" "busy entry demo.rt"
 }
 
+// A tool another relmap is installing while a run that may install
+// nothing needs it is busy, not missing: the run names it and says to
+// run again once that install is done, and then it is clean.
+case run-no-install-tool-being-installed kind=program {
+    layer "run/entry-installing"
+    run "sh" "installing.sh"
+    exit 0
+    stdout "while installing: exit 3"
+    stdout "RELMAP-EXE057"
+    stdout "demo.lint@.: demo.rt: recipe: another relmap process holds its store entry, installing or removing it; run again once it is done (no-install)"
+    stdout "(resource-busy); exit 3"
+    stdout "tool-missing said: 0"
+    stdout "once installed: exit 0"
+}
+
 // A slot a build was lent stays held by the run once the build has
 // ended, while a later task of the run executes what it built there: a
 // collection from another process, however hard, leaves it (busy), and

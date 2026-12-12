@@ -489,6 +489,7 @@ pub(super) fn path(args: ToolsPathArgs) -> Exit {
                         cause: format!("{} serves no executable {exe}", request.tool),
                         detail: String::new(),
                         installable: false,
+                        busy: false,
                         hints: Vec::new(),
                     })
                 }
@@ -797,6 +798,7 @@ fn recipes_only(mut tool: tool_store::ToolDecl) -> (tool_store::ToolDecl, Option
         cause,
         detail: String::new(),
         installable: false,
+        busy: false,
         hints: Vec::new(),
     });
     (tool, refused)

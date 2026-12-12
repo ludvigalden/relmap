@@ -66,13 +66,10 @@ pub(crate) fn provision(
         }
     });
     let mut out = out.into_inner().unwrap_or_else(PoisonError::into_inner);
-    for name in names {
-        out.entry(name).or_insert_with(|| {
-            Err((
-                SkipReason::ToolMissing,
-                "not provisioned: the run was interrupted".to_string(),
-            ))
-        });
+    for key in names {
+        let evidence = format!("{}: not provisioned: the run was interrupted", key.0);
+        out.entry(key)
+            .or_insert_with(|| Err((SkipReason::ToolMissing, evidence)));
     }
     out
 }

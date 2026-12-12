@@ -35,6 +35,8 @@ pub(crate) struct Fail {
     pub(crate) hard: bool,
     /// The provider would have installed it: only `no_install` refused.
     pub(crate) installable: bool,
+    /// Another process holds the entry: see `Unresolved::busy`.
+    pub(crate) busy: bool,
 }
 
 impl Fail {
@@ -45,6 +47,7 @@ impl Fail {
             detail: String::new(),
             hard: false,
             installable: false,
+            busy: false,
         }
     }
 
@@ -1115,6 +1118,7 @@ impl Store {
             cause,
             detail,
             installable: false,
+            busy: false,
             hints: Vec::new(),
         };
         let Some(decl) = self.tools.get(tool) else {
@@ -1145,6 +1149,7 @@ impl Store {
             if let Err(error) = self.resolve_with(need, options) {
                 return Err(Unresolved {
                     installable: error.installable,
+                    busy: error.busy,
                     hints: error.hints,
                     ..fail(
                         error.kind,
@@ -1168,6 +1173,7 @@ impl Store {
         let mut detail = String::new();
         let mut found = None;
         let mut installable = false;
+        let mut busy = false;
         // An option the request gives that the recipe installs for (a
         // target's standard library) is known to be had by that recipe's
         // entry only: no host or variable stands in for it.
@@ -1214,6 +1220,7 @@ impl Store {
                 }
                 Err(error) => {
                     installable |= error.installable;
+                    busy |= error.busy;
                     causes.push((error.kind, format!("{label}: {}", error.cause)));
                     if !error.detail.is_empty() {
                         detail = error.detail;
@@ -1240,6 +1247,7 @@ impl Store {
                 .unwrap_or(Failure::Missing);
             return Err(Unresolved {
                 installable,
+                busy,
                 ..fail(kind, join_causes(&causes), detail)
             });
         };
@@ -2093,6 +2101,7 @@ impl Store {
                     cause: e.message,
                     detail: String::new(),
                     installable: false,
+                    busy: false,
                     hints: Vec::new(),
                 };
                 let lent = if cache.scope == CacheScope::Repository {
@@ -2257,6 +2266,17 @@ impl Store {
             .read(true)
             .write(true)
             .open(dir.join(format!("{key}.lock")))
+    }
+
+    /// Whether another process holds the entry lock of `key` now: one
+    /// installing the entry, or collecting it. Creates nothing: an entry
+    /// no process ever locked is held by none.
+    pub(crate) fn entry_held(&self, key: &str) -> bool {
+        let path = self.root.join("locks").join(format!("{key}.lock"));
+        OpenOptions::new()
+            .read(true)
+            .open(path)
+            .is_ok_and(|lock| matches!(sys::lock_exclusive(&lock, false), Ok(false)))
     }
 }
 

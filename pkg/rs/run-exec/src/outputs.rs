@@ -92,14 +92,17 @@ impl Outputs {
             .map_err(|error| error.to_string())
     }
 
-    fn write_run(&self, summary: Option<&str>) -> io::Result<()> {
+    fn write_run(&self, summary: Option<(&str, &[serde_json::Value])>) -> io::Result<()> {
         let mut document = self.head.clone();
         document.insert("run_id".into(), self.id.clone().into());
-        if let Some(summary) = summary {
+        if let Some((summary, withholding)) = summary {
             document.insert(
                 "summary".into(),
                 serde_json::from_str(summary).unwrap_or(serde_json::Value::Null),
             );
+            if !withholding.is_empty() {
+                document.insert("withholding".into(), withholding.to_vec().into());
+            }
         }
         let text =
             serde_json::to_string_pretty(&serde_json::Value::Object(document)).unwrap_or_default();
@@ -109,10 +112,13 @@ impl Outputs {
         fs::rename(partial, root.join("run.json"))
     }
 
-    /// Writes the run's summary into `run.json`, where anything was kept.
-    pub fn finish(&self, summary: &str) {
+    /// Writes the run's summary into `run.json`, where anything was kept,
+    /// with each task or skip that withheld the verdict (`id`, `cause`,
+    /// `detail`): a task the run skipped kept no output that would say
+    /// why.
+    pub fn finish(&self, summary: &str, withholding: &[serde_json::Value]) {
         if self.kept() {
-            let _ = self.write_run(Some(summary));
+            let _ = self.write_run(Some((summary, withholding)));
         }
     }
 }

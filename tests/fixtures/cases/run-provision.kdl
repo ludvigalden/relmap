@@ -180,6 +180,27 @@ case run-plan-recipe-no-install-skips {
     stdout "tool-missing: demo.rt: recipe: not in the store (no-install)"
 }
 
+// A run that may install nothing withholds its verdict for a tool it
+// does not have, and says which tool and what installs it.
+case run-check-no-install-names-the-tool {
+    run "check" "--no-install"
+    exit 3
+    errors "RELMAP-TOOL001"
+    stderr "demo.lint@.: demo.rt: recipe: not in the store (no-install); hint: demo.rt: relmap tools install demo.rt"
+    stderr "(tool-missing); exit 3"
+}
+
+// The pre-commit hook installs nothing: what it withholds for a tool it
+// does not have names the tool and what installs it (relmap#222).
+case run-hook-tool-missing-names-the-tool {
+    step "git" "init" "-q" "-b" "main"
+    step "git" "add" "-A"
+    run "hook" "run" "pre-commit"
+    exit 3
+    stderr "demo.lint@.: demo.rt: recipe: not in the store (no-install); hint: demo.rt: relmap tools install demo.rt"
+    stderr "(tool-missing); exit 3"
+}
+
 // `tools doctor` says a tool a recipe would install can be had, and
 // withholds nothing for it.
 case run-doctor-recipe-installable {
