@@ -20,6 +20,7 @@ mod config;
 mod coverage;
 mod decide;
 mod deploy;
+mod derive;
 mod discovery;
 mod doctor;
 mod explain;
@@ -998,6 +999,11 @@ enum ChangesCommand {
     /// the line needs and no release of it carries; summary and
     /// paragraph empty unless given
     Release(ChangesReleaseArgs),
+    /// Drop the commit lines of change records whose pull request
+    /// merge accounts for them, besides only commits coverage exempts;
+    /// --write refuses unless coverage, identities and decide stay the
+    /// same; reads git
+    Derive(ChangesDeriveArgs),
     /// Seal the open release records HEAD committed at HEAD, refusing a
     /// dirty changelog/, a record another commit wrote and one that
     /// leaves a change its line needs unaccounted; --no-commit writes a
@@ -1051,6 +1057,33 @@ struct ChangesSealArgs {
     /// the commit that wrote the seal on the first-parent history
     #[arg(long)]
     no_commit: bool,
+    /// Write one JSON document instead of one line per record
+    #[arg(long)]
+    json: bool,
+}
+
+#[derive(Debug, clap::Args)]
+struct ChangesDeriveArgs {
+    /// The repository root holding map/ and changelog/ (default: the
+    /// current directory)
+    #[arg(long, value_name = "DIR")]
+    root: Option<PathBuf>,
+    /// Only the change records at or under these paths (default: every
+    /// change record)
+    #[arg(value_name = "PATH")]
+    paths: Vec<PathBuf>,
+    /// Drop the commit lines and regenerate the version files; nothing
+    /// is written when coverage, an identity or decide would differ.
+    /// Without it, list what would be migrated and what is skipped
+    #[arg(long)]
+    write: bool,
+    /// The branch decide is compared on
+    #[arg(long, value_name = "BRANCH", default_value = "main")]
+    branch: String,
+    /// The remote whose tags decide is compared with (default: the
+    /// repository's own tags)
+    #[arg(long, value_name = "REMOTE", default_value = ".")]
+    remote: String,
     /// Write one JSON document instead of one line per record
     #[arg(long)]
     json: bool,
@@ -1853,6 +1886,7 @@ fn session_of(command: &Command) -> Option<(Option<PathBuf>, Families)> {
         Command::Refs(RefsCommand::Check(args)) => (args.root.clone(), all),
         Command::Changes(ChangesCommand::Draft(args)) => (args.root.clone(), all),
         Command::Changes(ChangesCommand::Place(args)) => (args.root.clone(), all),
+        Command::Changes(ChangesCommand::Derive(args)) => (args.root.clone(), all),
         Command::Changes(ChangesCommand::Release(args)) => (args.root.clone(), all),
         Command::Changes(ChangesCommand::Seal(args)) => (args.root.clone(), all),
         Command::Rewrites(RewritesCommand::Add(args)) => (args.root.clone(), all),
@@ -1936,6 +1970,16 @@ fn decide_verb(command: Command, session: &session::Session<'_>) -> Exit {
                 write: args.write,
                 json: args.json,
                 no_commits: args.no_commits,
+            },
+        ),
+        Command::Changes(ChangesCommand::Derive(args)) => derive::run(
+            session,
+            &derive::Args {
+                write: args.write,
+                json: args.json,
+                paths: args.paths,
+                branch: args.branch,
+                remote: args.remote,
             },
         ),
         Command::Changes(ChangesCommand::Place(args)) => changes::place(
