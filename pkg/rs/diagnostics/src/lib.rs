@@ -480,6 +480,10 @@ codes! {
     /// A carry record names a release its line has no record of.
     CARRY_UNKNOWN_RELEASE = "RELMAP-REL006", "carry-unknown-release", Error,
         "carry <line> <version> names release <version>, which line <line> has no record of";
+    /// A line's fingerprint prints a digest its current release was not
+    /// built to, and no pending change reaches the line.
+    UNRELEASED_BUILD = "RELMAP-REL007", "unreleased-build", Error,
+        "line <line> builds <digest>, not the built digest of release <version>, but no change waits for its release";
     /// Two rewrite records map one old commit to different
     /// replacements.
     CONFLICTING_REPLACEMENT = "RELMAP-RWR001", "conflicting-replacement", Error,

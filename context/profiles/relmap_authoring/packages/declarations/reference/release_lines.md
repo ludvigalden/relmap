@@ -117,7 +117,12 @@ changes wait, in the working tree, and compares the digest with the
 digest="blake3:…"`.
 
 `relmap built [LINE]...` runs the fingerprints and shows each digest
-beside the current release's. `relmap publish` runs a line's
+beside the current release's. It also checks the other way: a line
+whose build changed while no pending change reaches it altered its
+artifact through something its reach does not cover, and `built`
+reports it as `RELMAP-REL007` and exits 1. Record a change that
+touches the line, or widen its components. `--no-reach` leaves that
+check out. `relmap publish` runs a line's
 fingerprint again at the build commit of each release it mints whose
 record keeps a `built` digest, in a clean checkout of that commit, and
 refuses one that prints another digest (`RELMAP-PUB007`): the action

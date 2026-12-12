@@ -1260,6 +1260,10 @@ struct BuiltArgs {
     /// Write one JSON document instead of one line per line
     #[arg(long)]
     json: bool,
+    /// Judge the digests only: a changed build that no pending change
+    /// reaches is not RELMAP-REL007
+    #[arg(long)]
+    no_reach: bool,
     /// The lines, by name (default: every line that declares a
     /// fingerprint)
     #[arg(value_name = "LINE")]
@@ -1991,6 +1995,7 @@ fn decide_verb(command: Command, session: &session::Session<'_>) -> Exit {
                 lines: args.lines,
                 channel: args.channel,
                 json: args.json,
+                reach: !args.no_reach,
             },
         ),
         Command::Config(args) => config::run(session, args.json),
