@@ -162,6 +162,52 @@ case files-orphan-reported {
 }
 
 // ==== owned files: reading, taking over, diff ====
+// A committed owned file that only lacks lines the map now declares
+// (written before a new `track` or a new output) holds nothing of its
+// own: it is stale, not taken over. --check names the lines it lacks,
+// and relmap files writes them without --force.
+case files-lacks-declared-lines {
+    step "relmap" "files"
+    step "stub" "subst" ".demoignore" "*.tmp" ""
+    step "git" "init" "-q"
+    step "git" "add" "-A"
+    step "git" "-c" "user.name=t" "-c" "user.email=t@example.org" "commit" "-qm" "init"
+    check files-lacks-declared-lines-check {
+        run "files" "--check" ".demoignore"
+        exit 1
+        errors "RELMAP-FILE001"
+        stderr ".demoignore lacks 1 line the map declares (`*.tmp`) and holds nothing else of its own: relmap files writes it"
+        stderr-lacks "adopt it"
+    }
+}
+
+case files-lacks-declared-lines-written {
+    step "relmap" "files"
+    step "stub" "subst" ".demoignore" "*.tmp" ""
+    step "git" "init" "-q"
+    step "git" "add" "-A"
+    step "git" "-c" "user.name=t" "-c" "user.email=t@example.org" "commit" "-qm" "init"
+    run "files" ".demoignore"
+    exit 0
+    errors
+    file-holds ".demoignore" "*.tmp"
+}
+
+// A line of its own is still taken over: neither written nor named as
+// lacking.
+case files-own-line-taken-over {
+    step "relmap" "files"
+    step "stub" "subst" ".demoignore" "*.tmp" "mine/"
+    step "git" "init" "-q"
+    step "git" "add" "-A"
+    step "git" "-c" "user.name=t" "-c" "user.email=t@example.org" "commit" "-qm" "init"
+    run "files" ".demoignore"
+    exit 1
+    errors "RELMAP-FILE004"
+    stderr ".demoignore holds content the map does not declare: adopt it"
+    file-holds ".demoignore" "mine/"
+}
+
 // An owned file that is not UTF-8 is not missing: relmap cannot read it,
 // so it never writes it, adopted or not, and says so as a take-over.
 case files-not-text-kept {
