@@ -475,9 +475,11 @@ pub fn links(
             let line = release.line.as_str();
             let version = release.version.as_str();
             let channel = release.channel.as_str();
-            let anchor = release.sealed.as_ref().map(|seal| Anchor::Release {
-                at: seal.at.as_str(),
-            });
+            let anchor = release
+                .sealed
+                .as_ref()
+                .and_then(|seal| seal.at.as_ref())
+                .map(|at| Anchor::Release { at: at.as_str() });
             let anchor = (anchor.as_ref(), pinned.release(line, version));
             judge(
                 entry,
@@ -553,11 +555,11 @@ fn seals(index: &Index) -> BTreeMap<(&str, &str), &str> {
     for entry in index.family(Family::Releases) {
         for value in entry.values() {
             if let ItemKind::Release(release) = value
-                && let Some(seal) = &release.sealed
+                && let Some(at) = release.sealed.as_ref().and_then(|seal| seal.at.as_ref())
             {
                 seals.insert(
                     (release.line.as_str(), release.version.as_str()),
-                    seal.at.as_str(),
+                    at.as_str(),
                 );
             }
         }

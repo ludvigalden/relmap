@@ -354,6 +354,7 @@ fn index_over(
     } else {
         derive_commits(dir, &mut entries)
     };
+    derive_seals(dir, &mut entries);
     Ok(Index {
         dir: dir.to_path_buf(),
         entries,
@@ -392,6 +393,33 @@ fn derive_commits(dir: &Path, entries: &mut [Entry]) -> BTreeSet<PathBuf> {
         }
     }
     derived
+}
+
+/// Give each bare `sealed` of a release record the commit it stands for
+/// ([`Introduced::seal`]), so every reader of a seal sees a commit. Git
+/// is asked only where such a record exists.
+fn derive_seals(dir: &Path, entries: &mut [Entry]) {
+    let mut introduced = None;
+    for entry in entries.iter_mut() {
+        if entry.family != Family::Releases || entry.failed {
+            continue;
+        }
+        for value in &mut entry.values {
+            let ItemKind::Release(release) = value else {
+                continue;
+            };
+            let Some(seal) = release.sealed.as_mut() else {
+                continue;
+            };
+            if seal.at.is_some() {
+                continue;
+            }
+            let introduced = introduced.get_or_insert_with(|| Introduced::new(dir));
+            seal.at = introduced
+                .seal(&entry.path)
+                .and_then(|hash| Hash::from_value(&Value::String(hash)).ok());
+        }
+    }
 }
 
 /// Read the documents at `positions` on every worker of `pool`; how

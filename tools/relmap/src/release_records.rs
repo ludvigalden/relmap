@@ -34,6 +34,7 @@ pub(crate) struct ReleaseArgs {
 /// What `changes seal` was asked.
 pub(crate) struct SealArgs {
     pub(crate) write: bool,
+    pub(crate) no_commit: bool,
     pub(crate) json: bool,
 }
 
@@ -429,6 +430,9 @@ pub(crate) fn seal(session: &Session<'_>, args: &SealArgs) -> Exit {
         return Exit::Findings;
     };
     match git_out(root, &["status", "--porcelain", "--", "changelog"]) {
+        // A bare seal names no commit, so the record need not be
+        // committed yet.
+        _ if args.no_commit => {}
         Some(dirty) if dirty.is_empty() => {}
         Some(_) => {
             eprintln!(
@@ -458,7 +462,7 @@ pub(crate) fn seal(session: &Session<'_>, args: &SealArgs) -> Exit {
             }
             let path = relative(root, record.path());
             let wrote = git_out(root, &["log", "-1", "--format=%H", "--", &path]);
-            if wrote.as_deref() != Some(head.as_str()) {
+            if !args.no_commit && wrote.as_deref() != Some(head.as_str()) {
                 refused.push(format!(
                     "{path} is open and HEAD did not commit it: commit it, then seal"
                 ));
@@ -507,7 +511,10 @@ pub(crate) fn seal(session: &Session<'_>, args: &SealArgs) -> Exit {
             let file = root.join(path);
             let sealed = std::fs::read_to_string(&file)
                 .map_err(|error| error.to_string())
-                .and_then(|text| sealed_text(&text, &head).ok_or_else(|| "no closing brace".into()))
+                .and_then(|text| {
+                    let at = (!args.no_commit).then_some(head.as_str());
+                    sealed_text(&text, at).ok_or_else(|| "no closing brace".into())
+                })
                 .and_then(|text| std::fs::write(&file, text).map_err(|error| error.to_string()));
             if let Err(error) = sealed {
                 eprintln!("relmap: cannot seal {path}: {error}");
@@ -525,6 +532,7 @@ pub(crate) fn seal(session: &Session<'_>, args: &SealArgs) -> Exit {
             "query": "changes seal",
             "head": head,
             "records": rows,
+            "bare": args.no_commit,
             "written": args.write,
         });
         if let Err(exit) = vet::print_json(document, Some(mapped)) {
@@ -533,7 +541,11 @@ pub(crate) fn seal(session: &Session<'_>, args: &SealArgs) -> Exit {
     } else {
         let verb = if args.write { "sealed" } else { "seal" };
         for (line, version, path) in &sealing {
-            outln!("{verb} {path} {line} {version} at {head}");
+            if args.no_commit {
+                outln!("{verb} {path} {line} {version} bare");
+            } else {
+                outln!("{verb} {path} {line} {version} at {head}");
+            }
         }
         outln!("changes seal head={head} records={}", sealing.len());
     }
@@ -583,9 +595,10 @@ fn carry_text(line: &str, version: &str, includes: &[String], built: &str) -> St
     text
 }
 
-/// `text` with `sealed at=HEAD` before the release node's closing
-/// brace: the last line that is a bare `}`.
-fn sealed_text(text: &str, head: &str) -> Option<String> {
+/// `text` with `sealed at=HEAD`, or a bare `sealed` without `head`,
+/// before the release node's closing brace: the last line that is a
+/// bare `}`.
+fn sealed_text(text: &str, head: Option<&str>) -> Option<String> {
     let lines: Vec<&str> = text.lines().collect();
     let close = lines.iter().rposition(|line| line.trim_end() == "}")?;
     let mut out = String::new();
@@ -593,7 +606,10 @@ fn sealed_text(text: &str, head: &str) -> Option<String> {
         out.push_str(line);
         out.push('\n');
     }
-    out.push_str(&format!("    sealed at={}\n", kdl_string(head)));
+    match head {
+        Some(head) => out.push_str(&format!("    sealed at={}\n", kdl_string(head))),
+        None => out.push_str("    sealed\n"),
+    }
     for line in &lines[close..] {
         out.push_str(line);
         out.push('\n');

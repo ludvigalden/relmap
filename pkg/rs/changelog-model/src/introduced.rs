@@ -76,6 +76,38 @@ impl Introduced {
         vec![adder]
     }
 
+    /// The commit a bare `sealed` of the release record at `path` stands
+    /// for: its release commit ([`crate::release_commits`]) where HEAD
+    /// holds the bare seal, else HEAD, which the seal is written on top
+    /// of. `None` where git names neither.
+    pub(crate) fn seal(&self, path: &Path) -> Option<String> {
+        let top = Path::new(self.top.as_deref()?);
+        let canonical = path.canonicalize().ok()?;
+        let relative = canonical
+            .strip_prefix(top.canonicalize().ok()?)
+            .ok()?
+            .to_string_lossy()
+            .into_owned();
+        let head = lines(top, &["rev-parse", "--verify", "-q", "HEAD"])
+            .into_iter()
+            .next()?;
+        let committed = git(top, &["cat-file", "blob", &format!("HEAD:{relative}")], b"")
+            .ok()
+            .and_then(|out| String::from_utf8(out).ok())
+            .and_then(|text| crate::resolve::seal_of(&text));
+        if committed.as_deref() != Some("") {
+            return Some(head);
+        }
+        let written = relative
+            .strip_suffix("/release.kdl")
+            .unwrap_or(&relative)
+            .to_owned();
+        crate::resolve::release_commits(top, std::slice::from_ref(&written))
+            .ok()
+            .and_then(|(found, _)| found.get(&written).map(|commit| commit.at.clone()))
+            .or(Some(head))
+    }
+
     /// The commits HEAD has that the default branch does not.
     fn branch(&mut self, top: &Path) -> &[String] {
         self.branch.get_or_insert_with(|| {

@@ -90,6 +90,11 @@ release demo version="0.1.0" channel=stable {
   unchanged;
 - `sealed at=HASH` — marks the release ready to publish; HASH names the
   commit the record was sealed at, which bounds its line's coverage.
+  A bare `sealed`, with no `at`, names no commit, so it can be written
+  in the same commit as the record and no rebase invalidates it: relmap
+  takes the commit that wrote the seal on the first-parent history, the
+  record's release commit (the merge that brings it in, once merged),
+  or HEAD while the seal is not committed yet.
   A record without it is open: it may sit on the branch collecting
   changes, and `relmap decide` does not publish it. A seal is not
   content: it leaves the release's identity unchanged, so adding it
@@ -138,7 +143,10 @@ line's `built digest`; when that digest equals the one of the line's
 current release, a carry record is written in place of a release
 (Carry records, below). Write its `summary` and `paragraph` (or pass `--summary` and
 `--paragraph`), commit it, then `relmap changes seal --write` adds
-`sealed at=` with the commit that recorded it. `seal` refuses a record
+`sealed at=` with the commit that recorded it. `relmap changes seal
+--write --no-commit` writes a bare `sealed` instead, before the record
+is committed, so the record and its seal land in one commit and the
+merge of its pull request is where it is sealed. `seal` refuses a record
 that leaves a change its line needs unaccounted: a sealed record with
 no `includes` is a release `relmap decide` refuses as `unreleased-code`
 for every commit it holds.

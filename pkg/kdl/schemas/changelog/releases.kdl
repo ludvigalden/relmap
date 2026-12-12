@@ -49,8 +49,10 @@ schema changelog version="0" {
             field text Text
             field covers "optional<ChangeRef>"
         }
+        // A bare seal names no commit: relmap takes the commit that
+        // wrote it on the first-parent history.
         object Seal {
-            field at Hash
+            field at "optional<Hash>"
         }
         object Yank {
             field reason Text

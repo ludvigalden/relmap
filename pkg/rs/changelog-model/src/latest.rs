@@ -24,10 +24,12 @@ impl Fact {
             line: record.line.as_str().to_owned(),
             version: record.version.as_str().to_owned(),
             channel: record.channel.as_str().to_owned(),
-            sealed_at: record
-                .sealed
-                .as_ref()
-                .map(|seal| seal.at.as_str().to_owned()),
+            sealed_at: record.sealed.as_ref().map(|seal| {
+                seal.at
+                    .as_ref()
+                    .map(|at| at.as_str().to_owned())
+                    .unwrap_or_default()
+            }),
             path: path.to_path_buf(),
         }
     }
