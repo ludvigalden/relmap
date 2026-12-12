@@ -2,8 +2,11 @@
 //! run as children, each step reported; all run, and the worst exit is
 //! the answer.
 
-use std::path::PathBuf;
+use std::collections::BTreeSet;
+use std::path::{Path, PathBuf};
 use std::process::Command;
+
+use serde_json::Value;
 
 use crate::Exit;
 
@@ -14,6 +17,8 @@ pub(crate) struct Args {
     pub(crate) remote: String,
     pub(crate) as_if_merged: Option<String>,
     pub(crate) green: Vec<String>,
+    pub(crate) build: Option<String>,
+    pub(crate) build_dir: Option<PathBuf>,
 }
 
 /// Run the preflight: the release pipeline's traps (`doctor`), the map
@@ -48,13 +53,147 @@ pub(crate) fn run(args: Args) -> Exit {
     if root.join(".github").is_dir() {
         steps.push(("workflows", vec!["check".to_owned(), ".github".to_owned()]));
     }
-    steps.push(("decide", decide));
-    run_steps(
-        "preflight",
-        &format!("branch={}", args.branch),
+    steps.push(("decide", decide.clone()));
+    let Some(action) = &args.build else {
+        return run_steps(
+            "preflight",
+            &format!("branch={}", args.branch),
+            &root,
+            &steps,
+        );
+    };
+    let mut outcome = Steps::default();
+    for (name, argv) in &steps {
+        outcome.run("preflight", name, &root, argv);
+    }
+    build(
         &root,
-        &steps,
-    )
+        action,
+        args.build_dir.as_deref(),
+        &decide,
+        &mut outcome,
+    );
+    outcome.close("preflight", &format!("branch={}", args.branch))
+}
+
+/// Build each planned release that ships files as the release
+/// workflow's build job does: `relmap run ACTION` with its `RELEASE_*`
+/// variables, the files written held to its list. Nothing is published.
+fn build(root: &Path, action: &str, dir: Option<&Path>, decide: &[String], outcome: &mut Steps) {
+    let Ok(exe) = std::env::current_exe() else {
+        eprintln!("relmap: cannot find relmap's own executable");
+        outcome.record("build", Exit::Withheld);
+        return;
+    };
+    let mut argv = decide.to_vec();
+    argv.retain(|arg| arg != "--explain");
+    argv.push("--json".to_owned());
+    let output = Command::new(&exe)
+        .args(&argv)
+        .current_dir(root)
+        .stderr(std::process::Stdio::null())
+        .output();
+    let document: Option<Value> = output
+        .ok()
+        .and_then(|output| serde_json::from_slice(&output.stdout).ok());
+    let Some(document) = document else {
+        eprintln!("relmap: decide wrote no document to build from");
+        outcome.record("build", Exit::Withheld);
+        return;
+    };
+    let base = dir.map_or_else(
+        || std::env::temp_dir().join(format!("relmap-preflight-{}", std::process::id())),
+        Path::to_path_buf,
+    );
+    let mut built = 0;
+    for decision in document["decisions"].as_array().into_iter().flatten() {
+        if decision["decision"] != "release" {
+            continue;
+        }
+        let files: BTreeSet<String> = decision["components"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .flat_map(|component| component["publish"].as_array().into_iter().flatten())
+            .flat_map(|publish| publish["files"].as_array().into_iter().flatten())
+            .filter_map(|file| file["name"].as_str().map(str::to_owned))
+            .collect();
+        if files.is_empty() {
+            continue;
+        }
+        built += 1;
+        let text = |key: &str| decision[key].as_str().unwrap_or_default().to_owned();
+        let (line, version) = (text("line"), text("version"));
+        let out = base.join(format!("{line}-{version}"));
+        let exit = build_one(&exe, root, action, &out, decision, &files);
+        outln!(
+            "preflight step build {line} {version} {} (relmap run {action}) into {}",
+            word(exit),
+            out.display()
+        );
+        outcome.record("build", exit);
+    }
+    if built == 0 {
+        outln!("preflight step build none (decide plans no release that ships files)");
+    }
+}
+
+/// Build one release into `out`; the exit says whether it built and
+/// wrote only the release's files.
+fn build_one(
+    exe: &Path,
+    root: &Path,
+    action: &str,
+    out: &Path,
+    decision: &Value,
+    files: &BTreeSet<String>,
+) -> Exit {
+    let _ = std::fs::remove_dir_all(out);
+    if let Err(error) = std::fs::create_dir_all(out) {
+        eprintln!("relmap: cannot make {}: {error}", out.display());
+        return Exit::Withheld;
+    }
+    let text = |key: &str| decision[key].as_str().unwrap_or_default();
+    let status = Command::new(exe)
+        .args(["run", action])
+        .current_dir(root)
+        .env("RELEASE_DIR", out)
+        .env("RELEASE_DECISION", decision.to_string())
+        .env("RELEASE_LINE", text("line"))
+        .env("RELEASE_VERSION", text("version"))
+        .env("RELEASE_TAG", text("tag"))
+        .env(
+            "RELEASE_FILES",
+            files.iter().cloned().collect::<Vec<_>>().join("\n"),
+        )
+        .status();
+    match status.map(|status| status.code()) {
+        Ok(Some(0)) => {}
+        Ok(_) | Err(_) => return Exit::Withheld,
+    }
+    let written: BTreeSet<String> = std::fs::read_dir(out)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .map(|entry| entry.file_name().to_string_lossy().into_owned())
+        .collect();
+    if written.is_empty() {
+        eprintln!("relmap: {action} wrote nothing into RELEASE_DIR");
+        return Exit::Findings;
+    }
+    let stray: Vec<&String> = written.difference(files).collect();
+    if !stray.is_empty() {
+        eprintln!(
+            "relmap: {action} wrote files no artifact of the release names: {}",
+            stray
+                .iter()
+                .map(|name| name.as_str())
+                .collect::<Vec<_>>()
+                .join(" ")
+        );
+        return Exit::Findings;
+    }
+    Exit::Clean
 }
 
 /// What `release prepare` is asked, as the command line gives it.
@@ -124,44 +263,80 @@ pub(crate) fn prepare(args: PrepareArgs) -> Exit {
 
 /// Run each step as relmap's own verb in `root`, one `KIND step NAME
 /// WORD` line after each and a closing line; the worst exit.
-fn run_steps(kind: &str, about: &str, root: &PathBuf, steps: &[(&str, Vec<String>)]) -> Exit {
-    let Ok(exe) = std::env::current_exe() else {
-        eprintln!("relmap: cannot find relmap's own executable");
-        return Exit::Withheld;
-    };
-    let mut worst = Exit::Clean;
-    let mut failed = Vec::new();
+fn run_steps(kind: &str, about: &str, root: &Path, steps: &[(&str, Vec<String>)]) -> Exit {
+    let mut outcome = Steps::default();
     for (name, argv) in steps {
-        let status = Command::new(&exe).args(argv).current_dir(root).status();
-        let exit = match status.map(|status| status.code()) {
-            Ok(Some(0)) => Exit::Clean,
-            Ok(Some(1)) => Exit::Findings,
-            Ok(Some(2)) => Exit::Usage,
-            _ => Exit::Withheld,
-        };
-        let word = match exit {
-            Exit::Clean => "ok",
-            Exit::Findings => "findings",
-            Exit::Usage => "usage",
-            _ => "withheld",
-        };
-        outln!("{kind} step {name} {word} (relmap {})", argv.join(" "));
-        if exit != Exit::Clean {
-            failed.push(*name);
-        }
-        worst = worse(worst, exit);
+        outcome.run(kind, name, root, argv);
     }
-    let named = if failed.is_empty() {
-        String::new()
-    } else {
-        format!(" [{}]", failed.join(" "))
-    };
-    outln!(
-        "{kind} {about} steps={} failed={}{named}",
-        steps.len(),
-        failed.len()
-    );
-    worst
+    outcome.close(kind, about)
+}
+
+/// The steps run so far: how many, which failed, and the worst exit.
+#[derive(Default)]
+struct Steps {
+    count: usize,
+    failed: Vec<String>,
+    worst: Option<Exit>,
+}
+
+impl Steps {
+    /// Run one step as relmap's own verb and report it.
+    fn run(&mut self, kind: &str, name: &str, root: &Path, argv: &[String]) {
+        let exit = match std::env::current_exe() {
+            Ok(exe) => {
+                let status = Command::new(exe).args(argv).current_dir(root).status();
+                match status.map(|status| status.code()) {
+                    Ok(Some(0)) => Exit::Clean,
+                    Ok(Some(1)) => Exit::Findings,
+                    Ok(Some(2)) => Exit::Usage,
+                    _ => Exit::Withheld,
+                }
+            }
+            Err(_) => {
+                eprintln!("relmap: cannot find relmap's own executable");
+                Exit::Withheld
+            }
+        };
+        outln!(
+            "{kind} step {name} {} (relmap {})",
+            word(exit),
+            argv.join(" ")
+        );
+        self.record(name, exit);
+    }
+
+    fn record(&mut self, name: &str, exit: Exit) {
+        self.count += 1;
+        if exit != Exit::Clean && !self.failed.iter().any(|failed| failed == name) {
+            self.failed.push(name.to_owned());
+        }
+        self.worst = Some(worse(self.worst.unwrap_or(Exit::Clean), exit));
+    }
+
+    /// The closing line; the worst exit.
+    fn close(self, kind: &str, about: &str) -> Exit {
+        let named = if self.failed.is_empty() {
+            String::new()
+        } else {
+            format!(" [{}]", self.failed.join(" "))
+        };
+        outln!(
+            "{kind} {about} steps={} failed={}{named}",
+            self.count,
+            self.failed.len()
+        );
+        self.worst.unwrap_or(Exit::Clean)
+    }
+}
+
+/// How a step's exit is reported.
+fn word(exit: Exit) -> &'static str {
+    match exit {
+        Exit::Clean => "ok",
+        Exit::Findings => "findings",
+        Exit::Usage => "usage",
+        _ => "withheld",
+    }
 }
 
 /// The graver of two exits: withheld over usage over findings over

@@ -786,14 +786,26 @@ gating workflow on that commit; or one behind an earlier release of
 its line and channel, which publishes after it. `relmap explain LINE`
 ends with the line's `plan` lines too.
 `relmap release preflight --branch BRANCH [--root DIR] [--remote]
-[--as-if-merged REF] [--green COMMIT]` asks, before a merge, what the
+[--as-if-merged REF] [--green COMMIT] [--build ACTION [--build-dir DIR]]`
+asks, before a merge, what the
 release workflow's plan job would find: it runs `doctor`, `vet map`,
 `vet changelog`, `map --check`, `check .github` (where the repository
 has `.github/`) and `decide --explain` (or `--as-if-merged REF`), each
 as its own run with its own output, then one `preflight step NAME
 ok|findings|usage|withheld` line per step and a closing `preflight
 branch=… steps=N failed=K [names]`. Every step runs; the exit is the
-worst of theirs. It builds and publishes nothing.
+worst of theirs. It publishes nothing. With `--build ACTION` it also
+builds each release decide plans that ships files, as the release
+workflow's build job does: `relmap run ACTION` in the working tree with
+`RELEASE_DIR` (`DIR/LINE-VERSION`, by default under the system's
+temporary directory), `RELEASE_DECISION`, `RELEASE_LINE`,
+`RELEASE_VERSION`, `RELEASE_TAG` and `RELEASE_FILES` (the release's
+file names, one a line) set, so the action's own checks, such as a dist
+script's version check, run. It reports `preflight step build LINE
+VERSION ok|findings|withheld (relmap run ACTION) into DIR`: `findings`
+when the action wrote nothing or a file no artifact of the release
+names, `withheld` when it failed. The files stay in `DIR`. The build
+is of the working tree, not of the release's build commit.
 `relmap release prepare [--root DIR] [--base REF] [--line LINE]...
 [--channel] [--summary TEXT] [--paragraph TEXT] [--date YYYY/MM/DD]
 [--write]` prepares a release in one step, as its own runs of `changes
