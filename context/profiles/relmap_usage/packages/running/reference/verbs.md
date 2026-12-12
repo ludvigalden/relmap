@@ -851,8 +851,8 @@ workflow's build job does: `relmap run ACTION` in the working tree with
 `RELEASE_DIR` (`DIR/LINE-VERSION`, by default under the system's
 temporary directory), `RELEASE_DECISION`, `RELEASE_LINE`,
 `RELEASE_VERSION`, `RELEASE_TAG` and `RELEASE_FILES` (the release's
-file names, one a line) set, so the action's own checks, such as a dist
-script's version check, run. It reports `preflight step build LINE
+file names, one a line) set, so the action's own checks, such as the
+version check of `core.release-build`, run. It reports `preflight step build LINE
 VERSION ok|findings|withheld (relmap run ACTION) into DIR`: `findings`
 when the action wrote nothing or a file no artifact of the release
 names, `withheld` when it failed. The files stay in `DIR`. The build
@@ -868,12 +868,55 @@ line's next release record), `map` (the derived version files, with
 `release preflight` does (`prepare written|dry-run steps=N failed=K`).
 Without `--write` each step only shows what it would write. A drafted
 record's empty summary fails `vet changelog` until it is written.
+`relmap release build [--root DIR] [--out DIR] [--line LINE]...
+[--branch BRANCH] [--target TRIPLE]... [--build ACTION]` is relmap's
+own release build, the one the release workflow's build job runs as
+`release-build: core.release-build` (the action of
+`$relmap/profiles/core/tools.kdl` that runs it): it makes the files of
+a planned release that this runner builds and writes them into `--out`
+or `RELEASE_DIR`. The release is the decision `RELEASE_DECISION` holds
+(the build job and `release preflight --build` set it), else each
+release `decide --branch BRANCH` (default `main`) plans, held to
+`--line`. For each file of a `tarball` or `binary` artifact whose
+platform this runner builds, it runs the component's build action (the
+one `kind=build` action of the map whose task over the component has
+it as a member, such as `rust.build` for a Rust crate, or `--build`'s)
+over that component, with `--option target=TRIPLE` where the file's
+target is not the host's and `--option profile=release` where the
+action takes the option. It packs the component's binaries (its
+identity's, `relmap identity`; each as the build captured it under its
+name, `capture key="target.name" value="executable"`): a `tarball`
+holds them at its top level and nothing else, a `binary` file is the
+one executable. Each binary unpacked from the file must answer
+`--version` with a line that has the release's version as a word,
+alone, after a `v`, or followed by the commit it was built from (`+g`
+or, after build metadata, `.g`, and 12 hex digits), which must be
+HEAD's; otherwise the file is refused (exit 1) and nothing more is
+written. A runner builds the targets of its own system and
+architecture (gnu and musl alike on Linux) and, on an arm64 Mac, the
+x86_64 macOS one too, run under Rosetta 2 (installed on a GitHub
+runner that lacks it); `--target` names the targets instead. The
+others are `release build skip NAME (TRIPLE is built on another
+runner)`; a file of no platform is built for the host. Each file
+written is `release build wrote NAME (ARTIFACT of COMPONENT by ACTION
+for TRIPLE; --version: SAID)`, then `release build wrote=N skipped=M
+into DIR`. A release that names no file this runner builds exits 1;
+a file of another kind (an npm tarball, an image) is refused before
+anything is built (exit 2): its repository names a release-build
+action of its own. A build action it can drive takes a `target` and,
+optionally, a `profile` option and captures each executable by name;
+`rust.build` does.
 `relmap release init [--root DIR] [--build ACTION] [--write]` gives a
 repository the caller workflow: unless a file under
 `.github/workflows` already calls relmap's reusable workflow
 (`init step workflow kept`), it writes relmap's caller as
 `.github/workflows/relmap.yml`, with `release-build: ACTION` set when
-`--build` names the run action that builds a release's files. Then it
+`--build` names the run action that builds a release's files. Without
+`--build`, where the map's tarball or binary artifacts (declared, or
+added below) ship files, it sets `release-build: core.release-build`
+and `release-build-runs-on` to a runner per platform (`ubuntu-22.04`
+for x86_64 Linux, `ubuntu-22.04-arm` for arm64 Linux, `macos-15` for
+macOS). Then it
 gives the map the entries doctor's `github-untracked` and
 `workflow-lint-off` ask for, each only where no `repo` block has it:
 `track ".github/"` in `map/git.kdl`, and in `map/run.kdl` the imports
@@ -884,8 +927,20 @@ the document; `init step map-entries kept` when nothing is missing).
 Each goes on a line of its own after the block's last node of its kind,
 or else at the start (imports) or end of the file's first `repo` block,
 and the rest of the file stays as written; a second run adds nothing.
-Then it runs `map` (with `--write`) and `doctor`, which names what is
-left, such as the delivery target. Without `--write` it prints the
+Then it declares the delivery of the binaries of the map's lines (of
+every component outside test, example, bench and fixture directories,
+where it declares no line): each component that builds one (a Rust
+crate with `src/main.rs`, `src/bin/` or a `[[bin]]`, a Go main package,
+or a unit whose binaries the map declares) and that no artifact
+ships yet gets, in `map/delivery.kdl`, `artifact BIN-archive
+component="PATH" kind=tarball` named `BIN-{version}-{triple}.tar.gz`,
+with a sha256 checksum, the x86_64 and arm64 Linux (gnu) and macOS
+platforms and delivery to the map's GitHub release target, or to
+`target github kind=github-release repo="OWNER/NAME"`, added for
+`origin` (`init step delivery added FILE: ENTRY`; `kept` when each
+binary has an artifact; `skipped` when `origin` is not on GitHub and
+the map has no such target). Then it runs `map` (with `--write`) and
+`doctor`, which names what is left. Without `--write` it prints the
 workflow and the entries it would write (`would-add`) and writes
 nothing (`init written|dry-run steps=N failed=K`).
 `relmap doctor [--root DIR]` finds the traps of the release pipeline
@@ -894,9 +949,13 @@ line with a `fix:` line: `no-caller`, `no-push-trigger`,
 `push-any-branch`, `paths-ignore`, `paths-swallow` (a `paths:` filter
 that omits `changelog/releases`), `github-untracked`,
 `workflow-lint-off`, `derived-stale` (`map --check` fails),
-`tags-not-fetched` and `private-workflow` (a public repository calling
+`tags-not-fetched`, `private-workflow` (a public repository calling
 a private reusable workflow; asked of `gh` when `origin` is on
-GitHub, `visibility-unchecked` when it cannot be). It exits 1 on an error.
+GitHub, `visibility-unchecked` when it cannot be), `no-release-build`
+(the map ships tarball or binary artifacts and the caller names no
+`release-build`; the fix is `core.release-build`) and `dist-script`
+(information: `.github/release/dist.sh` builds archives that
+`core.release-build` makes from the map). It exits 1 on an error.
 `decide` takes its line order, its
 artifact order and each target's environments from the same
 functions that fill the delivery document of `export --target

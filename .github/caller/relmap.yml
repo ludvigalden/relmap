@@ -72,6 +72,9 @@ jobs:
       # macos-runs-on: ""
       # macos: auto
       # working-directory: "."
+      # The build of the release's files, and its runners: relmap's own
+      # (core.release-build) packs archives of binaries, one runner per
+      # platform ('["ubuntu-22.04", "ubuntu-22.04-arm", "macos-15"]').
       # release-build: ""
       # release-build-runs-on: ""
       # Private repositories the build fetches, read with the App's token

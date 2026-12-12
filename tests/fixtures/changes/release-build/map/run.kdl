@@ -1,0 +1,33 @@
+// wren's release as one archive per platform on a GitHub release, made
+// by relmap's own release build (core.release-build), and the build of
+// wren it runs: a stand-in compiler (tools/build.sh) whose wren answers
+// --version with the version in VERSION.
+repo wren {
+    import "$relmap/profiles/core/tools.kdl"
+
+    target github kind=github-release repo="example/wren"
+    artifact wren-archive component="." kind=tarball {
+        name "wren-{version}-{triple}.tar.gz"
+        checksum sha256
+        platforms "x86_64-unknown-linux-gnu" "aarch64-unknown-linux-gnu" \
+                "aarch64-apple-darwin"
+        to github
+    }
+
+    action build kind=build {
+        about "Builds wren, and names the executable it makes"
+        on units {
+            kinds rust-crate
+        }
+        option target about="The target triple to build for" value=#true
+        option profile about="The profile to build in" value=#true
+        args target "--target" "{option.target}" when="option target"
+        args profile "--profile" "{option.profile}" when="option profile"
+        run "sh" "tools/build.sh" "{target}" "{profile}" {
+            ok 0
+            capture key="target.name" value="executable" {
+                where "reason" equals="artifact"
+            }
+        }
+    }
+}

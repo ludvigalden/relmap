@@ -24,6 +24,7 @@ mod tools;
 mod work;
 mod workcases;
 
+pub(crate) use build::{builds_of, run_capturing};
 pub(crate) use tools::input_findings;
 pub(crate) use work::arguments as work_arguments;
 
