@@ -1,0 +1,155 @@
+defaults fixture="tern"
+
+// A line that declares a fingerprint is released by it. api's current
+// stable release, 2.7.0, was built with the digest its fingerprint
+// prints now: its build is unchanged, so `changes release` writes no
+// release for it and carries its waiting changes in a carry record.
+// site-docs declares no fingerprint and is released by reach.
+case changes-release-fingerprint-unchanged kind=relmap {
+    layer "valid/fingerprint"
+    step "stub" "subst" "map/lines.kdl" "    line api {" "    line api {\n        fingerprint action=tern.api-fingerprint"
+    step "stub" "subst" "changelog/releases/2026/10/05/api-2.7.0/release.kdl" "    sealed at=" "    built digest=\"blake3:3ab33ab17b2796c87ceec0c459d0a973f01d1437603f86e8b4dd8e1ca2129d3a\"\n    sealed at="
+    run "changes" "release" "--channel" "stable" "--date" "2026/10/30"
+    exit 0
+    errors
+    stdout "carry changelog/releases/2026/10/30/carries/api-2.7.0.kdl api 2.7.0 built unchanged (2 change(s))"
+    stdout "built digest=\"blake3:3ab33ab17b2796c87ceec0c459d0a973f01d1437603f86e8b4dd8e1ca2129d3a\""
+    stdout "release changelog/releases/2026/10/30/site-docs-1.6.0.kdl site-docs 1.6.0 (minor, 2 change(s))"
+    stdout "changes release records=1 carries=1 written=0 open=1"
+    stdout-lacks "api-3.0.0"
+    no-files-below "changelog/releases/2026/10/30"
+}
+
+// The fingerprint prints something else than the current release was
+// built with: the artifact changed, so api is released, and the record
+// keeps the new digest.
+case changes-release-fingerprint-changed kind=relmap {
+    layer "valid/fingerprint"
+    step "stub" "subst" "map/lines.kdl" "    line api {" "    line api {\n        fingerprint action=tern.api-fingerprint"
+    step "stub" "subst" "changelog/releases/2026/10/05/api-2.7.0/release.kdl" "    sealed at=" "    built digest=\"blake3:3ab33ab17b2796c87ceec0c459d0a973f01d1437603f86e8b4dd8e1ca2129d3a\"\n    sealed at="
+    step "stub" "subst" "map/fingerprint.kdl" "api bundle 1" "api bundle 2"
+    run "changes" "release" "--channel" "stable" "--line" "api" "--date" "2026/10/30"
+    exit 0
+    errors
+    stdout "release changelog/releases/2026/10/30/api-3.0.0.kdl api 3.0.0 (major, 2 change(s))"
+    stdout "    built digest=\"blake3:"
+    stdout-lacks "built digest=\"blake3:3ab33ab17b2796c87ceec0c459d0a973f01d1437603f86e8b4dd8e1ca2129d3a\""
+    stdout-lacks "built unchanged"
+}
+
+// A current release written before the line declared its fingerprint
+// has no digest to compare: the line is released, as by reach.
+case changes-release-fingerprint-first kind=relmap {
+    layer "valid/fingerprint"
+    step "stub" "subst" "map/lines.kdl" "    line api {" "    line api {\n        fingerprint action=tern.api-fingerprint"
+    run "changes" "release" "--channel" "stable" "--line" "api" "--date" "2026/10/30" "--json"
+    exit 0
+    errors
+    stdout "\"version\": \"3.0.0\""
+    stdout "\"built\": \"blake3:3ab33ab17b2796c87ceec0c459d0a973f01d1437603f86e8b4dd8e1ca2129d3a\""
+    stdout "\"carries\": []"
+    stdout-lacks "api bundle"
+    stderr "api bundle 1"
+}
+
+// Written, the carry record vets and its changes count as released
+// for the line: nothing is pending for api any more.
+case changes-release-fingerprint-carry-written kind=relmap {
+    layer "valid/fingerprint"
+    step "stub" "subst" "map/lines.kdl" "    line api {" "    line api {\n        fingerprint action=tern.api-fingerprint"
+    step "stub" "subst" "changelog/releases/2026/10/05/api-2.7.0/release.kdl" "    sealed at=" "    built digest=\"blake3:3ab33ab17b2796c87ceec0c459d0a973f01d1437603f86e8b4dd8e1ca2129d3a\"\n    sealed at="
+    step "relmap" "changes" "release" "--channel" "stable" "--line" "api" "--date" "2026/10/30" "--write"
+    run "pending" "--line" "api"
+    exit 0
+    stdout "pending 0 changes"
+    file-holds "changelog/releases/2026/10/30/carries/api-2.7.0.kdl" "carry api version=\"2.7.0\""
+    file-holds "changelog/releases/2026/10/30/carries/api-2.7.0.kdl" "includes api-contract-pagination tern-gen-theme-tokens"
+    file-holds "changelog/releases/2026/10/30/carries/api-2.7.0.kdl" "built digest=\"blake3:3ab33ab17b2796c87ceec0c459d0a973f01d1437603f86e8b4dd8e1ca2129d3a\""
+    no-files-below "changelog/releases/2026/10/30/api-3.0.0.kdl"
+}
+
+// The carry record written vets as a record of the release family.
+case changes-release-fingerprint-carry-vets kind=relmap {
+    layer "valid/fingerprint"
+    step "stub" "subst" "map/lines.kdl" "    line api {" "    line api {\n        fingerprint action=tern.api-fingerprint"
+    step "stub" "subst" "changelog/releases/2026/10/05/api-2.7.0/release.kdl" "    sealed at=" "    built digest=\"blake3:3ab33ab17b2796c87ceec0c459d0a973f01d1437603f86e8b4dd8e1ca2129d3a\"\n    sealed at="
+    step "relmap" "changes" "release" "--channel" "stable" "--line" "api" "--date" "2026/10/30" "--write"
+    run "vet" "changelog"
+    exit 0
+    errors
+}
+
+// A fingerprint that does not exit 0 stops the run: nothing is written.
+case changes-release-fingerprint-fails kind=relmap {
+    layer "valid/fingerprint"
+    step "stub" "subst" "map/lines.kdl" "    line api {" "    line api {\n        fingerprint action=tern.api-fingerprint"
+    step "stub" "subst" "map/fingerprint.kdl" "printf 'api bundle 1\\\\n'" "echo broken >&2; exit 3"
+    run "changes" "release" "--channel" "stable" "--line" "api" "--date" "2026/10/30" "--write"
+    exit 1
+    stderr "relmap: line api: fingerprint tern.api-fingerprint exited 3"
+    stderr "broken"
+    no-files-below "changelog/releases/2026/10/30"
+}
+
+// A fingerprint names a kind=run action on repo the map declares.
+case vet-map-fingerprint-undeclared kind=relmap {
+    step "stub" "subst" "map/lines.kdl" "    line api {" "    line api {\n        fingerprint action=tern.api-fingerprint"
+    run "vet" "map"
+    exit 1
+    errors "RELMAP-MAP030"
+    stderr "line api has fingerprint tern.api-fingerprint, which names no action the map declares"
+}
+
+case vet-map-fingerprint-not-run kind=relmap {
+    layer "valid/fingerprint"
+    step "stub" "subst" "map/lines.kdl" "    line api {" "    line api {\n        fingerprint action=tern.api-fingerprint"
+    step "stub" "subst" "map/fingerprint.kdl" "kind=run" "kind=build"
+    run "vet" "map"
+    exit 1
+    errors "RELMAP-MAP030"
+    stderr "line api has fingerprint tern.api-fingerprint, which is a kind=build action, not kind=run"
+}
+
+// A carry names a release of its line.
+case vet-changelog-carry-unknown-release kind=relmap {
+    layer "fingerprint/carry-unknown"
+    run "vet" "changelog"
+    exit 1
+    errors "RELMAP-REL006"
+    stderr "carry api 2.8.0 names release 2.8.0, which line api has no record of"
+}
+
+// A carry's changes are accounted for: the record that leaves
+// report-csv-escape out seals, since tern carries it without a version.
+case changes-seal-carried kind=relmap {
+    layer "fingerprint/carry-tern"
+    step "stub" "subst" "changelog/releases/2026/10/18/tern-0.4.0-rc.2.kdl" "    includes report-csv-escape" ""
+    step "git" "init" "-q" "-b" "main"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "base"
+    run "changes" "seal" "--write"
+    exit 0
+    stdout "sealed changelog/releases/2026/10/18/tern-0.4.0-rc.2.kdl tern 0.4.0-rc.2 at "
+}
+
+// A change tern carries without a version is accounted for: rc.3,
+// sealed without the tab fix its release commit holds, is no
+// unreleased code once a carry names the fix.
+case decide-carried-not-unreleased kind=relmap {
+    overlay "sealed-releases"
+    layer "valid/decide-unreleased-code"
+    layer "fingerprint/carry-rc"
+    remove "changelog/versions/tools-tern/0.4.0-rc.3.json" \
+            "changelog/versions/pkg-es-cli/0.4.0-rc.3.json" \
+            "changelog/versions/pkg-es-carrier-darwin-arm64/0.4.0-rc.3.json" \
+            "changelog/versions/pkg-es-carrier-linux-x64/0.4.0-rc.3.json"
+    in-history
+    remote-tags "fixtures/tags.txt"
+    step "relmap" "map"
+    run "decide" "--branch" "main"
+    // api's uncovered commit is the overlay's own error.
+    exit 1
+    stdout "decision tern rc release 0.4.0-rc.3 tag tern-v0.4.0-rc.3"
+    stdout "decision api stable error uncovered-commits"
+    stdout-lacks "unreleased-code"
+}

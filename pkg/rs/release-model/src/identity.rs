@@ -11,9 +11,9 @@ const IDENTITY_DOMAIN: &str = "relmap version identity v1";
 const CHANGE_DOMAIN: &str = "relmap change content v1";
 
 /// The identity of `component`'s file of `release`: a hash over the
-/// release record without its seal and deferrals, each carried change
-/// by id with the hash of its content without its commit refs, the
-/// artifact names, and the bump.
+/// release record without its seal, deferrals and built digest, each
+/// carried change by id with the hash of its content without its commit
+/// refs, the artifact names, and the bump.
 pub(crate) fn identity(
     component: &str,
     release: &Release,
@@ -26,6 +26,8 @@ pub(crate) fn identity(
         fields.remove("sealed");
         fields.remove("yanked");
         fields.remove("deferrals");
+        // The built digest is evidence of what was built, not content.
+        fields.remove("built");
     }
     let mut changes: Vec<Value> = changes
         .iter()

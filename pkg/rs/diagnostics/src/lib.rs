@@ -187,6 +187,9 @@ codes! {
     /// An input names a marker file, which then marks no unit.
     INPUT_COVERS_MARKER = "RELMAP-MAP029", "input-covers-marker", Warning,
         "input <name> names <file>, a marker file of <kinds>: an input's file marks no unit";
+    /// A line's fingerprint names no kind=run action the map declares.
+    FINGERPRINT_DECLARATION = "RELMAP-MAP030", "fingerprint-declaration", Error,
+        "line <line> has fingerprint <action>, which <reason>";
     /// A unit reference names no component, or a part path no file.
     UNKNOWN_UNIT = "RELMAP-LINK001", "unknown-unit", Error,
         "<what> names unit \"<path>\", which the map does not hold";
@@ -470,6 +473,9 @@ codes! {
     /// A release record is yanked but carries no seal.
     YANKED_UNSEALED = "RELMAP-REL005", "yanked-unsealed", Error,
         "release <line> <version> is yanked but not sealed; only a sealed release can be yanked";
+    /// A carry record names a release its line has no record of.
+    CARRY_UNKNOWN_RELEASE = "RELMAP-REL006", "carry-unknown-release", Error,
+        "carry <line> <version> names release <version>, which line <line> has no record of";
     /// Two rewrite records map one old commit to different
     /// replacements.
     CONFLICTING_REPLACEMENT = "RELMAP-RWR001", "conflicting-replacement", Error,

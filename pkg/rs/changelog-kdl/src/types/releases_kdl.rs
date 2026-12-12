@@ -2,7 +2,7 @@
 
 //! Logical types contributed by `releases.kdl`.
 
-use kdlith_engine::object_type;
+use kdlith_engine::{object_type, string_type};
 
 use super::{ChangeRef, Hash, Name, SemVer, Text};
 
@@ -23,6 +23,7 @@ object_type! {
         "sections" => sections: ::std::collections::BTreeMap<String, Section>,
         "sealed" => sealed: ::core::option::Option<Seal>,
         "yanked" => yanked: ::core::option::Option<Yank>,
+        "built" => built: ::core::option::Option<Built>,
     }
 }
 
@@ -78,6 +79,27 @@ object_type! {
 
 object_type! {
     exhaustive;
+    pub struct Built {
+        "digest" => digest: Digest,
+    }
+}
+
+string_type! {
+    pub struct Digest;
+}
+
+object_type! {
+    exhaustive;
+    pub struct Carry {
+        "line" => line: Name,
+        "version" => version: SemVer,
+        "includes" => includes: ::std::vec::Vec<ChangeRef>,
+        "built" => built: Built,
+    }
+}
+
+object_type! {
+    exhaustive;
     pub struct Notes {
         "unit" => unit: String,
         "paragraph" => paragraph: ::core::option::Option<Text>,
@@ -94,5 +116,8 @@ pub(crate) const TYPES: &[::kdlith_engine::TypeShape] = &[
     <Item as ::kdlith_engine::Shaped>::SHAPE,
     <Seal as ::kdlith_engine::Shaped>::SHAPE,
     <Yank as ::kdlith_engine::Shaped>::SHAPE,
+    <Built as ::kdlith_engine::Shaped>::SHAPE,
+    <Digest as ::kdlith_engine::Shaped>::SHAPE,
+    <Carry as ::kdlith_engine::Shaped>::SHAPE,
     <Notes as ::kdlith_engine::Shaped>::SHAPE,
 ];

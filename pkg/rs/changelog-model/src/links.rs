@@ -453,6 +453,22 @@ pub fn links(
             );
         }
         for value in entry.values() {
+            if let (ItemKind::Carry(carry), Some(map)) = (value, map) {
+                let line = carry.line.as_str();
+                if map.line_channels(line).is_none() {
+                    judge(
+                        entry,
+                        Reference::ReleaseLine(line),
+                        (None, false),
+                        &diagnostics::UNKNOWN_RELEASE_LINE,
+                        format!(
+                            "carry {line} {} names line {line}, which the map does not declare",
+                            carry.version.as_str()
+                        ),
+                    );
+                }
+                continue;
+            }
             let ItemKind::Release(release) = value else {
                 continue;
             };

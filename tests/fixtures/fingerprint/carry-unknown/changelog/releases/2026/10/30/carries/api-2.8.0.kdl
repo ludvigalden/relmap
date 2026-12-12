@@ -1,0 +1,4 @@
+carry api version="2.8.0" {
+    includes api-contract-pagination
+    built digest="blake3:0000000000000000000000000000000000000000000000000000000000000000"
+}

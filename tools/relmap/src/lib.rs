@@ -11,6 +11,7 @@ mod out;
 mod affected;
 mod areas;
 mod as_if_merged;
+mod built;
 mod changes;
 mod checkout;
 mod classify;

@@ -48,7 +48,7 @@ pub use locks::{LockUse, Passed};
 pub use placement::{Misfiled, calendar_day, dated, misfiled, placement};
 pub use problem::Problem;
 pub use reading::{ReadingError, read, read_index};
-pub use releases::{Release, Releases, releases, releases_with};
+pub use releases::{Carry, Release, Releases, releases, releases_with};
 pub use remote::{RemoteTag, TagObject, remote_tags, tag_objects};
 pub use resolve::{
     GitError, Owner, Probe, Ref, ReleaseCommit, Resolution, Unresolved, Via, Walked, adders, after,

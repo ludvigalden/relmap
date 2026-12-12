@@ -9,6 +9,9 @@ pub(crate) const NODES: &[NodeShape] = &[
         .under(&["repo"])
         .declaration()
         .ty("Line"),
+    NodeShape::new("fingerprint")
+        .under(&["line"])
+        .ty("Fingerprint"),
     NodeShape::new("version-file")
         .under(&["line"])
         .ty("VersionFile"),
