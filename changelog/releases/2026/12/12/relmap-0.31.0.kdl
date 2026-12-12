@@ -6,4 +6,5 @@ release relmap version="0.31.0" channel=stable {
         release init writes the caller workflow and runs doctor.
         """
     includes hashless-drafts preflight-build release-init
+    sealed at="f919759b1f6154a382a2e766f1bfb4990266596b"
 }
