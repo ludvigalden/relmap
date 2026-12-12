@@ -6,4 +6,5 @@ release relmap version="0.34.2" channel=stable {
         linked worktree's hooks.
         """
     includes changelog-git-dir tag-at-seal-merge
+    sealed at="22b51d0b4aa2e932325f3cebf166c04b883ce6e8"
 }
