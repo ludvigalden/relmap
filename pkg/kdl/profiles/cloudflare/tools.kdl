@@ -1,12 +1,13 @@
-// The Cloudflare run library: wrangler, the Workers command line, and
-// cf, the Cloudflare command line. A map that imports this document has
-// its actions in effect; each is named cloudflare.NAME, here too.
+// The Cloudflare run library: wrangler, the Workers command line,
+// workerd, the Workers runtime, and cf, the Cloudflare command line. A
+// map that imports this document has its actions in effect; each is
+// named cloudflare.NAME, here too.
 //
-// Both read an account token from CLOUDFLARE_API_TOKEN, or use a login
-// of their own (wrangler login, cf auth login). A task receives the
-// token only where its action declares it; cloudflare.cf-profile mints
-// a short-lived one through cf's login for a run and revokes it when
-// the run ends.
+// wrangler and cf read an account token from CLOUDFLARE_API_TOKEN, or
+// use a login of their own (wrangler login, cf auth login). A task
+// receives the token only where its action declares it;
+// cloudflare.cf-profile mints a short-lived one through cf's login for
+// a run and revokes it when the run ends.
 //
 // wrangler, and the local Workers runtime a framework's tooling starts
 // through it, keep their state in a .wrangler directory beside the
@@ -47,6 +48,38 @@ profile cloudflare layer=ecosystem {
         }
         login "~/Library/Preferences/.wrangler/config/default.toml" {
             hint "wrangler login"
+        }
+    }
+
+    // workerd, the Workers runtime wrangler runs locally, as a tool of
+    // its own: the per-platform native package wrangler's `workerd`
+    // dependency installs (`@cloudflare/workerd-OS-ARCH`), taken
+    // directly and checked against the registry's integrity, as
+    // interactive.claude is. `workerd --version` prints the compatibility
+    // date the runtime supports (`workerd 2026-12-10`), not the release
+    // (1.20261210.1), so the probe reads the release from the package's
+    // own package.json beside bin/; a bare workerd with no package
+    // around it cannot say its release, so the host's is not taken.
+    // `workerd test CONFIG` runs a worker's `test()` exports and exits
+    // non-zero when one throws. Verified against 1.20261210.1.
+    tool workerd {
+        about "workerd, the Cloudflare Workers runtime"
+        version "sh" "-c" \
+                #"w=$(command -v workerd) && cat "$(dirname "$(dirname "$w")")/package.json""# \
+                match="\"version\":\\s*\"(?<version>\\d+\\.\\d+\\.\\d+)\""
+        versions json "https://registry.npmjs.org/workerd" path="versions" \
+                alias-path="dist-tags" keys=#true
+        default-version "1.20261210.1"
+        pin line "package.json" #"^\s*"workerd":\s*"[\^~]?(?<version>\d+\.\d+\.\d+)""#
+        provide recipe {
+            fetch "https://registry.npmjs.org/@cloudflare/workerd-{os}-{arch}/-/workerd-{os}-{arch}-{version}.tgz" {
+                os linux="linux" macos="darwin"
+                arch x64="64" arm64="arm64"
+                sha512-from "https://registry.npmjs.org/@cloudflare/workerd-{os}-{arch}" \
+                        format=json path="versions.{version}.dist.integrity" encoding=sri
+            }
+            unpack tar strip=1
+            bin workerd "bin/workerd"
         }
     }
 
