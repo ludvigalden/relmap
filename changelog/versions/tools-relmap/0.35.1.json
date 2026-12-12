@@ -1,0 +1,49 @@
+{
+  "artifacts": [
+    "relmap-archive"
+  ],
+  "bump": "patch",
+  "changes": [
+    {
+      "commits": [
+        "885751c394951fb4d74c51aaa8445978c9b53dac"
+      ],
+      "id": "versions-inputs",
+      "via": [
+        "tools/relmap"
+      ]
+    }
+  ],
+  "channel": "stable",
+  "component": "tools-relmap",
+  "evidence": "blake3:e24cae41ef9de29ca962cdde87254079d007236978df87682fe47f14168006fa",
+  "heads": [
+    "885751c394951fb4d74c51aaa8445978c9b53dac"
+  ],
+  "id": "relmap",
+  "identity": "blake3:a95b1f6382a3d201bf87ff3774fdc271cd4b7a17a482051b4fa63387bc49b1ef",
+  "library": {
+    "core-changelog": "blake3:b8f525bac9ed09c5809b979d6596a7ab6c14240eb1acdfbd3a2ab4d2d8956f22"
+  },
+  "limits": {
+    "change-summary": {
+      "max": 72
+    },
+    "release-paragraph": {
+      "max": 249
+    },
+    "release-summary": {
+      "max": 49
+    },
+    "unit": "graphemes"
+  },
+  "line": "relmap",
+  "notes": null,
+  "path": "tools/relmap",
+  "promotes": null,
+  "reason": "affected",
+  "rebuilt_at": "885751c394951fb4d74c51aaa8445978c9b53dac",
+  "release": "changelog/releases/2026/12/12/relmap-0.35.1.kdl",
+  "schema": 2,
+  "version": "0.35.1"
+}
