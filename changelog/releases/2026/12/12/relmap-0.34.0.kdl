@@ -1,0 +1,11 @@
+release relmap version="0.34.0" channel=stable {
+    summary "Build release archives, derive records"
+    paragraph """
+        relmap release build and the core.release-build action build, pack and \
+        version-check a line's release archives, so a repository needs no dist script, \
+        and release init wires them. changes derive drops commit lines a pull request \
+        accounts for.
+        """
+    includes changes-derive release-build
+    sealed at="f7790316cdeeb3426fbd264e7b95c18b9e8ef8e9"
+}

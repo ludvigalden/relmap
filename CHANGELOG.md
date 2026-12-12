@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.34.0 (2026-12-12)
+
+Build release archives, derive records
+
+relmap release build and the core.release-build action build, pack and
+version-check a line's release archives, so a repository needs no dist script,
+and release init wires them. changes derive drops commit lines a pull request
+accounts for.
+
+### Added
+
+- changes derive drops commit lines a record's merge accounts for
+- relmap release build makes the release archives; release init wires it
+
 ## 0.33.0 (2026-12-12)
 
 Provisioned sources, private deps, workerd
@@ -46,12 +60,6 @@ commit that wrote its seal, and a bare sealed needs no seal commit.
 ## 0.31.0 (2026-12-12)
 
 preflight builds, hashless drafts, release init
-
-relmap release preflight --build builds the planned releases before a merge,
-changes draft --no-commits drafts records that name no commit, and relmap
-release init writes the caller workflow and runs doctor.
-
-### Added
 
 - changes draft --no-commits drafts records that name no commit
 - release preflight --build builds the planned releases locally
@@ -110,15 +118,9 @@ WebKit from the store starts on CI runners
 
 - playwright.webkit starts on a host with no browser libraries, as CI's
 
-## 0.25.0 (2026-12-07)
-
-Playwright's WebKit from the store; unpack deb
-
-- Take Playwright's WebKit from the store with the playwright library
-- Unpack a Debian package's files in a recipe with unpack deb
-
 ## Older releases
 
+- 0.25.0 (2026-12-07): Playwright's WebKit from the store; unpack deb
 - 0.24.0 (2026-12-07): Fetch webprobe from its release; keep task output
 - 0.23.0 (2026-12-06): Read 1Password an item at a time
 - 0.22.0 (2026-12-06): Publish mints tags through GitHub's API
