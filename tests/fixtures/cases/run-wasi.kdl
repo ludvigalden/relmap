@@ -6,11 +6,11 @@
 // releases, each download checked against its digest, so it needs the
 // network. It is one case so that each is fetched once.
 //
-// wasmtime 51's command line has no read-only preopen: `--dir
-// HOST::GUEST` takes no permission suffix, `::ro` is accepted and
-// restricts nothing, and every preopen may create, write and remove. No
-// case here can show a limit that is not there; a host that wants a
-// read-only input copies it in and copies results out.
+// wasmtime's command line has no read-only preopen, to its newest
+// release (51.0.1, checked 2026-12-12): `--dir HOST::GUEST` takes no
+// permission suffix, `::ro` is accepted and restricts nothing, and
+// every preopen may create, write and remove. wasi-read-only-preopen
+// shows that, and the host's enforcement that does hold on Linux.
 defaults fixture="run/wasi"
 
 case wasi-tools-run kind=program {
@@ -29,4 +29,17 @@ case wasi-tools-run kind=program {
     stdout "wasm-opt validates the output: exit=0"
     stdout "optimized: stdout=hello from wasi exit=7"
     stdout "wasm-opt refuses a broken module"
+}
+
+// The limit and its mitigation: a guest creates a file in its preopen
+// under a plain --dir and under a `::ro` suffix alike, and is refused
+// inside an unprivileged user and mount namespace whose bind mount of
+// the directory is read-only, where nothing is made. Needs a Linux host
+// with unprivileged user namespaces, and the network for wasmtime.
+case wasi-read-only-preopen kind=program {
+    run "sh" "wasi-ro.sh"
+    exit 0
+    stdout "plain --dir: exit=0 file=made"
+    stdout "::ro suffix: exit=0 file=made"
+    stdout "read-only bind mount: exit=refused file=none"
 }

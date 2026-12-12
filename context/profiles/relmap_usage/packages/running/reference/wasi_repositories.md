@@ -88,10 +88,29 @@ ctxmod's scenarios use a Node stand-in for wasmtime. A map that wants
 one declares a `kind=test` action of its own, as above, over
 `wasm.wasmtime`. Two limits come from the tool's recipe notes:
 `--dir HOST[::GUEST]` has no read-only form (a `::ro` suffix is
-accepted and restricts nothing), so a read-only preopen is the
-embedding API's or the host's to enforce: a host that needs a read-only
-input copies it into a scratch directory, preopens that, and copies the
-results out; and a trap, a timeout or exhausted fuel exits 134.
+accepted and restricts nothing; checked against 51.0.1, the newest
+release, and wasmtime's main on 2026-12-12), so a read-only preopen is
+the embedding API's or the host's to enforce; and a trap, a timeout or
+exhausted fuel exits 134.
+
+On Linux the host can enforce it without privileges: run wasmtime in a
+new user and mount namespace, with the input directory bind-mounted
+onto itself and remounted read-only, so the kernel refuses every write
+the guest makes there, whatever wasmtime grants:
+
+```sh
+unshare -rm sh -c '
+    mount --bind "$1" "$1" && mount -o remount,bind,ro "$1" &&
+    exec wasmtime run --dir "$1::/input" guest.wasm
+' sh "$PWD/input"
+```
+
+The fixture case `wasi-read-only-preopen` (`tests/fixtures/cases/run-wasi.kdl`)
+runs the served wasmtime on a guest that creates a file in its preopen:
+created under a plain `--dir` and under `::ro`, refused under the
+read-only bind mount. Where unprivileged user namespaces are off, or
+off Linux, a host that needs a read-only input copies it into a scratch
+directory, preopens that, and copies the results out.
 
 ## Placing sources: `relmap sources place`
 

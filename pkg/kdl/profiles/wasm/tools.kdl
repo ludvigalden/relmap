@@ -9,13 +9,19 @@
 //
 // wasmtime's command line (51.0): `wasmtime run [OPTIONS] MODULE [ARGS]`.
 //   Directories: `--dir HOST[::GUEST]` preopens a host directory, as GUEST
-//     in the guest. There is no read-only form: the option takes no
-//     permission suffix (a `::ro` after the guest name is accepted and
-//     restricts nothing: a guest still created a file) and every preopen
-//     can create, write and remove. A read-only preopen is the host's to
-//     enforce (an unprivileged user on a directory it cannot
-//     write, or a read-only mount), or an embedding's (wasmtime-wasi
-//     DirPerms::READ), not the command line's.
+//     in the guest. There is no read-only form, to 51.0.1 and on main
+//     (checked 2026-12-12: every `--dir` is preopened ReadWrite): the
+//     option takes no permission suffix (a `::ro` after the guest name
+//     is accepted and restricts nothing: a guest still created a file)
+//     and every preopen can create, write and remove. A read-only
+//     preopen is the host's to enforce, or an embedding's (wasmtime-wasi
+//     DirPerms::READ), not the command line's. On Linux the host can,
+//     as an unprivileged user: `unshare -rm` (a user and mount
+//     namespace), a bind mount of the directory onto itself remounted
+//     `ro`, then wasmtime with `--dir` on it; the guest's writes there
+//     fail (run-wasi's wasi-read-only-preopen shows it). Without user
+//     namespaces, copy the input into a scratch directory and preopen
+//     that.
 //   Limits: `-W fuel=N` traps when N units run out; `-W timeout=DURATION`
 //     (1, 2s, 100ms) bounds execution time; `-W max-memory-size=BYTES`,
 //     `-W max-wasm-stack=BYTES`, `-W max-instances=N`, `-W max-tables=N`,
