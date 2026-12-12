@@ -22,10 +22,10 @@ use crate::Exit;
 use crate::session::Session;
 use crate::vet::Mapped;
 
-pub(crate) const PLAN_SCHEMA: &str = "relmap.deploy-plan/1.0";
+pub(crate) const PLAN_SCHEMA: &str = "relmap.deploy-plan/1.1";
 pub(crate) const PROBE_SCHEMA: &str = "relmap.deploy-probe/1.0";
 pub(crate) const INPUT_SCHEMA: &str = "relmap.deploy-input/1.1";
-pub(crate) const RESULT_SCHEMA: &str = "relmap.deploy-result/1.0";
+pub(crate) const RESULT_SCHEMA: &str = "relmap.deploy-result/1.1";
 pub(crate) const LIVE_SCHEMA: &str = "relmap.deploy-live/1.1";
 
 /// `relmap deploy` and its verbs.
@@ -79,6 +79,10 @@ pub(crate) struct PlanArgs {
     /// Roll the one --env given to this published version (break-glass)
     #[arg(long, value_name = "VERSION")]
     pub(crate) to: Option<String>,
+    /// Run this optional follow-up action once its environment is
+    /// delivered (NS.ACTION or ACTION); repeatable
+    #[arg(long = "with", value_name = "ACTION")]
+    pub(crate) with: Vec<String>,
     /// The time soaks are judged at (default: now), RFC 3339
     #[arg(long, value_name = "RFC3339")]
     pub(crate) now: Option<String>,
@@ -138,6 +142,10 @@ pub(crate) struct ApplyArgs {
     /// past, as a deliberate re-run does; by default it is refused
     #[arg(long)]
     pub(crate) allow_behind: bool,
+    /// Also run this optional follow-up action of the environment, as
+    /// a plan with --with does (NS.ACTION or ACTION); repeatable
+    #[arg(long = "with", value_name = "ACTION")]
+    pub(crate) with: Vec<String>,
     /// The time soaks are judged at (default: now), RFC 3339
     #[arg(long, value_name = "RFC3339")]
     pub(crate) now: Option<String>,
@@ -263,6 +271,8 @@ pub(crate) struct World<'s> {
     pub(crate) order: Vec<String>,
     /// Each environment with the environments it is promoted from.
     pub(crate) env_after: BTreeMap<String, BTreeSet<String>>,
+    /// Each environment's follow-up actions, in target then map order.
+    pub(crate) follow_ups: BTreeMap<String, Vec<FollowUp>>,
     /// The declarations the deploy forms run under.
     pub(crate) decls: run_model::model::Decls,
     pub(crate) options: run_exec::Options,
@@ -294,6 +304,48 @@ impl World<'_> {
             .filter_map(|id| self.deployment(id))
             .filter(|deployment| deployment.env == env)
             .collect()
+    }
+}
+
+/// A `kind=run` action an environment runs once it is delivered.
+#[derive(Debug, Clone)]
+pub(crate) struct FollowUp {
+    pub(crate) action: String,
+    pub(crate) target: String,
+    pub(crate) optional: bool,
+}
+
+impl FollowUp {
+    /// Whether `asked`, as `--with` spells it, names this follow-up: its
+    /// qualified name, or the name after the namespace.
+    pub(crate) fn named(&self, asked: &str) -> bool {
+        self.action == asked
+            || self
+                .action
+                .split_once('.')
+                .is_some_and(|(_, name)| name == asked)
+    }
+}
+
+impl World<'_> {
+    /// Refuse each `asked` that names no optional follow-up of any
+    /// environment: one a plan leaves out may still be asked for.
+    pub(crate) fn check_with(&self, asked: &[String]) -> Result<(), Exit> {
+        for name in asked {
+            let found = self
+                .follow_ups
+                .values()
+                .flatten()
+                .any(|follow_up| follow_up.optional && follow_up.named(name));
+            if !found {
+                eprintln!(
+                    "relmap: --with {name} names no optional follow-up (after ACTION optional=#true) of an environment the branch {} deploys to",
+                    self.branch
+                );
+                return Err(Exit::Usage);
+            }
+        }
+        Ok(())
     }
 }
 
@@ -579,6 +631,30 @@ pub(crate) fn world<'s>(
         })
         .collect();
     let order = judge::deploy_order(&triples, &env_after);
+    let mut follow_ups: BTreeMap<String, Vec<FollowUp>> = BTreeMap::new();
+    let mut seen: BTreeSet<(String, String)> = BTreeSet::new();
+    for deployment in &deployments {
+        if !seen.insert((deployment.target.clone(), deployment.env.clone())) {
+            continue;
+        }
+        let Some(bound) = mapped
+            .model
+            .target(&deployment.target)
+            .and_then(|target| target.envs.get(&deployment.env))
+        else {
+            continue;
+        };
+        for follow_up in &bound.follow_ups {
+            follow_ups
+                .entry(deployment.env.clone())
+                .or_default()
+                .push(FollowUp {
+                    action: follow_up.action.as_str().to_owned(),
+                    target: deployment.target.clone(),
+                    optional: follow_up.optional,
+                });
+        }
+    }
     Ok(World {
         root,
         mapped,
@@ -588,6 +664,7 @@ pub(crate) fn world<'s>(
         deployments,
         order,
         env_after,
+        follow_ups,
         decls,
         options: run_exec::Options::default(),
         store: std::cell::OnceCell::new(),
@@ -1178,6 +1255,9 @@ fn plan(session: &Session<'_>, args: &PlanArgs) -> Exit {
         }
         envs.retain(|env| args.envs.contains(env));
     }
+    if let Err(exit) = world.check_with(&args.with) {
+        return exit;
+    }
     // --env limits what is reported, not what is read: a promotion is
     // judged on its source environment. Break-glass waits for none.
     let read = if args.to.is_some() {
@@ -1472,6 +1552,7 @@ fn plan_document(
                     "approval": approval,
                     "apply": false,
                     "deployments": members.iter().map(|deployment| deployment.id.clone()).collect::<Vec<_>>(),
+                    "follow_ups": follow_ups_json(world, env, &[]),
                 });
             }
             let members: Vec<(&&Deployment, &Judged)> = ids
@@ -1510,12 +1591,19 @@ fn plan_document(
                 .flatten()
                 .filter(|before| envs.read.contains(before))
                 .collect();
+            let follow_ups = follow_ups_json(world, env, &args.with);
+            // An asked follow-up is applied even where every delivery is
+            // live: the environment's apply job runs it.
+            let asked = follow_ups
+                .iter()
+                .any(|follow_up| follow_up["optional"] == true && follow_up["with"] == true);
             json!({
                 "name": env,
                 "after": after,
                 "approval": approval,
-                "apply": apply,
+                "apply": apply || asked,
                 "deployments": members.iter().map(|(deployment, _)| deployment.id.clone()).collect::<Vec<_>>(),
+                "follow_ups": follow_ups,
             })
         })
         .collect();
@@ -1532,6 +1620,27 @@ fn plan_document(
         "counts": counts,
         "deployments": deployments,
     })
+}
+
+/// An environment's follow-ups as a plan carries them: `with` is
+/// whether it runs once the environment is delivered, as an optional
+/// one does only when asked.
+fn follow_ups_json(world: &World<'_>, env: &str, asked: &[String]) -> Vec<Value> {
+    world
+        .follow_ups
+        .get(env)
+        .into_iter()
+        .flatten()
+        .map(|follow_up| {
+            let with = !follow_up.optional || asked.iter().any(|name| follow_up.named(name));
+            json!({
+                "action": follow_up.action,
+                "target": follow_up.target,
+                "optional": follow_up.optional,
+                "with": with,
+            })
+        })
+        .collect()
 }
 
 /// One deployment of a plan.
@@ -1651,6 +1760,27 @@ fn print_plan(world: &World<'_>, ids: &[&Deployment], judged: &[Judged], documen
             }
         }
         outln!("{line}");
+    }
+    for env in document["environments"].as_array().into_iter().flatten() {
+        if env["apply"] == false
+            && !ids
+                .iter()
+                .any(|deployment| env["name"] == deployment.env.as_str())
+        {
+            continue;
+        }
+        for follow_up in env["follow_ups"].as_array().into_iter().flatten() {
+            let runs = match (follow_up["optional"] == true, follow_up["with"] == true) {
+                (false, _) => "always",
+                (true, true) => "asked",
+                (true, false) => "not-asked",
+            };
+            outln!(
+                "follow-up {} {} {runs}",
+                env["name"].as_str().unwrap_or_default(),
+                follow_up["action"].as_str().unwrap_or_default()
+            );
+        }
     }
     let counts = &document["counts"];
     outln!(

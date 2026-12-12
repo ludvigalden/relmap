@@ -204,16 +204,18 @@ relmap's repository. Keys are sorted at every level.
 
 | Document            | `schema`                   | Written by                                                           |
 | ------------------- | -------------------------- | -------------------------------------------------------------------- |
-| the plan            | `relmap.deploy-plan/1.0`   | `deploy plan --json`; read by `deploy apply --plan`                  |
+| the plan            | `relmap.deploy-plan/1.1`   | `deploy plan --json`; read by `deploy apply --plan`                  |
 | `live-<env>.json`   | `relmap.deploy-probe/1.0`  | `deploy probe --json`; read by `deploy plan --live` and `--evidence` |
-| `result-<env>.json` | `relmap.deploy-result/1.0` | `deploy apply --json`; read by `--evidence`                          |
+| `result-<env>.json` | `relmap.deploy-result/1.1` | `deploy apply --json`; read by `--evidence`                          |
 | the input document  | `relmap.deploy-input/1.1`  | relmap, for a deploy task (`$RELMAP_DEPLOY_FILE`)                    |
 | a probe's answer    | `relmap.deploy-live/1.1`   | a deploy action's probe; relmap reads every 1.x                      |
 
 The plan holds `head`, `branch`, `remote`, `now`, `probed`, `to` (the
 version a break-glass plan rolls to, which `deploy apply` judges with
 again, or null), the `environments` in order (`name`, the environments
-it comes `after`, `approval`, `apply` and its `deployments`; with
+it comes `after`, `approval`, `apply`, its `deployments` and, since
+1.1, its `follow_ups`: each follow-up's `action`, `target`, `optional`
+and `with`, whether it runs once the environment is delivered; with
 `--env`, the environments it promotes from are listed too, with
 `apply: false`, and only the environments asked for have their
 deployments in `order` and `deployments`), the total `order`,
@@ -231,7 +233,8 @@ deployment whose probe answers its target build `pending` has
 `after`, `waits_on`, `approval`, `prepared` and `code` (the code of
 every `blocked` and `error` item). An environment's `apply` is true
 when it holds a `deploy`, or a promotion with no soak waiting on a
-`deploy` of the same build in this plan. `deploy apply` deploys a
+`deploy` of the same build in this plan, or an optional follow-up the
+plan was asked to run (`--with`). `deploy apply` deploys a
 deployment only at the plan's `version` and `build`.
 
 A probe document holds `head`, `environment`, `probed_at`, `drift`
@@ -257,7 +260,11 @@ each deployment's `id`, `outcome` (`deployed`, `live`, `pending`,
 file differs, so nothing is applied), `live-changed`, `target-changed`,
 `prepared-mismatch`, `plan-failed`, `apply-failed`, `probe-failed`,
 `not-live-after-apply` and `after` (a deployment it follows was not
-deployed, or a form failed before it).
+deployed, or a form failed before it). Since 1.1 it holds the
+environment's `follow_ups` in order: each one's `action`, `outcome`
+(`ran`, `failed` or `skipped`), `reason` for a skipped one
+(`not-asked`, `nothing-deployed`, `environment-incomplete` or
+`follow-up-failed`), `exit` and `seconds`.
 
 `pending` is the outcome of a deployment whose target build the probe
 answers `pending`, `probe-pending` its reason: handed over by this

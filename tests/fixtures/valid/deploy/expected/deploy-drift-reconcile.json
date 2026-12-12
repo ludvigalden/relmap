@@ -185,6 +185,7 @@
         "api-bundle@api-worker/staging",
         "api-image@api-run/staging"
       ],
+      "follow_ups": [],
       "name": "staging"
     },
     {
@@ -197,6 +198,7 @@
         "api-bundle@api-worker/production",
         "api-image@api-run/production"
       ],
+      "follow_ups": [],
       "name": "production"
     }
   ],
@@ -208,6 +210,6 @@
   ],
   "probed": true,
   "remote": "origin",
-  "schema": "relmap.deploy-plan/1.0",
+  "schema": "relmap.deploy-plan/1.1",
   "to": null
 }

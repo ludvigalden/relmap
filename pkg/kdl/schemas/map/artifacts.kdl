@@ -103,6 +103,15 @@ schema map version="0" {
             field promote "optional<Promote>"
             field drift "optional<DriftPolicy>"
             field steps "optional<Steps>"
+            field follow-ups "list<FollowUp>"
+        }
+        // A `kind=run` action the environment runs once its deliveries
+        // are deployed or live: always, or with `--with` when optional.
+        object FollowUp {
+            field action QualifiedSpelling
+            field optional Bool {
+                fallback #false
+            }
         }
         object Artifact {
             field name Name
@@ -213,9 +222,19 @@ schema map version="0" {
                 }
             }
         }
+        field follow-ups {
+            from {
+                children after
+            }
+        }
         children promote max-occurs=1
         children drift max-occurs=1
         children steps max-occurs=1
+    }
+
+    node after type=FollowUp parent=env {
+        field action arg=0
+        field optional property=optional
     }
 
     node setting type=Setting {

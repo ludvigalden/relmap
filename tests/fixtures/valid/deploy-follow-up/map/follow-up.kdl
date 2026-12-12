@@ -1,0 +1,20 @@
+// The follow-ups of staging: each notes its run in the fake cloud's
+// follow-ups.log. A file fixtures/cloud/warm.fail fails the warm-up.
+repo tern {
+    action warm kind=run {
+        about "Warms staging's caches once a delivery is deployed"
+        on repo
+        run "sh" "-c" "mkdir -p fixtures/cloud/state && echo warm >>fixtures/cloud/state/follow-ups.log && test ! -e fixtures/cloud/warm.fail" {
+            ok 0
+            parse core.exit
+        }
+    }
+    action seed kind=run {
+        about "Seeds staging's data, when asked"
+        on repo
+        run "sh" "-c" "mkdir -p fixtures/cloud/state && echo seed >>fixtures/cloud/state/follow-ups.log" {
+            ok 0
+            parse core.exit
+        }
+    }
+}

@@ -833,11 +833,11 @@ from branch beta`, exit 2.
 
 ```text
 relmap deploy plan  [--branch B] [--remote R] [--env E]... [--live DIR | --no-probe]
-                    [--to VERSION --env E] [--now RFC3339] [--json]
+                    [--to VERSION --env E] [--with ACTION]... [--now RFC3339] [--json]
 relmap deploy probe --env E [--branch B] [--remote R] [--prepare DIR] [--drift] [--to VERSION]
                     [--now RFC3339] [--json]
 relmap deploy apply --plan FILE --env E [--prepared DIR] [--evidence DIR]... [--files DIR]
-                    [--allow-behind] [--now RFC3339] [--json]
+                    [--allow-behind] [--with ACTION]... [--now RFC3339] [--json]
 ```
 
 What a deployment is, and how each is judged, is in the authoring
@@ -887,12 +887,26 @@ VERSION` probes and prepares for that version, as a plan with
   copies of the artifact's files, each checked against the tag's
   sha256 before any form runs (`RELMAP-DEP004`); a deployment none of
   whose files lies there is noted on stderr.
+- `--with ACTION` (`NS.ACTION`, or the name after the namespace) asks
+  for an optional follow-up of the environments (`after ACTION
+optional=#true`): `plan` records it in the plan, which then applies
+  the environment even where every delivery is live, and `apply` runs
+  the follow-ups its plan asked for and its own `--with` names. Once
+  every deployment of the environment is `deployed` or `live`, `apply`
+  runs, in order, each follow-up asked for and each that is not
+  optional when it deployed something, as `relmap run ACTION` (its
+  output on stderr); one that fails stops the rest and exits 3. A
+  `--with` naming no optional follow-up of the environments is usage
+  (exit 2).
 - `plan` without `--json` prints one line per deployment,
   `deployment ID STATE version V`, then its `direction`, `reason`,
   `until` and `waits-on` where it has one, and last `from`: the version
   live, or the probe's state where none is (`pending`, `absent`,
   `unknown`); a deployment not probed has no `from`. Then a summary
-  line with the counts.
+  line with the counts; before it, one line per follow-up of an
+  environment shown, `follow-up ENV ACTION always|asked|not-asked`.
+  `apply` prints `follow-up ACTION ran|failed|skipped [reason R]` per
+  follow-up before its summary.
 - `--now` is the time soaks are judged at and documents are stamped
   with; without it, the clock's.
 
@@ -900,7 +914,7 @@ VERSION` probes and prepares for that version, as a plan with
 | ------- | ----------------------------------------------------------- | -------------------------------------------------------------------------------------------- | ------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `plan`  | decided, no deployment `error` or `blocked`                 | a deployment `error` or `blocked`; `--to` refused                                            | usage                                                        | could not decide: the map or changelog does not vet, tags unreadable, a version file stale, a probe failed, a `--live` file missing or made elsewhere |
 | `probe` | every probe answered                                        | `--to` refused                                                                               | usage                                                        | a probe, drift or plan form failed                                                                                                                    |
-| `apply` | every deployment `deployed`, `live`, `pending` or `waiting` | a deployment refused or not live after apply; the plan made at another commit, or superseded | usage; a `--plan` that cannot be read or is no plan document | a plan or apply form failed, a probe failed, the remote's branch unreadable                                                                           |
+| `apply` | every deployment `deployed`, `live`, `pending` or `waiting` | a deployment refused or not live after apply; the plan made at another commit, or superseded | usage; a `--plan` that cannot be read or is no plan document | a plan or apply form failed, a probe failed, a follow-up failed, the remote's branch unreadable                                                       |
 
 ## Commits a tool makes
 

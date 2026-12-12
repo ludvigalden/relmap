@@ -131,6 +131,15 @@ object_type! {
         "promote" => promote: ::core::option::Option<Promote>,
         "drift" => drift: ::core::option::Option<DriftPolicy>,
         "steps" => steps: ::core::option::Option<Steps>,
+        "follow-ups" => follow_ups: ::std::vec::Vec<FollowUp>,
+    }
+}
+
+object_type! {
+    exhaustive;
+    pub struct FollowUp {
+        "action" => action: QualifiedSpelling,
+        "optional" => optional: bool,
     }
 }
 
@@ -192,6 +201,7 @@ pub(crate) const TYPES: &[::kdlith_engine::TypeShape] = &[
     <Promote as ::kdlith_engine::Shaped>::SHAPE,
     <ChannelTag as ::kdlith_engine::Shaped>::SHAPE,
     <TargetEnv as ::kdlith_engine::Shaped>::SHAPE,
+    <FollowUp as ::kdlith_engine::Shaped>::SHAPE,
     <Artifact as ::kdlith_engine::Shaped>::SHAPE,
     <Delivery as ::kdlith_engine::Shaped>::SHAPE,
     <TargetRef as ::kdlith_engine::Shaped>::SHAPE,

@@ -57,6 +57,27 @@ pub(crate) fn findings(model: &Model, decls: &Decls) -> Vec<Finding> {
             _ => {}
         }
         for (env, bound) in &target.envs {
+            for follow_up in &bound.follow_ups {
+                let action = follow_up.action.as_str();
+                match decls.action(action) {
+                    None => problem(
+                        &mut findings,
+                        format!(
+                            "has env {env} after {action}, which names no action the map declares"
+                        ),
+                    ),
+                    Some(found) if found.kind != ActionKind::Run => problem(
+                        &mut findings,
+                        format!(
+                            "has env {env} after {action}, which is a kind={} action; a follow-up runs a kind=run action",
+                            found.kind.as_str()
+                        ),
+                    ),
+                    Some(_) => {}
+                }
+            }
+        }
+        for (env, bound) in &target.envs {
             let (Some(Steps::All), Some(promote)) = (bound.steps, &bound.promote) else {
                 continue;
             };

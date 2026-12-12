@@ -33,6 +33,11 @@ inputs:
   to:
     description: With environment, at the decide stage, the published version to roll that environment to (break-glass).
     default: ""
+  with:
+    description: >-
+      At the decide stage, the optional follow-up actions to run once their environment is delivered
+      (`after ACTION optional=#true`), one a line; each is passed as --with and recorded in the plan.
+    default: ""
   now:
     description: The time to judge soaks at, RFC 3339; by default the clock. For tests.
     default: ""
@@ -99,6 +104,7 @@ runs:
         INPUT_BRANCH: ${{ inputs.branch }}
         INPUT_ENVIRONMENT: ${{ inputs.environment }}
         INPUT_TO: ${{ inputs.to }}
+        INPUT_WITH: ${{ inputs.with }}
         INPUT_NOW: ${{ inputs.now }}
         INPUT_REMOTE: ${{ inputs.remote }}
         INPUT_OUT: ${{ inputs.out }}
