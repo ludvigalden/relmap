@@ -1,0 +1,16 @@
+change deploy-follow-ups {
+    summary "deploy runs an environment's follow-up actions once it is delivered"
+    category added
+    impact public
+    touches "context" "pkg/kdl/schemas/map/artifacts.kdl" "pkg/rs/map-kdl" \
+            "tools/relmap"
+    commit "82719f80fec3a1f055ec658acbafb3e8ba6c040e"
+    detail """
+        after NS.ACTION on a deployment target's env names a kind=run action the \
+        environment runs once every deployment is deployed or live: after each apply \
+        that deployed something, or with optional=#true only when deploy plan or \
+        deploy apply is given --with ACTION. The plan lists each follow-up and what \
+        was asked, the result records what became of each, and a failed one fails the \
+        apply; the plan and result documents are 1.1.
+        """
+}
