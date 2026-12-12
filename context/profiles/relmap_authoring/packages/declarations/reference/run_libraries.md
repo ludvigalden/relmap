@@ -1237,3 +1237,21 @@ and release recipes with published digests (Earthly's are a
 clearsigned list, whose lines are read); neither has a check, and each
 is runnable as `relmap run containers.TOOL-run -- ARGS`, which needs a
 container runtime on the host.
+
+`containers.podman` is that runtime as a tool of its own, for programs
+that run tools in containers (ctxmod's container effects run as `exec`
+of it): the static podman-static build (podman with runc, crun, conmon,
+fuse-overlayfs, netavark, pasta and catatonit), Linux only, pinned by
+digest at 5.8.11, the last line that starts on a host with cgroups v1
+or a hybrid hierarchy. It is served as the archive lays it out, its bin
+`usr/local/bin/podman`, so a caller points podman at the rest of the
+entry, three directories up: `CONTAINERS_HELPER_BINARY_DIR` at
+`usr/local/lib/podman`, `usr/local/bin` first on `PATH`, the global
+flags `--runtime` (`usr/local/bin/runc`) and `--conmon`
+(`usr/local/lib/podman/conmon`), and `--signature-policy`
+(`etc/containers/policy.json`) to a pull or import where the host has
+no policy file. Rootless runs need user namespaces and a subordinate id
+range (`/etc/subuid`, `/etc/subgid`, `newuidmap`); as root, neither. No
+action runs it: a program resolves it with
+`relmap tools path --builtin containers.podman`. The fixture
+`run-podman/podman-runs-a-container` runs a container with it.

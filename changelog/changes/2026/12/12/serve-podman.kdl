@@ -1,0 +1,17 @@
+change serve-podman {
+    summary "the containers library serves podman, a container runtime for programs"
+    category added
+    impact public
+    touches "context" "input:library"
+    commit "ef198893315b67af0f40b2140501c0e7716658c5"
+    detail """
+        `containers.podman` installs the static podman-static build (podman with runc, \
+        crun, conmon, fuse-overlayfs, netavark, pasta and catatonit) for Linux on x64 \
+        and arm64, checked against digests taken from the release archives, at 5.8.11, \
+        the last line that starts on a host with cgroups v1 or a hybrid hierarchy. It \
+        is served as the archive lays it out, so a caller points podman at the entry's \
+        helpers, runc, conmon and policy file. The fixture case \
+        `podman-runs-a-container` runs a container with it, with no network and with \
+        memory and CPU limits.
+        """
+}
