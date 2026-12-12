@@ -6,8 +6,8 @@
 # file for import. It builds a one-file image from the entry's own
 # static catatonit (no registry is reached), runs it with no network
 # and with memory and CPU limits, and runs a program the image lacks.
-# Storage is the case's own directory (CONTAINERS_GRAPHROOT,
-# CONTAINERS_RUNROOT). Needs a Linux host where podman can make a
+# Storage is the case's own directory (--root and --runroot: podman
+# reads no variable for them). Needs a Linux host where podman can make a
 # container: as root, or rootless with user namespaces and a
 # subordinate id range. Every line printed is an observation.
 set -u
@@ -15,11 +15,12 @@ bin=$(relmap tools path --builtin containers.podman@5.8.11 | sed -n 's/^exe .* p
 [ -x "$bin" ] || { echo "podman: not served"; exit 1; }
 entry=$(dirname "$(dirname "$(dirname "$(dirname "$bin")")")")
 CONTAINERS_HELPER_BINARY_DIR=$entry/usr/local/lib/podman
-CONTAINERS_GRAPHROOT=$PWD/storage CONTAINERS_RUNROOT=$PWD/runroot PODMAN_IGNORE_CGROUPSV1_WARNING=1
+PODMAN_IGNORE_CGROUPSV1_WARNING=1
 PATH=$entry/usr/local/bin:$PATH
-export CONTAINERS_HELPER_BINARY_DIR CONTAINERS_GRAPHROOT CONTAINERS_RUNROOT PODMAN_IGNORE_CGROUPSV1_WARNING PATH
+export CONTAINERS_HELPER_BINARY_DIR PODMAN_IGNORE_CGROUPSV1_WARNING PATH
 podman() {
-	"$bin" --runtime "$entry/usr/local/bin/runc" --conmon "$entry/usr/local/lib/podman/conmon" "$@"
+	"$bin" --runtime "$entry/usr/local/bin/runc" --conmon "$entry/usr/local/lib/podman/conmon" \
+		--root "$PWD/storage" --runroot "$PWD/runroot" "$@"
 }
 podman --version | sed 's/^/version: /'
 mkdir -p rootfs && cp "$entry/usr/local/lib/podman/catatonit" rootfs/
