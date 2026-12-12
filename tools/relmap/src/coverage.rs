@@ -296,6 +296,41 @@ pub(crate) fn assess_unread(
     mapped: &Mapped,
     watermarks: &[String],
 ) -> Result<(Report, HistoryRead), Stop> {
+    assess_scoped(root, index, rewrites, settled, mapped, false, watermarks)
+}
+
+/// The coverage verdict over the whole history HEAD reaches, as if no
+/// release were sealed: every commit is judged, whatever boundary a
+/// line has. A migration compares it before and after.
+pub(crate) fn assess_whole(
+    root: &Path,
+    index: &changelog_model::Index,
+    rewrites: &changelog_model::Rewrites,
+    settled: &changelog_model::Settled,
+    mapped: &Mapped,
+) -> Result<Report, Exit> {
+    assess_scoped(root, index, rewrites, settled, mapped, true, &[])
+        .map(|(report, _)| report)
+        .map_err(|stop| match stop {
+            Stop::Exit(exit) => exit,
+            Stop::Git(error) => {
+                git_error(&error);
+                Exit::Findings
+            }
+        })
+}
+
+/// [`assess_unread`], bounded by the sealed releases' boundaries, or
+/// over the `whole` history.
+fn assess_scoped(
+    root: &Path,
+    index: &changelog_model::Index,
+    rewrites: &changelog_model::Rewrites,
+    settled: &changelog_model::Settled,
+    mapped: &Mapped,
+    whole: bool,
+    watermarks: &[String],
+) -> Result<(Report, HistoryRead), Stop> {
     let mut lines: Vec<String> = mapped
         .model
         .lines()
@@ -308,11 +343,15 @@ pub(crate) fn assess_unread(
     if !problems.is_empty() {
         return Err(Exit::Findings.into());
     }
-    let facts = match release_facts(root) {
-        Ok(facts) => facts,
-        Err(message) => {
-            eprintln!("relmap: {message}");
-            return Err(Exit::Findings.into());
+    let facts = if whole {
+        Vec::new()
+    } else {
+        match release_facts(root) {
+            Ok(facts) => facts,
+            Err(message) => {
+                eprintln!("relmap: {message}");
+                return Err(Exit::Findings.into());
+            }
         }
     };
     let read = read_history(root, index, rewrites, settled, &facts, &lines, watermarks)

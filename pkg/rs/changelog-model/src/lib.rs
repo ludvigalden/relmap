@@ -39,6 +39,7 @@ pub use exempt::{CLEAN_MERGE, EXEMPT_COMMIT, Exemptions, clean_merge};
 pub use facts::ChangeFacts;
 pub use history::{Changed, Merge, changed, clean_merges, tree_blobs, tree_files, tree_text};
 pub use index::{Entry, Families, Family, Identity, Index, IndexError, Phase, index, index_locked};
+pub use introduced::{Introduction, introduction};
 pub use latest::{Fact, Target, Walk, scan, walk};
 pub use links::{
     Anchor, Declares, Disposition, FrozenLimits, History, MapNames, Pinned, Reference,

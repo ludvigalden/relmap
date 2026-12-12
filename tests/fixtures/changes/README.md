@@ -10,3 +10,7 @@ Each directory is a `layer` over the `tern` fixture.
 `fixtures/fill-drafts.sh` in `branch` writes a summary into every draft
 `relmap changes draft --write` left under `changelog/changes/`, as an
 author would before committing them.
+
+`derive` adds `fixtures/record.sh SLUG REV...` for the real-git cases of
+`relmap changes derive`: it writes the change record `SLUG` naming the
+commit of each `REV`, filed under the UTC day of `HEAD`'s commit.

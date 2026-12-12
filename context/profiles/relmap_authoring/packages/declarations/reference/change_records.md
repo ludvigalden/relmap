@@ -97,6 +97,16 @@ commits' subjects as comments and names no `commit`. A branch drafted
 into several records gives each of them every commit of the branch
 once committed, as above.
 
+`relmap changes derive` migrates records that name commits: it drops
+the `commit` lines of each record added by a pull request merge that
+brings in every commit it names and, besides them, only commits
+coverage exempts (the merge, `changelog:` commits). Such a record then
+reads the same commits plus those exempt ones, so the `commits` lists
+of the version files that carry it grow by them. It is a dry run
+unless given `--write`, which refuses, changing nothing, where
+coverage, an identity or `decide` would differ (see `relmap changes
+derive` in the verbs reference).
+
 ## Released changes
 
 A sealed record describes the past and is never edited, so what it

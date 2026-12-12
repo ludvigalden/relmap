@@ -16,6 +16,42 @@ const DEFAULTS: [&str; 5] = [
     "refs/heads/master",
 ];
 
+/// How a change record entered the history, and so the commits a
+/// record that names none takes.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Introduction {
+    /// Added by a merge on the first-parent history: the merge first,
+    /// then every commit it brought in, newest first, each with its
+    /// parents.
+    Merge { commits: Vec<(String, Vec<String>)> },
+    /// Added on a branch the default branch does not hold yet: every
+    /// commit of that branch, newest first.
+    Branch { commits: Vec<String> },
+    /// Added by one commit of the first-parent history: a squash merge
+    /// or a direct commit.
+    Commit { commit: String },
+}
+
+impl Introduction {
+    /// The commits a record that names none takes, newest first.
+    pub fn commits(&self) -> Vec<String> {
+        match self {
+            Introduction::Merge { commits } => {
+                commits.iter().map(|(hash, _)| hash.clone()).collect()
+            }
+            Introduction::Branch { commits } => commits.clone(),
+            Introduction::Commit { commit } => vec![commit.clone()],
+        }
+    }
+}
+
+/// How the change record at `path` entered the history of the
+/// repository holding `dir`, as a record that names no commit is read;
+/// `None` where git holds no commit that added it.
+pub fn introduction(dir: &Path, path: &Path) -> Option<Introduction> {
+    Introduced::new(dir).introduction(path)
+}
+
 /// Reads the commits of hashless records under one repository; the
 /// default branch's branch commits are read once.
 pub(crate) struct Introduced {
@@ -37,12 +73,18 @@ impl Introduced {
     /// The commits of the record at `path`, newest first; empty where
     /// git does not hold it.
     pub(crate) fn commits(&mut self, path: &Path) -> Vec<String> {
-        let Some(top) = self.top.clone() else {
-            return Vec::new();
-        };
+        self.introduction(path)
+            .map(|introduction| introduction.commits())
+            .unwrap_or_default()
+    }
+
+    /// How the record at `path` entered the history; `None` where git
+    /// does not hold it.
+    pub(crate) fn introduction(&mut self, path: &Path) -> Option<Introduction> {
+        let top = self.top.clone()?;
         let top = Path::new(&top);
         let shown = path.to_string_lossy();
-        let Some(line) = lines(
+        let line = lines(
             top,
             &[
                 "log",
@@ -55,25 +97,31 @@ impl Introduced {
             ],
         )
         .into_iter()
-        .next() else {
-            return Vec::new();
-        };
+        .next()?;
         let mut words = line.split_whitespace().map(str::to_owned);
-        let Some(adder) = words.next() else {
-            return Vec::new();
-        };
+        let adder = words.next()?;
         let parents: Vec<String> = words.collect();
         if let [first, second, ..] = parents.as_slice() {
             let range = format!("{first}..{second}");
-            let mut commits = vec![adder];
-            commits.extend(lines(top, &["rev-list", &range]));
-            return commits;
+            let mut commits = vec![(adder, parents.clone())];
+            commits.extend(
+                lines(top, &["rev-list", "--parents", &range])
+                    .into_iter()
+                    .filter_map(|line| {
+                        let mut words = line.split_whitespace().map(str::to_owned);
+                        let hash = words.next()?;
+                        Some((hash, words.collect()))
+                    }),
+            );
+            return Some(Introduction::Merge { commits });
         }
         let branch = self.branch(top);
         if branch.contains(&adder) {
-            return branch.to_vec();
+            return Some(Introduction::Branch {
+                commits: branch.to_vec(),
+            });
         }
-        vec![adder]
+        Some(Introduction::Commit { commit: adder })
     }
 
     /// The commit a bare `sealed` of the release record at `path` stands

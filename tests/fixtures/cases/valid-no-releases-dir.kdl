@@ -694,3 +694,184 @@ case decide-as-if-merged-held {
     exit 2
     stderr "which main already holds"
 }
+
+// `changes derive`: a record that names the one commit of its pull
+// request, merged with a merge commit, migrates. The two commits it
+// would take besides are the merge (a clean merge) and its own
+// `changelog:` commit, both exempt from coverage.
+case changes-derive-merged-no-ff {
+    layer "changes/derive"
+    step "git" "init" "-q" "-b" "main"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "initial import"
+    step "git" "switch" "-q" "-c" "work"
+    step "stub" "write" "src/lib.rs" "pub fn wren() -> u8 { 0 }"
+    step "git" "add" "-A"
+    step "sh" "-c" "GIT_AUTHOR_DATE=2026-01-01T12:00:00Z GIT_COMMITTER_DATE=2026-01-01T12:00:00Z git commit -q -m 'feat: wren'"
+    step "sh" "fixtures/record.sh" "wren" "HEAD"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "changelog: record wren"
+    step "git" "switch" "-q" "main"
+    step "git" "merge" "-q" "--no-ff" "work" "-m" "feat: wren (#1)"
+    step "git" "update-ref" "refs/remotes/origin/main" "HEAD"
+    run "changes" "derive"
+    exit 0
+    stdout "migrate changelog/changes/2026/01/01/wren.kdl named=1 derived=3 adds ["
+    stdout " clean-merge, "
+    stdout " changelog]"
+    stdout "changes derive records=1 migrate=1 skipped=0 hashless=0 written=0"
+}
+
+// With --write the commit line goes and nothing else: coverage, the
+// identities and decide are as they were, and refs check passes.
+case changes-derive-write {
+    layer "changes/derive"
+    step "git" "init" "-q" "-b" "main"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "initial import"
+    step "git" "switch" "-q" "-c" "work"
+    step "stub" "write" "src/lib.rs" "pub fn wren() -> u8 { 0 }"
+    step "git" "add" "-A"
+    step "sh" "-c" "GIT_AUTHOR_DATE=2026-01-01T12:00:00Z GIT_COMMITTER_DATE=2026-01-01T12:00:00Z git commit -q -m 'feat: wren'"
+    step "sh" "fixtures/record.sh" "wren" "HEAD"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "changelog: record wren"
+    step "git" "switch" "-q" "main"
+    step "git" "merge" "-q" "--no-ff" "work" "-m" "feat: wren (#1)"
+    step "git" "update-ref" "refs/remotes/origin/main" "HEAD"
+    run "changes" "derive" "--write" "--json"
+    exit 0
+    stdout "\"action\": \"migrate\""
+    stdout "\"written\": 1"
+    stdout "\"exemption\": \"clean-merge\""
+    stdout "\"refused\": []"
+    file-lacks "changelog/changes/2026/01/01/wren.kdl" "commit"
+    file-holds "changelog/changes/2026/01/01/wren.kdl" "    touches \"src/lib.rs\"\n}"
+}
+
+// A second run finds the record hashless and migrates nothing; the
+// migrated record vets and covers its pull request.
+case changes-derive-idempotent {
+    layer "changes/derive"
+    step "git" "init" "-q" "-b" "main"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "initial import"
+    step "git" "switch" "-q" "-c" "work"
+    step "stub" "write" "src/lib.rs" "pub fn wren() -> u8 { 0 }"
+    step "git" "add" "-A"
+    step "sh" "-c" "GIT_AUTHOR_DATE=2026-01-01T12:00:00Z GIT_COMMITTER_DATE=2026-01-01T12:00:00Z git commit -q -m 'feat: wren'"
+    step "sh" "fixtures/record.sh" "wren" "HEAD"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "changelog: record wren"
+    step "git" "switch" "-q" "main"
+    step "git" "merge" "-q" "--no-ff" "work" "-m" "feat: wren (#1)"
+    step "git" "update-ref" "refs/remotes/origin/main" "HEAD"
+    step "relmap" "changes" "derive" "--write"
+    step "relmap" "refs" "check"
+    step "relmap" "coverage" "--base" "HEAD^1"
+    run "changes" "derive"
+    exit 0
+    stdout "changes derive records=1 migrate=0 skipped=0 hashless=1 written=0"
+}
+
+// A pull request with a commit the record does not name, and coverage
+// does not exempt, keeps the record's commit lines.
+case changes-derive-skips-unexempt-extra {
+    layer "changes/derive"
+    step "git" "init" "-q" "-b" "main"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "initial import"
+    step "git" "switch" "-q" "-c" "work"
+    step "stub" "write" "src/lib.rs" "pub fn wren() -> u8 { 0 }"
+    step "git" "add" "-A"
+    step "sh" "-c" "GIT_AUTHOR_DATE=2026-01-01T12:00:00Z GIT_COMMITTER_DATE=2026-01-01T12:00:00Z git commit -q -m 'feat: wren'"
+    step "stub" "write" "src/lib.rs" "pub fn wren() -> u8 { 1 }"
+    step "git" "commit" "-q" "-am" "fix: wren again"
+    step "sh" "fixtures/record.sh" "wren" "HEAD^"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "changelog: record wren"
+    step "git" "switch" "-q" "main"
+    step "git" "merge" "-q" "--no-ff" "work" "-m" "feat: wren (#1)"
+    step "git" "update-ref" "refs/remotes/origin/main" "HEAD"
+    run "changes" "derive" "--write"
+    exit 0
+    stdout "(fix: wren again), which it does not name and coverage does not exempt"
+    stdout "changes derive records=1 migrate=0 skipped=1 hashless=0 written=0"
+}
+
+// A record that names every commit of its pull request, over a
+// continued line, migrates: both lines of its one `commit` node go.
+case changes-derive-continued-commit-line {
+    layer "changes/derive"
+    step "git" "init" "-q" "-b" "main"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "initial import"
+    step "git" "switch" "-q" "-c" "work"
+    step "stub" "write" "src/lib.rs" "pub fn wren() -> u8 { 0 }"
+    step "git" "add" "-A"
+    step "sh" "-c" "GIT_AUTHOR_DATE=2026-01-01T12:00:00Z GIT_COMMITTER_DATE=2026-01-01T12:00:00Z git commit -q -m 'feat: wren'"
+    step "stub" "write" "src/lib.rs" "pub fn wren() -> u8 { 1 }"
+    step "sh" "-c" "GIT_AUTHOR_DATE=2026-01-01T13:00:00Z GIT_COMMITTER_DATE=2026-01-01T13:00:00Z git commit -q -am 'fix: wren again'"
+    step "sh" "fixtures/record.sh" "wren" "HEAD^" "HEAD"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "changelog: record wren"
+    step "git" "switch" "-q" "main"
+    step "git" "merge" "-q" "--no-ff" "work" "-m" "feat: wren (#1)"
+    step "git" "update-ref" "refs/remotes/origin/main" "HEAD"
+    run "changes" "derive" "--write"
+    exit 0
+    stdout "migrated changelog/changes/2026/01/01/wren.kdl named=2 derived=4"
+    stdout "written=1"
+    file-lacks "changelog/changes/2026/01/01/wren.kdl" "commit"
+    file-lacks "changelog/changes/2026/01/01/wren.kdl" "\\"
+}
+
+// A record committed on the default branch itself was not added by a
+// pull request merge: it keeps its lines.
+case changes-derive-skips-direct-commit {
+    layer "changes/derive"
+    step "git" "init" "-q" "-b" "main"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "initial import"
+    step "stub" "write" "src/lib.rs" "pub fn wren() -> u8 { 0 }"
+    step "git" "add" "-A"
+    step "sh" "-c" "GIT_AUTHOR_DATE=2026-01-01T12:00:00Z GIT_COMMITTER_DATE=2026-01-01T12:00:00Z git commit -q -m 'feat: wren'"
+    step "sh" "fixtures/record.sh" "wren" "HEAD"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "changelog: record wren"
+    run "changes" "derive"
+    exit 0
+    stdout "wren.kdl: not added by a pull request merge"
+    stdout "changes derive records=1 migrate=0 skipped=1 hashless=0 written=0"
+}
+
+// A sealed release that includes the record was rebuilt at the commit
+// the record names; once the record takes the merge too, decide would
+// name the merge as rebuilt_at. --write refuses and changes nothing.
+case changes-derive-refuses-changed-decide {
+    layer "changes/derive"
+    layer "changes/preflight-build"
+    step "git" "init" "-q" "-b" "main"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "initial import"
+    step "git" "switch" "-q" "-c" "work"
+    step "stub" "write" "src/lib.rs" "pub fn wren() -> u8 { 0 }"
+    step "git" "add" "-A"
+    step "sh" "-c" "GIT_AUTHOR_DATE=2026-01-01T12:00:00Z GIT_COMMITTER_DATE=2026-01-01T12:00:00Z git commit -q -m 'feat: wren'"
+    step "sh" "fixtures/record.sh" "wren" "HEAD"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "changelog: record wren"
+    step "git" "switch" "-q" "main"
+    step "git" "merge" "-q" "--no-ff" "work" "-m" "feat: wren (#1)"
+    step "git" "update-ref" "refs/remotes/origin/main" "HEAD"
+    step "relmap" "release" "prepare" "--line" "wren" "--summary" "Wren" "--paragraph" "The first wren." "--date" "2026/01/02" "--write"
+    step "relmap" "changes" "seal" "--write" "--no-commit"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "changelog(release): release wren 0.1.0"
+    run "changes" "derive" "--write"
+    exit 1
+    stderr "relmap: nothing was written; the migration would change:"
+    stderr "decide's answer:"
+    stdout "written=0"
+    file-holds "changelog/changes/2026/01/01/wren.kdl" "    commit \""
+}
