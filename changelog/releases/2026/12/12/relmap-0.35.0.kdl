@@ -1,0 +1,9 @@
+release relmap version="0.35.0" channel=stable {
+    summary "release prepare writes version files"
+    paragraph """
+        relmap release prepare --write now writes each declared version file and the \
+        Cargo.lock entries it governs, and relmap check fails when a version file \
+        disagrees with its line's latest release.
+        """
+    includes versions-write
+}

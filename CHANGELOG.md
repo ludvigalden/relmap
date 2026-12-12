@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.35.0 (2026-12-12)
+
+release prepare writes version files
+
+relmap release prepare --write now writes each declared version file and the
+Cargo.lock entries it governs, and relmap check fails when a version file
+disagrees with its line's latest release.
+
+### Added
+
+- release prepare writes version files; relmap check fails on drift
+
 ## 0.34.2 (2026-12-12)
 
 Tags at seal merges; worktree hooks
@@ -32,13 +44,6 @@ verdicts from standard output only, so a test's children no longer add verdicts.
 ## 0.34.0 (2026-12-12)
 
 Build release archives, derive records
-
-relmap release build and the core.release-build action build, pack and
-version-check a line's release archives, so a repository needs no dist script,
-and release init wires them. changes derive drops commit lines a pull request
-accounts for.
-
-### Added
 
 - changes derive drops commit lines a record's merge accounts for
 - relmap release build makes the release archives; release init wires it
@@ -104,20 +109,9 @@ wasmtime, wasm-opt and sources place
 - Serve binaryen's wasm-opt as wasm.wasm-opt
 - Serve wasm.wasmtime from sha256 digests pinned per platform
 
-## 0.27.0 (2026-12-09)
-
-Superseded releases stop failing the plan
-
-- Decide what a merge would release before it lands: decide --as-if-merged
-- Name the release pipeline's traps with their fix: relmap doctor
-- An env entry can append to or prepend to a variable the caller sets
-- Read TypeScript imports without a panic on a non-ASCII character
-- Evict by size what has been idle first, a cache used minutes ago last
-- A never-tagged release a later one supersedes is decided none, not error
-- Derive a superseded version's file on demand, not require it
-
 ## Older releases
 
+- 0.27.0 (2026-12-09): Superseded releases stop failing the plan
 - 0.26.0 (2026-12-07): Recipes compare GNU libc and macOS versions
 - 0.25.1 (2026-12-07): WebKit from the store starts on CI runners
 - 0.25.0 (2026-12-07): Playwright's WebKit from the store; unpack deb
