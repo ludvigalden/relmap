@@ -1,0 +1,19 @@
+change changes-derive {
+    summary "changes derive drops commit lines a record's merge accounts for"
+    category added
+    impact public
+    touches "context" "pkg/rs/changelog-model" "tools/relmap"
+    commit "f00bf408cef9313004f948d6c016f6eb2207ead2"
+    detail """
+        relmap changes derive is the migration to change records that name no commit. \
+        It lists each record added by a pull request merge that brings in every commit \
+        it names and, besides them, only commits coverage exempts (the merge itself, \
+        changelog: commits), and each record that keeps its commit lines with the \
+        first reason. Without --write it writes nothing. With --write it drops the \
+        lines, lays the files out and runs relmap map, so the commits lists of the \
+        version files that carry a migrated record grow by the exempt commits. It \
+        compares coverage over the whole history, every version file's identity and \
+        decide's answer before and after, and puts every file back where any differs. \
+        PATH arguments restrict it to some records; --json writes one document.
+        """
+}
