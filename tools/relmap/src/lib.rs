@@ -997,7 +997,8 @@ enum ChangesCommand {
     Release(ChangesReleaseArgs),
     /// Seal the open release records HEAD committed at HEAD, refusing a
     /// dirty changelog/, a record another commit wrote and one that
-    /// leaves a change its line needs unaccounted; reads git
+    /// leaves a change its line needs unaccounted; --no-commit writes a
+    /// bare `sealed`; reads git
     Seal(ChangesSealArgs),
 }
 
@@ -1042,6 +1043,11 @@ struct ChangesSealArgs {
     /// Seal each record; without it, list what would be sealed
     #[arg(long)]
     write: bool,
+    /// Write a bare `sealed` that names no commit, so the record may be
+    /// sealed before it is committed, in the same commit: relmap takes
+    /// the commit that wrote the seal on the first-parent history
+    #[arg(long)]
+    no_commit: bool,
     /// Write one JSON document instead of one line per record
     #[arg(long)]
     json: bool,
@@ -1927,6 +1933,7 @@ fn decide_verb(command: Command, session: &session::Session<'_>) -> Exit {
             session,
             &release_records::SealArgs {
                 write: args.write,
+                no_commit: args.no_commit,
                 json: args.json,
             },
         ),

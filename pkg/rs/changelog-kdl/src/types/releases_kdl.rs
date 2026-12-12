@@ -66,7 +66,7 @@ object_type! {
 object_type! {
     exhaustive;
     pub struct Seal {
-        "at" => at: Hash,
+        "at" => at: ::core::option::Option<Hash>,
     }
 }
 

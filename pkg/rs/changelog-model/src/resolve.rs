@@ -393,11 +393,11 @@ fn written(index: &Index) -> Vec<(PathBuf, Owner, String)> {
                     }
                 }
                 ItemKind::Release(release) => {
-                    if let Some(seal) = &release.sealed {
+                    if let Some(at) = release.sealed.as_ref().and_then(|seal| seal.at.as_ref()) {
                         found.push((
                             entry.path().to_path_buf(),
                             Owner::Seal,
-                            seal.at.as_str().to_owned(),
+                            at.as_str().to_owned(),
                         ));
                     }
                 }

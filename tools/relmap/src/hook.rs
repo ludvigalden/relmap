@@ -1255,9 +1255,12 @@ fn named_commits(index: &Index, rewrites: &Rewrites) -> BTreeSet<String> {
         for value in entry.values() {
             let raws: Vec<&str> = match value {
                 ItemKind::Change(change) => change.commits.iter().map(|c| c.as_str()).collect(),
-                ItemKind::Release(release) => {
-                    release.sealed.iter().map(|seal| seal.at.as_str()).collect()
-                }
+                ItemKind::Release(release) => release
+                    .sealed
+                    .iter()
+                    .filter_map(|seal| seal.at.as_ref())
+                    .map(|at| at.as_str())
+                    .collect(),
                 _ => Vec::new(),
             };
             for raw in raws {

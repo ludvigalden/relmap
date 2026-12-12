@@ -275,10 +275,12 @@ pub fn releases_with(index: &Index, changes: &ChangeFacts) -> (Releases, Vec<Pro
                 parsed: Version::parse(record.version.as_str()),
                 channel: record.channel.as_str().to_owned(),
                 date: date.to_owned(),
-                sealed: record
-                    .sealed
-                    .as_ref()
-                    .map(|seal| seal.at.as_str().to_owned()),
+                sealed: record.sealed.as_ref().map(|seal| {
+                    seal.at
+                        .as_ref()
+                        .map(|at| at.as_str().to_owned())
+                        .unwrap_or_default()
+                }),
                 yanked: record
                     .yanked
                     .as_ref()

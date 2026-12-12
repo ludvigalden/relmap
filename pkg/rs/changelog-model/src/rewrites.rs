@@ -321,7 +321,11 @@ fn unused_with<'a>(
             .family(Family::Releases)
             .flat_map(|entry| entry.values())
             .filter_map(|value| match value {
-                ItemKind::Release(release) => release.sealed.as_ref().map(|seal| seal.at.as_str()),
+                ItemKind::Release(release) => release
+                    .sealed
+                    .as_ref()
+                    .and_then(|seal| seal.at.as_ref())
+                    .map(|at| at.as_str()),
                 _ => None,
             }),
     );
