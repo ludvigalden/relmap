@@ -82,8 +82,9 @@ profile containers layer=ecosystem {
     // podman/conmon`; `--signature-policy ENTRY/etc/containers/policy.json`
     // to a command that pulls or imports where the host has no policy
     // file. Image storage is podman's own (~/.local/share/containers, or
-    // /var/lib/containers for root; CONTAINERS_GRAPHROOT and
-    // CONTAINERS_RUNROOT move it).
+    // /var/lib/containers for root; the global flags --root and --runroot,
+    // or a storage.conf named by CONTAINERS_STORAGE_CONF, move it: podman
+    // reads no variable for the root alone).
     //
     // Rootless runs need user namespaces and a subordinate id range for
     // the user (/etc/subuid, /etc/subgid, newuidmap); as root, neither.
