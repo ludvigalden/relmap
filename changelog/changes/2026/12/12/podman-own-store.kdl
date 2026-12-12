@@ -1,0 +1,14 @@
+change podman-own-store {
+    summary "the containers library documents how to move podman's image store"
+    category fixed
+    impact internal
+    touches "@repo" "input:library"
+    commit "634f522ad2d8980306add3422bfe049a92ed46b4"
+    detail """
+        podman reads no variable for its root and run root (CONTAINERS_GRAPHROOT and \
+        CONTAINERS_RUNROOT are not podman's), so the case podman-runs-a-container \
+        wrote its image to the host's store. It now passes --root and --runroot, and \
+        the library's note on containers.podman says so: the global flags, or a \
+        storage.conf named by CONTAINERS_STORAGE_CONF, move the store.
+        """
+}
