@@ -1,0 +1,17 @@
+// wren's release as one file on a GitHub release, and the run action
+// that builds it into RELEASE_DIR, as the release workflow's build job
+// runs it. A file fixtures/wren.stray makes it write a file no artifact names.
+repo wren {
+    target github kind=github-release repo="example/wren"
+    artifact wren-file component="." kind=package {
+        name "wren-{version}.txt"
+        to github
+    }
+    action dist kind=run {
+        about "Writes wren's release file into RELEASE_DIR"
+        on repo
+        run "sh" "-c" #"printf 'wren %s\n' "$RELEASE_VERSION" >"$RELEASE_DIR/wren-$RELEASE_VERSION.txt" && if test -e fixtures/wren.stray; then : >"$RELEASE_DIR/stray.txt"; fi"# {
+            ok 0
+        }
+    }
+}

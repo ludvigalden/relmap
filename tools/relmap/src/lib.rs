@@ -762,6 +762,15 @@ struct PreflightArgs {
     /// A commit that has a green run of the gating workflow; repeatable
     #[arg(long, value_name = "COMMIT")]
     green: Vec<String>,
+    /// Also build each planned release that ships files with this run
+    /// action, as the release workflow's build job does, publishing
+    /// nothing
+    #[arg(long, value_name = "ACTION")]
+    build: Option<String>,
+    /// Where the builds write their files (default: a directory under
+    /// the system's temporary directory)
+    #[arg(long, value_name = "DIR", requires = "build")]
+    build_dir: Option<PathBuf>,
 }
 
 #[derive(Debug, clap::Args)]
@@ -1542,6 +1551,8 @@ pub fn run(cli: Cli) -> Exit {
             remote: args.remote,
             as_if_merged: args.as_if_merged,
             green: args.green,
+            build: args.build,
+            build_dir: args.build_dir,
         }),
         Command::Release(ReleaseCommand::Prepare(args)) => {
             preflight::prepare(preflight::PrepareArgs {
