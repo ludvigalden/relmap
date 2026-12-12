@@ -1,0 +1,48 @@
+# Gives a job read access to the private GitHub repositories its build
+# depends on. See README.md beside this file.
+name: relmap dependency access
+description: >-
+  Let git and cargo fetch private GitHub repositories a build depends
+  on, with a token given or minted from the relmap App.
+
+inputs:
+  token:
+    description: A token that reads the dependency repositories; wins over the App's.
+    required: false
+    default: ""
+  repositories:
+    description: >-
+      The private repositories the build fetches, comma-separated names
+      under owner: the App's token is minted for these.
+    required: false
+    default: ""
+  owner:
+    description: The owner of those repositories; empty is the calling repository's.
+    required: false
+    default: ""
+  app-id:
+    description: The relmap App's ID; with private-key and repositories, mints the token.
+    required: false
+    default: ""
+  private-key:
+    description: The relmap App's private key.
+    required: false
+    default: ""
+
+runs:
+  using: composite
+  steps:
+    - id: app
+      if: inputs.token == '' && inputs.repositories != '' && inputs.app-id != '' && inputs.private-key != ''
+      uses: actions/create-github-app-token@v3
+      with:
+        app-id: ${{ inputs.app-id }}
+        private-key: ${{ inputs.private-key }}
+        owner: ${{ inputs.owner || github.repository_owner }}
+        repositories: ${{ inputs.repositories }}
+        permission-contents: read
+    - shell: bash
+      run: '"$GITHUB_ACTION_PATH/access.sh"'
+      env:
+        DEPENDENCY_TOKEN: ${{ inputs.token || steps.app.outputs.token }}
+        DEPENDENCY_REPOSITORIES: ${{ inputs.repositories }}

@@ -74,6 +74,10 @@ jobs:
       # working-directory: "."
       # release-build: ""
       # release-build-runs-on: ""
+      # Private repositories the build fetches, read with the App's token
+      # (or give the secret RELMAP_DEPENDENCY_TOKEN instead).
+      # dependency-repositories: ""
+      # dependency-owner: ""
       # homebrew-template: ""
       # npm-registry: https://registry.npmjs.org
       # oci-username: ""

@@ -103,7 +103,10 @@ which holds the tree, the case's home and its temporary files, and
 (`linux-x64-gnu`, `macos-arm64`). In the words of `run`, `step`, `try`
 and `env`, `%kdlith%` stands for the kdlith binary `--kdlith` names, so
 a relmap case can format with the real formatter (`env "KDLITH_BIN"
-"%kdlith%"`); without `--kdlith` it stays unspelled.
+"%kdlith%"`); without `--kdlith` it stays unspelled. `%repo%` there
+stands for the relmap checkout under test (`--repo`), so a program case
+can run a script of the repository's own that lies outside the
+fixtures, such as a workflow action's.
 
 A case needs at least one expectation. Expected document counts are the
 number of `.kdl` files under the family directory of the composed tree.

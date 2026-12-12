@@ -647,7 +647,8 @@ fn run_checks(
         || "%kdlith%".to_owned(),
         |path| path.to_string_lossy().into_owned(),
     );
-    // What `%tree%`, `%case%` and `%kdlith%` stand for in a case's words.
+    // What `%tree%`, `%case%`, `%kdlith%` and `%repo%` stand for in a
+    // case's words.
     // In a materialised history a fixture hash stands for its real
     // commit, as it does in the changelog's documents.
     let spelled = |word: &str| -> String {
@@ -655,6 +656,7 @@ fn run_checks(
             .replace("%tree%", &dir.to_string_lossy())
             .replace("%case%", &case_dir.to_string_lossy())
             .replace("%kdlith%", &kdlith)
+            .replace("%repo%", &options.repo.to_string_lossy())
             .replace("%platform%", host_platform());
         match &history {
             Some(map) => translate::into_word(&word, map),
