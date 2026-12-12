@@ -1,0 +1,17 @@
+change versions-inputs {
+    summary "core.versions runs only when a request names what can move its verdict"
+    category performance
+    impact public
+    touches "context" "input:library" "pkg/rs/run-model" "tools/relmap"
+    commit "885751c394951fb4d74c51aaa8445978c9b53dac"
+    detail """
+        core.versions declares inputs: the changelog, the map and {version-files}, a \
+        new input placeholder the run expands from the map's version-file declarations \
+        (each version file, every Cargo.lock where a version file is read at a TOML \
+        key, and every Cargo.toml for a workspace version). A check scoped to other \
+        paths, the pre-commit hook's among them, skips it as no-targets instead of \
+        running relmap versions; a whole check still runs it. In a map that declares \
+        no version file the placeholder names nothing. Any other placeholder in an \
+        action's inputs is RELMAP-RUN009.
+        """
+}

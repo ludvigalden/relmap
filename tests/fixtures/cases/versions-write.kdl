@@ -88,6 +88,107 @@ case check-fails-on-version-drift {
     stderr "1 task(s): 3 error(s)"
 }
 
+// A request runs core.versions only where it names what can move its
+// verdict: with the same drift, a check of a file nothing of it reads
+// leaves it out, while a check of a version file, a lockfile, a member
+// manifest of the workspace whose version is declared, a release record
+// or the map runs it and fails, as the whole check does.
+case check-runs-versions-for-its-inputs {
+    layer "changes/hashless"
+    layer "changes/version-write"
+    step "git" "init" "-q" "-b" "main"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "initial import"
+    step "sh" "-c" "mkdir -p changelog/changes/2026/01/01 && cp fixtures/wren-hashless.kdl changelog/changes/2026/01/01/"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "feat: wren"
+    step "relmap" "changes" "release" "--line" "wren" "--summary" "Wren" "--paragraph" "The first wren." "--date" "2026/01/02" "--write"
+    check versions-skipped-for-unrelated-file {
+        run "check" "--only" "core.versions" "crates/wren-core/src/lib.rs"
+        exit 3
+        errors "RELMAP-EXE022"
+        stderr "core.versions"
+        stderr "no-targets: nothing it is attached to or reads is in the request"
+        stderr-lacks "RELMAP-VER001"
+    }
+    check versions-runs-for-version-file {
+        run "check" "--only" "core.versions" "wren.properties"
+        exit 1
+        stderr "core.versions@.  check findings"
+        stderr "error    RELMAP-VER001  version file wren.properties of line wren says 0.1.0"
+    }
+    check versions-runs-for-lockfile {
+        run "check" "--only" "core.versions" "examples/perch/Cargo.lock"
+        exit 1
+        stderr "core.versions@.  check findings"
+    }
+    check versions-runs-for-member-manifest {
+        run "check" "--only" "core.versions" "crates/wren-core/Cargo.toml"
+        exit 1
+        stderr "core.versions@.  check findings"
+    }
+    check versions-runs-for-release-record {
+        run "check" "--only" "core.versions" "changelog/releases/2026/01/02/wren-0.2.0.kdl"
+        exit 1
+        stderr "core.versions@.  check findings"
+    }
+    check versions-runs-for-map {
+        run "check" "--only" "core.versions" "map/repo.kdl"
+        exit 1
+        stderr "core.versions@.  check findings"
+    }
+    check versions-runs-for-whole-check {
+        run "check" "--only" "core.versions"
+        exit 1
+        stderr "core.versions@.  check findings"
+        stderr "1 task(s): 3 error(s)"
+    }
+}
+
+// The pre-commit hook checks what is staged: a staged file nothing of
+// core.versions reads commits past a drift it did not make...
+case hook-skips-versions-for-staged-unrelated-file {
+    layer "changes/hashless"
+    layer "changes/version-write"
+    step "git" "init" "-q" "-b" "main"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "initial import"
+    step "sh" "-c" "mkdir -p changelog/changes/2026/01/01 && cp fixtures/wren-hashless.kdl changelog/changes/2026/01/01/"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "feat: wren"
+    step "relmap" "changes" "release" "--line" "wren" "--summary" "Wren" "--paragraph" "The first wren." "--date" "2026/01/02" "--write"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "release wren 0.2.0"
+    step "sh" "-c" "printf 'notes\\n' > notes.txt && git add notes.txt"
+    run "hook" "run" "pre-commit"
+    exit 0
+    stdout "hook pre-commit: ok"
+    stderr "core.versions                            skipped                                   no-targets: nothing it is attached to or reads is in the request"
+    stderr "2 task(s): 0 error(s)"
+    stderr-lacks "RELMAP-VER001"
+}
+
+// ...and a staged version file is refused for it.
+case hook-runs-versions-for-staged-version-file {
+    layer "changes/hashless"
+    layer "changes/version-write"
+    step "git" "init" "-q" "-b" "main"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "initial import"
+    step "sh" "-c" "mkdir -p changelog/changes/2026/01/01 && cp fixtures/wren-hashless.kdl changelog/changes/2026/01/01/"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "feat: wren"
+    step "relmap" "changes" "release" "--line" "wren" "--summary" "Wren" "--paragraph" "The first wren." "--date" "2026/01/02" "--write"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "release wren 0.2.0"
+    step "sh" "-c" "printf 'versionCode=4\\n' >> wren.properties && git add wren.properties"
+    run "hook" "run" "pre-commit"
+    exit 1
+    stdout "hook pre-commit: refused"
+    stderr "core.versions@.                    check findings"
+    stderr "error    RELMAP-VER001  version file wren.properties of line wren says 0.1.0"
+}
+
 // relmap versions names each file that disagrees; a lockfile that locks
 // a package of the workspace at another version than its manifest is
 // drift too.

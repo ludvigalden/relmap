@@ -2288,6 +2288,21 @@ impl Vet<'_> {
         if !action.outputs.is_empty() && kind != ActionKind::Generate {
             problem(self, "declares outputs; only a generate action owns files");
         }
+        for input in action
+            .inputs
+            .iter()
+            .filter(|input| input.contains(['{', '}']))
+        {
+            if input != crate::model::VERSION_FILES {
+                problem(
+                    self,
+                    &format!(
+                        "declares input {input}; the one placeholder an input takes is {}",
+                        crate::model::VERSION_FILES
+                    ),
+                );
+            }
+        }
         if !action.attach.is_empty() && action.on.level != ScopeLevel::Repo {
             problem(
                 self,

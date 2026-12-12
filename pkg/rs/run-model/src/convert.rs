@@ -528,8 +528,10 @@ fn parse_use(parse: &read::ParseUse) -> ParseUse {
 
 /// A file pattern as the engine matches it: one without `/` names a
 /// file at any depth, one with `/` is read from the repository root.
+/// [`VERSION_FILES`](crate::model::VERSION_FILES) is kept as written,
+/// for the run to expand.
 pub fn file_pattern(pattern: &str) -> String {
-    if pattern.contains('/') || pattern == "." {
+    if pattern.contains('/') || pattern == "." || pattern == crate::model::VERSION_FILES {
         pattern.strip_prefix("./").unwrap_or(pattern).to_owned()
     } else {
         format!("**/{pattern}")

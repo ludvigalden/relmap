@@ -27,6 +27,12 @@ repo tern {
         outputs "gen/**"
         check "linter"
     }
+    // an input takes one placeholder, the version files
+    action lint-input-placeholder kind=lint {
+        on repo
+        inputs "{lockfiles}"
+        check "linter"
+    }
     // only a repository-level action is attached to units
     action units-attached kind=build {
         on units {

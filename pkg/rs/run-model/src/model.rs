@@ -776,6 +776,12 @@ pub struct FindingAccept {
     pub site: String,
 }
 
+/// The input that stands for the files whose change can move the
+/// verdict of `relmap versions`: each version file the map declares,
+/// and the Cargo files a Cargo manifest's version reaches. The run
+/// reads them from the map; nothing else expands it.
+pub const VERSION_FILES: &str = "{version-files}";
+
 /// An action: everything the engine runs.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Action {
@@ -843,6 +849,9 @@ pub struct Action {
     /// variables; unmet, the task is a `tool-unusable` skip.
     pub requires: Vec<Require>,
     pub attach: Vec<Attach>,
+    /// File patterns a request for which runs the action; one may be
+    /// [`VERSION_FILES`], which the run replaces with the files the
+    /// map's version-file declarations name.
     pub inputs: Vec<String>,
     /// `references "KEY"…` (on files): the keys whose values name the
     /// other files a member reads; a request for one of those selects

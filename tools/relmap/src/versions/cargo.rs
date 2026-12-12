@@ -13,8 +13,7 @@ pub(super) fn governed(manifest: &Path, query: &str) -> Vec<String> {
     let Some(table) = read(manifest) else {
         return Vec::new();
     };
-    let keys: Vec<&str> = query.trim_start_matches('/').split(['.', '/']).collect();
-    match keys.as_slice() {
+    match keys(query).as_slice() {
         ["package", "version"] => name(&table).into_iter().collect(),
         ["workspace", "package", "version"] => {
             let dir = manifest.parent().unwrap_or_else(|| Path::new(""));
@@ -58,6 +57,12 @@ pub(super) fn governed(manifest: &Path, query: &str) -> Vec<String> {
         }
         _ => Vec::new(),
     }
+}
+
+/// The keys of a `toml=` query, `workspace.package.version` and
+/// `/workspace/package/version` alike.
+pub(super) fn keys(query: &str) -> Vec<&str> {
+    query.trim_start_matches('/').split(['.', '/']).collect()
 }
 
 fn read(manifest: &Path) -> Option<toml::Table> {
