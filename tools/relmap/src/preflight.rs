@@ -76,10 +76,9 @@ pub(crate) fn run(args: Args) -> Exit {
     outcome.close("preflight", &format!("branch={}", args.branch))
 }
 
-/// Build each release decide plans that ships files, as the release
-/// workflow's build job does: `relmap run ACTION` with the release's
-/// `RELEASE_*` variables, then the files it wrote held to the release's
-/// list. Nothing is published; the files stay under the build directory.
+/// Build each planned release that ships files as the release
+/// workflow's build job does: `relmap run ACTION` with its `RELEASE_*`
+/// variables, the files written held to its list. Nothing is published.
 fn build(root: &Path, action: &str, dir: Option<&Path>, decide: &[String], outcome: &mut Steps) {
     let Ok(exe) = std::env::current_exe() else {
         eprintln!("relmap: cannot find relmap's own executable");
