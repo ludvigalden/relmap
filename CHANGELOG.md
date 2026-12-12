@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.33.0 (2026-12-12)
+
+Provisioned sources, private deps, workerd
+
+Check and test place the kdlith sources a fresh checkout lacks, the release
+workflow fetches private git dependencies, and workerd is served. Shims keep a
+task's toolchain pin under cargo, and as-if-merged merges the caller's HEAD.
+
+### Added
+
+- A host provider may set env for its tool's tasks, naming {version}
+- check and test place kdlith schema sources a fresh checkout lacks
+- the workflow's jobs fetch private dependencies with a token
+- the cloudflare library serves workerd, the Workers runtime
+
+### Fixed
+
+- decide --as-if-merged HEAD merges the caller's HEAD, not the branch tip
+- rust.test reads a libtest-mimic trial whose name holds spaces
+- an owned file that only lacks declared lines is written, not FILE004
+- a shim cargo runs in a dependency's checkout keeps the task's pin
+
 ## 0.32.0 (2026-12-12)
 
 Release by fingerprint, seal at merge
@@ -39,18 +61,9 @@ release init writes the caller workflow and runs doctor.
 
 deploy follow-ups and pinned release assets
 
-An environment can run follow-up actions once it is delivered, another
-repository's release asset can be pinned from a file of this one, and relmap
-release prepare writes a release in one step.
-
-### Added
-
 - deploy runs an environment's follow-up actions once it is delivered
-- release prepare drafts, records and derives a release in one step
-
-### Fixed
-
 - a recipe's resolve of a file:// document is read on every install
+- release prepare drafts, records and derives a release in one step
 
 ## 0.29.0 (2026-12-11)
 
@@ -104,15 +117,9 @@ Playwright's WebKit from the store; unpack deb
 - Take Playwright's WebKit from the store with the playwright library
 - Unpack a Debian package's files in a recipe with unpack deb
 
-## 0.24.0 (2026-12-07)
-
-Fetch webprobe from its release; keep task output
-
-- Fetch webprobe from its GitHub release in the webprobe library
-- Keep each task's output in the store, read back by store log
-
 ## Older releases
 
+- 0.24.0 (2026-12-07): Fetch webprobe from its release; keep task output
 - 0.23.0 (2026-12-06): Read 1Password an item at a time
 - 0.22.0 (2026-12-06): Publish mints tags through GitHub's API
 - 0.21.4 (2026-12-06): Held pool slots and checked --with labels

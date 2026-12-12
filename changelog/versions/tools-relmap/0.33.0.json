@@ -1,0 +1,121 @@
+{
+  "artifacts": [
+    "relmap-archive"
+  ],
+  "bump": "minor",
+  "changes": [
+    {
+      "commits": [
+        "a138c8d5871e9baad24d6b29d8a705ab23428cbe"
+      ],
+      "id": "as-if-merged-names-head",
+      "via": [
+        "tools/relmap"
+      ]
+    },
+    {
+      "commits": [
+        "eaa07c4d7ee97498d803d7e716e3e072412037df"
+      ],
+      "id": "host-provider-env",
+      "via": [
+        "tools/relmap"
+      ]
+    },
+    {
+      "commits": [
+        "4b5ceac7390d9099b853769ab4e998357dad0caf",
+        "e6415a04fd771c437c70021d2340985e51c6203c"
+      ],
+      "id": "install-actions-provision",
+      "via": [
+        "input:library",
+        "data",
+        "tools/relmap"
+      ]
+    },
+    {
+      "commits": [
+        "8f78e966647b1bc07d808a4f2808de4b2885b6d0"
+      ],
+      "id": "libtest-mimic-names",
+      "via": [
+        "input:library",
+        "data",
+        "tools/relmap"
+      ]
+    },
+    {
+      "commits": [
+        "aa1440d1012d246383f14dcc95bdf191346e203c"
+      ],
+      "id": "owned-file-lacks-lines",
+      "via": [
+        "tools/relmap"
+      ]
+    },
+    {
+      "commits": [
+        "bb7c9865a64f28847ce27ef39481f2b4e3aab4de"
+      ],
+      "id": "private-dependency-token",
+      "via": [
+        "input:caller-template",
+        "data",
+        "tools/relmap"
+      ]
+    },
+    {
+      "commits": [
+        "8034a2282879d8391d75d4468e3e6d616f414885"
+      ],
+      "id": "serve-workerd",
+      "via": [
+        "input:library",
+        "data",
+        "tools/relmap"
+      ]
+    },
+    {
+      "commits": [
+        "a73f837aca01bd79a95a6ac2fe13b3c191b3ba9c"
+      ],
+      "id": "shim-keeps-task-pin",
+      "via": [
+        "tools/relmap"
+      ]
+    }
+  ],
+  "channel": "stable",
+  "component": "tools-relmap",
+  "evidence": "blake3:72a8c4fe6ebd2e11aefb75462b3aa38ba2b749a64a5410e5d3327324d39dab90",
+  "heads": [
+    "aa1440d1012d246383f14dcc95bdf191346e203c"
+  ],
+  "id": "relmap",
+  "identity": "blake3:770bf1daeb8bbcf8c4edc8790e2ee96f2e4e76906e3e55dbff8b8cc88cf66a0b",
+  "library": {
+    "core-changelog": "blake3:b8f525bac9ed09c5809b979d6596a7ab6c14240eb1acdfbd3a2ab4d2d8956f22"
+  },
+  "limits": {
+    "change-summary": {
+      "max": 72
+    },
+    "release-paragraph": {
+      "max": 249
+    },
+    "release-summary": {
+      "max": 49
+    },
+    "unit": "graphemes"
+  },
+  "line": "relmap",
+  "notes": null,
+  "path": "tools/relmap",
+  "promotes": null,
+  "reason": "affected",
+  "rebuilt_at": "aa1440d1012d246383f14dcc95bdf191346e203c",
+  "release": "changelog/releases/2026/12/12/relmap-0.33.0.kdl",
+  "schema": 2,
+  "version": "0.33.0"
+}
