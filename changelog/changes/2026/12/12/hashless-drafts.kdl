@@ -1,0 +1,12 @@
+change hashless-drafts {
+    summary "changes draft --no-commits drafts records that name no commit"
+    category added
+    impact public
+    touches "context" "tools/relmap"
+    commit "f36f7ceba31309e8896c293444545dab36cd872a"
+    detail """
+        relmap changes draft --no-commits, and release prepare --base REF \
+        --no-commits, draft change records that name no commit: each lists its \
+        commits' subjects and takes the commits of the pull request that adds it.
+        """
+}
