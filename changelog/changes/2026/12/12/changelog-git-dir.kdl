@@ -1,0 +1,14 @@
+change changelog-git-dir {
+    summary "The changelog finds merges in a linked worktree's hook"
+    category fixed
+    impact public
+    touches "pkg/rs/changelog-model"
+    commit "a1251375c3fec155561fbb9b238edae6a036f3fb"
+    detail """
+        A hook in a linked worktree runs with GIT_DIR set, which made the changelog's \
+        git lookups take the record's directory as the top of the work tree. Records \
+        whose commits come from their merge then named no commit, and pre-commit \
+        refused every changelog commit there. The lookups now find the repository from \
+        the path alone.
+        """
+}

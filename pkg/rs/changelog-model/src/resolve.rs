@@ -912,6 +912,12 @@ pub(crate) fn git(root: &Path, args: &[&str], input: &[u8]) -> Result<Vec<u8>, G
         // relmap runs unattended: a remote asking for credentials fails
         // instead of waiting on a prompt.
         .env("GIT_TERMINAL_PROMPT", "0")
+        // `-C root` names the repository. A hook in a linked worktree
+        // runs with GIT_DIR set, which would make git take `root`
+        // itself as the top of the work tree.
+        .env_remove("GIT_DIR")
+        .env_remove("GIT_WORK_TREE")
+        .env_remove("GIT_COMMON_DIR")
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
