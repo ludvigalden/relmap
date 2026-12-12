@@ -4,6 +4,7 @@ change release-init {
     impact public
     touches "context" "tools/relmap"
     commit "74a905790a0b6474254fdcfa19cd588bec014429"
+    commit "aed2969c141b0840ac7de2199144c2d8a93dde94"
     detail """
         relmap release init [--build ACTION] [--write] writes relmap's caller workflow \
         as .github/workflows/relmap.yml unless one calls the reusable workflow, with \
