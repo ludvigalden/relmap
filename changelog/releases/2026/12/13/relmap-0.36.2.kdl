@@ -6,4 +6,5 @@ release relmap version="0.36.2" channel=stable {
         0.36.1's fix: enable and disable name an ignore set again.
         """
     includes shim-quiet-under-cargo
+    sealed at="7bb7fb59949db947df791ee235b0281ab4cd182b"
 }
