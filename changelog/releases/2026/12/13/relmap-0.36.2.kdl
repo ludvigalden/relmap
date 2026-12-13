@@ -1,0 +1,10 @@
+release relmap version="0.36.2" channel=stable {
+    summary "shims under cargo no longer cache map errors"
+    paragraph """
+        A shim nested under cargo writes the map's diagnostics to a log in relmap's \
+        state directory, not to the tool's stderr, so cargo no longer replays them \
+        after the map is fixed. It also carries 0.36.1's fix.
+        """
+    includes shim-quiet-under-cargo
+    sealed at="388eb8fb43f937ba1c90abded7f7b015f3191fa1"
+}
