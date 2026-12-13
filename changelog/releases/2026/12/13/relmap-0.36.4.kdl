@@ -6,4 +6,5 @@ release relmap version="0.36.4" channel=stable {
         has no green run can still publish.
         """
     includes release-plan-named-commit
+    sealed at="9b716f999edd81ddf7c33af0a24f3d8345f9a425"
 }
