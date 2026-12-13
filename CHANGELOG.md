@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.36.1 (2026-12-13)
+
+enable and disable name an ignore set again
+
+A map's enable and disable can again name an ignore set, such as
+core.build-output. 0.36.0 refused it, so every verb failed in a repository whose
+map switches one.
+
+### Fixed
+
+- enable and disable name an ignore set again
+
 ## 0.36.0 (2026-12-13)
 
 Live by built digest; faster changelog reads
@@ -31,12 +43,6 @@ new {version-files} input placeholder names those files.
 ## 0.35.0 (2026-12-12)
 
 release prepare writes version files
-
-relmap release prepare --write now writes each declared version file and the
-Cargo.lock entries it governs, and relmap check fails when a version file
-disagrees with its line's latest release.
-
-### Added
 
 - release prepare writes version files; relmap check fails on drift
 
@@ -94,16 +100,9 @@ preflight builds, hashless drafts, release init
 - release preflight --build builds the planned releases locally
 - release init writes the caller workflow and runs doctor
 
-## 0.30.0 (2026-12-12)
-
-deploy follow-ups and pinned release assets
-
-- deploy runs an environment's follow-up actions once it is delivered
-- a recipe's resolve of a file:// document is read on every install
-- release prepare drafts, records and derives a release in one step
-
 ## Older releases
 
+- 0.30.0 (2026-12-12): deploy follow-ups and pinned release assets
 - 0.29.0 (2026-12-11): --install, hashless records and decide --explain
 - 0.28.0 (2026-12-09): wasmtime, wasm-opt and sources place
 - 0.27.0 (2026-12-09): Superseded releases stop failing the plan
