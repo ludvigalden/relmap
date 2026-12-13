@@ -130,7 +130,14 @@ or the Actions tab's Run workflow. A run by hand on a branch reports
 on the branch's head commit, so on its pull request too. It plans no
 release: on the default branch, `gh workflow run relmap --ref main -f
 release=true` (the caller file's `release` input) plans and publishes
-what is due at that commit, which the run vouches for. Add
+what is due at that commit, which the run vouches for. A sealed
+release whose build commit is older than the head, and not equivalent
+to it, waits: where CI runs no checks and the build's checks passed in
+the session, `gh workflow run relmap --ref main -f release=true -f
+sha=<build commit>` vouches for that commit instead (the caller file's
+`sha` input; only with `release`, a full commit id on the default
+branch's first-parent history, otherwise ignored; the plan fails
+when it names another). Add
 `pull_request:` under `on` to check every push of every pull request
 as well; that is the largest cost a busy repository can add.
 

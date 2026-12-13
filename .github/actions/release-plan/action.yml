@@ -19,6 +19,12 @@ inputs:
       workflow a gate's completion starts names the commit the gate
       passed.
     default: ${{ github.sha }}
+  verify-sha:
+    description: >-
+      `true` when sha was named by a person starting the run: it must
+      be a full commit id on the first-parent history of the
+      checked-out branch head, or the action fails.
+    default: ""
   gate-workflow:
     description: >-
       The workflow file, such as ci.yml, whose green run of a commit
@@ -65,5 +71,6 @@ runs:
         GH_TOKEN: ${{ inputs.token }}
         INPUT_BRANCH: ${{ inputs.branch }}
         INPUT_SHA: ${{ inputs.sha }}
+        INPUT_VERIFY_SHA: ${{ inputs.verify-sha }}
         INPUT_GATE_WORKFLOW: ${{ inputs.gate-workflow }}
         INPUT_WORKING_DIRECTORY: ${{ inputs.working-directory }}
