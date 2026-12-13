@@ -1375,18 +1375,30 @@ pub(crate) fn task_findings(
 
 /// The paths the pre-commit check of owned files watches: every owned
 /// file's paths, and the files their variables read.
+/// These are the paths of the instances a survey would hold, read
+/// without generating or rendering any file.
 pub(crate) fn watched(mapped: &Mapped, root: &Path) -> BTreeSet<String> {
-    let survey = survey(mapped, root);
+    let index = MapIndex::new(&mapped.index, root);
+    let context = context(mapped, &index, root);
+    let declared = &mapped.declared;
     let mut paths = BTreeSet::new();
-    for item in &survey.items {
-        paths.insert(item.instance.path.clone());
-        for alternative in &item.file.paths {
-            paths.insert(owned::joined(&item.instance.root, alternative));
+    for (name, _) in declared.files() {
+        let Some(file) = declared.file(name) else {
+            continue;
+        };
+        if context.out_of_effect(&file).is_some() {
+            continue;
         }
-        for var in &item.file.vars {
-            for read in &var.reads {
-                if !read.file.is_empty() {
-                    paths.insert(owned::joined(&item.instance.root, &read.file));
+        for instance in context.instances(&file) {
+            paths.insert(instance.path.clone());
+            for alternative in &file.paths {
+                paths.insert(owned::joined(&instance.root, alternative));
+            }
+            for var in &file.vars {
+                for read in &var.reads {
+                    if !read.file.is_empty() {
+                        paths.insert(owned::joined(&instance.root, &read.file));
+                    }
                 }
             }
         }
