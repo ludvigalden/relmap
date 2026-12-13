@@ -78,16 +78,17 @@ fn vetted(session: &Session<'_>, family: Family, named: &[PathBuf]) -> Result<Ex
         Family::Map => {
             session.loaded(Facet::Map);
             match set.classified(Strictness::Vet, &|| session.settled()) {
-                Ok(map) => (
-                    Exit::Clean,
-                    format!(
+                Ok(map) => {
+                    let counts = format!(
                         " files={} components={} parts={} edges={}",
                         map.classified.files().count(),
                         map.classified.components().count(),
                         map.classified.parts().count(),
                         map.graph.edges().count()
-                    ),
-                ),
+                    );
+                    session.seed_mapped(map);
+                    (Exit::Clean, counts)
+                }
                 Err(failure) => (Exit::from(failure), String::new()),
             }
         }
@@ -1030,7 +1031,7 @@ impl DocumentSet {
         session.loaded(Facet::Index);
         let definition = self.report_loaded(changelog_schema())?;
         let index = self.index(&definition, Families::All, session.indexing())?;
-        let mut found = release_problems(&self.root, &index).1;
+        let (releases, mut found) = release_problems(&self.root, &index);
         let (rewrites, rewritten) = rewrite_problems(&self.root, &index);
         found.extend(rewritten);
         // Where each dated record is filed: no git is read, so whether
@@ -1038,7 +1039,7 @@ impl DocumentSet {
         let placed = changelog_model::placement(&index);
         render_problems(&self.root, &placed);
         found.extend(placed);
-        self.whole(&definition, &index)?;
+        let reading = self.whole(&definition, &index)?;
         let settled = session.settled()?;
         let mapped = if self.root.join(Family::Map.dir()).is_dir() {
             Some(session.mapped()?)
@@ -1073,11 +1074,18 @@ impl DocumentSet {
         );
         crossing.sort();
         render_problems(&self.root, &crossing);
-        Ok(if failed(&found) || failed(&crossing) {
-            Exit::Findings
-        } else {
-            Exit::Clean
-        })
+        if failed(&found) || failed(&crossing) {
+            return Ok(Exit::Findings);
+        }
+        // The reading vetted clean is what the session reads: a later
+        // verb of the same session takes it instead of indexing again.
+        session.seed_changelog(Changelog {
+            index,
+            releases,
+            rewrites,
+            reading: Some(reading),
+        });
+        Ok(Exit::Clean)
     }
 
     /// Index the changelog's `families` with the run's worker count,

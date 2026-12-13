@@ -234,7 +234,12 @@ struct Run<'a> {
     changelog: bool,
     /// The staged paths, read once for hygiene.
     staged: Option<Vec<Staged>>,
-    loaded: Option<Loaded>,
+    /// The repository's declarations, each read once for every duty: the
+    /// map and changelog `validate` vetted are the ones the later duties
+    /// read.
+    session: Session<'a>,
+    /// Coverage at HEAD, assessed once over the session's changelog.
+    coverage: Option<(changelog_model::Report, coverage::HistoryRead)>,
     /// Hygiene findings so far; any one refuses the commit.
     refusals: usize,
     /// The files written or deleted, from the root, to stage.
@@ -242,18 +247,16 @@ struct Run<'a> {
     /// The pushed refs git wrote to the pre-push hook's standard input,
     /// read once, as git wrote them.
     pushed: Option<Vec<u8>>,
-    /// The regeneration plan, kept for the markdown duty after it, with
-    /// the session it was planned over.
-    plan: Option<(map::Plan, Session<'a>)>,
+    /// The regeneration plan, kept for the markdown duty after it.
+    plan: Option<map::Plan>,
 }
 
-/// The repository's declarations, read once a duty needs them.
-struct Loaded {
-    index: Index,
-    rewrites: Rewrites,
-    settled: Settled,
-    mapped: Mapped,
-    coverage: Option<(changelog_model::Report, coverage::HistoryRead)>,
+/// The parts of the session's declarations the hygiene duties read.
+struct Loaded<'s> {
+    index: &'s Index,
+    rewrites: &'s Rewrites,
+    settled: &'s Settled,
+    mapped: &'s Mapped,
 }
 
 /// Run hook `which` in the repository at `root`.
@@ -273,6 +276,7 @@ pub(crate) fn run(
         Err(error) => return git_failed(which, &error),
     }
     let changelog = root.join("changelog").is_dir();
+    let session = Session::new(Some(root.clone()), indexing, Families::All);
     let mut run = Run {
         which,
         root,
@@ -281,7 +285,8 @@ pub(crate) fn run(
         checks,
         changelog,
         staged: None,
-        loaded: None,
+        session,
+        coverage: None,
         refusals: 0,
         touched: Vec::new(),
         pushed: None,
@@ -312,19 +317,21 @@ pub(crate) fn run(
 
 impl Run<'_> {
     /// The repository's declarations, read and vetted on first use.
-    fn loaded(&mut self) -> Result<&mut Loaded, Exit> {
-        if self.loaded.is_none() {
-            let session = Session::new(Some(self.root.clone()), self.indexing, Families::All);
-            let (changelog, settled, mapped) = session.into_loaded()?;
-            self.loaded = Some(Loaded {
-                index: changelog.index,
-                rewrites: changelog.rewrites,
-                settled,
-                mapped,
-                coverage: None,
-            });
-        }
-        Ok(self.loaded.as_mut().expect("loaded just above"))
+    fn loaded(&self) -> Result<Loaded<'_>, Exit> {
+        let changelog = self.session.changelog()?;
+        Ok(Loaded {
+            index: &changelog.index,
+            rewrites: &changelog.rewrites,
+            settled: self.session.settled()?,
+            mapped: self.session.mapped()?,
+        })
+    }
+
+    /// Read the declarations again on the next ask, after a duty wrote
+    /// a record that changes what they say.
+    fn reload(&mut self) {
+        self.session = Session::new(Some(self.root.clone()), self.indexing, Families::All);
+        self.coverage = None;
     }
 
     /// The staged paths, read once. The index is asked only here, and
@@ -361,25 +368,27 @@ impl Run<'_> {
 
     /// Coverage at HEAD, assessed once.
     fn coverage(&mut self) -> Result<&(changelog_model::Report, coverage::HistoryRead), Exit> {
-        let root = self.root.clone();
-        let which = self.which;
-        let indexing = self.indexing;
-        let loaded = self.loaded()?;
-        if loaded.coverage.is_none() {
+        if self.coverage.is_none() {
+            let loaded = self.loaded()?;
             let assessed = coverage::assess(
-                &root,
-                &loaded.index,
-                &loaded.rewrites,
-                &loaded.settled,
-                &loaded.mapped,
+                &self.root,
+                loaded.index,
+                loaded.rewrites,
+                loaded.settled,
+                loaded.mapped,
                 &[],
             )?;
             for probe in &assessed.1.probes {
-                trace_git(indexing, which, probe, "history read for refs and coverage");
+                trace_git(
+                    self.indexing,
+                    self.which,
+                    probe,
+                    "history read for refs and coverage",
+                );
             }
-            loaded.coverage = Some(assessed);
+            self.coverage = Some(assessed);
         }
-        Ok(loaded.coverage.as_ref().expect("assessed just above"))
+        Ok(self.coverage.as_ref().expect("assessed just above"))
     }
 
     /// The pushed refs git wrote to standard input, read once and kept
@@ -416,8 +425,7 @@ fn validate(run: &mut Run) -> Step {
         &[vet::Family::Map]
     };
     for &family in families {
-        let session = Session::new(Some(run.root.clone()), run.indexing, Families::All);
-        let exit = vet::run(&session, family, &[]);
+        let exit = vet::run(&run.session, family, &[]);
         if exit != Exit::Clean {
             return Step::Stop(exit);
         }
@@ -712,7 +720,16 @@ fn checks(run: &mut Run) -> Step {
         }
     }
     let paths: Vec<String> = staged.iter().map(|staged| staged.path.clone()).collect();
-    match crate::run::staged(&run.root, &paths, &conflicted) {
+    // The checks plan over the map validate classified, handed back to
+    // the session for the duties after them.
+    let mapped = run.session.take_mapped();
+    let world = match crate::run::World::over(Some(run.root.clone()), false, mapped) {
+        Ok(world) => world,
+        Err(exit) => return Step::Stop(exit),
+    };
+    let exit = crate::run::staged(&world, &paths, &conflicted);
+    run.session.seed_mapped(world.mapped);
+    match exit {
         Exit::Clean if conflicted.is_empty() => Step::Next,
         Exit::Clean => Step::Stop(Exit::Findings),
         exit => Step::Stop(exit),
@@ -784,8 +801,8 @@ fn staged_refs(run: &mut Run) -> Step {
     {
         let (slugs, pairs) = match run.loaded() {
             Ok(loaded) => (
-                rewrite_slugs(&root, &loaded.index, &rewrites),
-                replace_targets(&root, &loaded.rewrites, &rewrites),
+                rewrite_slugs(&root, loaded.index, &rewrites),
+                replace_targets(&root, loaded.rewrites, &rewrites),
             ),
             Err(exit) => return Step::Stop(exit),
         };
@@ -793,15 +810,15 @@ fn staged_refs(run: &mut Run) -> Step {
             return Step::Stop(exit);
         }
         // Assessed just above; read beside the index it was read from.
-        let Some(loaded) = run.loaded.as_ref() else {
+        let Ok(loaded) = run.loaded() else {
             return Step::Next;
         };
-        let Some((_, read)) = loaded.coverage.as_ref() else {
+        let Some((_, read)) = run.coverage.as_ref() else {
             return Step::Next;
         };
         let resolution = &read.resolution;
         shallow = crate::refs::cut(&root, resolution);
-        for filed in changelog_model::misfiled(&loaded.index, &loaded.rewrites, resolution) {
+        for filed in changelog_model::misfiled(loaded.index, loaded.rewrites, resolution) {
             let at = paths::shown(&root, filed.path());
             if changes.contains(&at) {
                 misfiled.push((at, crate::refs::misfiled_message(&root, &filed)));
@@ -956,7 +973,7 @@ fn same_commit_code(run: &mut Run) -> Step {
     let root = run.root.clone();
     let found = match run.loaded() {
         Ok(loaded) => {
-            changelog_model::same_commit_staged(&staged, &root, &loaded.index, &loaded.settled)
+            changelog_model::same_commit_staged(&staged, &root, loaded.index, loaded.settled)
         }
         Err(exit) => return Step::Stop(exit),
     };
@@ -1088,8 +1105,7 @@ fn regenerate(run: &mut Run) -> Step {
     if !crate::git::head_is_born(&run.root) {
         return Step::Next;
     }
-    let session = Session::new(Some(run.root.clone()), run.indexing, Families::All);
-    let plan = match map::plan(&session) {
+    let plan = match map::plan(&run.session) {
         Ok(plan) => plan,
         Err(exit) => return Step::Stop(exit),
     };
@@ -1099,7 +1115,7 @@ fn regenerate(run: &mut Run) -> Step {
             Err(exit) => return Step::Stop(exit),
         }
     }
-    run.plan = Some((plan, session));
+    run.plan = Some(plan);
     Step::Next
 }
 
@@ -1107,10 +1123,10 @@ fn regenerate(run: &mut Run) -> Step {
 /// no branch and no filter, and written only when its bytes differ. A
 /// repository that configures none has nothing to do here.
 fn markdown(run: &mut Run) -> Step {
-    let Some((plan, session)) = &run.plan else {
+    let Some(plan) = &run.plan else {
         return Step::Next;
     };
-    let found = match plan.markdown(session) {
+    let found = match plan.markdown(&run.session) {
         Ok(Some(found)) => found,
         Ok(None) => return Step::Next,
         Err(exit) => return Step::Stop(exit),
@@ -1169,7 +1185,7 @@ fn record_rewrites(run: &mut Run) -> Step {
         }
     }
     let named = match run.loaded() {
-        Ok(loaded) => named_commits(&loaded.index, &loaded.rewrites),
+        Ok(loaded) => named_commits(loaded.index, loaded.rewrites),
         Err(exit) => return Step::Stop(exit),
     };
     pairs.retain(|old, _| named.contains(old));
@@ -1243,7 +1259,7 @@ fn record_rewrites(run: &mut Run) -> Step {
     outln!("wrote {file} pairs={}", pairs.len());
     run.touched.push(file);
     // The new record changes what the changelog resolves to.
-    run.loaded = None;
+    run.reload();
     Step::Next
 }
 
