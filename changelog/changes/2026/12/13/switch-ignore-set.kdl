@@ -1,0 +1,13 @@
+change switch-ignore-set {
+    summary "enable and disable name an ignore set again"
+    category fixed
+    impact public
+    touches "input:library"
+    commit "cc39954ad2d2944857c7d517f5b196271a198f8b"
+    detail """
+        relmap 0.36.0 refused a map that switches an ignore set with enable or \
+        disable, such as `enable core.build-output`, with KDLITH-REF001: the reference \
+        those nodes take named actions and files but not ignore sets. Every verb \
+        failed in such a repository. It now names ignore sets too.
+        """
+}
