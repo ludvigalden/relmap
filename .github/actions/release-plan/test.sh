@@ -50,6 +50,24 @@ git -C "$work/repo" -c user.name=t -c user.email=t@t commit -q --allow-empty -m 
 git -C "$work/repo" remote add origin "$work/origin.git"
 git -C "$work/repo" push -q origin HEAD:refs/heads/main 2>/dev/null
 
+# A history for the named-commit cases: BASE_C on main, then SIDE_C on a
+# branch merged with a merge commit, then the head; LOOSE_C is on no
+# branch that main holds.
+g() { git -C "$work/repo" -c user.name=t -c user.email=t@t "$@"; }
+g commit -q --allow-empty -m base
+BASE_C="$(g rev-parse HEAD)"
+g checkout -q -b side
+g commit -q --allow-empty -m side
+SIDE_C="$(g rev-parse HEAD)"
+g checkout -q main 2>/dev/null || g checkout -q master
+g merge -q --no-ff side -m merge
+g commit -q --allow-empty -m tip
+g checkout -q -b loose HEAD~2
+g commit -q --allow-empty -m loose
+LOOSE_C="$(g rev-parse HEAD)"
+g checkout -q -
+g push -q origin HEAD:refs/heads/main 2>/dev/null
+
 HEAD_SHA=1111111111111111111111111111111111111111
 OLD_SHA=2222222222222222222222222222222222222222
 
@@ -153,6 +171,27 @@ FAKE_GREEN="$OLD_SHA" run "two versions where both are publishable" 0 '[.release
 
 doc 3 "$(release 0.3.0 "$OLD_SHA")" "$(release 0.3.1 "$OLD_SHA")" >"$FAKE_DECIDE"
 FAKE_GREEN="$OLD_SHA" run "two releases of one commit ask once" 0 '.count == 2 and (.log | split("\n") | map(select(length > 0)) | length) == 1'
+
+# A commit named by a person starting the run (verify-sha): the run
+# vouches for it, so a release built there publishes without a green
+# run; it must be a full id on the head's first-parent history.
+doc 3 "$(release 0.3.0 "$BASE_C")" >"$FAKE_DECIDE"
+INPUT_VERIFY_SHA=true INPUT_SHA="$BASE_C" FAKE_GREEN="" run "a named build commit on the first-parent history publishes" 0 '.count == 1 and .waiting == [] and .log == ""'
+doc 3 "$(release 0.3.0 "$SIDE_C")" >"$FAKE_DECIDE"
+INPUT_VERIFY_SHA=true INPUT_SHA="$SIDE_C" run "a named commit of a merged branch fails" 1 "is not on the first-parent history"
+doc 3 "$(release 0.3.0 "$LOOSE_C")" >"$FAKE_DECIDE"
+INPUT_VERIFY_SHA=true INPUT_SHA="$LOOSE_C" run "a named commit that is no ancestor fails" 1 "is not in this checkout's history\|is not on the first-parent history"
+INPUT_VERIFY_SHA=true INPUT_SHA="${BASE_C:0:12}" run "a short named commit fails" 1 "not a full 40-character"
+INPUT_VERIFY_SHA=true INPUT_SHA="$(printf '%s' "$BASE_C" | tr a-f A-F)" run "an upper-case named commit fails" 1 "not a full 40-character"
+# Without verify-sha (not a run by hand with release) the commit is not
+# checked: the workflow passes github.sha then, and a gate's commit may
+# be any.
+doc 3 "$(release 0.3.0 "$LOOSE_C")" >"$FAKE_DECIDE"
+INPUT_SHA="$LOOSE_C" run "the commit is not checked without verify-sha" 0 '.count == 1'
+doc 3 "$(release 0.3.0 "$OLD_SHA")" >"$FAKE_DECIDE"
+FAKE_GREEN="" run "the hint names the run by hand" 0 '.count == 0'
+grep -q "gh workflow run relmap --ref main -f release=true -f sha=$OLD_SHA" "$work/stderr" ||
+  { echo "  the hint does not name the run by hand"; failures=$((failures + 1)); }
 
 # decide's head_equivalent: this run's commit builds what the older
 # build commit does, judged at the commit decide ran at.

@@ -43,7 +43,10 @@ passed: it gives the gate's commit as `sha` and the gate's file as
 `gate-workflow`.
 
 Any other release waits, with a warning naming the commit on which a
-new run of the workflow must pass before a later run publishes it. A
+new run of the workflow must pass before a later run publishes it, or,
+for a caller that runs no checks in CI, the run by hand that vouches
+for the build commit (`gh workflow run relmap --ref <branch> -f
+release=true -f sha=<build commit>`; see `verify-sha`). A
 re-run is no substitute: it keeps the workflow ref the first run
 resolved, so a run that failed because the released relmap was broken
 fails again.
@@ -72,13 +75,14 @@ the relmap that decides.
 
 ## Inputs and outputs
 
-| Input               | Default           | What it does                                         |
-| ------------------- | ----------------- | ---------------------------------------------------- |
-| `branch`            | `github.ref_name` | the branch to decide for                             |
-| `sha`               | `github.sha`      | the commit this run vouches for                      |
-| `gate-workflow`     | empty             | the workflow file whose green runs gate a commit     |
-| `token`             | `github.token`    | reads this repository's workflow runs (actions read) |
-| `working-directory` | `.`               | the repository root holding `map/`                   |
+| Input               | Default           | What it does                                                                                                                              |
+| ------------------- | ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| `branch`            | `github.ref_name` | the branch to decide for                                                                                                                  |
+| `sha`               | `github.sha`      | the commit this run vouches for                                                                                                           |
+| `verify-sha`        | empty             | `true`: `sha` was named by a person; it must be a full commit id on the first-parent history of the checked-out head, or the action fails |
+| `gate-workflow`     | empty             | the workflow file whose green runs gate a commit                                                                                          |
+| `token`             | `github.token`    | reads this repository's workflow runs (actions read)                                                                                      |
+| `working-directory` | `.`               | the repository root holding `map/`                                                                                                        |
 
 | Output            | What it holds                                                                                           |
 | ----------------- | ------------------------------------------------------------------------------------------------------- |

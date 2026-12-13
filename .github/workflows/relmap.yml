@@ -69,6 +69,19 @@ on:
           `workflow_dispatch` input; a push plans without it.
         type: boolean
         default: false
+      sha:
+        description: >-
+          Only on a run started by hand on the default branch with
+          `release`: the commit the run vouches for in place of the
+          run's own (a release built from it needs no other green run).
+          A full commit id on the default branch's first-parent history;
+          the plan fails otherwise. The person or session starting the
+          run vouches that its checks passed, which is how a caller
+          that runs no checks in CI releases a build commit older than
+          the head. Ignored on every other run. The caller passes
+          `inputs.sha` from its own `workflow_dispatch` input.
+        type: string
+        default: ""
       version:
         description: A relmap release to install, X.Y.Z, instead of the relmap of the commit named in `uses:`.
         type: string
@@ -547,6 +560,9 @@ jobs:
         uses: ./.relmap-workflow/.github/actions/release-plan
         with:
           working-directory: ${{ inputs.working-directory }}
+          # A named commit counts only on a run by hand with `release`.
+          sha: ${{ (github.event_name == 'workflow_dispatch' && inputs.release && inputs.sha) || github.sha }}
+          verify-sha: ${{ github.event_name == 'workflow_dispatch' && inputs.release && inputs.sha != '' }}
       - id: new
         uses: ./.relmap-workflow/.github/actions/release-targets
         with:

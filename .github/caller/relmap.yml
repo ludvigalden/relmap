@@ -12,7 +12,8 @@ name: relmap
 # only checks that branch; with the release input on the default branch
 # (`gh workflow run relmap --ref main -f release=true`) it also plans
 # and publishes what is due: a run vouches for its own commit, so a
-# release built at that commit publishes at once. A session starts it
+# release built at that commit publishes at once; with the sha input it
+# vouches for an older commit of the default branch instead. A session starts it
 # when it knows a release's build is clean.
 on:
   push:
@@ -26,6 +27,15 @@ on:
         description: Plan and publish what is due at this commit (default branch only)
         type: boolean
         default: false
+      # The commit the run vouches for instead of its own, with release:
+      # a full commit id on the default branch's first-parent history,
+      # such as a sealed release's build commit older than main's head.
+      # You vouch that its checks passed in the session
+      # (`gh workflow run relmap --ref main -f release=true -f sha=<commit>`).
+      sha:
+        description: Commit to vouch for with release, this run's own by default
+        type: string
+        default: ""
 
 # One run per ref at a time. A run on the default branch may publish a
 # release, which must not be cut off, so a newer push waits instead of
@@ -55,6 +65,7 @@ jobs:
       app-id: ${{ vars.RELMAP_APP_ID }}
       # A push plans without it; a run by hand plans with it on.
       release: ${{ inputs.release == true }}
+      sha: ${{ inputs.sha }}
       # No checks, tests or installs in CI: they run in the session.
       checks: false
       tests: false

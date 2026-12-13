@@ -14,6 +14,12 @@
 # and the release waits. A release workflow that a gate's completion
 # starts names the gate and the commit it passed.
 #
+# A run started by hand may name the commit it vouches for (the
+# workflow's `sha` input, passed with INPUT_VERIFY_SHA=true): the person
+# starting it vouches that its checks passed. It must be a full commit
+# id on the first-parent history of the checked-out branch head, so a
+# merged branch's own commits and unmerged commits are refused.
+#
 # decide lists the releases of one line and channel in ascending
 # version order, and they must reach their targets in that order: the
 # first release of a (line, channel) that waits holds back every later
@@ -47,6 +53,22 @@ sha="${INPUT_SHA:-${GITHUB_SHA:-}}"
 [ -n "${GITHUB_REPOSITORY:-}" ] || fail "GITHUB_REPOSITORY is not set"
 
 cd "${INPUT_WORKING_DIRECTORY:-.}"
+
+if [ "${INPUT_VERIFY_SHA:-}" = true ]; then
+  case "$sha" in
+    *[!0-9a-f]* | "") fail "the commit to vouch for, $sha, is not a full 40-character lowercase hex commit id" ;;
+  esac
+  [ "${#sha}" = 40 ] || fail "the commit to vouch for, $sha, is not a full 40-character lowercase hex commit id"
+  git cat-file -e "$sha^{commit}" 2>/dev/null ||
+    fail "the commit to vouch for, $sha, is not in this checkout's history"
+  first_parent="$(mktemp)"
+  git rev-list --first-parent HEAD >"$first_parent"
+  if ! grep -qx "$sha" "$first_parent"; then
+    rm -f "$first_parent"
+    fail "the commit to vouch for, $sha, is not on the first-parent history of $branch's head ($(git rev-parse HEAD)): name a commit that landed on $branch itself, not one of a merged branch's own commits"
+  fi
+  rm -f "$first_parent"
+fi
 
 # decide compares the releases with the remote's tags, and a checkout
 # holds none of them unless it asked.
@@ -168,11 +190,11 @@ while IFS= read -r release; do
     echo "$release" >>"$work/publish.ndjson"
     continue
   fi
-  echo "::warning title=release-plan::$what is built from $commit, which has no green run of $workflow_file, and decide does not find this run's commit equivalent to it: start a new run of $workflow_file on $commit, not a re-run (a re-run keeps the workflow ref it first used), then this one" >&2
+  echo "::warning title=release-plan::$what is built from $commit, which has no green run of $workflow_file, and decide does not find this run's commit equivalent to it: start a new run of $workflow_file on $commit, not a re-run (a re-run keeps the workflow ref it first used), or, where CI runs no checks and its checks passed in the session, vouch for it by hand: gh workflow run relmap --ref $branch -f release=true -f sha=$commit" >&2
   echo "$release" >>"$work/waiting.ndjson"
   printf '%s\t%s\n' "$pair" "$what" >>"$work/held"
-  printf '%s\tis built from %s, %s has no green run of %s to gate the tree that would be built, and decide does not find this run'"'"'s commit equivalent to it\tstart a new run of %s on %s, not a re-run (a re-run keeps the workflow ref it first used, so it fails again when a broken relmap was why it failed), then run this plan again\n' \
-    "$what" "$commit" "$commit" "$workflow_file" "$workflow_file" "$commit" >>"$work/reasons"
+  printf '%s\tis built from %s, %s has no green run of %s to gate the tree that would be built, and decide does not find this run'"'"'s commit equivalent to it\tstart a new run of %s on %s, not a re-run (a re-run keeps the workflow ref it first used, so it fails again when a broken relmap was why it failed), then run this plan again; or, where CI runs no checks and the checks passed in the session, vouch for the commit by hand: gh workflow run relmap --ref %s -f release=true -f sha=%s\n' \
+    "$what" "$commit" "$commit" "$workflow_file" "$workflow_file" "$commit" "$branch" "$commit" >>"$work/reasons"
 done <"$work/releases.ndjson"
 
 releases="$(jq -cs . "$work/publish.ndjson")"
