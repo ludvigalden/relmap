@@ -330,11 +330,22 @@ pub(crate) fn lend(request: &Request<'_>) -> io::Result<Lent> {
             .max_by_key(|slot| slot.last_used)
         {
             let lock = open_lock(&crate::store::cache_lock_path(&slot.dir))?;
+            let mut note = None;
+            if request.handover == Some(CacheHandover::Cargo)
+                && !scrub_current(&slot.dir)
+                && sys::lock_exclusive(&lock, false)?
+            {
+                let scrubbed = scrub_cargo_output(&slot.dir);
+                mark_scrubbed(&slot.dir);
+                if scrubbed > 0 {
+                    note = Some(format!("scrubbed={scrubbed}"));
+                }
+            }
             sys::lock_shared(&lock)?;
             return Ok(Lent {
                 dir: slot.dir.clone(),
                 lock: InUse::new(lock),
-                note: None,
+                note,
             });
         }
         let gone = |slot: &Slot| {
@@ -364,7 +375,11 @@ pub(crate) fn lend(request: &Request<'_>) -> io::Result<Lent> {
                 continue;
             }
             let reset = match request.handover {
-                Some(CacheHandover::Cargo) => reset_cargo_units(&slot.dir),
+                Some(CacheHandover::Cargo) => {
+                    let scrubbed = scrub_cargo_output(&slot.dir);
+                    mark_scrubbed(&slot.dir);
+                    reset_cargo_units(&slot.dir) + scrubbed
+                }
                 None => 0,
             };
             write_if_changed(&owner_path(&slot.dir), &owner_text)?;
@@ -548,6 +563,74 @@ pub(crate) fn reset_cargo_units(target: &Path) -> usize {
                 if fingerprint.is_dir() && sys::remove_tree(&fingerprint).is_ok() {
                     removed += 1;
                 }
+            }
+        }
+    }
+    removed
+}
+
+/// The file beside a slot that records the relmap version that last
+/// scrubbed its cargo output.
+fn scrubbed_path(dir: &Path) -> PathBuf {
+    beside(dir, ".scrubbed")
+}
+
+/// Whether this relmap has scrubbed the slot at `dir` already.
+fn scrub_current(dir: &Path) -> bool {
+    fs::read_to_string(scrubbed_path(dir))
+        .is_ok_and(|text| text.trim() == env!("CARGO_PKG_VERSION"))
+}
+
+fn mark_scrubbed(dir: &Path) {
+    let _ = fs::write(
+        scrubbed_path(dir),
+        format!("{}\n", env!("CARGO_PKG_VERSION")),
+    );
+}
+
+/// Whether a cached output line is a map diagnostic of relmap's, as a
+/// shim wrote to rustc's stderr: `relmap: …` or `error[KDLITH-…]`.
+fn is_map_diagnostic(line: &str) -> bool {
+    line.starts_with("relmap:")
+        || ["error", "warning"].iter().any(|level| {
+            line.contains(&format!("{level}[KDLITH-")) || line.contains(&format!("{level}[RELMAP-"))
+        })
+}
+
+/// Removes, from the cargo build directory `target`, the cached
+/// compiler outputs (`fingerprint/output-*`, `.fingerprint/*/output-*`)
+/// that hold a map diagnostic of relmap's. Cargo replays such a file
+/// for every unit it takes as fresh, so a diagnostic cached while the
+/// map could not be read kept failing tasks after the map was fixed.
+/// Cargo takes a unit without its output file as having printed
+/// nothing. Answers how many files went. Compiled artifacts, dep-info
+/// and the units' other files stay.
+pub(crate) fn scrub_cargo_output(target: &Path) -> usize {
+    let mut removed = 0;
+    let mut stack = vec![target.to_path_buf()];
+    while let Some(dir) = stack.pop() {
+        for (path, name) in names(&dir) {
+            let Ok(meta) = fs::symlink_metadata(&path) else {
+                continue;
+            };
+            if meta.is_dir() {
+                // What cannot hold a unit's cached output, and is large.
+                if !matches!(
+                    name.as_str(),
+                    "deps" | "incremental" | "out" | "doc" | "examples"
+                ) {
+                    stack.push(path);
+                }
+            } else if name.starts_with("output-")
+                && meta.len() <= 16 * 1024 * 1024
+                && fs::read(&path).is_ok_and(|bytes| {
+                    String::from_utf8_lossy(&bytes)
+                        .lines()
+                        .any(is_map_diagnostic)
+                })
+                && fs::remove_file(&path).is_ok()
+            {
+                removed += 1;
             }
         }
     }
