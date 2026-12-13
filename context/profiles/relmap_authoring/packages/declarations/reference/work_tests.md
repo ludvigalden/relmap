@@ -291,7 +291,7 @@ refuses the run, and nothing of the owner's other directories runs.
 ### ctxmod work items
 
 A map that imports `$relmap/profiles/ctxmod/tools.kdl` resolves a
-reference as a [ctxmod](https://github.com/ludvigalden/ctxmod) work
+reference as a [ctxmod](https://github.com/ctxmod/ctxmod) work
 item. The library declares:
 
 ```kdl

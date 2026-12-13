@@ -58,7 +58,7 @@ profile ctxmod layer=ecosystem {
         version "ctxmod" "--version" match=#"^ctxmod (?<version>\d+\.\d+\.\d+\S*)"#
         provide env "CTXMOD_BINARY_PATH"
         provide host
-        hint "cargo install --locked --git https://github.com/ludvigalden/ctxmod ctxmod"
+        hint "cargo install --locked --git https://github.com/ctxmod/ctxmod ctxmod"
     }
 
     // The diagnostics of one vet: placed at the file where ctxmod names
