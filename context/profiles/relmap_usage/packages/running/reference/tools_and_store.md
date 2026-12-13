@@ -750,7 +750,17 @@ dep-info that names a relative path, or one outside cargo's registry,
 its git checkouts and the build directory) loses its fingerprint, so
 cargo builds it again from the new checkout's sources; cargo would
 otherwise take it as fresh by its files' times and replay its warnings.
-What came from registries and git stays. Beside each slot
+What came from registries and git stays. A slot with
+`handover=cargo` is also scrubbed of cached compiler output that holds a
+map diagnostic of relmap's own (a line that starts with `relmap:`, or
+carries `error[KDLITH-…]` or `error[RELMAP-…]`, which a shim wrote to the
+stderr of rustc while it could not read the map): cargo replays each
+unit's `output-*` file under `fingerprint` for every unit it takes as
+fresh, so such a line kept failing tasks after the map was fixed. The
+scrub removes those files, once per relmap version for each slot (the
+version is recorded in `rp-REPO-BUILD-N.scrubbed`), when the slot is
+lent and no other task holds it; cargo takes a unit without the file as
+having printed nothing. Beside each slot
 `rp-REPO-BUILD-N` lie its lock, its owner (`.owner`) and its measured
 size (`.size`); `relmap tools exec` lends a slot the same way, and is
 lent another when its checkout lost the one it had. The store's event

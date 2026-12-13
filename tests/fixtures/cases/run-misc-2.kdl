@@ -201,6 +201,29 @@ case store-pool-worktrees kind=program {
     stdout "1 gc-cache demo.stub/target/rp-SLOT reason=size"
 }
 
+// A slot whose cached cargo output holds a diagnostic a shim wrote while
+// the map could not be read is scrubbed when next lent, and only then
+// for each relmap version: the poisoned output files go, a clean one
+// stays, and a diagnostic cached afterwards waits for the next version.
+case store-pool-scrub kind=program {
+    layer "run/cache-pool"
+    run "sh" "pool-scrub.sh"
+    exit 0
+    stdout "before app=cached"
+    stdout "before dep=cached"
+    stdout "before clean=kept"
+    stdout "scrubbed app=gone"
+    stdout "scrubbed dep=gone"
+    stdout "scrubbed clean=kept"
+    stdout "stamp: VERSION"
+    stdout "again app=cached"
+    stdout "again dep=cached"
+    stdout "next-version app=gone"
+    stdout "next-version dep=gone"
+    stdout "next-version clean=kept"
+    stdout "2 scrubbed=2"
+}
+
 // Three worktrees build at once under a pool of two slots: no slot is
 // ever held by two, and the third waits for one rather than making a
 // third.
