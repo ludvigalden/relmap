@@ -174,6 +174,10 @@ pub struct Latest {
     pub unaccounted: Vec<(String, Vec<String>)>,
     /// The commit to build: the release commit, once [`decide`] read it.
     pub build_commit: Option<String>,
+    /// Whether HEAD builds what `build_commit` does: `build_commit` is
+    /// an ancestor of HEAD and no path that differs between them
+    /// reaches the line. `None` until the caller that reads git sets it.
+    pub head_equivalent: Option<bool>,
 }
 
 /// One member a release publishes.
@@ -985,6 +989,7 @@ fn latest_of(
         deferred,
         unaccounted,
         build_commit: None,
+        head_equivalent: None,
     })
 }
 

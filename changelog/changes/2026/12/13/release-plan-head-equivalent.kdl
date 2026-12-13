@@ -1,0 +1,21 @@
+change release-plan-head-equivalent {
+    summary "decide says when HEAD builds an older release commit's tree"
+    category fixed
+    impact public
+    touches "pkg/rs/release-model" "tools/relmap"
+    commit "5bf4ff212649a129a22bb590dadd317acd5a2475"
+    detail """
+        A release built from a commit older than the run's waited for a green run of \
+        the gating workflow at that commit. When its only run had failed because the \
+        released relmap was broken, nothing could clear it: a re-run keeps the \
+        workflow ref it first used, and a sealed release record cannot be touched. \
+        decide's release decisions now carry `head_equivalent` where the release \
+        commit is behind HEAD: true when it is an ancestor of HEAD and no path that \
+        differs between them reaches the release's line (the text form says \
+        `head-equivalent`). The release-plan action publishes such a release when the \
+        run is for the commit decide ran at, since the run's own gate covers the same \
+        tree, and its hints now say a re-run keeps its workflow ref and no longer \
+        suggest touching the release record. The schema stays 3: the field is \
+        additive, and a plan that does not find it keeps waiting as before.
+        """
+}

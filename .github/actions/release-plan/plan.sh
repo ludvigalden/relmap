@@ -6,11 +6,13 @@
 # older than the commit this run gates: the release record may have
 # landed before a merge of later work. This run vouches only for its
 # own commit (INPUT_SHA, else GITHUB_SHA), so a release of an older one
-# is publishable only when that commit has a green run of the gating
-# workflow (INPUT_GATE_WORKFLOW, else this run's own); otherwise
-# nothing has gated the tree that would be built, and the release
-# waits. A release workflow that a gate's completion starts names the
-# gate and the commit it passed.
+# is publishable only when this run's commit builds what that commit
+# does (decide's `head_equivalent`: the build commit is an ancestor and
+# no path that differs reaches the release's line), or that commit has
+# a green run of the gating workflow (INPUT_GATE_WORKFLOW, else this
+# run's own); otherwise nothing has gated the tree that would be built,
+# and the release waits. A release workflow that a gate's completion
+# starts names the gate and the commit it passed.
 #
 # decide lists the releases of one line and channel in ascending
 # version order, and they must reach their targets in that order: the
@@ -154,15 +156,22 @@ while IFS= read -r release; do
       "$what" "$holder" "$pair" "$holder" >>"$work/reasons"
     continue
   fi
+  # decide judged the equivalence at its own head, so it vouches only
+  # when that is the commit this run gates.
+  if [ "$head" = "$sha" ] && [ "$(jq -r '.head_equivalent // false' <<<"$release")" = true ]; then
+    echo "$what is built from $commit: nothing between it and this run's commit $sha reaches its line, so this run's gate vouches for it: publishing" >&2
+    echo "$release" >>"$work/publish.ndjson"
+    continue
+  fi
   if [ "$commit" = "$sha" ] || gated "$commit"; then
     echo "$what is built from $commit: publishing" >&2
     echo "$release" >>"$work/publish.ndjson"
     continue
   fi
-  echo "::warning title=release-plan::$what is built from $commit, which has no green run of $workflow_file: re-run that commit's $workflow_file run, then this one" >&2
+  echo "::warning title=release-plan::$what is built from $commit, which has no green run of $workflow_file, and decide does not find this run's commit equivalent to it: start a new run of $workflow_file on $commit, not a re-run (a re-run keeps the workflow ref it first used), then this one" >&2
   echo "$release" >>"$work/waiting.ndjson"
   printf '%s\t%s\n' "$pair" "$what" >>"$work/held"
-  printf '%s\tis built from %s, and %s has no green run of %s to gate the tree that would be built\tmerge a commit that touches its release record, so that commit is the release commit and is gated, or run %s on %s, then run this plan again\n' \
+  printf '%s\tis built from %s, %s has no green run of %s to gate the tree that would be built, and decide does not find this run'"'"'s commit equivalent to it\tstart a new run of %s on %s, not a re-run (a re-run keeps the workflow ref it first used, so it fails again when a broken relmap was why it failed), then run this plan again\n' \
     "$what" "$commit" "$commit" "$workflow_file" "$workflow_file" "$commit" >>"$work/reasons"
 done <"$work/releases.ndjson"
 

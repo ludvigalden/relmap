@@ -462,6 +462,7 @@
       ],
       "coverage": "pass",
       "decision": "release",
+      "head_equivalent": false,
       "identity": "blake3:83d64235fa3a2dacfedd725bd545d62b844497dbb72423497bc1c117be96a87e",
       "line": "tern",
       "order": [

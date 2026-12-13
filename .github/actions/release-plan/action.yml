@@ -13,7 +13,9 @@ inputs:
   sha:
     description: >-
       The commit this run vouches for: a release built from it needs no
-      other green run. By default the run's own commit (github.sha); a
+      other green run, and one built from an older commit that decide
+      reports as equivalent to it needs none either. By default the
+      run's own commit (github.sha); a
       workflow a gate's completion starts names the commit the gate
       passed.
     default: ${{ github.sha }}
@@ -41,8 +43,8 @@ outputs:
   waiting:
     description: >-
       A JSON array of the release decisions this run may not publish,
-      because their build commit has no green run of this workflow, or
-      an earlier release of the same line and channel waits.
+      because their build commit has no green run of this workflow and
+      changes since it reach their line, or an earlier release of the same line and channel waits.
     value: ${{ steps.plan.outputs.waiting }}
   published:
     description: >-
