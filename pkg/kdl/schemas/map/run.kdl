@@ -869,7 +869,7 @@ schema map version="0" {
             field paths "list<String>"
         }
         object Disable {
-            field actions "list<ActionRef>"
+            field actions "list<SwitchRef>"
         }
         // Set for every task of the repository.
         object RepoEnv {
@@ -2432,6 +2432,11 @@ schema map version="0" {
             qualification=explicit
     reference ActionRef target=Action codec=QualifiedName lookup=actions \
             qualification=explicit
+    // What enable and disable name: an action, or a file a profile or
+    // library owns, which a map switches off or on as a whole. No other
+    // field takes a file, so ActionRef stays the strict one.
+    reference SwitchRef target=Action also-target=File codec=QualifiedName \
+            lookup=actions qualification=explicit
     reference ParserRef target=Parser codec=QualifiedName lookup=parsers \
             qualification=explicit
     reference TemplateRef target=RecipeTemplate codec=QualifiedName \

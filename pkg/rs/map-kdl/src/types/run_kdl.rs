@@ -833,7 +833,7 @@ object_type! {
 object_type! {
     exhaustive;
     pub struct Disable {
-        "actions" => actions: ::std::vec::Vec<ActionRef>,
+        "actions" => actions: ::std::vec::Vec<SwitchRef>,
     }
 }
 
@@ -928,6 +928,13 @@ reference_type! {
 
 reference_type! {
     pub struct ActionRef => Action {
+        lookup: "actions",
+        qualifiers: [],
+    }
+}
+
+reference_type! {
+    pub struct SwitchRef => Action {
         lookup: "actions",
         qualifiers: [],
     }
@@ -1039,6 +1046,7 @@ pub(crate) const TYPES: &[::kdlith_engine::TypeShape] = &[
     <Configure as ::kdlith_engine::Shaped>::SHAPE,
     <ToolRef as ::kdlith_engine::Shaped>::SHAPE,
     <ActionRef as ::kdlith_engine::Shaped>::SHAPE,
+    <SwitchRef as ::kdlith_engine::Shaped>::SHAPE,
     <ParserRef as ::kdlith_engine::Shaped>::SHAPE,
     <TemplateRef as ::kdlith_engine::Shaped>::SHAPE,
 ];
