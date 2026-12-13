@@ -2,7 +2,7 @@
 
 [package]
 name = "cases-kdl"
-version = "0.6.2"
+version = "0.7.0"
 description = "Generated kdlith processor for the cases schema."
 license.workspace = true
 edition = "2024"
