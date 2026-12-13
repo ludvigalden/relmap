@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.36.3 (2026-12-13)
+
+stuck releases publish; stale cargo errors clear
+
+A release whose build commit has no green run publishes when the run's commit
+changes none of its line's inputs. Cargo output that cached relmap's map errors
+is removed, and the hook reads the map and changelog once.
+
+### Fixed
+
+- decide says when HEAD builds an older release commit's tree
+- a cargo slot is scrubbed of map diagnostics cached in its output
+
+### Performance
+
+- The pre-commit hook reads the map and changelog once
+
 ## 0.36.2 (2026-12-13)
 
 shims under cargo no longer cache map errors
@@ -28,17 +45,8 @@ map switches one.
 
 Live by built digest; faster changelog reads
 
-deploy plan reports a deployment live when its live answer carries the release's
-built digest. The commits of records that name none are read in one git walk, so
-the pre-commit hook runs about a third faster.
-
-### Added
-
-- deploy plan reports a deployment live by the release's built digest
-
-### Performance
-
 - The commits of records that name none are read in one git walk
+- deploy plan reports a deployment live by the release's built digest
 
 ## 0.35.1 (2026-12-12)
 
@@ -86,20 +94,9 @@ Provisioned sources, private deps, workerd
 - the cloudflare library serves workerd, the Workers runtime
 - a shim cargo runs in a dependency's checkout keeps the task's pin
 
-## 0.32.0 (2026-12-12)
-
-Release by fingerprint, seal at merge
-
-- A release record may be sealed with a bare sealed that names no commit
-- a line with a fingerprint gets no release while its build is unchanged
-- publish refuses a release whose build does not reproduce its digest
-- A rewrite of a release record that keeps its seal moves no release
-- release init adds the .github/ track and workflow lint tasks to the map
-- a verdict withheld for a tool names it; one being installed is busy
-- relmap built reports a changed build that no pending change releases
-
 ## Older releases
 
+- 0.32.0 (2026-12-12): Release by fingerprint, seal at merge
 - 0.31.0 (2026-12-12): preflight builds, hashless drafts, release init
 - 0.30.0 (2026-12-12): deploy follow-ups and pinned release assets
 - 0.29.0 (2026-12-11): --install, hashless records and decide --explain

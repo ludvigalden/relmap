@@ -1,0 +1,10 @@
+release relmap version="0.36.3" channel=stable {
+    summary "stuck releases publish; stale cargo errors clear"
+    paragraph """
+        A release whose build commit has no green run publishes when the run's commit \
+        changes none of its line's inputs. Cargo output that cached relmap's map \
+        errors is removed, and the hook reads the map and changelog once.
+        """
+    includes hook-one-reading release-plan-head-equivalent scrub-cargo-output
+    sealed at="70791e85a5daf74408ae4802229b2ef279b61c55"
+}
