@@ -964,6 +964,53 @@ pub(super) fn exec(args: ToolsExecArgs) -> Exit {
     resolve_and_exec(&args, &here, &root, &file, &path, &options, plain)
 }
 
+/// Whether a shim runs inside another, or for a crate under cargo,
+/// which replays a compiler's stderr on every later build: it says
+/// nothing of the map there, whose diagnostics go to a log.
+fn quiet_shim(options: &Options) -> bool {
+    shim_depth().is_some_and(|depth| depth > 1)
+        || ["CARGO_PKG_NAME", "CARGO_CRATE_NAME"].iter().any(|name| {
+            options
+                .env
+                .get(*name)
+                .is_some_and(|value| !value.is_empty())
+        })
+}
+
+/// `World::open`, which writes the map's diagnostics to stderr; in a
+/// shim that is [`quiet_shim`], to `shim-diagnostics.log` in relmap's
+/// state directory instead, replaced at each reading.
+fn open_world(root: &Path, options: &Options) -> Result<World, Exit> {
+    let open = || World::open(Some(root.to_path_buf()), false);
+    if !quiet_shim(options) {
+        return open();
+    }
+    let log = run_exec::evidence::default_parent(&options.env).and_then(|runs| {
+        runs.parent()
+            .map(|state| state.join("shim-diagnostics.log"))
+    });
+    let file = log
+        .as_ref()
+        .and_then(|log| {
+            std::fs::create_dir_all(log.parent()?).ok()?;
+            std::fs::File::create(log).ok()
+        })
+        .or_else(|| {
+            std::fs::OpenOptions::new()
+                .write(true)
+                .open("/dev/null")
+                .ok()
+        });
+    match file.and_then(|file| run_exec::redirect_stderr(&file)) {
+        Some(saved) => {
+            let world = open();
+            drop(saved);
+            world
+        }
+        None => open(),
+    }
+}
+
 /// The root of the tool relmap became, or of the task that runs, when
 /// `name` is one of its tools' own: cargo runs rustc from each
 /// dependency's directory, and another map there must not pick another
@@ -981,7 +1028,7 @@ fn inherited(name: &str, options: &Options) -> Option<PathBuf> {
     {
         Some(answers) => answers.meaning(name),
         None => {
-            let world = World::open(Some(root.clone()), false).ok()?;
+            let world = open_world(&root, options).ok()?;
             let store = world.store(options).ok()?;
             provided(&store, &InUse::of(&world).all()).remove(name)
         }
@@ -1027,16 +1074,18 @@ fn resolve_and_exec(
     plain: bool,
 ) -> Exit {
     let name = args.exe.as_str();
-    let Ok(world) = World::open(Some(root.to_path_buf()), false) else {
+    let Ok(world) = open_world(root, options) else {
         // A shim stands for every name the roots it was written for
         // provide, so with the map unread it cannot tell whether this
         // root pins the name: it runs the next one on PATH, saying so,
         // so that the tools that would fix the map still run.
         if args.shim {
-            eprintln!(
-                "relmap: {name}: the map at {} does not read, so the {name} it pins is unknown; running the next {name} on PATH",
-                root.display()
-            );
+            if !quiet_shim(options) {
+                eprintln!(
+                    "relmap: {name}: the map at {} does not read, so the {name} it pins is unknown; running the next {name} on PATH",
+                    root.display()
+                );
+            }
             return fall_through(name, &args.args, here);
         }
         eprintln!(

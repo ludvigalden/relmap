@@ -13,6 +13,6 @@ diagnostics = { path = "../diagnostics" }
 libc = { workspace = true }
 run-model = { path = "../run-model" }
 file-model = { path = "../file-model" }
-rustix = { workspace = true, features = ["fs", "process", "termios"] }
+rustix = { workspace = true, features = ["fs", "process", "stdio", "termios"] }
 serde_json = { workspace = true }
 tool-store = { path = "../tool-store" }
