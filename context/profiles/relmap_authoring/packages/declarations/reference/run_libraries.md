@@ -544,7 +544,7 @@ it.
 ctxmod publishes no release artifacts, so `ctxmod.ctxmod` has no
 recipe: it is the executable `CTXMOD_BINARY_PATH` names, else the
 host's, and its hint installs one from source (`cargo install --locked
---git https://github.com/ludvigalden/ctxmod ctxmod`). `ctxmod vet`
+--git https://github.com/ctxmod/ctxmod ctxmod`). `ctxmod vet`
 fetches a module's `requires` over the network unless
 `CTXMOD_WORKSPACE_DIRS` names local checkouts holding them; a task
 inherits it from the caller, and under `--env clean` it takes
