@@ -1,0 +1,17 @@
+change shim-quiet-under-cargo {
+    summary "a shim under cargo no longer caches the map's diagnostics"
+    category fixed
+    impact public
+    touches "context" "pkg/rs/run-exec" "tools/relmap"
+    commit "ed787d47ebc37143476dadb7b11b461f17ae4331"
+    detail """
+        A shim that cannot read the map prints its diagnostics and runs the next tool, \
+        and when that tool was rustc or clippy-driver cargo stored the stderr in each \
+        unit's fingerprint and replayed it on every later build, after the map was \
+        fixed. A shim run inside another shim (`RELMAP_SHIM_DEPTH` above 1) or by \
+        cargo for a crate (`CARGO_PKG_NAME`) now prints nothing of the map and writes \
+        its diagnostics to `shim-diagnostics.log` under the state directory; the shim \
+        a person runs still says it. Output cached earlier stays until the target \
+        directory is removed.
+        """
+}
