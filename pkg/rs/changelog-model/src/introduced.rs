@@ -2,6 +2,7 @@
 //! request that introduced it, read from git. The authoring reference
 //! (change records) states the rule.
 
+use std::collections::HashMap;
 use std::path::Path;
 
 use crate::resolve::git;
@@ -49,13 +50,29 @@ impl Introduction {
 /// repository holding `dir`, as a record that names no commit is read;
 /// `None` where git holds no commit that added it.
 pub fn introduction(dir: &Path, path: &Path) -> Option<Introduction> {
-    Introduced::new(dir).introduction(path)
+    let mut one = Introduced::new(dir);
+    one.batch = false;
+    one.introduction(path)
 }
 
-/// Reads the commits of hashless records under one repository; the
-/// default branch's branch commits are read once.
+/// The adding commit of a path and its parents, as `git log --format=%H
+/// %P` prints them.
+type Added = (String, Vec<String>);
+
+/// The commits a merge brought in, newest first, each with its parents.
+type Brought = Vec<(String, Vec<String>)>;
+
+/// Reads the commits of hashless records under one repository. The
+/// default branch's branch commits are read once, the commit that added
+/// each record under `dir` in one walk of the first-parent history, and
+/// the commits each merge brought in once per merge.
 pub(crate) struct Introduced {
     top: Option<String>,
+    /// `dir` from the top of the work tree, the pathspec of the walk.
+    scope: Option<String>,
+    batch: bool,
+    added: Option<HashMap<String, Added>>,
+    merged: HashMap<String, Brought>,
     branch: Option<Vec<String>>,
 }
 
@@ -67,7 +84,24 @@ impl Introduced {
             .and_then(|out| String::from_utf8(out).ok())
             .map(|text| text.trim().to_owned())
             .filter(|text| !text.is_empty());
-        Introduced { top, branch: None }
+        let scope = top
+            .as_deref()
+            .and_then(|top| relative(Path::new(top), dir))
+            .map(|scope| {
+                if scope.is_empty() {
+                    ".".to_owned()
+                } else {
+                    scope
+                }
+            });
+        Introduced {
+            top,
+            scope,
+            batch: true,
+            added: None,
+            merged: HashMap::new(),
+            branch: None,
+        }
     }
 
     /// The commits of the record at `path`, newest first; empty where
@@ -83,36 +117,18 @@ impl Introduced {
     pub(crate) fn introduction(&mut self, path: &Path) -> Option<Introduction> {
         let top = self.top.clone()?;
         let top = Path::new(&top);
-        let shown = path.to_string_lossy();
-        let line = lines(
-            top,
-            &[
-                "log",
-                "--format=%H %P",
-                "-1",
-                "--diff-filter=A",
-                "--first-parent",
-                "--",
-                &shown,
-            ],
-        )
-        .into_iter()
-        .next()?;
-        let mut words = line.split_whitespace().map(str::to_owned);
-        let adder = words.next()?;
-        let parents: Vec<String> = words.collect();
+        let (adder, parents) = match self.walked(top, path) {
+            Some(walked) => walked?,
+            None => adding_commit(top, path)?,
+        };
         if let [first, second, ..] = parents.as_slice() {
             let range = format!("{first}..{second}");
             let mut commits = vec![(adder, parents.clone())];
-            commits.extend(
-                lines(top, &["rev-list", "--parents", &range])
-                    .into_iter()
-                    .filter_map(|line| {
-                        let mut words = line.split_whitespace().map(str::to_owned);
-                        let hash = words.next()?;
-                        Some((hash, words.collect()))
-                    }),
-            );
+            let brought = self
+                .merged
+                .entry(range)
+                .or_insert_with_key(|range| brought_in(top, range));
+            commits.extend(brought.iter().cloned());
             return Some(Introduction::Merge { commits });
         }
         let branch = self.branch(top);
@@ -156,6 +172,65 @@ impl Introduced {
             .or(Some(head))
     }
 
+    /// Read ahead what [`Introduced::commits`] asks git for the records
+    /// at `paths`: the walk, then the commits of each merge that added
+    /// one, the merges read side by side.
+    pub(crate) fn prepare(&mut self, paths: &[&Path]) {
+        let Some(top) = self.top.clone() else {
+            return;
+        };
+        let top = Path::new(&top);
+        let mut ranges: Vec<String> = Vec::new();
+        for path in paths {
+            if let Some(Some((_, parents))) = self.walked(top, path)
+                && let [first, second, ..] = parents.as_slice()
+            {
+                let range = format!("{first}..{second}");
+                if !self.merged.contains_key(&range) && !ranges.contains(&range) {
+                    ranges.push(range);
+                }
+            }
+        }
+        let width = std::thread::available_parallelism()
+            .map(usize::from)
+            .unwrap_or(1)
+            .clamp(1, 8);
+        for batch in ranges.chunks(width) {
+            let read: Vec<(String, Brought)> = std::thread::scope(|scope| {
+                let handles: Vec<_> = batch
+                    .iter()
+                    .map(|range| scope.spawn(move || (range.clone(), brought_in(top, range))))
+                    .collect();
+                handles
+                    .into_iter()
+                    .filter_map(|handle| handle.join().ok())
+                    .collect()
+            });
+            self.merged.extend(read);
+        }
+    }
+
+    /// The commit that added `path`, from the one walk: `Some(None)`
+    /// where the walk holds none, `None` where it cannot answer (outside
+    /// the scope, or a path git would quote) and git is asked alone.
+    fn walked(&mut self, top: &Path, path: &Path) -> Option<Option<Added>> {
+        if !self.batch {
+            return None;
+        }
+        let key = relative(top, path)?;
+        let scope = self.scope.as_deref()?;
+        let within = scope == "." || key.starts_with(&format!("{scope}/"));
+        if !within
+            || key
+                .chars()
+                .any(|c| !c.is_ascii() || c.is_ascii_control() || c == '"' || c == '\\')
+        {
+            return None;
+        }
+        let added = self.added.get_or_insert_with(|| walk(top, scope));
+        Some(added.get(&key).cloned())
+    }
+
     /// The commits HEAD has that the default branch does not.
     fn branch(&mut self, top: &Path) -> &[String] {
         self.branch.get_or_insert_with(|| {
@@ -169,6 +244,101 @@ impl Introduced {
                 .unwrap_or_default()
         })
     }
+}
+
+/// The commits of `range`, newest first, each with its parents.
+fn brought_in(top: &Path, range: &str) -> Brought {
+    lines(top, &["rev-list", "--parents", range])
+        .into_iter()
+        .filter_map(|line| {
+            let mut words = line.split_whitespace().map(str::to_owned);
+            let hash = words.next()?;
+            Some((hash, words.collect()))
+        })
+        .collect()
+}
+
+/// The newest commit of the first-parent history that added `path`,
+/// with its parents.
+fn adding_commit(top: &Path, path: &Path) -> Option<Added> {
+    let shown = path.to_string_lossy();
+    let line = lines(
+        top,
+        &[
+            "log",
+            "--format=%H %P",
+            "-1",
+            "--diff-filter=A",
+            "--first-parent",
+            "--",
+            &shown,
+        ],
+    )
+    .into_iter()
+    .next()?;
+    let mut words = line.split_whitespace().map(str::to_owned);
+    let adder = words.next()?;
+    Some((adder, words.collect()))
+}
+
+/// What [`adding_commit`] answers for each path under `scope`, keyed
+/// from the top of the work tree, in one walk. Renames are not paired,
+/// as when one path is asked alone; quoted paths are left out.
+fn walk(top: &Path, scope: &str) -> HashMap<String, Added> {
+    let mut added: HashMap<String, Added> = HashMap::new();
+    let mut commit: Option<Added> = None;
+    for line in lines(
+        top,
+        &[
+            "log",
+            "--format=\u{1}%H %P",
+            "--diff-filter=A",
+            "--first-parent",
+            "--no-renames",
+            "--name-only",
+            "--",
+            scope,
+        ],
+    ) {
+        if let Some(header) = line.strip_prefix('\u{1}') {
+            let mut words = header.split_whitespace().map(str::to_owned);
+            commit = words.next().map(|hash| (hash, words.collect()));
+            continue;
+        }
+        if line.starts_with('"') {
+            continue;
+        }
+        if let Some(commit) = &commit {
+            added.entry(line).or_insert_with(|| commit.clone());
+        }
+    }
+    added
+}
+
+/// `path` from the top of the work tree `top`, with `/` between its
+/// parts; a relative `path` is taken from `top`, as git takes it.
+fn relative(top: &Path, path: &Path) -> Option<String> {
+    let inside = if path.is_absolute() {
+        let canonical = path.canonicalize().ok();
+        let top = top.canonicalize().ok()?;
+        match canonical
+            .as_deref()
+            .and_then(|path| path.strip_prefix(&top).ok())
+        {
+            Some(inside) => inside.to_path_buf(),
+            None => path.strip_prefix(&top).ok()?.to_path_buf(),
+        }
+    } else {
+        path.to_path_buf()
+    };
+    let parts: Vec<&str> = inside
+        .components()
+        .map(|part| match part {
+            std::path::Component::Normal(name) => name.to_str(),
+            _ => None,
+        })
+        .collect::<Option<_>>()?;
+    Some(parts.join("/"))
 }
 
 /// The non-empty lines git prints for `args`; none where it fails.
