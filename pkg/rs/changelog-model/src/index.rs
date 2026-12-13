@@ -372,6 +372,22 @@ fn index_over(
 fn derive_commits(dir: &Path, entries: &mut [Entry]) -> BTreeSet<PathBuf> {
     let mut derived = BTreeSet::new();
     let mut introduced = None;
+    let hashless: Vec<&Path> = entries
+        .iter()
+        .filter(|entry| entry.family == Family::Changes && !entry.failed)
+        .filter(|entry| {
+            entry
+                .values
+                .iter()
+                .any(|value| matches!(value, ItemKind::Change(change) if change.commits.is_empty()))
+        })
+        .map(|entry| entry.path.as_path())
+        .collect();
+    if !hashless.is_empty() {
+        introduced
+            .get_or_insert_with(|| Introduced::new(dir))
+            .prepare(&hashless);
+    }
     for entry in entries.iter_mut() {
         if entry.family != Family::Changes || entry.failed {
             continue;
