@@ -247,6 +247,12 @@ case env-tools-shims-fall-through kind=program {
     stderr "relmap: hosty: the map at %tree%/broken does not read, so the hosty it pins is unknown; running the next hosty on PATH"
     stdout "unread map: the other hosty"
     stdout "unread map, exec: exit 3"
+    stdout "under cargo: the other hosty"
+    stdout "under cargo, stderr bytes: 0"
+    stdout "nested: the other hosty"
+    stdout "nested, stderr bytes: 0"
+    stdout "log: 1"
+    stdout "top level: 1"
 }
 
 // A shim directory first on PATH is never where the store finds a

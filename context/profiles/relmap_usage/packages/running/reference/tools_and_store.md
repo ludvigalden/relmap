@@ -536,6 +536,16 @@ run. `tools exec NAME` without `--shim` refuses, exit 3.
 
     relmap: cargo: the map at /home/me/app does not read, so the cargo it pins is unknown; running the next cargo on PATH
 
+A shim run inside another shim (`RELMAP_SHIM_DEPTH` above 1) or by cargo
+for a crate (`CARGO_PKG_NAME` or `CARGO_CRATE_NAME` set) prints nothing
+of this: cargo keeps a compiler's stderr in each unit's fingerprint and
+replays it on every later build, long after the map is fixed. The
+diagnostics go to `shim-diagnostics.log` under `$XDG_STATE_HOME/relmap`
+(else `~/.local/state/relmap`), replaced at each reading, and the shim
+the person ran says it as above. Cargo output cached before this stays
+until its target directory is removed: `cargo clean`, or the target slot
+under `<store>/cache/rust.cargo/target`.
+
 Inside a root whose map provides the name, a tool that cannot be had
 is an error, never a fall-through to another version. The shim of a
 `provide build` tool builds and runs the binary of the checkout it is

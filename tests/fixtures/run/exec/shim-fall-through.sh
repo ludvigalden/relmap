@@ -27,3 +27,19 @@ printf 'repo broken {\n    no-such-node\n}\n' > broken/map/root.kdl
 echo "unread map: $(cd broken && hosty)"
 (cd broken && relmap tools exec hosty)
 echo "unread map, exec: exit $?"
+# The same, under cargo (it sets CARGO_PKG_NAME for a compiler) or inside
+# another shim: the shim's stderr is what cargo keeps in a unit's
+# fingerprint and replays on every later build, so it says nothing there;
+# the map's diagnostics go to a log in the state directory, replaced at
+# each reading.
+XDG_STATE_HOME="$tree/state"
+export XDG_STATE_HOME
+(cd broken && CARGO_PKG_NAME=unit hosty 2> cargo.err > cargo.out)
+echo "under cargo: $(cat broken/cargo.out)"
+echo "under cargo, stderr bytes: $(wc -c < broken/cargo.err | tr -d ' ')"
+(cd broken && RELMAP_SHIM_DEPTH=1 hosty 2> nested.err > nested.out)
+echo "nested: $(cat broken/nested.out)"
+echo "nested, stderr bytes: $(wc -c < broken/nested.err | tr -d ' ')"
+echo "log: $(grep -c 'no-such-node' "$XDG_STATE_HOME/relmap/shim-diagnostics.log")"
+(cd broken && hosty 2> top.err > /dev/null)
+echo "top level: $(grep -c 'does not read' broken/top.err)"

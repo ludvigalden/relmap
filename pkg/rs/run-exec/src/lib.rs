@@ -1397,3 +1397,23 @@ fn summary_extra(
 pub fn stack_limit() -> Option<u64> {
     rustix::process::getrlimit(rustix::process::Resource::Stack).current
 }
+
+/// Standard error as it was before [`redirect_stderr`]; dropping it
+/// puts it back.
+pub struct SavedStderr(std::os::fd::OwnedFd);
+
+impl Drop for SavedStderr {
+    fn drop(&mut self) {
+        let _ = rustix::stdio::dup2_stderr(&self.0);
+    }
+}
+
+/// Point this process's standard error at `file` until the returned
+/// value is dropped. `None` when it cannot be done.
+pub fn redirect_stderr(file: &std::fs::File) -> Option<SavedStderr> {
+    use std::io::Write as _;
+    let _ = std::io::stderr().flush();
+    let saved = rustix::io::dup(rustix::stdio::stderr()).ok()?;
+    rustix::stdio::dup2_stderr(file).ok()?;
+    Some(SavedStderr(saved))
+}
