@@ -1,0 +1,60 @@
+{
+  "artifacts": [
+    "relmap-archive"
+  ],
+  "bump": "minor",
+  "changes": [
+    {
+      "commits": [
+        "70e99112ad54497855a53a2fc18776579a8583f5"
+      ],
+      "id": "hashless-commits-walk",
+      "via": [
+        "pkg/rs/changelog-model",
+        "build",
+        "tools/relmap"
+      ]
+    },
+    {
+      "commits": [
+        "eca5cf5e5ac4a0725d3620b5307b2c882f153d09"
+      ],
+      "id": "live-by-built-digest",
+      "via": [
+        "tools/relmap"
+      ]
+    }
+  ],
+  "channel": "stable",
+  "component": "tools-relmap",
+  "evidence": "blake3:9b36f800735cdcf7beab0918b0759d0c4c195404f32a7f51e46f48c44159f428",
+  "heads": [
+    "70e99112ad54497855a53a2fc18776579a8583f5"
+  ],
+  "id": "relmap",
+  "identity": "blake3:4240f734cf76d3b66cba3f5e32bfba72be0b2f7b558cf1b409b19e415bfb106d",
+  "library": {
+    "core-changelog": "blake3:b8f525bac9ed09c5809b979d6596a7ab6c14240eb1acdfbd3a2ab4d2d8956f22"
+  },
+  "limits": {
+    "change-summary": {
+      "max": 72
+    },
+    "release-paragraph": {
+      "max": 249
+    },
+    "release-summary": {
+      "max": 49
+    },
+    "unit": "graphemes"
+  },
+  "line": "relmap",
+  "notes": null,
+  "path": "tools/relmap",
+  "promotes": null,
+  "reason": "affected",
+  "rebuilt_at": "70e99112ad54497855a53a2fc18776579a8583f5",
+  "release": "changelog/releases/2026/12/13/relmap-0.36.0.kdl",
+  "schema": 2,
+  "version": "0.36.0"
+}

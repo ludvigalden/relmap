@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.36.0 (2026-12-13)
+
+Live by built digest; faster changelog reads
+
+deploy plan reports a deployment live when its live answer carries the release's
+built digest. The commits of records that name none are read in one git walk, so
+the pre-commit hook runs about a third faster.
+
+### Added
+
+- deploy plan reports a deployment live by the release's built digest
+
+### Performance
+
+- The commits of records that name none are read in one git walk
+
 ## 0.35.1 (2026-12-12)
 
 core.versions runs only for its inputs
@@ -27,12 +43,6 @@ disagrees with its line's latest release.
 ## 0.34.2 (2026-12-12)
 
 Tags at seal merges; worktree hooks
-
-A release sealed on a branch and tagged at its merge reads as published from
-that branch too, and the changelog finds the merges its records come from in a
-linked worktree's hooks.
-
-### Fixed
 
 - The changelog finds merges in a linked worktree's hook
 - A tag at the merge that brought a branch's seal in is not moved
@@ -92,20 +102,9 @@ deploy follow-ups and pinned release assets
 - a recipe's resolve of a file:// document is read on every install
 - release prepare drafts, records and derives a release in one step
 
-## 0.29.0 (2026-12-11)
-
---install, hashless records and decide --explain
-
-- decide --explain says why a release waits and the way out
-- deploy plan's text lines end with the version they move from
-- Show the end of a finding's detail under it in the human view
-- --install installs what a task needs in place of needs-install
-- A change record may name no commit: its pull request's are used
-- release preflight runs the plan job's checks before a merge
-- A served tool skips a tag published without its assets
-
 ## Older releases
 
+- 0.29.0 (2026-12-11): --install, hashless records and decide --explain
 - 0.28.0 (2026-12-09): wasmtime, wasm-opt and sources place
 - 0.27.0 (2026-12-09): Superseded releases stop failing the plan
 - 0.26.0 (2026-12-07): Recipes compare GNU libc and macOS versions

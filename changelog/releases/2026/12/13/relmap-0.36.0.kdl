@@ -1,0 +1,10 @@
+release relmap version="0.36.0" channel=stable {
+    summary "Live by built digest; faster changelog reads"
+    paragraph """
+        deploy plan reports a deployment live when its live answer carries the \
+        release's built digest. The commits of records that name none are read in one \
+        git walk, so the pre-commit hook runs about a third faster.
+        """
+    includes hashless-commits-walk live-by-built-digest
+    sealed at="bfd0946d6f2a1a13420496c533a0f7a898648ca6"
+}
