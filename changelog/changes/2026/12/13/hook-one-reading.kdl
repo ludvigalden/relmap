@@ -1,0 +1,17 @@
+change hook-one-reading {
+    summary "The pre-commit hook reads the map and changelog once"
+    category performance
+    impact public
+    touches "tools/relmap"
+    commit "cc65af0e2cc0a8f38d118e5f380475dcab89cde6"
+    commit "b5a9a7483221bdfbc8457e0e6763b211b85911c0"
+    commit "ca819367e42a64ac5f0ad7cb4dde03f40eec15cd"
+    detail """
+        The pre-commit hook vetted the map and changelog, then read both again for its \
+        hygiene duties, its checks and its regeneration. It now reads them once: what \
+        validate vetted is what every later duty uses. relmap also compiles its \
+        embedded schemas once a process instead of once a document read, and the \
+        checks find the owned files they watch without rendering them. In relmap's own \
+        repository the hook, an unrelated file staged, went from about 4.8 s to 2.1 s.
+        """
+}
