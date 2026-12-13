@@ -1,0 +1,9 @@
+rewrite rebase-c086a07c7261 mode=hook {
+    reason "rewritten by git rebase"
+    replace from="6fe90bf0d323c5199fcff3e72be3cacf2c9b8bb2" \
+            to="c086a07c726174b3c6523a6971f32c61a7e60587" committed="2026-12-13T02:01:31Z"
+    replace from="d39c6e0c2f1d810a2ebb721ecd3f82c7f7890fcd" \
+            to="db4c308146ada5ce91f97dd17cf2fb5b624b820f" committed="2026-12-13T02:01:30Z"
+    replace from="f23c84d4f7e514bfd597fd9dc8533ff0b0e63a00" \
+            to="09ec9697b6bae5a999b1c79b9444cc839ed7918d" committed="2026-12-13T02:01:30Z"
+}

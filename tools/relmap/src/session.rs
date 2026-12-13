@@ -138,6 +138,26 @@ impl<'a> Session<'a> {
         once(&self.declared, || vet::declared_of(self))
     }
 
+    /// Hold `mapped` as the session's map where none is loaded yet: a
+    /// map `vet map` classified, which reads as the session would.
+    pub(crate) fn seed_mapped(&self, mapped: Mapped) {
+        let _ = self.mapped.set(Ok(mapped));
+    }
+
+    /// Hold `changelog` as the session's changelog where none is loaded
+    /// yet: one `vet changelog` read whole, of every family.
+    pub(crate) fn seed_changelog(&self, changelog: Changelog) {
+        if self.families == Families::All {
+            let _ = self.changelog.set(Ok(changelog));
+        }
+    }
+
+    /// The loaded map, taken out of the session for a caller that needs
+    /// it owned for a while; [`Session::seed_mapped`] gives it back.
+    pub(crate) fn take_mapped(&mut self) -> Option<Mapped> {
+        self.mapped.take().and_then(Result::ok)
+    }
+
     /// The classified map, owned, for a caller that keeps it past the
     /// session.
     pub(crate) fn into_mapped(self) -> Result<Mapped, Failure> {
@@ -147,19 +167,6 @@ impl<'a> Session<'a> {
             .into_inner()
             .and_then(Result::ok)
             .expect("the map loaded just above"))
-    }
-
-    /// The changelog, its configuration and the classified map, owned,
-    /// for a caller that keeps them past the session.
-    pub(crate) fn into_loaded(self) -> Result<(Changelog, Settled, Mapped), Failure> {
-        self.changelog()?;
-        self.settled()?;
-        self.mapped()?;
-        Ok((
-            taken(self.changelog.into_inner()).expect("the changelog loaded just above"),
-            taken(self.settled.into_inner()).expect("the configuration loaded just above"),
-            taken(self.mapped.into_inner()).expect("the map loaded just above"),
-        ))
     }
 
     /// Write the trace's closing line: how often each facet loaded.
@@ -173,11 +180,6 @@ impl<'a> Session<'a> {
             .collect();
         eprintln!("trace: session {}", counts.join(" "));
     }
-}
-
-/// What a cell loaded, once it loaded it.
-fn taken<T>(held: Option<Result<T, ExitClass>>) -> Option<T> {
-    held.and_then(Result::ok)
 }
 
 /// The value `cell` holds, loaded with `load` on the first ask. A

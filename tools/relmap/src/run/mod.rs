@@ -456,6 +456,16 @@ impl World {
     /// in. A map that does not read ends the run withheld: nothing can
     /// vouch for the request.
     pub(crate) fn open(root: Option<PathBuf>, json: bool) -> Result<World, Exit> {
+        World::over(root, json, None)
+    }
+
+    /// The world of `root` over `mapped`, the map a caller already
+    /// classified there; the map is classified here when it is `None`.
+    pub(crate) fn over(
+        root: Option<PathBuf>,
+        json: bool,
+        mapped: Option<Mapped>,
+    ) -> Result<World, Exit> {
         let here = std::env::current_dir()
             .and_then(|dir| dir.canonicalize())
             .map_err(|error| {
@@ -475,10 +485,13 @@ impl World {
         };
         // A map that does not read or vet is configuration the run
         // cannot start from: a usage error, its findings already said.
-        let mapped = vet::classified(Some(root.clone())).map_err(|_| {
-            refusal_record(json, Cause::MapInvalid, Exit::Usage);
-            Exit::Usage
-        })?;
+        let mapped = match mapped {
+            Some(mapped) => mapped,
+            None => vet::classified(Some(root.clone())).map_err(|_| {
+                refusal_record(json, Cause::MapInvalid, Exit::Usage);
+                Exit::Usage
+            })?,
+        };
         if mapped.refuses_tests(&root) {
             refusal_record(json, Cause::MapInvalid, Exit::Usage);
             return Err(Exit::Usage);
@@ -1159,16 +1172,13 @@ fn execute_planned_to(
 /// names the staged
 /// files that still hold conflict markers. A staged path no action
 /// selects is listed and fails nothing.
-pub(crate) fn staged(root: &Path, paths: &[String], conflicted: &BTreeSet<String>) -> Exit {
+pub(crate) fn staged(world: &World, paths: &[String], conflicted: &BTreeSet<String>) -> Exit {
     let options = Options {
         no_install: true,
         hook: true,
         ..Options::default()
     };
-    let world = match World::open(Some(root.to_path_buf()), false) {
-        Ok(world) => world,
-        Err(exit) => return exit,
-    };
+    let root = world.root.as_path();
     let scope = match world.scope(paths, true, false) {
         Ok(scope) => scope,
         Err(exit) => return exit,
@@ -1197,7 +1207,7 @@ pub(crate) fn staged(root: &Path, paths: &[String], conflicted: &BTreeSet<String
     }
     // What may be committed as a test, over what is staged.
     if let Some(report) = committed::assess(
-        &world,
+        world,
         committed::Change::Staged,
         &[],
         false,
@@ -1217,7 +1227,7 @@ pub(crate) fn staged(root: &Path, paths: &[String], conflicted: &BTreeSet<String
         }
     }
     // What the map's scan refuses to publish, in what is staged.
-    if let Some(found) = scan::staged(&world, paths)
+    if let Some(found) = scan::staged(world, paths)
         && found > 0
     {
         worst = Exit::Findings;
@@ -1236,7 +1246,7 @@ pub(crate) fn staged(root: &Path, paths: &[String], conflicted: &BTreeSet<String
             work: false,
             suites: SuiteFlags::default(),
         };
-        let mut planned = plan_request(&world, &options, &request, scope.clone());
+        let mut planned = plan_request(world, &options, &request, scope.clone());
         planned.leave_out = conflicted.clone();
         let plan = run_model::plan::plan(&world.decls, &index, &planned);
         let unselected: BTreeSet<String> = plan
@@ -1268,7 +1278,7 @@ pub(crate) fn staged(root: &Path, paths: &[String], conflicted: &BTreeSet<String
             );
             continue;
         }
-        let exit = execute(&world, &options, &request, scope.clone(), conflicted);
+        let exit = execute(world, &options, &request, scope.clone(), conflicted);
         if exit.code() > worst.code() {
             worst = exit;
         }
