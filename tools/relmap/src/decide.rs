@@ -422,6 +422,7 @@ pub(crate) fn evaluate<'s>(session: &'s Session<'_>, args: &Args) -> Result<Eval
         &derived.records,
         &mut decisions,
     );
+    head_equivalence(root, mapped, settled, &head, &mut decisions);
     let channels = release_model::decide::channels(settled, &args.branch);
     Ok(Evaluated {
         root,
@@ -438,6 +439,72 @@ pub(crate) fn evaluate<'s>(session: &'s Session<'_>, args: &Args) -> Result<Eval
         watermark,
         shallow,
     })
+}
+
+/// Whether HEAD builds what each older release commit does: it is an
+/// ancestor of HEAD and no path differing between them reaches the
+/// line (as coverage judges, version files included). Git unable to
+/// say gives no.
+fn head_equivalence(
+    root: &Path,
+    mapped: &vet::Mapped,
+    settled: &changelog_model::Settled,
+    head: &str,
+    decisions: &mut [release_model::decide::Decision],
+) {
+    let ephemeral = crate::affected::ephemeral_lines(mapped, settled);
+    let git = |args: &[&str]| {
+        crate::git::command(root)
+            .args(args)
+            .stdin(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .output()
+            .ok()
+            .filter(|done| done.status.success())
+    };
+    let mut changed: BTreeMap<String, Option<Vec<String>>> = BTreeMap::new();
+    for decision in decisions.iter_mut() {
+        let line = decision.line.clone();
+        let Outcome::Release(latest) = &mut decision.outcome else {
+            continue;
+        };
+        let Some(build) = latest.build_commit.clone().filter(|build| build != head) else {
+            continue;
+        };
+        let paths = changed
+            .entry(build.clone())
+            .or_insert_with(|| {
+                git(&["merge-base", "--is-ancestor", &build, head])?;
+                let done = git(&[
+                    "diff",
+                    "--name-only",
+                    "--no-renames",
+                    "-z",
+                    &build,
+                    head,
+                    "--",
+                ])?;
+                Some(
+                    String::from_utf8_lossy(&done.stdout)
+                        .split('\0')
+                        .filter(|path| !path.is_empty())
+                        .map(str::to_owned)
+                        .collect(),
+                )
+            })
+            .clone();
+        latest.head_equivalent = Some(paths.is_some_and(|paths| {
+            !map_model::lines_reached(
+                &mapped.model,
+                &mapped.classified,
+                &mapped.graph,
+                &paths,
+                false,
+                &ephemeral,
+            )
+            .contains(&line)
+        }));
+    }
 }
 
 /// Fail where the tag of a pinned release, but a line's current one,
@@ -973,6 +1040,9 @@ fn release_json(value: &mut Map<String, Value>, latest: &Latest, head: &str) {
     let build = latest.build_commit.as_deref().unwrap_or(head);
     value.insert("build_commit".into(), json!(build));
     value.insert("at_head".into(), json!(build == head));
+    if let Some(equivalent) = latest.head_equivalent {
+        value.insert("head_equivalent".into(), json!(equivalent));
+    }
     let components: Vec<Value> = latest
         .components
         .iter()
@@ -1246,7 +1316,13 @@ fn print_release(
     pending: usize,
 ) {
     let build = latest.build_commit.as_deref().unwrap_or(head);
-    let at = if build == head { " at-head" } else { "" };
+    let at = if build == head {
+        " at-head"
+    } else if latest.head_equivalent == Some(true) {
+        " head-equivalent"
+    } else {
+        ""
+    };
     let pending = if pending > 0 {
         format!(" pending {pending}")
     } else {

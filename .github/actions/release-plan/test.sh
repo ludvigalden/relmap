@@ -140,7 +140,7 @@ doc 3 "$(release 0.3.0 "$OLD_SHA")" "$(release 0.4.0 "$HEAD_SHA")" "$(release 1.
 FAKE_GREEN="" run "two versions where the first waits" 0 '.count == 1 and .releases[0].line == "other" and ([.waiting[].version] == ["0.3.0", "0.4.0"])'
 explained() {
   grep -q "^Waiting releases:" "$work/stderr" &&
-    grep -q "^- relmap 0.3.0 (v0.3.0) on stable is built from $OLD_SHA, and $OLD_SHA has no green run of ci.yml to gate.*Way out: merge a commit that touches its release record, so that commit is the release commit and is gated, or run ci.yml on $OLD_SHA" "$work/stderr" &&
+    grep -q "^- relmap 0.3.0 (v0.3.0) on stable is built from $OLD_SHA, $OLD_SHA has no green run of ci.yml to gate.*Way out: start a new run of ci.yml on $OLD_SHA, not a re-run" "$work/stderr" &&
     grep -q "^- relmap 0.4.0 (v0.4.0) on stable waits behind relmap 0.3.0 (v0.3.0) on stable, the earlier release of relmap stable.*Way out: come after it: publish relmap 0.3.0 (v0.3.0) on stable first" "$work/stderr" &&
     grep -q "^### Releases waiting" "$work/summary" &&
     grep -q "^- relmap 0.4.0" "$work/summary"
@@ -153,6 +153,27 @@ FAKE_GREEN="$OLD_SHA" run "two versions where both are publishable" 0 '[.release
 
 doc 3 "$(release 0.3.0 "$OLD_SHA")" "$(release 0.3.1 "$OLD_SHA")" >"$FAKE_DECIDE"
 FAKE_GREEN="$OLD_SHA" run "two releases of one commit ask once" 0 '.count == 2 and (.log | split("\n") | map(select(length > 0)) | length) == 1'
+
+# decide's head_equivalent: this run's commit builds what the older
+# build commit does, judged at the commit decide ran at.
+equivalent() {
+  release "$@" | jq -c --argjson value "$EQUIVALENT" '.head_equivalent = $value'
+}
+EQUIVALENT=true
+doc 3 "$(equivalent 0.3.0 "$OLD_SHA")" >"$FAKE_DECIDE"
+FAKE_GREEN="" run "an equivalent descendant vouches for an older build commit" 0 ".count == 1 and .waiting == [] and .log == \"\""
+grep -q "nothing between it and this run's commit $HEAD_SHA reaches its line" "$work/stderr" ||
+  { echo "  the vouching is not said"; failures=$((failures + 1)); }
+RUN_SHA="3333333333333333333333333333333333333333" FAKE_GREEN="" run "an equivalence judged at another commit vouches for nothing" 0 '.count == 0 and .waiting[0].version == "0.3.0"'
+EQUIVALENT=false
+doc 3 "$(equivalent 0.3.0 "$OLD_SHA")" >"$FAKE_DECIDE"
+FAKE_GREEN="" run "a changed line keeps the gate" 0 '.count == 0 and .waiting[0].version == "0.3.0"'
+grep -q "start a new run of ci.yml on $OLD_SHA, not a re-run (a re-run keeps the workflow ref it first used)" "$work/stderr" ||
+  { echo "  the hint does not say a re-run keeps its workflow ref"; failures=$((failures + 1)); }
+FAKE_GREEN="$OLD_SHA" run "a changed line with a green run at the build commit publishes" 0 '.count == 1'
+EQUIVALENT=true
+doc 3 "$(equivalent 0.3.0 "$OLD_SHA")" "$(release 0.4.0 "$OLD_SHA")" >"$FAKE_DECIDE"
+FAKE_GREEN="" run "an equivalent release does not skip an earlier waiting one" 0 '.count == 1 and .releases[0].version == "0.3.0" and .waiting[0].version == "0.4.0"'
 
 doc 3 '{"decision":"error","line":"relmap","channel":"stable","version":"0.3.0","tag":"v0.3.0","error":"tag-moved","reason":"v0.3.0 is not the release commit"}' >"$FAKE_DECIDE"
 FAKE_DECIDE_EXIT=1 FAKE_DECIDE_ERR="error: tag v0.3.0 moved" run "an error decision" 1 "relmap 0.3.0 on stable: tag-moved: v0.3.0 is not the release commit"

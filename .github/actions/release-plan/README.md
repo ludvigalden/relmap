@@ -26,6 +26,12 @@ publishable by it when
 
 - its `build_commit` is the commit the run vouches for (the `sha`
   input, by default `GITHUB_SHA`), or
+- decide reports `head_equivalent: true` for it and the commit decide
+  ran at is the commit the run vouches for: `build_commit` is an
+  ancestor of that commit and no path that differs between them reaches
+  the release's line (as coverage judges the lines a commit reaches, a
+  version file of the line included), so the run's own gate covers the
+  tree that would be built, or
 - its `build_commit` already has a successful run of the gating
   workflow (the `gate-workflow` input, by default the file
   `GITHUB_WORKFLOW_REF` names: this same workflow), which the action
@@ -36,8 +42,11 @@ runs on the default branch's newest commit, not the one the gate
 passed: it gives the gate's commit as `sha` and the gate's file as
 `gate-workflow`.
 
-Any other release waits, with a warning naming the commit whose run of
-the workflow must be re-run (or run) before a later run publishes it.
+Any other release waits, with a warning naming the commit on which a
+new run of the workflow must pass before a later run publishes it. A
+re-run is no substitute: it keeps the workflow ref the first run
+resolved, so a run that failed because the released relmap was broken
+fails again.
 
 decide lists the releases of one line and channel in ascending version
 order, and they must be published in that order: the first release of
@@ -47,9 +56,9 @@ go ahead.
 
 Each waiting release is named in the log and in the job summary
 (`GITHUB_STEP_SUMMARY`) with why it waits, the commit it is built from
-and the way out: merge a commit that makes the run's commit the release
-commit, run the gate's workflow on the release commit, or publish the
-earlier release it waits behind first.
+and the way out: start a new run of the gate's workflow on the release
+commit, or publish the earlier release it waits behind first. A sealed
+release record is never touched.
 
 ## Failures
 
@@ -102,7 +111,9 @@ The job needs `actions: read` for the runs query, and `contents: read`.
 local origin, with no network: nothing to release, a release at the
 run's commit, one at an older commit with and without a green run, two
 versions where the first waits, a `published` decision beside a release
-and alone (no gate asked), an `error` decision, decide failing to
+and alone (no gate asked), a release at an older commit that decide reports
+equivalent to the run's commit and one it reports changed, with
+`head_equivalent` missing or decided at another commit, an `error` decision, decide failing to
 decide, and a schema 2 document.
 
 ```sh
