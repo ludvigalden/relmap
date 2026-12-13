@@ -12,6 +12,6 @@ change hook-one-reading {
         validate vetted is what every later duty uses. relmap also compiles its \
         embedded schemas once a process instead of once a document read, and the \
         checks find the owned files they watch without rendering them. In relmap's own \
-        repository the hook, an unrelated file staged, went from about 4.8 s to 2.1 s.
+        repository the hook, an unrelated file staged, went from about 4.4 s to 2.0 s.
         """
 }
