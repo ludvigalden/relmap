@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.36.4 (2026-12-13)
+
+a run by hand can vouch for a named commit
+
+A run of relmap.yml started by hand on the default branch with release set can
+name the build commit it vouches for with sha, so a release whose build commit
+has no green run can still publish.
+
+### Added
+
+- A run by hand on the default branch can vouch for a named commit
+
 ## 0.36.3 (2026-12-13)
 
 stuck releases publish; stale cargo errors clear
@@ -32,12 +44,6 @@ the map is fixed. It also carries 0.36.1's fix.
 ## 0.36.1 (2026-12-13)
 
 enable and disable name an ignore set again
-
-A map's enable and disable can again name an ignore set, such as
-core.build-output. 0.36.0 refused it, so every verb failed in a repository whose
-map switches one.
-
-### Fixed
 
 - enable and disable name an ignore set again
 
@@ -81,21 +87,9 @@ Build release archives, derive records
 - changes derive drops commit lines a record's merge accounts for
 - relmap release build makes the release archives; release init wires it
 
-## 0.33.0 (2026-12-12)
-
-Provisioned sources, private deps, workerd
-
-- decide --as-if-merged HEAD merges the caller's HEAD, not the branch tip
-- A host provider may set env for its tool's tasks, naming {version}
-- check and test place kdlith schema sources a fresh checkout lacks
-- rust.test reads a libtest-mimic trial whose name holds spaces
-- an owned file that only lacks declared lines is written, not FILE004
-- the workflow's jobs fetch private dependencies with a token
-- the cloudflare library serves workerd, the Workers runtime
-- a shim cargo runs in a dependency's checkout keeps the task's pin
-
 ## Older releases
 
+- 0.33.0 (2026-12-12): Provisioned sources, private deps, workerd
 - 0.32.0 (2026-12-12): Release by fingerprint, seal at merge
 - 0.31.0 (2026-12-12): preflight builds, hashless drafts, release init
 - 0.30.0 (2026-12-12): deploy follow-ups and pinned release assets

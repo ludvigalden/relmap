@@ -1,0 +1,9 @@
+release relmap version="0.36.4" channel=stable {
+    summary "a run by hand can vouch for a named commit"
+    paragraph """
+        A run of relmap.yml started by hand on the default branch with release set can \
+        name the build commit it vouches for with sha, so a release whose build commit \
+        has no green run can still publish.
+        """
+    includes release-plan-named-commit
+}
