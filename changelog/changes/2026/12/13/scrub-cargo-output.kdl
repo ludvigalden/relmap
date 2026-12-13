@@ -1,0 +1,17 @@
+change scrub-cargo-output {
+    summary "a cargo slot is scrubbed of map diagnostics cached in its output"
+    category fixed
+    impact public
+    touches "context" "pkg/rs/tool-store"
+    commit "5badf54d0c9e6ca4745b95668184b0d875e66d52"
+    detail """
+        While relmap could not read a map, a shim wrote its diagnostics to the stderr \
+        of rustc, and cargo kept them in each unit's cached output and replayed them \
+        for every unit it took as fresh, so clippy and check still failed after the \
+        map was fixed. A target slot of a `handover=cargo` cache is now scrubbed of \
+        the `output-*` files that hold such a diagnostic when it is lent and no other \
+        task holds it, once for each relmap version (recorded in `SLOT.scrubbed`). \
+        Cargo takes a unit without its output file as fresh and silent. Nothing needs \
+        removing by hand.
+        """
+}
