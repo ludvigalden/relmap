@@ -1,0 +1,17 @@
+change release-plan-named-commit {
+    summary "A run by hand on the default branch can vouch for a named commit"
+    category added
+    impact public
+    touches "context" "input:caller-template"
+    commit "5b98196998da6e5cc267eea1ef3789446f53c3c7"
+    detail """
+        The reusable workflow takes an optional sha input. On a run started by hand on \
+        the default branch with release: true it names the commit the run vouches for, \
+        so a sealed release whose build commit is older than the head and not \
+        equivalent to it can publish for a caller that runs no checks in CI. It must \
+        be a full commit id on the default branch's first-parent history, or the plan \
+        fails; on any other run it is ignored. The caller template wires it from a \
+        workflow_dispatch input, and the waiting hint names gh workflow run relmap \
+        --ref main -f release=true -f sha=COMMIT.
+        """
+}
