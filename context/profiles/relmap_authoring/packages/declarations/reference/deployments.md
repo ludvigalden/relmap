@@ -134,6 +134,7 @@ A task of a deploy form receives, after relmap removes the caller's
 | `RELMAP_DEPLOY_NOTES`, `_NOTES_TEXT`                       | the release notes of the version handed (below), as markdown and as plain text; each file is empty when no version is handed     |
 | `RELMAP_DEPLOY_ID`, `_ENV`, `_NAME`                        | the deployment's id, its environment and its name in the cloud                                                                   |
 | `RELMAP_DEPLOY_VERSION`, `_BUILD`, `_BUILD_COMMIT`, `_TAG` | the target version, its build identity, the tag's commit and the tag; for `drift`, the live ones                                 |
+| `RELMAP_DEPLOY_BUILT`                                      | the release's built digest (`built digest=` of its record); empty when its line declares no fingerprint                          |
 | `RELMAP_DEPLOY_IMAGE`                                      | `REGISTRY/REPOSITORY@sha256:...` of an `oci-image`, else empty                                                                   |
 | `RELMAP_DEPLOY_PREVIOUS_VERSION`, `_PREVIOUS_BUILD`        | what the probe saw live; empty when nothing is (a pending build is not live), and on `probe`                                     |
 | `RELMAP_DEPLOY_SETTING_<NAME>`                             | each setting, its name upper-cased with every character but a letter or digit `_`; unset when the deployment has no such setting |
@@ -141,7 +142,7 @@ A task of a deploy form receives, after relmap removes the caller's
 The same facts are placeholders in the forms, `env`, `exclusive` and
 `cwd`: `{deploy.id}`, `{deploy.env}`, `{deploy.deployment}`,
 `{deploy.line}`, `{deploy.channel}`, `{deploy.version}`,
-`{deploy.build}`, `{deploy.build-commit}`, `{deploy.tag}`,
+`{deploy.build}`, `{deploy.built}`, `{deploy.build-commit}`, `{deploy.tag}`,
 `{deploy.image}`, `{deploy.previous-version}`,
 `{deploy.setting.NAME}`, `{deploy.file.NAME}` (the local path under
 `--files`, else the file's first source URL), `{deploy.input}`,
@@ -207,6 +208,7 @@ reads every `relmap.deploy-live/1.x`; `pending` is new in 1.1):
 | ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `state`            | `live`, `pending` (a build was handed over and waits on something outside the pipeline: a review, an approval, processing), `absent` (nothing deployed yet) or `unknown` (the probe cannot say) |
 | `version`, `build` | with `live`: what the deployment was stamped with; with `pending`: what waits; required with both                                                                                               |
+| `built`            | optional, with `live`: the built digest the stamp carries (below); null or absent when it carries none                                                                                          |
 | `since`            | with `live`: RFC 3339 time the build went live; with `pending`: when it was handed over; or null                                                                                                |
 | `drift`            | set by relmap when a `drift` form ran; what a probe answers here is ignored                                                                                                                     |
 | `detail`           | free text: why it is `unknown`, what a `pending` build waits for                                                                                                                                |
@@ -221,6 +223,7 @@ reads every `relmap.deploy-live/1.x`; `pending` is new in 1.1):
           state "STATE-PATH" { map "RAW" live }
           version "relmap-version" strip-prefix="v"
           build "relmap-build"
+          built "relmap-built"
           since "SINCE-PATH"
           detail "DETAIL-PATH"
       }
@@ -259,6 +262,30 @@ reads every `relmap.deploy-live/1.x`; `pending` is new in 1.1):
 A deploy must leave the stamp its probe reads: labels, tags, an
 environment variable, a version message or a `terraform_data` output.
 The libraries' deploy actions are listed in `reference/run_libraries.md`.
+
+### The built digest
+
+A line that declares a `fingerprint` (`reference/release_lines.md`)
+keeps the digest it printed in each release record (`built digest=`).
+relmap hands it to every form of a deployment of that release: as
+`RELMAP_DEPLOY_BUILT`, `{deploy.built}` and `built` of the input
+document (the vars file is unchanged, so its HCL type still covers every
+deployment). A deploy action that stamps it (as one more label, tag or
+output beside the version and build) lets the probe answer it as
+`built`, and a `built` field source of a json `live` node reads it from
+the tool's own JSON.
+
+A live answer whose `built` equals the target release's `built digest`
+runs that release's code, so the deployment is `live` even where its
+`build` is another identity, as when a release was written for a
+change that left the artifact as it was. The plan's `from` and `live`
+show what the stamp says; nothing is applied. Without a digest on
+either side (a line with no fingerprint, a release written before one,
+a stamp that carries none) the build identity alone decides, as before.
+Only a `live` answer is judged by its digest, never a `pending` one,
+and a digest never makes a deployment `drift`, `live-ahead` or known:
+the table below applies to builds as before. A promotion counts a
+source environment that runs the release by its digest as holding it.
 
 An OpenTofu or Terraform stack stamps what it deployed this way:
 

@@ -1,0 +1,20 @@
+change live-by-built-digest {
+    summary "deploy plan reports a deployment live by the release's built digest"
+    category added
+    impact public
+    touches "context" "input:library" "pkg/rs/map-kdl" "pkg/rs/release-model" \
+            "pkg/rs/run-model" "tools/relmap"
+    commit "eca5cf5e5ac4a0725d3620b5307b2c882f153d09"
+    detail """
+        A deploy action can stamp the built digest of the release it deployed. relmap \
+        hands it to every deploy form as RELMAP_DEPLOY_BUILT, {deploy.built} and \
+        `built` of the input document. A probe answers it as `built` of its \
+        relmap.deploy-live document, or a json `live` node reads it with a `built` \
+        field source. deploy plan then reports a deployment whose live answer carries \
+        the target release's built digest as live, whatever build identity it was \
+        stamped with, and a promotion counts a source that runs the release by its \
+        digest as holding it. A line with no fingerprint, a stamp with no digest or a \
+        pending answer is judged by the build alone, as before. This completes the \
+        deploy-plan slice of the fingerprint work.
+        """
+}

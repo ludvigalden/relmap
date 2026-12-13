@@ -533,6 +533,7 @@ pub(crate) fn world<'s>(
             candidates.push(Candidate {
                 version: release.version().to_owned(),
                 build: found,
+                built: release.built().map(str::to_owned),
                 tag,
                 release: shown(root, release.path()),
                 tagged: Tagged::Absent,
@@ -958,14 +959,20 @@ pub(crate) fn print(mut document: Value) -> Result<(), Exit> {
 
 /// A live answer as the documents carry it.
 pub(crate) fn live_json(live: &Live) -> Value {
-    json!({
+    let mut value = json!({
         "state": live.state.as_str(),
         "version": live.version,
         "build": live.build,
         "since": live.since,
         "drift": live.drift,
         "detail": live.detail,
-    })
+    });
+    // Only a stamp that carries one: a deployment of a line with no
+    // fingerprint answers as it always did.
+    if let Some(built) = &live.built {
+        value["built"] = json!(built);
+    }
+    value
 }
 
 /// A live answer read back from a document of this run.
@@ -975,6 +982,7 @@ pub(crate) fn live_of(value: &Value) -> Option<Live> {
         state: LiveState::parse(value["state"].as_str()?)?,
         version: text("version"),
         build: text("build"),
+        built: text("built"),
         since: text("since"),
         drift: value["drift"].as_bool(),
         detail: text("detail"),
@@ -1674,6 +1682,9 @@ pub(crate) fn plan_item(
     value.insert("channel".into(), json!(deployment.channel));
     value.insert("version".into(), json!(candidate.map(|c| &c.version)));
     value.insert("build".into(), json!(candidate.map(|c| &c.build)));
+    if let Some(built) = candidate.and_then(|c| c.built.as_ref()) {
+        value.insert("built".into(), json!(built));
+    }
     value.insert("tag".into(), json!(candidate.map(|c| &c.tag)));
     value.insert("build_commit".into(), json!(build_commit));
     value.insert("release".into(), json!(candidate.map(|c| &c.release)));

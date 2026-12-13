@@ -265,7 +265,7 @@ fn documents(deployment: &Deployment, form: DeployForm, facts: &Facts<'_>) -> (V
     let artifact = candidate.map_or(Value::Null, |candidate| {
         artifact_json(deployment, candidate, Some(&local_paths(facts)))
     });
-    let input = json!({
+    let mut input = json!({
         "schema": INPUT_SCHEMA,
         "form": form.as_str(),
         "id": deployment.id,
@@ -293,6 +293,11 @@ fn documents(deployment: &Deployment, form: DeployForm, facts: &Facts<'_>) -> (V
             .cloned()
             .unwrap_or(Value::Null),
     });
+    // The release's built digest, for a stamp to carry: only where its
+    // line declares a fingerprint.
+    if let Some(built) = candidate.and_then(|candidate| candidate.built.as_ref()) {
+        input["built"] = json!(built);
+    }
     let text = |value: &Value| value.as_str().unwrap_or_default().to_owned();
     let vars = json!({
         "relmap": {
@@ -381,6 +386,7 @@ fn placeholders(
         ("channel", deployment.channel.clone()),
         ("version", text(&input_doc["version"])),
         ("build", text(&input_doc["build"])),
+        ("built", text(&input_doc["built"])),
         ("build-commit", text(&input_doc["build_commit"])),
         ("tag", text(&input_doc["tag"])),
         ("image", text(&input_doc["artifact"]["image"]["ref"])),
@@ -436,6 +442,7 @@ fn variables(
         ("NAME", deployment.name.clone()),
         ("VERSION", text(&input_doc["version"])),
         ("BUILD", text(&input_doc["build"])),
+        ("BUILT", text(&input_doc["built"])),
         ("BUILD_COMMIT", text(&input_doc["build_commit"])),
         ("TAG", text(&input_doc["tag"])),
         ("IMAGE", text(&input_doc["artifact"]["image"]["ref"])),
@@ -570,6 +577,7 @@ fn live_of_fields(spec: &map_kdl::types::LiveSource, at: &Value) -> Result<Live,
         &spec.state,
         &spec.version,
         &spec.build,
+        &spec.built,
         &spec.since,
         &spec.detail,
     ];
@@ -613,6 +621,7 @@ fn live_of_fields(spec: &map_kdl::types::LiveSource, at: &Value) -> Result<Live,
         })?,
         version,
         build,
+        built: field(&spec.built),
         since: field(&spec.since),
         drift: None,
         detail: field(&spec.detail),
@@ -633,6 +642,7 @@ fn live_document(document: &Value) -> Result<Live, String> {
         })?,
         version: text("version"),
         build: text("build"),
+        built: text("built"),
         since: text("since"),
         // relmap's to say, when a drift form ran.
         drift: None,
@@ -660,6 +670,7 @@ fn checked(mut live: Live) -> Result<Live, String> {
     if !held {
         live.version = None;
         live.build = None;
+        live.built = None;
         live.since = None;
     }
     Ok(live)
