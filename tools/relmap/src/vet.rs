@@ -1699,8 +1699,18 @@ pub(crate) fn render_problems(root: &Path, problems: &[Problem]) {
     }
 }
 
+/// A schema compiled from the embedded library, compiled once a process:
+/// its sources and options are built in, so every load compiles the same
+/// definition.
+type Compiled = std::sync::OnceLock<Result<Definition, Vec<DiagnosticRecord>>>;
+
 /// The changelog schema, loaded from the embedded library.
 fn changelog_schema() -> Result<Definition, Vec<DiagnosticRecord>> {
+    static COMPILED: Compiled = Compiled::new();
+    COMPILED.get_or_init(compile_changelog_schema).clone()
+}
+
+fn compile_changelog_schema() -> Result<Definition, Vec<DiagnosticRecord>> {
     let declared = &changelog_kdl::DECLARATIONS;
     changelog_kdl::load_sources_with(
         &[library::schema_entry(
@@ -1719,6 +1729,11 @@ const LIBRARY_PROFILE: &str = "library";
 
 /// The map schema, loaded from the embedded library.
 fn map_schema() -> Result<Definition, Vec<DiagnosticRecord>> {
+    static COMPILED: Compiled = Compiled::new();
+    COMPILED.get_or_init(compile_map_schema).clone()
+}
+
+fn compile_map_schema() -> Result<Definition, Vec<DiagnosticRecord>> {
     let declared = &map_kdl::DECLARATIONS;
     map_kdl::load_sources_with(
         &[library::schema_entry(
