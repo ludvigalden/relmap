@@ -1,0 +1,9 @@
+release relmap version="0.36.1" channel=stable {
+    summary "enable and disable name an ignore set again"
+    paragraph """
+        A map's enable and disable can again name an ignore set, such as \
+        core.build-output. 0.36.0 refused it, so every verb failed in a repository \
+        whose map switches one.
+        """
+    includes switch-ignore-set
+}
