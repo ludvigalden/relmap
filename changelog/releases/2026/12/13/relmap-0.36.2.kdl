@@ -6,4 +6,5 @@ release relmap version="0.36.2" channel=stable {
         after the map is fixed. It also carries 0.36.1's fix.
         """
     includes shim-quiet-under-cargo
+    sealed at="388eb8fb43f937ba1c90abded7f7b015f3191fa1"
 }
