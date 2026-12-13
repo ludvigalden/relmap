@@ -6,4 +6,5 @@ release relmap version="0.36.1" channel=stable {
         whose map switches one.
         """
     includes switch-ignore-set
+    sealed at="9dc35adea93e568eda7662bbf724d899917b461f"
 }
