@@ -36,6 +36,30 @@ case gitfiles-denylist kind=program {
     file-lacks ".gitignore" "/*"
 }
 
+// A map turns an ignore set on with enable, as it does an action: the
+// build output set, off by default, hides the build output inside the
+// tracked set and no tracked file.
+case gitfiles-build-output kind=program {
+    overlay "build-output"
+    step "git" "init" "-q" "-b" "main"
+    step "git" "add" "-f" "--pathspec-from-file=tracked.txt"
+    step "git" "commit" "-q" "-m" "base"
+    step "relmap" "files"
+    run "sh" "probe.sh"
+    exit 0
+    stdout "ignored src/build/main.o"
+    stdout "no tracked file ignored"
+    stdout-lacks "FAIL"
+}
+
+// enable and disable each name an ignore set, and the map reads.
+case gitfiles-sets kind=relmap {
+    overlay "sets"
+    run "vet" "map"
+    exit 0
+    stdout "ok: vet map"
+}
+
 // Adoption with --write is refused when the declarations would not
 // decide every path of the tree as the hand file does: here the file
 // ignores what the map tracks. The paths are listed, and the map is
