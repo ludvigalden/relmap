@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.36.2 (2026-12-13)
+
+Map refusals no longer stick in cargo's cache
+
+A shim under cargo no longer prints the map's diagnostics into a compiler's
+output, where cargo kept and replayed them after the map was fixed. Carries
+0.36.1's fix: enable and disable name an ignore set again.
+
+### Fixed
+
+- a shim under cargo no longer caches the map's diagnostics
+
 ## 0.36.1 (2026-12-13)
 
 enable and disable name an ignore set again
@@ -31,12 +43,6 @@ the pre-commit hook runs about a third faster.
 ## 0.35.1 (2026-12-12)
 
 core.versions runs only for its inputs
-
-core.versions now runs only when a request names the changelog, the map, a
-declared version file or a Cargo.lock it governs; a whole check still runs it. A
-new {version-files} input placeholder names those files.
-
-### Performance
 
 - core.versions runs only when a request names what can move its verdict
 
@@ -92,16 +98,9 @@ Release by fingerprint, seal at merge
 - a verdict withheld for a tool names it; one being installed is busy
 - relmap built reports a changed build that no pending change releases
 
-## 0.31.0 (2026-12-12)
-
-preflight builds, hashless drafts, release init
-
-- changes draft --no-commits drafts records that name no commit
-- release preflight --build builds the planned releases locally
-- release init writes the caller workflow and runs doctor
-
 ## Older releases
 
+- 0.31.0 (2026-12-12): preflight builds, hashless drafts, release init
 - 0.30.0 (2026-12-12): deploy follow-ups and pinned release assets
 - 0.29.0 (2026-12-11): --install, hashless records and decide --explain
 - 0.28.0 (2026-12-09): wasmtime, wasm-opt and sources place

@@ -1,0 +1,49 @@
+{
+  "artifacts": [
+    "relmap-archive"
+  ],
+  "bump": "patch",
+  "changes": [
+    {
+      "commits": [
+        "ed787d47ebc37143476dadb7b11b461f17ae4331"
+      ],
+      "id": "shim-quiet-under-cargo",
+      "via": [
+        "tools/relmap"
+      ]
+    }
+  ],
+  "channel": "stable",
+  "component": "tools-relmap",
+  "evidence": "blake3:f98c51d1591b913a6ab09deebe12bfc45728a9baaa8d1e863561b747109116f7",
+  "heads": [
+    "ed787d47ebc37143476dadb7b11b461f17ae4331"
+  ],
+  "id": "relmap",
+  "identity": "blake3:ce88681464baca134a29100aa534d0f27d4d6a92247300d3156d317386b831d5",
+  "library": {
+    "core-changelog": "blake3:b8f525bac9ed09c5809b979d6596a7ab6c14240eb1acdfbd3a2ab4d2d8956f22"
+  },
+  "limits": {
+    "change-summary": {
+      "max": 72
+    },
+    "release-paragraph": {
+      "max": 249
+    },
+    "release-summary": {
+      "max": 49
+    },
+    "unit": "graphemes"
+  },
+  "line": "relmap",
+  "notes": null,
+  "path": "tools/relmap",
+  "promotes": null,
+  "reason": "affected",
+  "rebuilt_at": "ed787d47ebc37143476dadb7b11b461f17ae4331",
+  "release": "changelog/releases/2026/12/13/relmap-0.36.2.kdl",
+  "schema": 2,
+  "version": "0.36.2"
+}

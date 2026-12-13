@@ -1,0 +1,9 @@
+release relmap version="0.36.2" channel=stable {
+    summary "Map refusals no longer stick in cargo's cache"
+    paragraph """
+        A shim under cargo no longer prints the map's diagnostics into a compiler's \
+        output, where cargo kept and replayed them after the map was fixed. Carries \
+        0.36.1's fix: enable and disable name an ignore set again.
+        """
+    includes shim-quiet-under-cargo
+}
