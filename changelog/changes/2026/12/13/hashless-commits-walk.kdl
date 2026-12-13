@@ -1,0 +1,17 @@
+change hashless-commits-walk {
+    summary "The commits of records that name none are read in one git walk"
+    category performance
+    impact public
+    touches "pkg/rs/changelog-model"
+    commit "70e99112ad54497855a53a2fc18776579a8583f5"
+    detail """
+        A change record that names no commit takes the commits of the pull request \
+        that added it. relmap read these with a git log and a git rev-list for each \
+        such record, one after another, on every read of the changelog. It now reads \
+        the commit that added each of them in one walk of the first-parent history, \
+        and reads the commits each merge brought in once per merge, side by side. The \
+        commits found are the same. In relmap's own changelog, with 98 such records, \
+        vet changelog went from about 1.3 s to 0.75 s and the pre-commit hook, which \
+        reads the changelog three times, from about 7.5 s to 5.2 s.
+        """
+}
