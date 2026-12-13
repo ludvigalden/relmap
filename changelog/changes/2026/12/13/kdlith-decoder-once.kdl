@@ -1,0 +1,14 @@
+change kdlith-decoder-once {
+    summary "Reads of a schema build its decoder once"
+    category performance
+    impact public
+    touches "pkg/rs/cases-kdl" "pkg/rs/changelog-kdl" "pkg/rs/map-kdl" \
+            "pkg/rs/tools-kdl" "tools/relmap"
+    commit "fd4bd715d5374b03999f6e98d6feb15654bdb692"
+    detail """
+        relmap takes kdlith 0.7.0 at a revision that builds a schema's pattern \
+        decoder         and digest once, not once for every document read. In relmap's \
+        own repository         the pre-commit hook, an unrelated file staged, went \
+        from about 2.2 s to 1.7 s.
+        """
+}
