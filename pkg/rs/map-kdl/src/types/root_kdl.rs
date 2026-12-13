@@ -4,7 +4,7 @@
 
 use kdlith_engine::{codec_type, enum_type, object_type, reference_type, string_type};
 
-use super::{ActionRef, CommittedTests, Regex};
+use super::{CommittedTests, Regex, SwitchRef};
 
 string_type! {
     pub struct Name;
@@ -130,7 +130,7 @@ object_type! {
 object_type! {
     exhaustive;
     pub struct Enable {
-        "actions" => actions: ::std::vec::Vec<ActionRef>,
+        "actions" => actions: ::std::vec::Vec<SwitchRef>,
     }
 }
 

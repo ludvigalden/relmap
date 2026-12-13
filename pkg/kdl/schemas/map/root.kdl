@@ -118,7 +118,7 @@ schema map version="0" {
             field at "list<RepoPath>"
         }
         object Enable {
-            field actions "list<ActionRef>"
+            field actions "list<SwitchRef>"
         }
         object Policy {
             field version-authority VersionAuthority {

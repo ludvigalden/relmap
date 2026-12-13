@@ -3,7 +3,7 @@
 sources {
     source kdlith {
         origin git="https://github.com/ludvigalden/kdlith" \
-                rev="35fae7308d3ef7fdbe28c6d2adfadf41d0a19a37"
+                rev="b142cfe84365defc9f1d80d09ad92807479d5bb8"
     }
     source relmap dir="pkg/kdl"
 }

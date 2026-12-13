@@ -30,8 +30,9 @@ repo relmap {
     // fixture suite's schema cases run. Its version is the one the
     // generator stamped into the reader crates. A developer may point
     // KDLITH_BIN at a build of their own; otherwise the store builds it
-    // from git at the revision the root manifest names, keyed by that
-    // manifest, so moving the pin builds it again.
+    // from git at the revision Cargo.lock holds for the kdlith crates
+    // (the manifest follows kdlith's main), keyed by that lock file, so
+    // moving the lock builds it again.
     tool kdlith {
         about "The KDL schema tool, at the revision the workspace pins"
         version "kdlith" "--version" match=#"^kdlith (?<version>[^\s+]+)"#
@@ -40,7 +41,7 @@ repo relmap {
         provide env "KDLITH_BIN"
         provide recipe {
             run "sh" "-c" \
-                    #"rev=$(sed -n 's/^kdlith-engine = .* rev = "\([0-9a-f]*\)".*/\1/p' "$1/Cargo.toml") && test -n "$rev" && exec cargo install --quiet --locked --git https://github.com/ludvigalden/kdlith --rev "$rev" --root "$2" kdlith-bin"# \
+                    #"rev=$(sed -n 's|^source = "git+https://github.com/ludvigalden/kdlith?[^#]*#\([0-9a-f]*\)".*|\1|p' "$1/Cargo.lock" | head -n 1) && test -n "$rev" && exec cargo install --quiet --locked --git https://github.com/ludvigalden/kdlith --rev "$rev" --root "$2" kdlith-bin"# \
                     "sh" "{repo}" "{prefix}" {
                 env CARGO_TARGET_DIR "{prefix}/build"
                 // kdlith's build asks a relmap it finds on PATH for the
@@ -54,7 +55,7 @@ repo relmap {
             }
             run "rm" "-rf" "{prefix}/build"
             bin kdlith "bin/kdlith"
-            inputs "Cargo.toml"
+            inputs "Cargo.lock"
             requires rust.cargo
         }
     }
