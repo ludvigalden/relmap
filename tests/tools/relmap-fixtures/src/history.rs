@@ -156,15 +156,32 @@ pub(crate) fn make_shallow(
     })
 }
 
+/// git's configuration for every git a case runs, the harness's own
+/// included: no automatic maintenance. A git that runs it (after a
+/// commit, a merge or a fetch, in the background in recent releases)
+/// packs objects and holds `objects/maintenance.lock` while the case
+/// reads the repository, so what the case sees would follow the git
+/// release and the moment. Given as `git -c` gives it, so it adds
+/// to a case's own `GIT_CONFIG_COUNT` and reaches the gits git runs.
+pub(crate) const GIT_CONFIG_PARAMETERS: (&str, &str) = (
+    "GIT_CONFIG_PARAMETERS",
+    "'gc.auto=0' 'maintenance.auto=false'",
+);
+
 /// The environment a command run inside a materialised history gets:
-/// no system or global git configuration, and a scratch HOME and user
-/// cache, so no run reads or writes the developer's device state.
+/// no system or global git configuration, no automatic maintenance, and
+/// a scratch HOME and user cache, so no run reads or writes the
+/// developer's device state.
 pub(crate) fn fenced_env(case_dir: &Path) -> Vec<(&'static str, PathBuf)> {
     vec![
         ("HOME", case_dir.join("home")),
         ("XDG_CACHE_HOME", case_dir.join("cache")),
         ("GIT_CONFIG_NOSYSTEM", PathBuf::from("1")),
         ("GIT_CONFIG_GLOBAL", PathBuf::from("/dev/null")),
+        (
+            GIT_CONFIG_PARAMETERS.0,
+            PathBuf::from(GIT_CONFIG_PARAMETERS.1),
+        ),
         ("TZ", PathBuf::from("UTC")),
     ]
 }
@@ -300,6 +317,7 @@ impl Git {
             .env("TZ", "UTC")
             .env("GIT_CONFIG_NOSYSTEM", "1")
             .env("GIT_CONFIG_GLOBAL", "/dev/null")
+            .env(GIT_CONFIG_PARAMETERS.0, GIT_CONFIG_PARAMETERS.1)
             .env("GIT_INDEX_FILE", &self.index)
             .envs(env.iter().copied())
             .stdin(if input.is_some() {

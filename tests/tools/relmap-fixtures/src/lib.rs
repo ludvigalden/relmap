@@ -509,8 +509,13 @@ fn snapshot(dir: &Path) -> Result<BTreeMap<PathBuf, Vec<u8>>, String> {
             if inside == Path::new(".git/index") {
                 continue;
             }
-            let meta = std::fs::symlink_metadata(&path)
-                .map_err(|error| format!("cannot inspect {}: {error}", path.display()))?;
+            let meta = match std::fs::symlink_metadata(&path) {
+                Ok(meta) => meta,
+                // Gone since the directory was listed: a lock file a
+                // process held for a moment is not part of the tree.
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => continue,
+                Err(error) => return Err(format!("cannot inspect {}: {error}", path.display())),
+            };
             if meta.is_dir() {
                 into.insert(inside, Vec::new());
                 walk(top, &path, into)?;
@@ -721,6 +726,10 @@ fn run_checks(
         // git never looks above the case for a repository, so a case
         // without one runs outside git wherever the scratch root lies.
         command.env("GIT_CEILING_DIRECTORIES", &case_dir);
+        command.env(
+            history::GIT_CONFIG_PARAMETERS.0,
+            history::GIT_CONFIG_PARAMETERS.1,
+        );
         if matches!(case.kind, Kind::Relmap | Kind::Program) {
             command.env("HOME", &home);
             command.env("XDG_CONFIG_HOME", home.join(".config"));
