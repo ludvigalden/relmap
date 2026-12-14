@@ -1,0 +1,11 @@
+release relmap version="0.37.0" channel=stable {
+    summary "list secrets names each secret's sources"
+    paragraph """
+        relmap list secrets prints every secret the map binds or an action receives, \
+        its sources in order and the actions receiving it; with --json each source \
+        carries its arguments, such as a security.op reference. kdlith builds a \
+        decoder once.
+        """
+    includes kdlith-decoder-once list-secrets
+    sealed at="8ac7ccf60cbbce30e406618957668a793a71b52c"
+}
