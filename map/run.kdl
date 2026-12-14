@@ -70,6 +70,13 @@ repo relmap {
         }
         total #"^summary: cases=(?<total>\d+) passed=(?<passed>\d+) failed=(?<failed>\d+)$"#
     }
+    // The schema vets: a verdict line per schema the library ships.
+    parser schema-results format=lines {
+        test #"^(?<status>ok|FAILED) (?<name>\S+)$"# {
+            map ok passed
+            map FAILED failed
+        }
+    }
     // relmap's and kdlith's diagnostics: a headline, then the position
     // on an arrow line below it. A drift line is the drift parser's.
     parser diagnostics format=lines {
@@ -297,6 +304,32 @@ repo relmap {
             stream stderr
             parse relmap.diagnostics
         }
+        needs relmap.bins
+    }
+    // The schemas the library ships bind under the kdlith its core
+    // library pins, which formats every repository's map and changelog
+    // under them: a schema that takes up a feature of a newer kdlith
+    // fails here until the pin moves to a release that binds it. The
+    // relmap just built resolves that kdlith as it would for any
+    // repository (at the pin: the host's, else the release), and each
+    // schema is vetted with it: a test per schema, its diagnostics the
+    // findings.
+    action library-kdlith kind=test {
+        about "Vets the schemas relmap ships with the kdlith core.kdlith pins"
+        on repo
+        attach "tools/relmap"
+        inputs "pkg/kdl/schemas/**" "pkg/kdl/profiles/core/**"
+        run "sh" "-c" """
+            served=$("$1" tools path core.kdlith) || exit 3; kdlith=$(printf %s "$served" \
+            | sed -n "s/.* path //p"); for root in pkg/kdl/schemas/*/root.kdl; do if \
+            "$kdlith" vet schema "$root" 2>&1; then echo "ok $root"; else echo "FAILED \
+            $root"; fi; done
+            """ "sh" "{capture.bins.relmap}" {
+            ok 0
+            parse relmap.schema-results
+            parse relmap.diagnostics
+        }
+        network #true
         needs relmap.bins
     }
     // The changelog of the relmap line, vetted by the relmap just
