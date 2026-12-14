@@ -167,6 +167,22 @@ pub(crate) fn declarations(root: &Path) -> Option<Declarations> {
     Some(Declarations::read(&map))
 }
 
+/// The run declarations and the catalog of the session's map, read
+/// without walking the tree or classifying a file: what a verb needs
+/// that reports only what the map's documents say, so it also reads a
+/// `map/` copied out of its repository. A map that does not read is
+/// reported. With them, the `map.local/` documents that applied.
+pub(crate) fn declarations_of(
+    session: &Session<'_>,
+) -> Result<(Declarations, Catalog, Vec<String>), Failure> {
+    session.loaded(Facet::Map);
+    let set = DocumentSet::open(Family::Map, session.root()?.clone(), &[], session.shown())?;
+    let (map, _, catalog) = set
+        .read_map()
+        .map_err(|exit| Failure::reported(exit.class()))?;
+    Ok((Declarations::read(&map), catalog, set.local.clone()))
+}
+
 /// Everything relmap derives from a repository's map.
 pub(crate) struct Mapped {
     pub(crate) model: Model,

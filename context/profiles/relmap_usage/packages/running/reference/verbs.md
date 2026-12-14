@@ -205,6 +205,8 @@ A finding replaces `ok:` with `failed:` and exits 1.
     $ relmap list repositories
     repository kdlith origin https://github.com/ludvigalden/kdlith checkout - state unchecked
     repository support-go origin https://github.com/example/support-go checkout ../support-go state present at /home/me/support-go
+    $ relmap list secrets
+    secret DEMO_API_TOKEN from [env security.op] actions [demo.deploy demo.smoke?]
     $ relmap list suites
     suite demo.scenarios action demo.scenarios discover static:files select case protocol - roots [tests/scenarios] requires [demo.stack] tags [sign-in] labels [] excludes 0 whole deny
     $ relmap list providers
@@ -282,6 +284,49 @@ With `--json` it writes one document:
 Every member is always there: `checkout` is `null` for a declaration
 without one, `at` unless a work tree was found, and `remote` (the URL
 of the work tree's `origin`) unless it has one.
+
+`list secrets [--json]` prints every secret name the map binds
+(`secret NAME { from … }`) or an action receives, sorted, with the
+sources it is looked for in, in order (`env`, a declared source such as
+`security.op`, `dotenv`, `helper`; a name no binding names is looked
+for in the environment alone), and the actions that receive it: `?`
+marks one that receives it as optional, `!` one the map disables. A
+name with `*` is a pattern, taken from the environment alone, and its
+line ends `pattern`. The verb reads the map's documents and nothing
+else: it runs no source, reads no value, classifies no file and needs
+no git, so it reads a `map/` copied out of its repository as well. With
+`--json` it writes one document whose sources carry their arguments as
+the binding writes them, which is where a tool that copies values into
+another store (a CI system's secrets) finds each name's reference:
+
+```json
+{
+  "map_local": null,
+  "query": "list secrets",
+  "schema": 1,
+  "secrets": [
+    {
+      "actions": [
+        { "enabled": true, "name": "demo.deploy", "optional": false }
+      ],
+      "from": [
+        { "kind": "env" },
+        {
+          "args": { "ref": "op://Demo/Deploy/credential" },
+          "kind": "source",
+          "source": "security.op"
+        }
+      ],
+      "name": "DEMO_API_TOKEN",
+      "pattern": false
+    }
+  ]
+}
+```
+
+A source is `{"kind":"env"}`, `{"kind":"dotenv","path"}`,
+`{"kind":"helper","argv"}` or `{"kind":"source","source","args"}`. The
+references are what the map already commits; no value is ever printed.
 
 `list suites` and `list providers` show the test layer as declared:
 a suite's `discover` is `none`, `engine`, `static:<enumerator>` or
