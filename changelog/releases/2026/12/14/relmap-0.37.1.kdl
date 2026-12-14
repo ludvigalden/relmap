@@ -7,4 +7,5 @@ release relmap version="0.37.1" channel=stable {
         another version.
         """
     includes core-kdlith-pin
+    sealed at="105adadc1d9a4795b4b41f1db683a2dd195b964e"
 }
