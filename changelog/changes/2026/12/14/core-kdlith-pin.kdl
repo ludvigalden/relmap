@@ -1,0 +1,19 @@
+change core-kdlith-pin {
+    summary "Pin core.kdlith to kdlith 0.7.0, which binds relmap's own schemas"
+    category fixed
+    impact public
+    touches "context" "input:library"
+    commit "d6cb7625a96d7aa4f1af6da99ff4965009b2d286"
+    detail """
+        relmap's map schema uses also-target, which kdlith binds from 0.7.0 on, but \
+        core.kdlith took any kdlith: a host with an older one (0.5.0, 0.6.x) failed \
+        core.kdl-format and the pre-commit hook in every repository with \
+        KDLITH-BND005, whatever the map held. core.kdlith now pins 0.7.0: KDLITH_BIN \
+        and the host's kdlith are taken only at the pin, else the release is installed \
+        into the store from kdlith's releases, its digest checked against their \
+        SHA256SUMS (Linux with glibc 2.34 or later, macOS), else its tag is built with \
+        cargo. A lock an older relmap wrote for the host's kdlith is resolved again. A \
+        map may still pin another version with configure core.kdlith { pin }, and \
+        takes what that version binds.
+        """
+}
