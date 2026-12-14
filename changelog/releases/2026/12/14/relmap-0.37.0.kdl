@@ -7,4 +7,5 @@ release relmap version="0.37.0" channel=stable {
         decoder once.
         """
     includes kdlith-decoder-once list-secrets
+    sealed at="8ac7ccf60cbbce30e406618957668a793a71b52c"
 }
