@@ -59,7 +59,9 @@ case changelog-rewrite-stored-date-commit-gone-refs {
 // alone does not.
 case changelog-staged-ref-merge-head {
     in-history "c0ffee0000000000000000000000000000000026"
-    step "git" "update-ref" "MERGE_HEAD" "c0ffee0000000000000000000000000000000027"
+    // MERGE_HEAD is written as git merge writes it: git 2.56 refuses
+    // update-ref on a pseudoref.
+    step "sh" "-c" "echo c0ffee0000000000000000000000000000000027 >\"$(git rev-parse --git-path MERGE_HEAD)\""
     step "git" "add" "changelog/changes/2026/10/20/syncd-batch-size.kdl"
     run "hook" "run" "pre-commit" "--no-checks"
     exit 0

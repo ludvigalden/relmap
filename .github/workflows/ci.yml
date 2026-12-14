@@ -186,6 +186,16 @@ jobs:
           save-cache: false
           cache-key-files: ${{ env.TOOL_INPUTS }}
           build-inputs: ${{ env.BUILD_INPUTS }}
+      # The podman case runs relmap's podman rootless, which needs an
+      # unprivileged user namespace; Ubuntu's AppArmor refuses one to a
+      # program without a profile of its own (podman then fails to
+      # re-execute itself), so the runner is given what the case states
+      # it needs.
+      - name: Let a rootless podman make a user namespace
+        run: |
+          if [ -e /proc/sys/kernel/apparmor_restrict_unprivileged_userns ]; then
+            sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          fi
       - name: Run the fixture suite's shard
         run: |
           mapfile -t ids < <(relmap list cases relmap.fixtures |

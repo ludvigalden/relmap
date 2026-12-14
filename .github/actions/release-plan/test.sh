@@ -44,8 +44,10 @@ esac
 STUB
 chmod +x "$work/bin/relmap" "$work/bin/gh"
 
-git init -q --bare "$work/origin.git"
-git init -q "$work/repo"
+# The branch is named, not left to git's default: with a default of
+# master, `git checkout main` below would make main from origin/main.
+git init -q --bare --initial-branch=main "$work/origin.git"
+git init -q --initial-branch=main "$work/repo"
 git -C "$work/repo" -c user.name=t -c user.email=t@t commit -q --allow-empty -m init
 git -C "$work/repo" remote add origin "$work/origin.git"
 git -C "$work/repo" push -q origin HEAD:refs/heads/main 2>/dev/null
@@ -59,7 +61,7 @@ BASE_C="$(g rev-parse HEAD)"
 g checkout -q -b side
 g commit -q --allow-empty -m side
 SIDE_C="$(g rev-parse HEAD)"
-g checkout -q main 2>/dev/null || g checkout -q master
+g checkout -q main
 g merge -q --no-ff side -m merge
 g commit -q --allow-empty -m tip
 g checkout -q -b loose HEAD~2

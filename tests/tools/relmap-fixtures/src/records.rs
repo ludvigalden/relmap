@@ -1,6 +1,7 @@
 //! The `records FILE` expectation: stdout's JSON lines against the
 //! file's, record by record. Durations, the case's place, scratch names,
-//! store keys, platforms and work-copy keys vary, so are levelled first.
+//! store keys, platforms, work-copy keys and the host's own programs
+//! vary, so are levelled first.
 
 use std::path::Path;
 
@@ -100,6 +101,27 @@ fn level_text(text: &str, places: &Places<'_>) -> String {
     level_hex(&text, "store:")
 }
 
+/// A provenance naming a host program outside the case
+/// (`host:/usr/bin/python3`) with its path and version cut to `*`: both
+/// are the machine's. One on the case's PATH (`host:%case%/bin/…`)
+/// keeps both.
+fn level_host_program(
+    mut members: serde_json::Map<String, Value>,
+) -> serde_json::Map<String, Value> {
+    let outside = members
+        .get("binary")
+        .and_then(Value::as_str)
+        .and_then(|binary| binary.strip_prefix("host:"))
+        .is_some_and(|path| path.starts_with('/'));
+    if outside {
+        members.insert("binary".to_owned(), Value::String("host:*".to_owned()));
+        if members.contains_key("version") {
+            members.insert("version".to_owned(), Value::String("*".to_owned()));
+        }
+    }
+    members
+}
+
 /// A record with what varies between runs levelled.
 fn level(value: Value, places: &Places<'_>) -> Value {
     match value {
@@ -111,11 +133,20 @@ fn level(value: Value, places: &Places<'_>) -> Value {
             members
                 .into_iter()
                 .filter(|(key, _)| key != "seconds")
-                .map(|(key, value)| match (key.as_str(), &value) {
+                .map(|(key, value)| match (key.as_str(), value) {
                     // A store entry's key and the platform it was built
                     // for, as the tools records give them.
                     ("key" | "platform", Value::String(_)) => (key, Value::String("*".to_owned())),
-                    _ => (key, level(value, places)),
+                    ("provenance", Value::Object(members)) => {
+                        let levelled = level(Value::Object(members), places);
+                        match levelled {
+                            Value::Object(members) => {
+                                (key, Value::Object(level_host_program(members)))
+                            }
+                            other => (key, other),
+                        }
+                    }
+                    (_, value) => (key, level(value, places)),
                 })
                 .collect(),
         ),
