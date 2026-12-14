@@ -15,12 +15,26 @@ case kdl-format-names-each-file-schema {
     stdout "plan: tasks=1 skipped=0 files=4 unchecked=0"
 }
 
-// A kdlith too old for `fmt auto` (one before `fmt`) leaves the files as
-// they are: the writer takes its usage error, and the check says why it
-// skipped, a skip that withholds nothing.
+// A kdlith below the core library's pin, which cannot bind the schemas
+// relmap carries, is not run: the action is a prominent skip that says
+// which version the pin wants, never a schema error in every map.
+case kdl-format-refuses-kdlith-below-pin {
+    layer "valid/kdl-format-schemas"
+    env "KDLITH_BIN" "%tree%/tools/kdlith-0.5"
+    run "check" "--only" "core.kdl-format"
+    exit 3
+    stderr "tool-pin-mismatch: core.kdlith"
+    stderr "error[RELMAP-TOOL002]: core.kdl-format@.: core.kdlith: env: KDLITH_BIN: it is 0.5.0, the pin wants 0.7.0"
+}
+
+// A kdlith too old for `fmt auto` (one before `fmt`), which a map must
+// pin for it to be used at all, leaves the files as they are: the writer
+// takes its usage error, and the check says why it skipped, a skip that
+// withholds nothing.
 case kdl-format-skips-kdlith-without-fmt-auto {
     layer "valid/kdl-format-schemas"
     env "KDLITH_BIN" "%tree%/tools/kdlith-without-fmt"
+    step "sh" "-c" #"printf 'repo sample {\n    configure core.kdlith {\n        pin "0.3.2"\n    }\n}\n' >map/old-kdlith.kdl"#
     run "fix" "--only" "core.kdl-format"
     exit 0
     stderr "kdlith-without-fmt-auto: declared outcome for exit 2"

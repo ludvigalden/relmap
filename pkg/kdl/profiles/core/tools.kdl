@@ -356,28 +356,52 @@ profile core layer=core {
 
     // ---- kdlith: KDL ---------------------------------------------------------
 
-    // The KDL schema tool, here for its formatter: the one KDLITH_BIN
-    // names, else the host's, else the head of its main branch, built
-    // with the host's cargo once and kept (it publishes no release to
-    // pin). Any version is taken: one without `fmt auto` skips
-    // core.kdl-format. Verified against kdlith at its fmt auto commit:
-    // `fmt auto --check` names each unformatted document as
+    // The KDL schema tool, here for its formatter, at the release the
+    // schemas relmap ships are vetted with (relmap's own map checks
+    // each of them under this pin): those schemas use what that release
+    // binds, so an older kdlith refuses them (KDLITH-BND005) and fails
+    // every core.kdl-format. The one KDLITH_BIN names, else the host's,
+    // each only at the pin; else the release, from kdlith's releases
+    // (one archive per platform holding `kdlith`, beside a SHA256SUMS
+    // list), whose Linux builds need glibc 2.34; else built from the
+    // release's tag with the host's cargo. Verified against kdlith
+    // 0.7.0: `fmt auto --check` names each unformatted document as
     // KDLITH-FMT001 and exits 1, and any other fault is a headline with
     // its position on an arrow line below it.
     tool kdlith {
         about "The KDL schema tool: formats KDL documents under their schemas"
         version "kdlith" "--version" match=#"^kdlith (?<version>\d+\.\d+\.\d+)"#
+        versions git "https://github.com/ludvigalden/kdlith" \
+                tag=#"^v(?<version>\d+\.\d+\.\d+)$"# require-asset=#true
+        default-version "0.7.0"
+        pin "0.7.0"
         provide env "KDLITH_BIN"
         provide host
+        provide recipe when="os macos" from=core.kdlith-release {
+            bin kdlith "kdlith"
+        }
+        provide recipe when="os linux and libc gnu >= 2.34" from=core.kdlith-release {
+            bin kdlith "kdlith"
+        }
         provide recipe {
             run "cargo" "install" "--quiet" "--locked" "--git" \
-                    "https://github.com/ludvigalden/kdlith" "--branch" "main" "--root" "{prefix}" \
+                    "https://github.com/ludvigalden/kdlith" "--tag" "v{version}" "--root" "{prefix}" \
                     "kdlith-bin" {
                 env CARGO_TARGET_DIR "{prefix}/build"
             }
             run "rm" "-rf" "{prefix}/build"
             bin kdlith "bin/kdlith"
         }
+        accept ">=0.7.0"
+    }
+    // A release of kdlith: kdlith-VERSION-TRIPLE.tar.gz under the
+    // release's tag, `{triple}` spelled as the store spells it.
+    recipe-template kdlith-release {
+        fetch "https://github.com/ludvigalden/kdlith/releases/download/v{version}/kdlith-{version}-{triple}.tar.gz" {
+            sha256-from "https://github.com/ludvigalden/kdlith/releases/download/v{version}/SHA256SUMS" \
+                    format=list
+        }
+        unpack tar
     }
     parser kdlith-unformatted format=lines {
         match #"^error\[KDLITH-FMT001\]: (?<path>.+) is not formatted$"#
@@ -396,7 +420,8 @@ profile core layer=core {
     // changelog's are relmap's own), a schema definition under the
     // meta-schema, and any other document by the layout alone. Fixture
     // data is left as written: a fixture may pin a position or a
-    // spelling. A kdlith too old for `fmt auto` skips the check.
+    // spelling. A kdlith a map pins too old for `fmt auto` skips the
+    // check.
     action kdl-format kind=format tool=core.kdlith {
         about "Writes KDL documents in kdlith's canonical layout, under their schemas"
         on files {

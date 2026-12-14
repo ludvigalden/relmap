@@ -1,3 +1,4 @@
 #!/bin/sh
-# A kdlith that answers the version probe; the plan runs nothing else.
-echo "kdlith 0.4.0"
+# A kdlith at the core library's pin that answers the version probe;
+# the plan runs nothing else.
+echo "kdlith 0.7.0"
