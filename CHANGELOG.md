@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.37.1 (2026-12-14)
+
+core.kdlith pins kdlith 0.7.0 for the schemas
+
+core.kdlith took any kdlith, so a host with 0.5.0 or 0.6.x failed
+core.kdl-format and the pre-commit hook everywhere with KDLITH-BND005. It now
+pins 0.7.0, installing the release into the store where the host's kdlith is
+another version.
+
+### Fixed
+
+- Pin core.kdlith to kdlith 0.7.0, which binds relmap's own schemas
+
 ## 0.37.0 (2026-12-14)
 
 list secrets names each secret's sources
@@ -32,18 +45,9 @@ has no green run can still publish.
 
 stuck releases publish; stale cargo errors clear
 
-A release whose build commit has no green run publishes when the run's commit
-changes none of its line's inputs. Cargo output that cached relmap's map errors
-is removed, and the hook reads the map and changelog once.
-
-### Fixed
-
+- The pre-commit hook reads the map and changelog once
 - decide says when HEAD builds an older release commit's tree
 - a cargo slot is scrubbed of map diagnostics cached in its output
-
-### Performance
-
-- The pre-commit hook reads the map and changelog once
 
 ## 0.36.2 (2026-12-13)
 
@@ -83,15 +87,9 @@ Tags at seal merges; worktree hooks
 - The changelog finds merges in a linked worktree's hook
 - A tag at the merge that brought a branch's seal in is not moved
 
-## 0.34.1 (2026-12-12)
-
-Serve podman, read libtest from stdout
-
-- rust.test reads libtest verdicts from standard output only
-- the containers library serves podman, a container runtime for programs
-
 ## Older releases
 
+- 0.34.1 (2026-12-12): Serve podman, read libtest from stdout
 - 0.34.0 (2026-12-12): Build release archives, derive records
 - 0.33.0 (2026-12-12): Provisioned sources, private deps, workerd
 - 0.32.0 (2026-12-12): Release by fingerprint, seal at merge

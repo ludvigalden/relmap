@@ -1,0 +1,10 @@
+release relmap version="0.37.1" channel=stable {
+    summary "core.kdlith pins kdlith 0.7.0 for the schemas"
+    paragraph """
+        core.kdlith took any kdlith, so a host with 0.5.0 or 0.6.x failed \
+        core.kdl-format and the pre-commit hook everywhere with KDLITH-BND005. It now \
+        pins 0.7.0, installing the release into the store where the host's kdlith is \
+        another version.
+        """
+    includes core-kdlith-pin
+}
