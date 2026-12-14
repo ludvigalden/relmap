@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.37.0 (2026-12-14)
+
+list secrets names each secret's sources
+
+relmap list secrets prints every secret the map binds or an action receives, its
+sources in order and the actions receiving it; with --json each source carries
+its arguments, such as a security.op reference. kdlith builds a decoder once.
+
+### Added
+
+- relmap list secrets lists each secret's sources and its actions
+
+### Performance
+
+- Reads of a schema build its decoder once
+
 ## 0.36.4 (2026-12-13)
 
 a run by hand can vouch for a named commit
@@ -32,12 +48,6 @@ is removed, and the hook reads the map and changelog once.
 ## 0.36.2 (2026-12-13)
 
 shims under cargo no longer cache map errors
-
-A shim nested under cargo writes the map's diagnostics to a log in relmap's
-state directory, not to the tool's stderr, so cargo no longer replays them after
-the map is fixed. It also carries 0.36.1's fix.
-
-### Fixed
 
 - a shim under cargo no longer caches the map's diagnostics
 
@@ -80,15 +90,9 @@ Serve podman, read libtest from stdout
 - rust.test reads libtest verdicts from standard output only
 - the containers library serves podman, a container runtime for programs
 
-## 0.34.0 (2026-12-12)
-
-Build release archives, derive records
-
-- changes derive drops commit lines a record's merge accounts for
-- relmap release build makes the release archives; release init wires it
-
 ## Older releases
 
+- 0.34.0 (2026-12-12): Build release archives, derive records
 - 0.33.0 (2026-12-12): Provisioned sources, private deps, workerd
 - 0.32.0 (2026-12-12): Release by fingerprint, seal at merge
 - 0.31.0 (2026-12-12): preflight builds, hashless drafts, release init

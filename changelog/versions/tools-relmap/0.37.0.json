@@ -1,0 +1,58 @@
+{
+  "artifacts": [
+    "relmap-archive"
+  ],
+  "bump": "minor",
+  "changes": [
+    {
+      "commits": [
+        "fd4bd715d5374b03999f6e98d6feb15654bdb692"
+      ],
+      "id": "kdlith-decoder-once",
+      "via": [
+        "tools/relmap"
+      ]
+    },
+    {
+      "commits": [
+        "bf3bf614a64b604188122a897842ecd1b7be367b"
+      ],
+      "id": "list-secrets",
+      "via": [
+        "tools/relmap"
+      ]
+    }
+  ],
+  "channel": "stable",
+  "component": "tools-relmap",
+  "evidence": "blake3:af01793c0fcd41818c8b3bbcf6a139d523e77c52de7c5fa0e589d3a6140d50f4",
+  "heads": [
+    "bf3bf614a64b604188122a897842ecd1b7be367b"
+  ],
+  "id": "relmap",
+  "identity": "blake3:63fe62df557fe50fbf0c069c51550539bf6214463315b4a891777711d7e24560",
+  "library": {
+    "core-changelog": "blake3:b8f525bac9ed09c5809b979d6596a7ab6c14240eb1acdfbd3a2ab4d2d8956f22"
+  },
+  "limits": {
+    "change-summary": {
+      "max": 72
+    },
+    "release-paragraph": {
+      "max": 249
+    },
+    "release-summary": {
+      "max": 49
+    },
+    "unit": "graphemes"
+  },
+  "line": "relmap",
+  "notes": null,
+  "path": "tools/relmap",
+  "promotes": null,
+  "reason": "affected",
+  "rebuilt_at": "bf3bf614a64b604188122a897842ecd1b7be367b",
+  "release": "changelog/releases/2026/12/14/relmap-0.37.0.kdl",
+  "schema": 2,
+  "version": "0.37.0"
+}
