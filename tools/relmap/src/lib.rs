@@ -51,6 +51,7 @@ mod repositories;
 mod rewrites;
 mod roots;
 mod run;
+mod secrets;
 mod session;
 mod sources;
 mod suggest;
@@ -1233,6 +1234,10 @@ enum ListCommand {
     /// declared; nothing is fetched). Exit 1 when a required one is
     /// absent or other; reads git
     Repositories(RepositoriesArgs),
+    /// Every secret name the map binds or an action receives, with
+    /// where it is looked for, in order, and the actions that receive
+    /// it; runs no source and reads no value
+    Secrets(SecretsArgs),
     /// Every suite of the test layer, with the action it binds, how its
     /// cases are found, what its engine can be told to run, its roots,
     /// the providers it requires and its whole-suite policy
@@ -1519,6 +1524,17 @@ struct RootArgs {
     /// The repository root holding map/ (default: the current directory)
     #[arg(long, value_name = "DIR")]
     root: Option<PathBuf>,
+}
+
+#[derive(Debug, clap::Args)]
+struct SecretsArgs {
+    /// The repository root holding map/ (default: the current directory)
+    #[arg(long, value_name = "DIR")]
+    root: Option<PathBuf>,
+    /// Write one JSON document, with each source's arguments, instead
+    /// of one line per name
+    #[arg(long)]
+    json: bool,
 }
 
 #[derive(Debug, clap::Args)]
@@ -1931,6 +1947,7 @@ fn session_of(command: &Command) -> Option<(Option<PathBuf>, Families)> {
             ListCommand::Cases(_) => return None,
             ListCommand::Targets(args) => (args.root.clone(), all),
             ListCommand::Repositories(args) => (args.root.clone(), all),
+            ListCommand::Secrets(args) => (args.root.clone(), all),
             ListCommand::Changelog(args)
             | ListCommand::Releases(args)
             | ListCommand::Refs(args)
@@ -2017,6 +2034,7 @@ fn decide_verb(command: Command, session: &session::Session<'_>) -> Exit {
         Command::List(ListCommand::Actions(_)) => list::actions(session),
         Command::List(ListCommand::Tools(_)) => list::tools(session),
         Command::List(ListCommand::Repositories(args)) => repositories::run(session, args.json),
+        Command::List(ListCommand::Secrets(args)) => secrets::run(session, args.json),
         Command::List(ListCommand::Suites(_)) => list::suites(session),
         Command::List(ListCommand::Providers(_)) => list::providers(session),
         Command::List(ListCommand::Targets(args)) => list::targets(session, &args.paths),
