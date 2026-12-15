@@ -6,4 +6,5 @@ release relmap version="0.37.3" channel=stable {
         longer fill the account's Actions storage.
         """
     includes workflow-release-files-cleanup
+    sealed at="d1eb5c4c24010c2ab302be096be1dab5749ff127"
 }
