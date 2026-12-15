@@ -519,6 +519,8 @@ jobs:
       build: ${{ steps.enabled.outputs.build }}
       build-count: ${{ steps.enabled.outputs.build-count }}
       runners: ${{ steps.enabled.outputs.runners }}
+      slots: ${{ steps.enabled.outputs.slots }}
+      slot-count: ${{ steps.enabled.outputs.slot-count }}
       github-release: ${{ steps.new.outputs.github-release }}
       npm-registry: ${{ steps.new.outputs.npm-registry }}
       oci-registry: ${{ steps.new.outputs.oci-registry }}
@@ -639,11 +641,21 @@ jobs:
                 else . end;
               map(if type == "array" then map(ubi) else ubi end)' <<<"$runners")"
           fi
+          # Each runner is a build slot, whose files go to the publishing
+          # jobs as a cache entry of its own (release-files), restored
+          # one step a slot: eight at most.
+          slots="$(jq -c '[range(length)]' <<<"$runners")"
+          [ "$(jq length <<<"$runners")" -le 8 ] || {
+            echo "::error title=relmap::release-build-runs-on names $(jq length <<<"$runners") runners; a release is built on 8 at most"
+            exit 1
+          }
           {
             echo "enabled=$enabled"
             echo "build=$build"
             echo "build-count=$(jq length <<<"$build")"
             echo "runners=$runners"
+            echo "slots=$slots"
+            echo "slot-count=$(jq length <<<"$slots")"
           } >>"$GITHUB_OUTPUT"
 
   # The files of each planned release that ships any, from its build
@@ -662,8 +674,8 @@ jobs:
       fail-fast: true
       matrix:
         release: ${{ fromJSON(needs.plan.outputs.build) }}
-        runner: ${{ fromJSON(needs.plan.outputs.runners) }}
-    runs-on: ${{ matrix.runner }}
+        slot: ${{ fromJSON(needs.plan.outputs.slots) }}
+    runs-on: ${{ fromJSON(needs.plan.outputs.runners)[matrix.slot] }}
     timeout-minutes: 120
     permissions:
       contents: read
@@ -734,15 +746,17 @@ jobs:
           stray="$(LC_ALL=C comm -23 <(echo "$written") <(echo "$RELEASE_FILES" | LC_ALL=C sort))"
           [ -z "$stray" ] || { echo "::error title=relmap build::$BUILD wrote files no artifact of $RELEASE_LINE $RELEASE_VERSION names: $(echo "$stray" | tr '\n' ' ')"; exit 1; }
           echo "built: $(echo "$written" | tr '\n' ' ')"
-      - uses: actions/upload-artifact@v7
+      # The files go to publish, npm, oci and store as a cache entry of
+      # this run, not an artifact: the cache is a free allowance of each
+      # repository (10 GB on GitHub, 30 GB on Ubicloud's runners) where
+      # artifacts count against the account's storage. Each file goes
+      # with its SHA-256, which release-files checks where it restores.
+      - uses: ./.relmap-workflow/.github/actions/release-files
         with:
-          name: relmap-files-${{ matrix.release.line }}-${{ matrix.release.version }}-${{ strategy.job-index }}
-          path: ${{ runner.temp }}/relmap-release/*
-          if-no-files-found: error
-          # Only this run's publish, npm, oci and store jobs read them:
-          # the cleanup job deletes them once those are done, and a day
-          # is what a failed run keeps them for its failed jobs' re-run.
-          retention-days: 1
+          mode: save
+          key: relmap-files-${{ github.run_id }}-${{ matrix.release.line }}-${{ matrix.release.version }}
+          dir: ${{ runner.temp }}/relmap-release
+          slot: ${{ matrix.slot }}
 
   # Each planned release on GitHub: its files staged on a draft (where a
   # github-release target receives them), its annotated tag minted over
@@ -791,11 +805,12 @@ jobs:
           releases: ${{ toJSON(matrix.release) }}
       - run: mkdir -p "$RUNNER_TEMP/release"
       - if: steps.ships.outputs.files != '0'
-        uses: actions/download-artifact@v8
+        uses: ./.relmap-workflow/.github/actions/release-files
         with:
-          pattern: relmap-files-${{ matrix.release.line }}-${{ matrix.release.version }}-*
-          path: ${{ runner.temp }}/release
-          merge-multiple: true
+          mode: restore
+          key: relmap-files-${{ github.run_id }}-${{ matrix.release.line }}-${{ matrix.release.version }}
+          dir: ${{ runner.temp }}/release
+          count: ${{ needs.plan.outputs.slot-count }}
       # The release token: the App's (Contents and Workflows write, for
       # a release commit whose workflow files differ from the default
       # branch's), else RELMAP_RELEASE_TOKEN, else the workflow's own.
@@ -874,11 +889,12 @@ jobs:
         with:
           releases: ${{ toJSON(matrix.release) }}
       - if: steps.ships.outputs.npm-registry == 'true'
-        uses: actions/download-artifact@v8
+        uses: ./.relmap-workflow/.github/actions/release-files
         with:
-          pattern: relmap-files-${{ matrix.release.line }}-${{ matrix.release.version }}-*
-          path: ${{ runner.temp }}/release
-          merge-multiple: true
+          mode: restore
+          key: relmap-files-${{ github.run_id }}-${{ matrix.release.line }}-${{ matrix.release.version }}
+          dir: ${{ runner.temp }}/release
+          count: ${{ needs.plan.outputs.slot-count }}
       - if: steps.ships.outputs.npm-registry == 'true'
         uses: actions/setup-node@v7
         with:
@@ -938,11 +954,12 @@ jobs:
         with:
           releases: ${{ toJSON(matrix.release) }}
       - if: steps.ships.outputs.oci-registry == 'true'
-        uses: actions/download-artifact@v8
+        uses: ./.relmap-workflow/.github/actions/release-files
         with:
-          pattern: relmap-files-${{ matrix.release.line }}-${{ matrix.release.version }}-*
-          path: ${{ runner.temp }}/release
-          merge-multiple: true
+          mode: restore
+          key: relmap-files-${{ github.run_id }}-${{ matrix.release.line }}-${{ matrix.release.version }}
+          dir: ${{ runner.temp }}/release
+          count: ${{ needs.plan.outputs.slot-count }}
       - if: steps.ships.outputs.oci-registry == 'true'
         uses: imjasonh/setup-crane@v0.7
       - if: steps.ships.outputs.oci-registry == 'true' && inputs.aws-role != ''
@@ -1036,11 +1053,12 @@ jobs:
         with:
           releases: ${{ toJSON(matrix.release) }}
       - if: steps.ships.outputs.object-store == 'true'
-        uses: actions/download-artifact@v8
+        uses: ./.relmap-workflow/.github/actions/release-files
         with:
-          pattern: relmap-files-${{ matrix.release.line }}-${{ matrix.release.version }}-*
-          path: ${{ runner.temp }}/release
-          merge-multiple: true
+          mode: restore
+          key: relmap-files-${{ github.run_id }}-${{ matrix.release.line }}-${{ matrix.release.version }}
+          dir: ${{ runner.temp }}/release
+          count: ${{ needs.plan.outputs.slot-count }}
       - if: steps.ships.outputs.object-store == 'true' && inputs.aws-role != ''
         uses: aws-actions/configure-aws-credentials@v6
         with:
@@ -1217,17 +1235,18 @@ jobs:
           jq -r '.[] | "::error title=verify::\(.line) \(.version) (\(.tag)) is not complete on \(.missing | join(", ")): re-run the failed publish jobs of the run that minted \(.tag)"' <<<"$INCOMPLETE"
           exit 1
 
-  # The release files' artifacts, deleted once every job that reads them
-  # (publish, npm, oci, store) has succeeded or had nothing to do: they
-  # count against the account's Actions storage, about 48 MB a release
-  # of devenv, and nothing reads them after the run. A run that failed
-  # keeps them, for a day (retention-days above), so re-running its
-  # failed jobs still finds them; this job runs again with that re-run.
-  # It asks for no permissions of its own: it has the caller's, and a
-  # caller's actions: write lets it delete (the caller file grants it);
-  # with actions: read alone it says so and leaves them to expire. A job
-  # asking for actions: write would fail every run of a caller that
-  # grants less, before any job started.
+  # The release files' cache entries, deleted once every job that reads
+  # them (publish, npm, oci, store) has succeeded or had nothing to do,
+  # so they do not crowd the repository's other caches out of its
+  # allowance. A run that failed keeps them, so re-running its failed
+  # jobs still finds them (this job runs again with that re-run); an
+  # entry no run reads again is evicted after seven days. On Ubicloud's
+  # runners the entries are in Ubicloud's cache, which GitHub's API does
+  # not list: they are left to its eviction. It asks for no permissions
+  # of its own: it has the caller's, and a caller's actions: write lets
+  # it delete (the caller file grants it); with actions: read alone it
+  # says so. A job asking for actions: write would fail every run of a
+  # caller that grants less, before any job started.
   cleanup:
     needs: [build, publish, npm, oci, store]
     if: >-
@@ -1241,20 +1260,21 @@ jobs:
       - name: Delete this run's release files
         env:
           GH_TOKEN: ${{ github.token }}
-          API: ${{ github.api_url }}/repos/${{ github.repository }}/actions
-          RUN: ${{ github.run_id }}
+          API: ${{ github.api_url }}/repos/${{ github.repository }}/actions/caches
+          PREFIX: relmap-files-${{ github.run_id }}-
         run: |
           api() { curl -fsS -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" "$@"; }
-          ids="$(api "$API/runs/$RUN/artifacts?per_page=100" | jq -r '.artifacts[] | select(.name | startswith("relmap-files-")) | .id')" || {
-            echo "::warning title=relmap cleanup::could not list this run's artifacts; they expire in a day"
+          ids="$(api -G "$API" --data-urlencode "key=$PREFIX" --data-urlencode per_page=100 |
+            jq -r --arg p "$PREFIX" '.actions_caches[] | select(.key | startswith($p)) | .id')" || {
+            echo "::warning title=relmap cleanup::could not list this run's cache entries; they are evicted after seven days unread"
             exit 0
           }
           n=0
           for id in $ids; do
-            if api -X DELETE "$API/artifacts/$id" >/dev/null 2>err; then
+            if api -X DELETE "$API/$id" >/dev/null 2>err; then
               n=$((n + 1))
             else
-              echo "::notice title=relmap cleanup::artifact $id not deleted ($(head -c 200 err)): the caller's permissions need actions: write; it expires in a day"
+              echo "::notice title=relmap cleanup::cache entry $id not deleted ($(head -c 200 err)): the caller's permissions need actions: write; it is evicted after seven days unread"
             fi
           done
-          echo "deleted $n release file artifact(s) of run $RUN"
+          echo "deleted $n release file cache entr(ies) of run $GITHUB_RUN_ID"

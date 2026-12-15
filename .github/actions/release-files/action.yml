@@ -1,0 +1,103 @@
+# Hands a release's built files from the build jobs to the jobs that
+# publish them, through the Actions cache rather than artifacts. See
+# README.md beside this file.
+name: Hand over relmap release files
+description: >-
+  Save one build job's release files, with their SHA-256 sums, as a
+  cache entry of the run (mode save), or restore every build job's
+  entry, check each file against its sum and gather them in one
+  directory (mode restore).
+
+inputs:
+  mode:
+    description: save (in a build job) or restore (in a job that publishes the files).
+    required: true
+  key:
+    description: >-
+      The entries' key, less the slot: one per release of the run, such
+      as relmap-files-<run id>-<line>-<version>.
+    required: true
+  dir:
+    description: save, the directory the build wrote the files into; restore, the directory to gather them in.
+    required: true
+  slot:
+    description: save, this build job's slot, its runner's index in the plan's runners (0 to 7).
+    required: false
+    default: ""
+  count:
+    description: restore, how many build slots the release has (1 to 8).
+    required: false
+    default: "0"
+
+runs:
+  using: composite
+  steps:
+    - if: inputs.mode != 'save' && inputs.mode != 'restore'
+      shell: bash
+      run: echo "::error title=relmap release files::mode is '$MODE'; give save or restore" && exit 1
+      env:
+        MODE: ${{ inputs.mode }}
+    - if: inputs.mode == 'restore' && (fromJSON(inputs.count) < 1 || fromJSON(inputs.count) > 8)
+      shell: bash
+      run: echo "::error title=relmap release files::count is '$COUNT'; a release has 1 to 8 build slots" && exit 1
+      env:
+        COUNT: ${{ inputs.count }}
+    - if: inputs.mode == 'save'
+      shell: bash
+      run: '"$GITHUB_ACTION_PATH/files.sh" stage'
+      env:
+        INPUT_DIR: ${{ inputs.dir }}
+        INPUT_SLOT: ${{ inputs.slot }}
+    - if: inputs.mode == 'save'
+      uses: actions/cache/save@v6
+      with:
+        path: .relmap-files/${{ inputs.slot }}
+        key: ${{ inputs.key }}-${{ inputs.slot }}
+    # One step a slot: a composite action has no loop. A missing entry
+    # is take's to report, with what it means.
+    - if: inputs.mode == 'restore' && fromJSON(inputs.count) > 0
+      uses: actions/cache/restore@v6
+      with:
+        path: .relmap-files/0
+        key: ${{ inputs.key }}-0
+    - if: inputs.mode == 'restore' && fromJSON(inputs.count) > 1
+      uses: actions/cache/restore@v6
+      with:
+        path: .relmap-files/1
+        key: ${{ inputs.key }}-1
+    - if: inputs.mode == 'restore' && fromJSON(inputs.count) > 2
+      uses: actions/cache/restore@v6
+      with:
+        path: .relmap-files/2
+        key: ${{ inputs.key }}-2
+    - if: inputs.mode == 'restore' && fromJSON(inputs.count) > 3
+      uses: actions/cache/restore@v6
+      with:
+        path: .relmap-files/3
+        key: ${{ inputs.key }}-3
+    - if: inputs.mode == 'restore' && fromJSON(inputs.count) > 4
+      uses: actions/cache/restore@v6
+      with:
+        path: .relmap-files/4
+        key: ${{ inputs.key }}-4
+    - if: inputs.mode == 'restore' && fromJSON(inputs.count) > 5
+      uses: actions/cache/restore@v6
+      with:
+        path: .relmap-files/5
+        key: ${{ inputs.key }}-5
+    - if: inputs.mode == 'restore' && fromJSON(inputs.count) > 6
+      uses: actions/cache/restore@v6
+      with:
+        path: .relmap-files/6
+        key: ${{ inputs.key }}-6
+    - if: inputs.mode == 'restore' && fromJSON(inputs.count) > 7
+      uses: actions/cache/restore@v6
+      with:
+        path: .relmap-files/7
+        key: ${{ inputs.key }}-7
+    - if: inputs.mode == 'restore'
+      shell: bash
+      run: '"$GITHUB_ACTION_PATH/files.sh" take'
+      env:
+        INPUT_DIR: ${{ inputs.dir }}
+        INPUT_COUNT: ${{ inputs.count }}

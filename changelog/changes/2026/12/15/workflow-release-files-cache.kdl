@@ -1,0 +1,18 @@
+change workflow-release-files-cache {
+    summary "Release files go from build to publish through the Actions cache"
+    category changed
+    impact public
+    touches "context" "input:caller-template"
+    commit "ae579e7d1e380e949ebd6867e9b0ce1f27e54dae"
+    detail """
+        The reusable workflow's build jobs save the release files as cache entries of \
+        the run, one a build runner with the files' SHA-256 sums, and publish, npm, \
+        oci and store restore them with the new release-files action, which checks \
+        every file against its sum. Artifacts counted against the account's Actions \
+        storage, and a private repository's releases stopped at upload once it was \
+        full; the cache is each repository's own free allowance, on GitHub's runners \
+        and in Ubicloud's cache on its. A release builds on eight runners at most, all \
+        of one cache. cleanup now deletes the run's cache entries, and the caller \
+        template shows runs-on's default as a value the workflow takes.
+        """
+}

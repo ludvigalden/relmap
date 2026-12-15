@@ -73,7 +73,11 @@ problems() {
         | . as $k | select(($job.with // {}) | has($k) | not) | "the call does not pass the required \(.)"),
       (if ($job.with // {})["app-id"] != "${{ vars.RELMAP_APP_ID }}" then "app-id is not the RELMAP_APP_ID variable" else empty end),
       # What the jobs ask for, all of it granted to the call, and no more.
-      ([$w.jobs[] | .permissions // {} | to_entries[]] | group_by(.key)
+      # cleanup asks for nothing, so that a caller granting less still
+      # runs, and deletes the release files with the call'"'"'s actions: write.
+      ([$w.jobs[] | .permissions // {} | to_entries[]]
+        + (if $w.jobs.cleanup != null and $w.jobs.cleanup.permissions == null then [{key: "actions", value: "write"}] else [] end)
+        | group_by(.key)
         | map({key: .[0].key, value: (map(.value) | max_by(rank))}) | from_entries) as $need
       | ($job.permissions // {}) as $grant
       | (($need | to_entries[] | select(($grant[.key] // "none" | rank) < (.value | rank))

@@ -233,25 +233,32 @@ that asks for more than that is refused when the run starts, whether
 or not it would have run. So the caller grants what the jobs ask for,
 together, and each job asks for its own part:
 
-| Job          | Asks for                                                                  |
-| ------------ | ------------------------------------------------------------------------- |
-| check, macos | `contents: read`                                                          |
-| build        | `contents: read`                                                          |
-| plan         | `contents: read`, `actions: read` (whether a commit's run passed)         |
-| publish      | `contents: write` (the workflow's own token, when no other is set up)     |
-| npm, store   | `contents: read`, `id-token: write` (provenance, the clouds' OIDC)        |
-| oci          | `contents: read`, `packages: write` (ghcr.io), `id-token: write`          |
-| homebrew     | `contents: read`                                                          |
-| verify       | `contents: read`, `packages: read`, `id-token: write`                     |
-| cleanup      | none of its own: the caller's; `actions: write` deletes the release files |
+| Job          | Asks for                                                                         |
+| ------------ | -------------------------------------------------------------------------------- |
+| check, macos | `contents: read`                                                                 |
+| build        | `contents: read`                                                                 |
+| plan         | `contents: read`, `actions: read` (whether a commit's run passed)                |
+| publish      | `contents: write` (the workflow's own token, when no other is set up)            |
+| npm, store   | `contents: read`, `id-token: write` (provenance, the clouds' OIDC)               |
+| oci          | `contents: read`, `packages: write` (ghcr.io), `id-token: write`                 |
+| homebrew     | `contents: read`                                                                 |
+| verify       | `contents: read`, `packages: read`, `id-token: write`                            |
+| cleanup      | none of its own: the caller's; `actions: write` deletes the files' cache entries |
 
 The release files travel from build to publish, npm, oci and store as
-artifacts of the run, kept one day. Once those jobs have succeeded or
-had nothing to do, cleanup deletes them, since they count against the
-account's Actions storage; a run that failed keeps them, so re-running
-its failed jobs finds them. cleanup asks for no permission, because a
+cache entries of the run, one a build runner (eight runners at most),
+each file with its SHA-256, which every job that restores them checks.
+The cache is each repository's own free allowance (10 GB on GitHub,
+30 GB in Ubicloud's cache on its runners), where artifacts would count
+against the account's Actions storage. All of a release's build jobs
+and the jobs that restore their files must use one cache, so a private
+repository builds on Ubicloud alone, not on GitHub's macOS runners
+beside it. Once those jobs have succeeded or had nothing to do, cleanup
+deletes the entries from GitHub's cache; a run that failed keeps them,
+so re-running its failed jobs finds them, and an entry no run reads is
+evicted after seven days. cleanup asks for no permission, because a
 caller granting less than a job asks for fails the whole run: with the
-caller's `actions: read` it leaves them to expire and says so.
+caller's `actions: read` it leaves them to eviction and says so.
 
 The caller's top-level `permissions: {}` keeps the token of any other
 job it adds to nothing.
