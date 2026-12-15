@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.37.3 (2026-12-15)
+
+Release runs delete their files once published
+
+The reusable workflow keeps its release files one day and deletes them once they
+are published, where the caller grants `actions: write`, so releases no longer
+fill the account's Actions storage.
+
+### Changed
+
+- The release workflow deletes a run's release files once published
+
 ## 0.37.2 (2026-12-15)
 
 Release jobs run on the caller's runner-label
@@ -29,16 +41,7 @@ another version.
 
 list secrets names each secret's sources
 
-relmap list secrets prints every secret the map binds or an action receives, its
-sources in order and the actions receiving it; with --json each source carries
-its arguments, such as a security.op reference. kdlith builds a decoder once.
-
-### Added
-
 - relmap list secrets lists each secret's sources and its actions
-
-### Performance
-
 - Reads of a schema build its decoder once
 
 ## 0.36.4 (2026-12-13)
@@ -80,14 +83,9 @@ core.versions runs only for its inputs
 
 - core.versions runs only when a request names what can move its verdict
 
-## 0.35.0 (2026-12-12)
-
-release prepare writes version files
-
-- release prepare writes version files; relmap check fails on drift
-
 ## Older releases
 
+- 0.35.0 (2026-12-12): release prepare writes version files
 - 0.34.2 (2026-12-12): Tags at seal merges; worktree hooks
 - 0.34.1 (2026-12-12): Serve podman, read libtest from stdout
 - 0.34.0 (2026-12-12): Build release archives, derive records
