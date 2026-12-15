@@ -81,7 +81,8 @@ jobs:
       # relmap-ref: ""
       # check-args: ""
       # test-args: ""
-      # runs-on: "" (runner-label, else ubuntu-latest)
+      # Every other job's runner; empty, runner-label, else ubuntu-latest.
+      # runs-on: ""
       # A Mac for the actions bound to macOS (macos-15, say, or a
       # self-hosted runner's labels), started only when a change plans
       # one of them (macos: auto), always, or never.
