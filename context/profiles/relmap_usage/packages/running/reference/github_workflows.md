@@ -66,6 +66,20 @@ releases, npm, OCI, object stores, Homebrew) stays the workflow's:
 its tag lists the digests only a build makes. `relmap deploy probe`
 is the verify job.
 
+## Runners
+
+Every Linux job runs on `runs-on`; where it is empty, the default, on
+`runner-label`, else `ubuntu-latest`. The caller passes its Actions
+variable RUNNER_LABEL as `runner-label` (`${{ vars.RUNNER_LABEL }}`,
+as the template does): a called workflow has no documented way to
+read the caller's variables. A private repository sets it to a runner
+that does not spend GitHub's minutes, such as Ubicloud's
+`ubicloud-standard-2`. A Ubicloud label also stands in for GitHub's
+Ubuntu labels of `release-build-runs-on`, keeping their Ubuntu and
+architecture (`ubuntu-22.04` becomes `ubicloud-standard-2-ubuntu-2204`,
+`ubuntu-22.04-arm` `ubicloud-standard-2-arm-ubuntu-2204`), so a native
+build keeps its glibc floor; macOS runners stay GitHub's.
+
 ## Actions bound to macOS
 
 An action with `platform macos` runs only on a Mac; on the Linux

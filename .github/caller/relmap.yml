@@ -63,6 +63,11 @@ jobs:
       # is the Actions secret RELMAP_APP_KEY, the organization's or this
       # repository's. Without them, give a RELMAP_READ_TOKEN secret.
       app-id: ${{ vars.RELMAP_APP_ID }}
+      # The runner of every Linux job, the Actions variable RUNNER_LABEL
+      # (a Ubicloud runner such as ubicloud-standard-2, whose minutes are
+      # not GitHub's), else GitHub's. A Ubicloud label also stands in for
+      # GitHub's Ubuntu labels of release-build-runs-on; macOS stays.
+      runner-label: ${{ vars.RUNNER_LABEL }}
       # A push plans without it; a run by hand plans with it on.
       release: ${{ inputs.release == true }}
       sha: ${{ inputs.sha }}
@@ -76,7 +81,7 @@ jobs:
       # relmap-ref: ""
       # check-args: ""
       # test-args: ""
-      # runs-on: ubuntu-latest
+      # runs-on: "" (runner-label, else ubuntu-latest)
       # A Mac for the actions bound to macOS (macos-15, say, or a
       # self-hosted runner's labels), started only when a change plans
       # one of them (macos: auto), always, or never.
