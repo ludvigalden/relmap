@@ -1,0 +1,9 @@
+release relmap version="0.37.3" channel=stable {
+    summary "Release runs delete their files once published"
+    paragraph """
+        The reusable workflow keeps its release files one day and deletes them once \
+        they are published, where the caller grants `actions: write`, so releases no \
+        longer fill the account's Actions storage.
+        """
+    includes workflow-release-files-cleanup
+}
