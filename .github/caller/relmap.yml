@@ -66,7 +66,8 @@ jobs:
       # The runner of every Linux job, the Actions variable RUNNER_LABEL
       # (a Ubicloud runner such as ubicloud-standard-2, whose minutes are
       # not GitHub's), else GitHub's. A Ubicloud label also stands in for
-      # GitHub's Ubuntu labels of release-build-runs-on; macOS stays.
+      # GitHub's Ubuntu labels of release-build-runs-on. A private
+      # repository runs no job on GitHub's runners, macOS included.
       runner-label: ${{ vars.RUNNER_LABEL }}
       # A push plans without it; a run by hand plans with it on.
       release: ${{ inputs.release == true }}
@@ -84,14 +85,16 @@ jobs:
       # Every other job's runner; empty, runner-label, else ubuntu-latest.
       # runs-on: ""
       # A Mac for the actions bound to macOS (macos-15, say, or a
-      # self-hosted runner's labels), started only when a change plans
-      # one of them (macos: auto), always, or never.
+      # self-hosted runner's labels; a public repository's only),
+      # started only when a change plans one of them (macos: auto),
+      # always, or never.
       # macos-runs-on: ""
       # macos: auto
       # working-directory: "."
       # The build of the release's files, and its runners: relmap's own
       # (core.release-build) packs archives of binaries, one runner per
-      # platform ('["ubuntu-22.04", "ubuntu-22.04-arm", "macos-15"]').
+      # platform ('["ubuntu-22.04", "ubuntu-22.04-arm"]'; a public
+      # repository may add "macos-15" for the macOS archives).
       # release-build: ""
       # release-build-runs-on: ""
       # Private repositories the build fetches, read with the App's token
