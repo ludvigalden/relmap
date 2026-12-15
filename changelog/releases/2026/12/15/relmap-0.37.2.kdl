@@ -6,4 +6,5 @@ release relmap version="0.37.2" channel=stable {
         GitHub's Ubuntu labels of the release build.
         """
     includes workflow-runner-label
+    sealed at="edbbba0ac941f965dc485f386447c25c9654cbb0"
 }
