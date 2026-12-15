@@ -1,0 +1,16 @@
+change workflow-runner-label {
+    summary "The release workflow runs its Linux jobs on the caller's runner-label"
+    category added
+    impact public
+    touches "context" "input:caller-template"
+    commit "737b3da49fba73c853b6c87d620ec5d1eb043473"
+    detail """
+        The reusable workflow takes `runner-label`, which the caller template fills \
+        with its Actions variable RUNNER_LABEL. Every Linux job runs on it where \
+        `runs-on` is empty, which is now the default (before, `ubuntu-latest`). When \
+        it names a Ubicloud runner, each GitHub Ubuntu label of \
+        `release-build-runs-on` becomes Ubicloud's runner of the same Ubuntu and \
+        architecture, so a native build keeps its glibc floor; macOS runners stay. A \
+        private repository's release then spends none of GitHub's minutes on Linux.
+        """
+}
