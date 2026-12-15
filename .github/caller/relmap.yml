@@ -54,7 +54,7 @@ jobs:
     # than this.
     permissions:
       contents: write # tags and GitHub releases
-      actions: read # whether a release commit passed this workflow
+      actions: write # whether a release commit passed; delete the run's release files once published
       packages: write # images on ghcr.io
       id-token: write # npm provenance and the clouds' OIDC logins
     secrets: inherit
