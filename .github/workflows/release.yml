@@ -173,7 +173,9 @@ jobs:
           name: archive-${{ matrix.release.line }}-${{ matrix.release.version }}-${{ matrix.target }}
           path: ${{ env.ARCHIVE }}
           if-no-files-found: error
-          retention-days: 3
+          # Read by this run's publish only: deleted once it succeeds
+          # (cleanup); a failed run keeps them a day for its re-run.
+          retention-days: 1
 
   # The GitHub release of each planned release, with the archives and
   # their SHA256SUMS as assets and the annotated tag minted at the build
@@ -272,3 +274,27 @@ jobs:
         run: |
           jq -r '.[] | "::error title=verify::\(.line) \(.version) (\(.tag)) is not complete on \(.missing | join(", ")): re-run the failed publish job of the run that minted \(.tag); its assets are on the draft release, nothing needs rebuilding"' <<<"$INCOMPLETE"
           exit 1
+
+  # The archives' artifacts, deleted once every release published: they
+  # count against the account's Actions storage and nothing reads them
+  # after publish. A failed run keeps them, a day, so re-running its
+  # failed jobs finds them; this job runs again with that re-run.
+  cleanup:
+    needs: [archives, publish]
+    if: needs.archives.result == 'success' && needs.publish.result == 'success'
+    runs-on: ${{ vars.RUNNER_LABEL || 'ubuntu-latest' }}
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - name: Delete this run's archives
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN: ${{ github.run_id }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN/artifacts?per_page=100" \
+            --jq '.artifacts[] | select(.name | startswith("archive-")) | .id' |
+            while read -r id; do
+              gh api -X DELETE "repos/$GITHUB_REPOSITORY/actions/artifacts/$id"
+              echo "deleted artifact $id"
+            done

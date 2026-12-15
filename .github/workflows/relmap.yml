@@ -739,7 +739,10 @@ jobs:
           name: relmap-files-${{ matrix.release.line }}-${{ matrix.release.version }}-${{ strategy.job-index }}
           path: ${{ runner.temp }}/relmap-release/*
           if-no-files-found: error
-          retention-days: 3
+          # Only this run's publish, npm, oci and store jobs read them:
+          # the cleanup job deletes them once those are done, and a day
+          # is what a failed run keeps them for its failed jobs' re-run.
+          retention-days: 1
 
   # Each planned release on GitHub: its files staged on a draft (where a
   # github-release target receives them), its annotated tag minted over
@@ -1213,3 +1216,45 @@ jobs:
         run: |
           jq -r '.[] | "::error title=verify::\(.line) \(.version) (\(.tag)) is not complete on \(.missing | join(", ")): re-run the failed publish jobs of the run that minted \(.tag)"' <<<"$INCOMPLETE"
           exit 1
+
+  # The release files' artifacts, deleted once every job that reads them
+  # (publish, npm, oci, store) has succeeded or had nothing to do: they
+  # count against the account's Actions storage, about 48 MB a release
+  # of devenv, and nothing reads them after the run. A run that failed
+  # keeps them, for a day (retention-days above), so re-running its
+  # failed jobs still finds them; this job runs again with that re-run.
+  # It asks for no permissions of its own: it has the caller's, and a
+  # caller's actions: write lets it delete (the caller file grants it);
+  # with actions: read alone it says so and leaves them to expire. A job
+  # asking for actions: write would fail every run of a caller that
+  # grants less, before any job started.
+  cleanup:
+    needs: [build, publish, npm, oci, store]
+    if: >-
+      !cancelled() && needs.build.result == 'success' && needs.publish.result == 'success'
+      && contains(fromJSON('["success","skipped"]'), needs.npm.result)
+      && contains(fromJSON('["success","skipped"]'), needs.oci.result)
+      && contains(fromJSON('["success","skipped"]'), needs.store.result)
+    runs-on: ${{ inputs.runs-on != '' && (startsWith(inputs.runs-on, '[') && fromJSON(inputs.runs-on) || inputs.runs-on) || inputs.runner-label || 'ubuntu-latest' }}
+    timeout-minutes: 5
+    steps:
+      - name: Delete this run's release files
+        env:
+          GH_TOKEN: ${{ github.token }}
+          API: ${{ github.api_url }}/repos/${{ github.repository }}/actions
+          RUN: ${{ github.run_id }}
+        run: |
+          api() { curl -fsS -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" "$@"; }
+          ids="$(api "$API/runs/$RUN/artifacts?per_page=100" | jq -r '.artifacts[] | select(.name | startswith("relmap-files-")) | .id')" || {
+            echo "::warning title=relmap cleanup::could not list this run's artifacts; they expire in a day"
+            exit 0
+          }
+          n=0
+          for id in $ids; do
+            if api -X DELETE "$API/artifacts/$id" >/dev/null 2>err; then
+              n=$((n + 1))
+            else
+              echo "::notice title=relmap cleanup::artifact $id not deleted ($(head -c 200 err)): the caller's permissions need actions: write; it expires in a day"
+            fi
+          done
+          echo "deleted $n release file artifact(s) of run $RUN"
