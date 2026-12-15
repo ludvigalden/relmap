@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.37.4 (2026-12-15)
+
+Release files pass through the Actions cache
+
+The reusable workflow hands the release files from build to the publishing jobs
+as cache entries, each file checked against its SHA-256, so a private
+repository's release no longer stops when the account's artifact storage is
+full.
+
+### Changed
+
+- Release files go from build to publish through the Actions cache
+
 ## 0.37.3 (2026-12-15)
 
 Release runs delete their files once published
@@ -27,13 +40,6 @@ labels of the release build.
 ## 0.37.1 (2026-12-14)
 
 core.kdlith pins kdlith 0.7.0 for the schemas
-
-core.kdlith took any kdlith, so a host with 0.5.0 or 0.6.x failed
-core.kdl-format and the pre-commit hook everywhere with KDLITH-BND005. It now
-pins 0.7.0, installing the release into the store where the host's kdlith is
-another version.
-
-### Fixed
 
 - Pin core.kdlith to kdlith 0.7.0, which binds relmap's own schemas
 
@@ -77,14 +83,9 @@ Live by built digest; faster changelog reads
 - The commits of records that name none are read in one git walk
 - deploy plan reports a deployment live by the release's built digest
 
-## 0.35.1 (2026-12-12)
-
-core.versions runs only for its inputs
-
-- core.versions runs only when a request names what can move its verdict
-
 ## Older releases
 
+- 0.35.1 (2026-12-12): core.versions runs only for its inputs
 - 0.35.0 (2026-12-12): release prepare writes version files
 - 0.34.2 (2026-12-12): Tags at seal merges; worktree hooks
 - 0.34.1 (2026-12-12): Serve podman, read libtest from stdout
