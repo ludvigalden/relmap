@@ -1,0 +1,15 @@
+change release-init-linux-only {
+    summary "release init gives a binary Linux archives only"
+    category changed
+    impact public
+    touches "context" "input:caller-template" "tools/relmap"
+    commit "7e5e10f88a438eb662198906bbb5fecee4bf855e"
+    detail """
+        relmap release init now declares x86_64 and aarch64 Linux platforms for a \
+        binary and no darwin one, so its build runners are ubuntu-22.04 and \
+        ubuntu-22.04-arm and no macos-15. A private repository runs no job on GitHub's \
+        runners, and a macOS archive needs a macOS runner; a public repository may add \
+        the platform. The caller template's runner examples follow, and say that \
+        macos-runs-on is for public repositories.
+        """
+}

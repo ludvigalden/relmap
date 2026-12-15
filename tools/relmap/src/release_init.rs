@@ -25,14 +25,10 @@ pub(crate) struct Args {
 /// The run action of relmap's own release build.
 pub(crate) const BUILT_IN: &str = "core.release-build";
 
-/// The platforms a binary's archives are built for when the map names
-/// none: Linux and macOS, on x86_64 and arm64.
-const PLATFORMS: [&str; 4] = [
-    "x86_64-unknown-linux-gnu",
-    "aarch64-unknown-linux-gnu",
-    "x86_64-apple-darwin",
-    "aarch64-apple-darwin",
-];
+/// The platforms a binary's archives get when the map names none:
+/// Linux, x86_64 and arm64. A macOS archive needs a macOS runner, which
+/// a private repository does not use; a public one may add it.
+const PLATFORMS: [&str; 2] = ["x86_64-unknown-linux-gnu", "aarch64-unknown-linux-gnu"];
 
 pub(crate) fn run(args: Args) -> Exit {
     let root = match crate::paths::open_root(args.root.as_deref()) {
@@ -284,13 +280,11 @@ fn shipped(root: &Path) -> Result<Shipped, String> {
     let list = PLATFORMS.map(quoted);
     for (path, binary) in shipping {
         shipped.artifacts.push(format!(
-            "artifact {binary}-archive component={} kind=tarball {{\n    name {}\n    checksum sha256\n    platforms {} {} \\\n            {} {}\n    to {target}\n}}",
+            "artifact {binary}-archive component={} kind=tarball {{\n    name {}\n    checksum sha256\n    platforms {} {}\n    to {target}\n}}",
             quoted(path),
             quoted(&format!("{binary}-{{version}}-{{triple}}.tar.gz")),
             list[0],
             list[1],
-            list[2],
-            list[3],
         ));
     }
     Ok(shipped)

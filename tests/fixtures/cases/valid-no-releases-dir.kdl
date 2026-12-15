@@ -747,7 +747,7 @@ case release-init-delivery {
     stdout-lacks "no-release-build"
     stdout "init written steps=5 failed=0"
     file-holds ".github/workflows/relmap.yml" "      release-build: core.release-build\n"
-    file-holds ".github/workflows/relmap.yml" #"      release-build-runs-on: '["ubuntu-22.04", "ubuntu-22.04-arm", "macos-15"]'"#
+    file-holds ".github/workflows/relmap.yml" #"      release-build-runs-on: '["ubuntu-22.04", "ubuntu-22.04-arm"]'"#
     file-holds "map/delivery.kdl" #"""
         repo wren {
             target github kind=github-release repo="example/wren"
@@ -755,8 +755,7 @@ case release-init-delivery {
             artifact wren-archive component="." kind=tarball {
                 name "wren-{version}-{triple}.tar.gz"
                 checksum sha256
-                platforms "x86_64-unknown-linux-gnu" "aarch64-unknown-linux-gnu" \
-                        "x86_64-apple-darwin" "aarch64-apple-darwin"
+                platforms "x86_64-unknown-linux-gnu" "aarch64-unknown-linux-gnu"
                 to github
             }
         }

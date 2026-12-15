@@ -989,8 +989,10 @@ crate with `src/main.rs`, `src/bin/` or a `[[bin]]`, a Go main package,
 or a unit whose binaries the map declares) and that no artifact
 ships yet gets, in `map/delivery.kdl`, `artifact BIN-archive
 component="PATH" kind=tarball` named `BIN-{version}-{triple}.tar.gz`,
-with a sha256 checksum, the x86_64 and arm64 Linux (gnu) and macOS
-platforms and delivery to the map's GitHub release target, or to
+with a sha256 checksum, the x86_64 and arm64 Linux (gnu) platforms
+(no macOS: a macOS archive is built and checked on a macOS runner, which
+a private repository does not use; a public one adds them, with
+`macos-15` in `release-build-runs-on`) and delivery to the map's GitHub release target, or to
 `target github kind=github-release repo="OWNER/NAME"`, added for
 `origin` (`init step delivery added FILE: ENTRY`; `kept` when each
 binary has an artifact; `skipped` when `origin` is not on GitHub and
