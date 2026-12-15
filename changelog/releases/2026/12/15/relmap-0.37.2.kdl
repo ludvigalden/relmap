@@ -1,0 +1,9 @@
+release relmap version="0.37.2" channel=stable {
+    summary "Release jobs run on the caller's runner-label"
+    paragraph """
+        The reusable workflow takes `runner-label`, the caller's RUNNER_LABEL \
+        variable: every Linux job runs on it, and a Ubicloud label also replaces \
+        GitHub's Ubuntu labels of the release build.
+        """
+    includes workflow-runner-label
+}

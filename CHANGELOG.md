@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.37.2 (2026-12-15)
+
+Release jobs run on the caller's runner-label
+
+The reusable workflow takes `runner-label`, the caller's RUNNER_LABEL variable:
+every Linux job runs on it, and a Ubicloud label also replaces GitHub's Ubuntu
+labels of the release build.
+
+### Added
+
+- The release workflow runs its Linux jobs on the caller's runner-label
+
 ## 0.37.1 (2026-12-14)
 
 core.kdlith pins kdlith 0.7.0 for the schemas
@@ -32,12 +44,6 @@ its arguments, such as a security.op reference. kdlith builds a decoder once.
 ## 0.36.4 (2026-12-13)
 
 a run by hand can vouch for a named commit
-
-A run of relmap.yml started by hand on the default branch with release set can
-name the build commit it vouches for with sha, so a release whose build commit
-has no green run can still publish.
-
-### Added
 
 - A run by hand on the default branch can vouch for a named commit
 
@@ -80,15 +86,9 @@ release prepare writes version files
 
 - release prepare writes version files; relmap check fails on drift
 
-## 0.34.2 (2026-12-12)
-
-Tags at seal merges; worktree hooks
-
-- The changelog finds merges in a linked worktree's hook
-- A tag at the merge that brought a branch's seal in is not moved
-
 ## Older releases
 
+- 0.34.2 (2026-12-12): Tags at seal merges; worktree hooks
 - 0.34.1 (2026-12-12): Serve podman, read libtest from stdout
 - 0.34.0 (2026-12-12): Build release archives, derive records
 - 0.33.0 (2026-12-12): Provisioned sources, private deps, workerd
