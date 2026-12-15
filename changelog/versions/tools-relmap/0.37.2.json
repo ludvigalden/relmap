@@ -1,0 +1,51 @@
+{
+  "artifacts": [
+    "relmap-archive"
+  ],
+  "bump": "patch",
+  "changes": [
+    {
+      "commits": [
+        "737b3da49fba73c853b6c87d620ec5d1eb043473"
+      ],
+      "id": "workflow-runner-label",
+      "via": [
+        "input:caller-template",
+        "data",
+        "tools/relmap"
+      ]
+    }
+  ],
+  "channel": "stable",
+  "component": "tools-relmap",
+  "evidence": "blake3:93b81816475ff618780e9c78b440d75fffa18142aba95001a45f7739a948fce4",
+  "heads": [
+    "737b3da49fba73c853b6c87d620ec5d1eb043473"
+  ],
+  "id": "relmap",
+  "identity": "blake3:34e927d4944df364a6c28bbe014ce4d311fbab42b4d0360189710845005a2625",
+  "library": {
+    "core-changelog": "blake3:b8f525bac9ed09c5809b979d6596a7ab6c14240eb1acdfbd3a2ab4d2d8956f22"
+  },
+  "limits": {
+    "change-summary": {
+      "max": 72
+    },
+    "release-paragraph": {
+      "max": 249
+    },
+    "release-summary": {
+      "max": 49
+    },
+    "unit": "graphemes"
+  },
+  "line": "relmap",
+  "notes": null,
+  "path": "tools/relmap",
+  "promotes": null,
+  "reason": "affected",
+  "rebuilt_at": "737b3da49fba73c853b6c87d620ec5d1eb043473",
+  "release": "changelog/releases/2026/12/15/relmap-0.37.2.kdl",
+  "schema": 2,
+  "version": "0.37.2"
+}
