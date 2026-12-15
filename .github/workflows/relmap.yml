@@ -99,9 +99,24 @@ on:
         type: string
         default: ""
       runs-on:
-        description: The runner of every job, a label or a JSON array of labels.
+        description: >-
+          The runner of every job but macos, a label or a JSON array of
+          labels. Empty: runner-label, else ubuntu-latest.
         type: string
-        default: ubuntu-latest
+        default: ""
+      runner-label:
+        description: >-
+          A runner that stands in for GitHub's Linux runners: the caller
+          passes its RUNNER_LABEL variable (vars.RUNNER_LABEL),
+          a called workflow being given no documented way to read the
+          caller's variables. Every Linux job runs on it where runs-on is
+          empty; when it names a Ubicloud runner (ubicloud-standard-N),
+          each GitHub Ubuntu label of release-build-runs-on becomes
+          Ubicloud's of the same Ubuntu and architecture
+          (ubuntu-22.04-arm: ubicloud-standard-N-arm-ubuntu-2204).
+          macOS runners stay. Empty: GitHub's runners.
+        type: string
+        default: ""
       macos-runs-on:
         description: >-
           The runner of the macos job, a label or a JSON array of labels
@@ -223,7 +238,7 @@ permissions: {}
 jobs:
   check:
     if: inputs.checks || inputs.tests
-    runs-on: ${{ startsWith(inputs.runs-on, '[') && fromJSON(inputs.runs-on) || inputs.runs-on }}
+    runs-on: ${{ inputs.runs-on != '' && (startsWith(inputs.runs-on, '[') && fromJSON(inputs.runs-on) || inputs.runs-on) || inputs.runner-label || 'ubuntu-latest' }}
     timeout-minutes: 60
     permissions:
       contents: read
@@ -490,7 +505,7 @@ jobs:
       && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
       && (needs.check.result == 'success' || needs.check.result == 'skipped')
       && (needs.macos.result == 'success' || needs.macos.result == 'skipped')
-    runs-on: ${{ startsWith(inputs.runs-on, '[') && fromJSON(inputs.runs-on) || inputs.runs-on }}
+    runs-on: ${{ inputs.runs-on != '' && (startsWith(inputs.runs-on, '[') && fromJSON(inputs.runs-on) || inputs.runs-on) || inputs.runner-label || 'ubuntu-latest' }}
     timeout-minutes: 30
     permissions:
       contents: read
@@ -578,7 +593,8 @@ jobs:
         env:
           MODE: ${{ inputs.releases }}
           BUILD: ${{ inputs.release-build }}
-          RUNS_ON: ${{ inputs.runs-on }}
+          RUNS_ON: ${{ inputs.runs-on || inputs.runner-label || 'ubuntu-latest' }}
+          RUNNER_LABEL: ${{ inputs.runner-label }}
           BUILD_RUNS_ON: ${{ inputs.release-build-runs-on }}
           RELEASES: ${{ steps.plan.outputs.releases }}
           FILES: ${{ steps.new.outputs.files }}
@@ -609,6 +625,19 @@ jobs:
             runners="$(jq -c '[.]' <<<"$RUNS_ON")"
           else
             runners="$(jq -nc --arg r "$RUNS_ON" '[$r]')"
+          fi
+          # A Ubicloud runner-label stands in for GitHub's Ubuntu labels,
+          # keeping their Ubuntu (so the glibc a native build needs) and
+          # architecture; any other runner is left as given.
+          if [[ "$RUNNER_LABEL" =~ ^(ubicloud-standard-[0-9]+) ]]; then
+            runners="$(jq -c --arg u "${BASH_REMATCH[1]}" '
+              def ubi: if type != "string" then .
+                elif . == "ubuntu-latest" then $u
+                elif test("^ubuntu-[0-9]{2}\\.[0-9]{2}(-arm)?$") then
+                  capture("^ubuntu-(?<y>[0-9]{2})\\.(?<m>[0-9]{2})(?<arm>-arm)?$")
+                  | "\($u)\(.arm // "")-ubuntu-\(.y)\(.m)"
+                else . end;
+              map(if type == "array" then map(ubi) else ubi end)' <<<"$runners")"
           fi
           {
             echo "enabled=$enabled"
@@ -728,7 +757,7 @@ jobs:
       fail-fast: true
       matrix:
         release: ${{ fromJSON(needs.plan.outputs.releases) }}
-    runs-on: ${{ startsWith(inputs.runs-on, '[') && fromJSON(inputs.runs-on) || inputs.runs-on }}
+    runs-on: ${{ inputs.runs-on != '' && (startsWith(inputs.runs-on, '[') && fromJSON(inputs.runs-on) || inputs.runs-on) || inputs.runner-label || 'ubuntu-latest' }}
     timeout-minutes: 30
     permissions:
       contents: write
@@ -811,7 +840,7 @@ jobs:
       fail-fast: true
       matrix:
         release: ${{ fromJSON(needs.plan.outputs.releases) }}
-    runs-on: ${{ startsWith(inputs.runs-on, '[') && fromJSON(inputs.runs-on) || inputs.runs-on }}
+    runs-on: ${{ inputs.runs-on != '' && (startsWith(inputs.runs-on, '[') && fromJSON(inputs.runs-on) || inputs.runs-on) || inputs.runner-label || 'ubuntu-latest' }}
     timeout-minutes: 30
     permissions:
       contents: read
@@ -874,7 +903,7 @@ jobs:
       fail-fast: true
       matrix:
         release: ${{ fromJSON(needs.plan.outputs.releases) }}
-    runs-on: ${{ startsWith(inputs.runs-on, '[') && fromJSON(inputs.runs-on) || inputs.runs-on }}
+    runs-on: ${{ inputs.runs-on != '' && (startsWith(inputs.runs-on, '[') && fromJSON(inputs.runs-on) || inputs.runs-on) || inputs.runner-label || 'ubuntu-latest' }}
     timeout-minutes: 30
     permissions:
       contents: read
@@ -973,7 +1002,7 @@ jobs:
       fail-fast: true
       matrix:
         release: ${{ fromJSON(needs.plan.outputs.releases) }}
-    runs-on: ${{ startsWith(inputs.runs-on, '[') && fromJSON(inputs.runs-on) || inputs.runs-on }}
+    runs-on: ${{ inputs.runs-on != '' && (startsWith(inputs.runs-on, '[') && fromJSON(inputs.runs-on) || inputs.runs-on) || inputs.runner-label || 'ubuntu-latest' }}
     timeout-minutes: 30
     permissions:
       contents: read
@@ -1046,7 +1075,7 @@ jobs:
       fail-fast: true
       matrix:
         release: ${{ fromJSON(needs.plan.outputs.releases) }}
-    runs-on: ${{ startsWith(inputs.runs-on, '[') && fromJSON(inputs.runs-on) || inputs.runs-on }}
+    runs-on: ${{ inputs.runs-on != '' && (startsWith(inputs.runs-on, '[') && fromJSON(inputs.runs-on) || inputs.runs-on) || inputs.runner-label || 'ubuntu-latest' }}
     timeout-minutes: 15
     permissions:
       contents: read
@@ -1106,7 +1135,7 @@ jobs:
     if: >-
       !cancelled() && needs.plan.result == 'success'
       && needs.plan.outputs.enabled == 'true' && needs.plan.outputs.published-count != '0'
-    runs-on: ${{ startsWith(inputs.runs-on, '[') && fromJSON(inputs.runs-on) || inputs.runs-on }}
+    runs-on: ${{ inputs.runs-on != '' && (startsWith(inputs.runs-on, '[') && fromJSON(inputs.runs-on) || inputs.runs-on) || inputs.runner-label || 'ubuntu-latest' }}
     timeout-minutes: 15
     permissions:
       contents: read
