@@ -1,0 +1,17 @@
+change workflow-release-files-cleanup {
+    summary "The release workflow deletes a run's release files once published"
+    category changed
+    impact public
+    touches "context" "input:caller-template"
+    commit "caafc40477d4d05976f27d97d2e5816697c0dcb9"
+    detail """
+        The reusable workflow's `relmap-files-*` artifacts are kept one day instead of \
+        three, and a new `cleanup` job deletes them once publish, npm, oci and store \
+        have succeeded or had nothing to do, since they count against the account's \
+        Actions storage. A failed run keeps them for its day, so re-running its failed \
+        jobs finds them. cleanup declares no permission of its own: it deletes with \
+        the caller's `actions: write`, which the caller template now grants, and with \
+        `actions: read` leaves them to expire. relmap's own release deletes its \
+        archives the same way.
+        """
+}
