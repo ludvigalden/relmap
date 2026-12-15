@@ -1,0 +1,10 @@
+release relmap version="0.37.4" channel=stable {
+    summary "Release files pass through the Actions cache"
+    paragraph """
+        The reusable workflow hands the release files from build to the publishing \
+        jobs as cache entries, each file checked against its SHA-256, so a private \
+        repository's release no longer stops when the account's artifact storage is \
+        full.
+        """
+    includes workflow-release-files-cache
+}
