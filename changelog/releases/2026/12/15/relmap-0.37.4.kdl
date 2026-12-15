@@ -7,4 +7,5 @@ release relmap version="0.37.4" channel=stable {
         full.
         """
     includes workflow-release-files-cache
+    sealed at="eb288b3ff0c9461f6297a74aeb5deec7219eed91"
 }
