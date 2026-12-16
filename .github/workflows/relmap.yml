@@ -663,8 +663,10 @@ jobs:
   # relmap passes the caller's environment to the action's tasks, less
   # its own RELMAP_* variables, so the release is described by these:
   # RELEASE_DECISION (decide's decision, JSON), RELEASE_LINE,
-  # RELEASE_VERSION, RELEASE_TAG and RELEASE_FILES (the file names, one
-  # a line, of every platform: each runner writes those it can build).
+  # RELEASE_VERSION, RELEASE_TAG, RELEASE_FILES (the file names, one
+  # a line, of every platform: each runner writes those it can build)
+  # and RELEASE_SLOT (the runner's index among the build runners: the
+  # first, 0, also builds the files of no platform).
   build:
     needs: plan
     if: >-
@@ -734,6 +736,7 @@ jobs:
           RELEASE_LINE: ${{ matrix.release.line }}
           RELEASE_VERSION: ${{ matrix.release.version }}
           RELEASE_TAG: ${{ matrix.release.tag }}
+          RELEASE_SLOT: ${{ matrix.slot }}
         run: |
           mkdir -p "$RELEASE_DIR"
           RELEASE_FILES="$(jq -r '[.components[].publish[].files[].name] | unique | .[]' <<<"$RELEASE_DECISION")"

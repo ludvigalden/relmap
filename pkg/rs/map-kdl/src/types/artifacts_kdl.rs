@@ -32,6 +32,7 @@ enum_type! {
         "binary" => Binary,
         "oci-image" => OciImage,
         "package" => Package,
+        "file" => File,
     }
 }
 
@@ -145,6 +146,14 @@ object_type! {
 
 object_type! {
     exhaustive;
+    pub struct ArtifactBuild {
+        "action" => action: QualifiedSpelling,
+        "capture" => capture: String,
+    }
+}
+
+object_type! {
+    exhaustive;
     pub struct Artifact {
         "name" => name: Name,
         "component" => component: ::core::option::Option<String>,
@@ -155,6 +164,9 @@ object_type! {
         "file-name" => file_name: ::core::option::Option<Template>,
         "checksum" => checksum: ::core::option::Option<Checksum>,
         "platforms" => platforms: ::std::vec::Vec<String>,
+        "libraries" => libraries: ::std::vec::Vec<String>,
+        "includes" => includes: ::std::vec::Vec<String>,
+        "build" => build: ::core::option::Option<ArtifactBuild>,
         "deliveries" => deliveries: ::std::vec::Vec<Delivery>,
     }
 }
@@ -202,6 +214,7 @@ pub(crate) const TYPES: &[::kdlith_engine::TypeShape] = &[
     <ChannelTag as ::kdlith_engine::Shaped>::SHAPE,
     <TargetEnv as ::kdlith_engine::Shaped>::SHAPE,
     <FollowUp as ::kdlith_engine::Shaped>::SHAPE,
+    <ArtifactBuild as ::kdlith_engine::Shaped>::SHAPE,
     <Artifact as ::kdlith_engine::Shaped>::SHAPE,
     <Delivery as ::kdlith_engine::Shaped>::SHAPE,
     <TargetRef as ::kdlith_engine::Shaped>::SHAPE,

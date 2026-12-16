@@ -1,0 +1,13 @@
+change capture-prefix {
+    summary "A capture's prefix names its keys, and rust.build captures cdylibs"
+    category added
+    impact public
+    touches "context" "input:library" "pkg/rs/map-kdl" "pkg/rs/run-model"
+    commit "56b9e8d271b9120d434110f9de4bc86ba2c11d18"
+    detail """
+        A run's capture takes prefix=, which goes before every key it captures, so two \
+        captures of one action keep their keys apart. rust.build uses it to capture a \
+        cdylib crate's outputs as {capture.build.cdylib:NAME}, beside its executables, \
+        and the release build finds a shared library by it.
+        """
+}

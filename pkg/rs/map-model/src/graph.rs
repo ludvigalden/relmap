@@ -544,6 +544,22 @@ pub fn connect(
             ));
         }
     }
+    // A tarball that packs a library beside its binaries ships what that
+    // library's unit builds, so its component builds on the library's.
+    for declared in &model.artifacts {
+        let artifact = &declared.value;
+        let Some(component) = &artifact.component else {
+            continue;
+        };
+        for library in artifact.libraries.iter().filter(|path| *path != component) {
+            graph.add(edge_of(
+                component,
+                library,
+                EdgeKind::Build,
+                Origin::Artifact(artifact.name.as_str().to_owned()),
+            ));
+        }
+    }
     graph.edges.retain(|_, edge| {
         graph.units.contains(&edge.consumer) && graph.units.contains(&edge.dependency)
     });

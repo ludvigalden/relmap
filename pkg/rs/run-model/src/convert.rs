@@ -703,6 +703,7 @@ fn form(invocation: &read::Invocation) -> Form {
             .map(|capture| Capture {
                 key: capture.key.as_str().to_owned(),
                 value: capture.value.as_str().to_owned(),
+                prefix: capture.prefix.clone(),
                 stream: capture.stream.map(stream),
                 wheres: wheres(&capture.r#where),
             })

@@ -1,0 +1,7 @@
+// The same repository pinning the kdlith it runs, as a repository that
+// loads kdlith's core library does: kdlith comes from that release.
+repo sample {
+    configure kdl.kdlith {
+        pin "9.9.9"
+    }
+}

@@ -1,0 +1,59 @@
+// wren's release as release-build's, its archive also holding the
+// shared library lib/wrenlib builds and that library's header, and a
+// file of no platform, the core module, made by an action of its own.
+// The stand-in compiler (tools/build.sh) builds the library of the unit
+// it is handed as a cdylib, as cargo names one.
+repo wren {
+    import "$relmap/profiles/core/tools.kdl"
+
+    target github kind=github-release repo="example/wren"
+    artifact wren-archive component="." kind=tarball {
+        name "wren-{version}-{triple}.tar.gz"
+        checksum sha256
+        platforms "x86_64-unknown-linux-gnu" "aarch64-unknown-linux-gnu" \
+                "aarch64-apple-darwin"
+        library "lib/wrenlib"
+        include "lib/wrenlib/include/wren.h"
+        to github
+    }
+    artifact wren-core component="lib/wrenlib" kind=file {
+        name "wren-core-{version}.wasm"
+        build wren.core capture="core"
+        checksum sha256
+        to github
+    }
+
+    action build kind=build {
+        about "Builds wren, or the library of lib/wrenlib, and names what it makes"
+        on units {
+            kinds rust-crate
+        }
+        option target about="The target triple to build for" value=#true
+        option profile about="The profile to build in" value=#true
+        args target "--target" "{option.target}" when="option target"
+        args profile "--profile" "{option.profile}" when="option profile"
+        cwd repo
+        run "sh" "tools/build.sh" "{target}" "{profile}" "{unit.root}" {
+            ok 0
+            capture key="target.name" value="executable" {
+                where "reason" equals="artifact"
+                where "executable" exists=#true
+            }
+            capture key="target.name" value="filenames" prefix="cdylib:" {
+                where "reason" equals="artifact"
+                where "target.kind" equals="cdylib"
+            }
+        }
+    }
+
+    action core kind=build {
+        about "Makes the core module, one file for every platform"
+        on repo
+        run "sh" "tools/core.sh" {
+            ok 0
+            capture key="name" value="path" {
+                where "reason" equals="made"
+            }
+        }
+    }
+}

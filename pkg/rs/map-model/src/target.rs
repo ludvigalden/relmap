@@ -170,6 +170,88 @@ pub fn packages(model: &Model) -> Vec<Finding> {
     findings
 }
 
+/// Each artifact whose contents or build do not fit its kind. Only a
+/// `tarball` packs a `library` or an `include` beside its binaries, and
+/// each included file must be one `holds` finds in the repository. Only
+/// a `file` artifact names a `build`: it is the one file that action
+/// makes, the same for every platform, so it needs a name and a build
+/// and takes no platforms, and it goes where a file is uploaded (a
+/// `deployment`, `github-release` or `object-store` target).
+pub fn contents(model: &Model, holds: impl Fn(&str) -> bool) -> Vec<Finding> {
+    let mut findings = Vec::new();
+    for (artifact, site) in model.artifact_sites() {
+        let name = artifact.name.as_str();
+        let kind = artifact.kind;
+        let mut problem = |reason: String| {
+            findings.push(Finding::new(
+                &diagnostics::ARTIFACT_DECLARATION,
+                format!("artifact {name} {reason}"),
+                site.clone(),
+            ));
+        };
+        if kind != ArtifactKind::Tarball {
+            for (node, given) in [
+                ("library", !artifact.libraries.is_empty()),
+                ("include", !artifact.includes.is_empty()),
+            ] {
+                if given {
+                    problem(format!(
+                        "is a {} with {node}, which only a tarball packs beside its binaries",
+                        kind.member()
+                    ));
+                }
+            }
+        }
+        for path in &artifact.includes {
+            if !holds(path) {
+                problem(format!(
+                    "includes \"{path}\", which is no file of the repository; name a file from the root"
+                ));
+            }
+        }
+        if kind != ArtifactKind::File {
+            if artifact.build.is_some() {
+                problem(format!(
+                    "is a {} with build, which only a file artifact names; the build action of its component makes it",
+                    kind.member()
+                ));
+            }
+            continue;
+        }
+        if artifact.file_name.is_none() {
+            problem(
+                "is a file with no name, so a release names no file to upload; write name \"TEMPLATE\", such as name \"core-{version}.wasm\"".to_owned(),
+            );
+        }
+        if artifact.build.is_none() {
+            problem(
+                "is a file with no build, so nothing makes it; write build NS.ACTION capture=\"KEY\", the kind=build action and the key of its capture that names the file".to_owned(),
+            );
+        }
+        if !artifact.platforms.is_empty() {
+            problem(
+                "is a file with platforms; a file artifact is one file for every platform, so a platform's own files are a tarball's or a binary's".to_owned(),
+            );
+        }
+        for delivery in &artifact.deliveries {
+            let target = delivery.target.written();
+            let Some(bound) = model.target(target) else {
+                continue;
+            };
+            if !matches!(
+                bound.kind,
+                TargetKind::Deployment | TargetKind::GithubRelease | TargetKind::ObjectStore
+            ) {
+                problem(format!(
+                    "is a file delivered to {} target {target}, which takes no file; deliver it to a deployment, github-release or object-store target",
+                    bound.kind.member()
+                ));
+            }
+        }
+    }
+    findings
+}
+
 /// What a deployment target needs: a deploy action unless its kind has
 /// a default, and each promotion from an environment it has.
 fn deployment(target: &Target, site: &Site, findings: &mut Vec<Finding>) {

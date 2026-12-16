@@ -621,6 +621,8 @@ pub struct Where {
 pub struct Capture {
     pub key: String,
     pub value: String,
+    /// Written before each key read (`cdylib:` of `cdylib:NAME`).
+    pub prefix: Option<String>,
     /// Absent: the form's stream.
     pub stream: Option<Stream>,
     pub wheres: Vec<Where>,

@@ -941,26 +941,42 @@ target is not the host's and `--option profile=release` where the
 action takes the option. It packs the component's binaries (its
 identity's, `relmap identity`; each as the build captured it under its
 name, `capture key="target.name" value="executable"`): a `tarball`
-holds them at its top level and nothing else, a `binary` file is the
-one executable. Each binary unpacked from the file must answer
-`--version` with a line that has the release's version as a word,
-alone, after a `v`, or followed by the commit it was built from (`+g`
-or, after build metadata, `.g`, and 12 hex digits), which must be
-HEAD's; otherwise the file is refused (exit 1) and nothing more is
-written. A runner builds the targets of its own system and
+holds them at its top level, a `binary` file is the one executable. A
+tarball also holds, beside them, the shared library of each `library`
+its artifact names, built by the unit's build action for the same
+target and found by its capture `cdylib:NAME` under the platform's
+file name (`libNAME.so`, `libNAME.dylib`), and each file an `include`
+names, under its file name, and nothing else. Each binary unpacked
+from the file must answer `--version` with a line that has the
+release's version as a word, alone, after a `v`, or followed by the
+commit it was built from (`+g` or, after build metadata, `.g`, and 12
+hex digits), which must be HEAD's; each library must be a shared
+object of the target's machine by its ELF or Mach-O header, and each
+included file the repository's; otherwise the file is refused (exit 1)
+and nothing more is written. A `file` artifact's one file is made by
+its `build` action, run once, and is the file the action captured
+under the key `build` names, refused (exit 1) when that is no file
+with content. A runner builds the targets of its own system and
 architecture (gnu and musl alike on Linux) and, on an arm64 Mac, the
 x86_64 macOS one too, run under Rosetta 2 (installed on a GitHub
 runner that lacks it); `--target` names the targets instead. The
 others are `release build skip NAME (TRIPLE is built on another
-runner)`; a file of no platform is built for the host. Each file
-written is `release build wrote NAME (ARTIFACT of COMPONENT by ACTION
-for TRIPLE; --version: SAID)`, then `release build wrote=N skipped=M
-into DIR`. A release that names no file this runner builds exits 1;
+runner)`. A file of no platform is built for the host, by the first
+build runner only: where `RELEASE_SLOT` (the release workflow's index
+of the runner) is set and not 0, it is `release build skip NAME (a
+file of no platform is built on the first runner)`, so two runners
+never upload two builds of it. Each file written is `release build
+wrote NAME (ARTIFACT of COMPONENT by ACTION for TRIPLE; --version:
+SAID)`, with `; LIBRARY: WHAT` for each library (`libcli.so: ELF
+64-bit x86_64 shared object`) and `; FILE: included` for each included
+file, or for a `file` artifact `release build wrote NAME (ARTIFACT of
+COMPONENT by ACTION, captured as KEY; N bytes)`, then `release build
+wrote=N skipped=M into DIR`. A release that names no file this runner builds exits 1;
 a file of another kind (an npm tarball, an image) is refused before
 anything is built (exit 2): its repository names a release-build
 action of its own. A build action it can drive takes a `target` and,
-optionally, a `profile` option and captures each executable by name;
-`rust.build` does.
+optionally, a `profile` option, captures each executable by name and
+each shared library as `cdylib:NAME`; `rust.build` does.
 `relmap release init [--root DIR] [--build ACTION] [--write]` gives a
 repository the caller workflow: unless a file under
 `.github/workflows` already calls relmap's reusable workflow
@@ -1009,7 +1025,7 @@ that omits `changelog/releases`), `github-untracked`,
 `tags-not-fetched`, `private-workflow` (a public repository calling
 a private reusable workflow; asked of `gh` when `origin` is on
 GitHub, `visibility-unchecked` when it cannot be), `no-release-build`
-(the map ships tarball or binary artifacts and the caller names no
+(the map ships tarball, binary or file artifacts and the caller names no
 `release-build`; the fix is `core.release-build`) and `dist-script`
 (information: `.github/release/dist.sh` builds archives that
 `core.release-build` makes from the map). It exits 1 on an error.

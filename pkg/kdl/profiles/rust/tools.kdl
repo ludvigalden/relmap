@@ -547,7 +547,10 @@ profile rust layer=ecosystem {
     // runs only when it is named or another action needs it: such an
     // action runs an executable it made by its name, as
     // {capture.build.NAME}, as a fixture harness runs the binary it
-    // tests.
+    // tests. A crate's shared library (a `cdylib`) is captured under
+    // `cdylib:` and its library's name, {capture.build.cdylib:NAME},
+    // apart from the executables: one of cargo's outputs for it, beside
+    // which the library lies, for the archive that packs it.
     //
     // `--option target=TRIPLE` builds for that target (`cargo build
     // --target`; the cargo recipe adds its standard library), and
@@ -580,6 +583,10 @@ profile rust layer=ecosystem {
             capture key="target.name" value="executable" {
                 where "reason" equals="compiler-artifact"
                 where "executable" exists=#true
+            }
+            capture key="target.name" value="filenames" prefix="cdylib:" {
+                where "reason" equals="compiler-artifact"
+                where "target.kind" equals="cdylib"
             }
         }
     }

@@ -702,6 +702,85 @@ case release-build-unpacked-kind {
     no-file "fixtures/build-args.txt"
 }
 
+// A tarball that names a library and an included file holds, beside
+// the binary, the shared library the library's unit builds for the
+// same target, under its platform's file name, and the file as the
+// repository holds it; the library's header must say it is a shared
+// object of the target's machine. A file artifact is the one file its
+// build action captured, built once, by the first runner.
+case release-build-library-packs {
+    layer "changes/release-build"
+    layer "changes/release-build-library"
+    env "RELEASE_DECISION" #"{"line":"wren","version":"0.1.0","tag":"v0.1.0","decision":"release","components":[{"component":".","publish":[{"artifact":"wren-archive","kind":"tarball","files":[{"platform":"x86_64-unknown-linux-gnu","name":"wren-0.1.0-x86_64-unknown-linux-gnu.tar.gz"},{"platform":"aarch64-apple-darwin","name":"wren-0.1.0-aarch64-apple-darwin.tar.gz"}]}]},{"component":"lib/wrenlib","publish":[{"artifact":"wren-core","kind":"file","files":[{"platform":null,"name":"wren-core-0.1.0.wasm"}]}]}]}"#
+    run "release" "build" "--out" "fixtures/out" "--target" "x86_64-unknown-linux-gnu"
+    exit 0
+    stdout "release build skip wren-0.1.0-aarch64-apple-darwin.tar.gz (aarch64-apple-darwin is built on another runner)"
+    stdout "release build wrote wren-0.1.0-x86_64-unknown-linux-gnu.tar.gz (wren-archive of . by wren.build for x86_64-unknown-linux-gnu; --version: wren 0.1.0; libwren.so: ELF 64-bit x86_64 shared object; wren.h: included)"
+    stdout "release build wrote wren-core-0.1.0.wasm (wren-core of lib/wrenlib by wren.core, captured as core; 8 bytes)"
+    stdout "release build wrote=2 skipped=1 into fixtures/out"
+    file-holds "fixtures/build-args.txt" "--profile release lib/wrenlib"
+    file-holds "fixtures/out/wren-core-0.1.0.wasm" "asm"
+}
+
+// The archive holds the binary, the library and the header at its top
+// level, and nothing else.
+case release-build-library-archive kind=program {
+    layer "changes/release-build"
+    layer "changes/release-build-library"
+    env "RELEASE_DECISION" #"{"line":"wren","version":"0.1.0","tag":"v0.1.0","decision":"release","components":[{"component":".","publish":[{"artifact":"wren-archive","kind":"tarball","files":[{"platform":"x86_64-unknown-linux-gnu","name":"wren-0.1.0-x86_64-unknown-linux-gnu.tar.gz"},{"platform":"aarch64-apple-darwin","name":"wren-0.1.0-aarch64-apple-darwin.tar.gz"}]}]},{"component":"lib/wrenlib","publish":[{"artifact":"wren-core","kind":"file","files":[{"platform":null,"name":"wren-core-0.1.0.wasm"}]}]}]}"#
+    step "relmap" "release" "build" "--out" "fixtures/out" "--target" "x86_64-unknown-linux-gnu"
+    run "sh" "-c" "tar -tzf fixtures/out/wren-0.1.0-x86_64-unknown-linux-gnu.tar.gz | tr '\\n' ';'"
+    exit 0
+    stdout "wren;libwren.so;wren.h;"
+    stdout-lacks "/"
+}
+
+// A library built for another machine than the file's target is
+// refused, and nothing is written.
+case release-build-library-machine {
+    layer "changes/release-build"
+    layer "changes/release-build-library"
+    env "RELEASE_DECISION" #"{"line":"wren","version":"0.1.0","tag":"v0.1.0","decision":"release","components":[{"component":".","publish":[{"artifact":"wren-archive","kind":"tarball","files":[{"platform":"x86_64-unknown-linux-gnu","name":"wren-0.1.0-x86_64-unknown-linux-gnu.tar.gz"},{"platform":"aarch64-apple-darwin","name":"wren-0.1.0-aarch64-apple-darwin.tar.gz"}]}]},{"component":"lib/wrenlib","publish":[{"artifact":"wren-core","kind":"file","files":[{"platform":null,"name":"wren-core-0.1.0.wasm"}]}]}]}"#
+    step "stub" "write" "MACHINE" "aarch64"
+    run "release" "build" "--out" "fixtures/out" "--target" "x86_64-unknown-linux-gnu"
+    exit 1
+    stderr "relmap: wren-0.1.0-x86_64-unknown-linux-gnu.tar.gz: it holds a libwren.so (of lib/wrenlib) that is an ELF shared object of machine 183, not x86_64's (62)"
+    no-files-below "fixtures/out"
+}
+
+// A runner other than the first leaves the file of no platform to the
+// first, so no two runners upload a build of it.
+case release-build-file-first-runner {
+    layer "changes/release-build"
+    layer "changes/release-build-library"
+    env "RELEASE_DECISION" #"{"line":"wren","version":"0.1.0","tag":"v0.1.0","decision":"release","components":[{"component":".","publish":[{"artifact":"wren-archive","kind":"tarball","files":[{"platform":"x86_64-unknown-linux-gnu","name":"wren-0.1.0-x86_64-unknown-linux-gnu.tar.gz"},{"platform":"aarch64-apple-darwin","name":"wren-0.1.0-aarch64-apple-darwin.tar.gz"}]}]},{"component":"lib/wrenlib","publish":[{"artifact":"wren-core","kind":"file","files":[{"platform":null,"name":"wren-core-0.1.0.wasm"}]}]}]}"#
+    env "RELEASE_SLOT" "1"
+    run "release" "build" "--out" "fixtures/out" "--target" "x86_64-unknown-linux-gnu"
+    exit 0
+    stdout "release build skip wren-core-0.1.0.wasm (a file of no platform is built on the first runner)"
+    stdout "release build wrote=1 skipped=2 into fixtures/out"
+    no-file "fixtures/out/wren-core-0.1.0.wasm"
+}
+
+// vet map refuses an artifact whose contents or build do not fit its
+// kind, and a library that names no unit.
+case artifact-contents-invalid {
+    layer "changes/release-build-library"
+    layer "changes/artifact-contents-invalid"
+    run "vet" "map"
+    exit 1
+    errors "RELMAP-MAP031" "RELMAP-MAP031" "RELMAP-MAP031" "RELMAP-MAP031" "RELMAP-MAP031" "RELMAP-MAP031" "RELMAP-MAP031" "RELMAP-MAP031" "RELMAP-LINK001"
+    stderr "artifact wren-binary is a binary with library, which only a tarball packs beside its binaries"
+    stderr "artifact wren-binary is a binary with include, which only a tarball packs beside its binaries"
+    stderr "artifact wren-archive includes \"lib/wrenlib/include/missing.h\", which is no file of the repository"
+    stderr "artifact wren-archive is a tarball with build, which only a file artifact names"
+    stderr "artifact wren-core is a file with no name"
+    stderr "artifact wren-core is a file with no build"
+    stderr "artifact wren-core is a file with platforms"
+    stderr "artifact wren-core is a file delivered to npm-registry target npm, which takes no file"
+    stderr "artifact wren-archive names unit \"lib/nowhere\", which the map does not hold"
+}
+
 // The release workflow's build, as preflight runs it: core.release-build
 // builds the planned release's archive of this host's target, and the
 // others are left to their runners.

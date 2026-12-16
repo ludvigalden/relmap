@@ -345,12 +345,14 @@ per runner of `release-build-runs-on`, with:
 | `RELEASE_LINE`     | the line                                                           |
 | `RELEASE_VERSION`  | the version                                                        |
 | `RELEASE_TAG`      | the tag                                                            |
+| `RELEASE_SLOT`     | the runner's index among the build runners, from 0                 |
 
 relmap passes the caller's environment to the action's tasks less its
 own `RELMAP_*` variables, which is why these are named otherwise; it
 withholds credentials too, and a build should need none. Each runner
 writes the files it can build there (a macOS runner the macOS
-archives, say); the job fails when a runner writes nothing or a file no
+archives, say), and the first (`RELEASE_SLOT` 0) the files of no
+platform, which two runners would otherwise both upload; the job fails when a runner writes nothing or a file no
 artifact names, and release-mint fails unless the runners together
 wrote exactly the release's files. An OCI image is a layout archive
 (`docker buildx build --output type=oci,dest=$RELEASE_DIR/<name>`), an

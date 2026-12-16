@@ -109,15 +109,18 @@ for `macos` when it runs; building release files on a Mac is
 
 ## Release builds
 
-A release that ships archives (`tarball` or `binary` artifacts) needs
-`release-build`, the `relmap run` action the build job runs on each
-runner of `release-build-runs-on`. `core.release-build`, of
-`$relmap/profiles/core/tools.kdl`, is relmap's own: it runs `relmap
-release build`, which builds each component's binaries with its build
-action for the runner's targets, packs them under the names the release
-expects and checks `--version` before writing them
-(`reference/verbs.md`). A runner builds the targets of its own system
-and architecture, so give one runner per platform:
+A release that ships archives (`tarball` or `binary` artifacts) or
+`file` artifacts needs `release-build`, the `relmap run` action the
+build job runs on each runner of `release-build-runs-on`.
+`core.release-build`, of `$relmap/profiles/core/tools.kdl`, is relmap's
+own: it runs `relmap release build`, which builds each component's
+binaries, and the shared libraries a tarball names, with their build
+actions for the runner's targets, packs them under the names the
+release expects and checks `--version` and each library's header
+before writing them (`reference/verbs.md`). A runner builds the targets
+of its own system and architecture, so give one runner per platform;
+the first runner of the list also builds the files of no platform (the
+job's `RELEASE_SLOT` is 0 there):
 
 ```yaml
 with:

@@ -799,6 +799,7 @@ object_type! {
     pub struct CaptureSpec {
         "key" => key: JsonPath,
         "value" => value: JsonPath,
+        "prefix" => prefix: ::core::option::Option<String>,
         "stream" => stream: ::core::option::Option<Stream>,
         "where" => r#where: ::std::vec::Vec<Where>,
     }

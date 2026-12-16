@@ -8,8 +8,8 @@ use crate::classify::Classification;
 use crate::{Finding, Model, Site, Tree};
 
 /// Every unit the map names by path that does not exist: an edge's or a
-/// suppression's ends, a line's components, an artifact's component, an
-/// input's consumers and producer, a rule's `via`, and the parts a unit
+/// suppression's ends, a line's components, an artifact's component and
+/// the libraries it packs, an input's consumers and producer, a rule's `via`, and the parts a unit
 /// includes. A component must be one the classification found; an
 /// included part must be a path the tree holds.
 pub fn link(model: &Model, classified: &Classification, tree: &Tree) -> Vec<Finding> {
@@ -43,6 +43,9 @@ pub fn link(model: &Model, classified: &Classification, tree: &Tree) -> Vec<Find
     for artifact in &model.artifacts {
         let what = format!("artifact {}", artifact.value.name.as_str());
         if let Some(path) = &artifact.value.component {
+            check(&what, path, component(path), &artifact.site);
+        }
+        for path in &artifact.value.libraries {
             check(&what, path, component(path), &artifact.site);
         }
     }
