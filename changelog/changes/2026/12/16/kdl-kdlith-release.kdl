@@ -1,0 +1,16 @@
+change kdl-kdlith-release {
+    summary "kdl.kdlith installs kdlith from its release for a pinned version"
+    category added
+    impact public
+    touches "context" "input:library" "tools/relmap"
+    commit "fdff3b5c9cd44ba0d2bb85e114ac4bca99b85043"
+    detail """
+        A repository that pins kdl.kdlith (configure kdl.kdlith { pin "0.8.0" }) gets \
+        kdlith's release archive for its platform, checked against the release's \
+        SHA256SUMS and unpacked whole, so kdlith and the library and header beside it \
+        stay together; macOS and glibc Linux take the archive, other hosts cargo \
+        install the tag. An unpinned repository whose Cargo.lock holds kdlith from git \
+        builds the revision locked there, and one without falls to the kdlith on PATH. \
+        A recipe's inputs are judged only where its file condition holds.
+        """
+}

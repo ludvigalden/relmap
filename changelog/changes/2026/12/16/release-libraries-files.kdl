@@ -1,0 +1,19 @@
+change release-libraries-files {
+    summary "Release tarballs pack shared libraries and files; file artifacts ship"
+    category added
+    impact public
+    touches "context" "input:library" "pkg/rs/diagnostics" "pkg/rs/map-kdl" \
+            "pkg/rs/map-model" "tools/relmap"
+    commit "3856715e1f286487f5bd6469124cfb9341e0f778"
+    detail """
+        A tarball artifact takes library UNIT, a cdylib unit built for the archive's \
+        target and packed under its platform's file name once its ELF or Mach-O header \
+        names that target, and include PATH, a repository file packed as it is. The \
+        new kind=file artifact is one file of no platform, made by the build action \
+        and capture its build node names, built on the release workflow's first runner \
+        (RELEASE_SLOT 0) and summed in SHA256SUMS like any release file. vet map \
+        refuses contents or a build that do not fit the kind (RELMAP-MAP031) and a \
+        library that names no unit; a library's unit counts among its component's \
+        builds, so relmap decide releases the component when the library changes.
+        """
+}
