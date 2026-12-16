@@ -7,4 +7,5 @@ release relmap version="0.38.0" channel=stable {
         """
     includes capture-key-args capture-prefix kdl-kdlith-release \
             release-init-linux-only release-libraries-files
+    sealed at="fee67fff1fb5f2115f4d65388336a3f74e435b33"
 }
