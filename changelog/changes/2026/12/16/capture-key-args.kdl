@@ -1,0 +1,16 @@
+change capture-key-args {
+    summary "Accept and expand a prefixed or underscored capture key in an argument"
+    category fixed
+    impact public
+    touches "context" "input:library" "pkg/rs/run-model"
+    commit "34831348c3971f96c472ef68b04054f9575f6501"
+    detail """
+        The map schema refused a capture placeholder whose key holds a colon or an \
+        underscore, so {capture.build.cdylib:NAME}, rust.build's capture of a cdylib \
+        crate, and an executable named my_tool could not be written in an argument, \
+        and a colon kept the placeholder from being expanded at all. A capture's key \
+        may now hold underscores and one prefix word and its colon before its name; \
+        vet map still refuses a prefix that names nothing, a second colon, and a colon \
+        in any other placeholder.
+        """
+}
