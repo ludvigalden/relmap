@@ -190,6 +190,11 @@ codes! {
     /// A line's fingerprint names no kind=run action the map declares.
     FINGERPRINT_DECLARATION = "RELMAP-MAP030", "fingerprint-declaration", Error,
         "line <line> has fingerprint <action>, which <reason>";
+    /// An artifact's contents or build do not fit its kind: a library
+    /// or include outside a tarball, an include that is no file, a build
+    /// outside a file artifact, or a file artifact that is incomplete.
+    ARTIFACT_DECLARATION = "RELMAP-MAP031", "artifact-declaration", Error,
+        "artifact <name> <reason>";
     /// A unit reference names no component, or a part path no file.
     UNKNOWN_UNIT = "RELMAP-LINK001", "unknown-unit", Error,
         "<what> names unit \"<path>\", which the map does not hold";

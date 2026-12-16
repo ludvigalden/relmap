@@ -181,7 +181,7 @@ fn release_build(root: &Path, file: &str, text: &str, report: &mut Report) {
     let kinds = crate::release_map::artifact_kinds(root);
     if !kinds
         .iter()
-        .any(|kind| kind == "tarball" || kind == "binary")
+        .any(|kind| kind == "tarball" || kind == "binary" || kind == "file")
     {
         return;
     }

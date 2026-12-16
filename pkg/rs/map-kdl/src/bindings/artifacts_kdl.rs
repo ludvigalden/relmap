@@ -22,5 +22,8 @@ pub(crate) const NODES: &[NodeShape] = &[
         .under(&["repo"])
         .declaration()
         .ty("Artifact"),
+    NodeShape::new("build")
+        .under(&["artifact"])
+        .ty("ArtifactBuild"),
     NodeShape::new("to").under(&["artifact"]).ty("Delivery"),
 ];

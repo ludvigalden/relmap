@@ -4,14 +4,16 @@ A component with an artifact is a buildable; one whose artifact has a
 target is a releasable. Declaring them builds and publishes nothing:
 the declarations are what a pipeline reads to decide, and `relmap
 deploy` reads the deployment targets to deploy to them
-(`reference/deployments.md`). A `tarball` or `binary` artifact's files
-are made by relmap's own release build, `relmap release build` (the
-release workflow's `release-build: core.release-build`), from what the
-map declares beside it: the component's build action (`rust.build` for
-a Rust crate) builds its binaries (its identity's, `relmap identity`)
-for each platform, and each file holds them at its top level and is
-kept once every one answers `--version` with the release's version.
-Nothing more is declared for it; a file of another kind is made by a
+(`reference/deployments.md`). A `tarball`, `binary` or `file`
+artifact's files are made by relmap's own release build, `relmap
+release build` (the release workflow's `release-build:
+core.release-build`), from what the map declares beside it: the
+component's build action (`rust.build` for a Rust crate) builds its
+binaries (its identity's, `relmap identity`) for each platform, and
+each file holds them at its top level, beside the shared libraries and
+files a tarball names (below), and is kept once every binary answers
+`--version` with the release's version. A `file` artifact is the one
+file its `build` makes. A file of another kind is made by a
 `release-build` action of the repository's own (the usage profile's
 `reference/verbs.md`).
 
@@ -103,7 +105,8 @@ repo demo {
 ```
 
 The artifact kinds: `tarball`, `formula`, `npm-tarball`, `static`,
-`worker-bundle`, `source-tag`, `binary`, `oci-image`, `package`.
+`worker-bundle`, `source-tag`, `binary`, `oci-image`, `package`,
+`file`.
 
 A `package` is a platform package file uploaded somewhere to be
 installed: an app bundle for a store, an `.apk` or `.aab`, an `.msix`,
@@ -156,8 +159,74 @@ other kind has none.
 - `checksum sha256` — the checksum recorded beside the artifact;
 - `platforms NAME...` — the platform triples one artifact per platform
   is built for;
+- `library "PATH"...`, `include "PATH"...` — what a tarball holds
+  beside the binaries (below);
+- `build NS.ACTION capture="KEY"` — what makes a `file` artifact
+  (below);
 - `to TARGET formula=NAME channel=CHANNEL` — a delivery. A formula
   delivery names the formula file; a channel delivery publishes only
   that channel's releases to the target. A delivery to a
   `homebrew-tap` target must name its `formula=`; `vet map` refuses
   one that does not (`RELMAP-MAP022`).
+
+### A tarball's libraries and files
+
+A `tarball` holds the component's binaries at its top level, and beside
+them the shared library of each `library` and each file of the
+repository an `include` names:
+
+```kdl
+artifact cli-archive component="tools/cli" kind=tarball {
+    name "cli-{version}-{triple}.tar.gz"
+    checksum sha256
+    platforms "x86_64-unknown-linux-gnu" "aarch64-apple-darwin"
+    library "tools/libcli"
+    include "tools/libcli/include/cli.h"
+    to github
+}
+```
+
+- `library "PATH"...` — a unit of the map whose crate builds a shared
+  library (a Rust crate of `crate-type = ["cdylib"]`). The release
+  build runs the one `kind=build` action that builds the unit (the
+  component's own, where several do) over it, for the file's target
+  and in the release profile as it builds the binaries; the action
+  names the library by the capture `cdylib:NAME`, NAME its library's
+  name, as `rust.build` does. The archive holds it under its
+  platform's file name, `libNAME.so` on Linux and `libNAME.dylib` on
+  macOS, and is kept only once its header says it is a shared object
+  of the target's machine: an ELF shared object (`ET_DYN`) of the
+  target's word size and machine, or on macOS a Mach-O dynamic library
+  (`MH_DYLIB`) of its CPU. The component builds on each library (a
+  build edge, so a change to the library reaches the archive);
+- `include "PATH"...` — a file of the repository, from the root,
+  packed under its file name and kept only as the repository holds it.
+
+Every name in the archive is its own: a binary, a library and an
+included file that would share one are refused.
+
+### A file
+
+A `file` artifact is one file a named build action makes, the same for
+every platform, such as a WebAssembly module:
+
+```kdl
+artifact core-module component="tools/libcli" kind=file {
+    name "cli-core-{version}.wasm"
+    build cli.core-wasm capture="cli_core"
+    checksum sha256
+    to github
+}
+```
+
+`build NS.ACTION capture="KEY"` names the `kind=build` action and the
+key of its capture that names the file it made; the release build runs
+it once, on the first of the release's build runners, and ships the
+file under the artifact's name, listed in the release's `SHA256SUMS`
+as every file is. A file artifact names `name` and `build`, takes no
+`platforms`, `library` or `include`, and goes to a `deployment`,
+`github-release` or `object-store` target; `build` on another kind,
+`library` or `include` on anything but a tarball, and an `include`
+that names no file of the repository fail `vet map` (`RELMAP-MAP031`),
+and a `library` that names no unit fails as any unit reference does
+(`RELMAP-LINK001`).

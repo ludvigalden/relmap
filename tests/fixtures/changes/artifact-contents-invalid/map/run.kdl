@@ -1,0 +1,28 @@
+// What vet map refuses of an artifact's contents and build: a library
+// and a file packed into a binary, a build named for a tarball, a file
+// artifact with neither name nor build that names platforms and goes to
+// an npm registry, an included file the repository does not hold, and
+// a library that is no unit.
+repo wren {
+    target github kind=github-release repo="example/wren"
+    target npm kind=npm-registry
+    artifact wren-binary component="." kind=binary {
+        name "wren-{triple}"
+        platforms "x86_64-unknown-linux-gnu"
+        library "lib/wrenlib"
+        include "lib/wrenlib/include/wren.h"
+        to github
+    }
+    artifact wren-archive component="." kind=tarball {
+        name "wren-{version}-{triple}.tar.gz"
+        platforms "x86_64-unknown-linux-gnu"
+        library "lib/nowhere"
+        include "lib/wrenlib/include/missing.h"
+        build wren.core capture="core"
+        to github
+    }
+    artifact wren-core component="lib/wrenlib" kind=file {
+        platforms "x86_64-unknown-linux-gnu"
+        to npm
+    }
+}

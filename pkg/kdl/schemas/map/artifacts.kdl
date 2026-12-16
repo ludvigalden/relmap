@@ -28,6 +28,10 @@ schema map version="0" {
             // an app bundle, an installer, a system package. Delivered
             // to a deployment target, a github-release or an object-store.
             member package
+            // One file a named build action makes, the same for every
+            // platform (a WebAssembly module, a data bundle), shipped as
+            // it was built.
+            member file
         }
         enum Checksum {
             member sha256
@@ -113,6 +117,12 @@ schema map version="0" {
                 fallback #false
             }
         }
+        // The build action that makes a `file` artifact, NS.NAME, and the
+        // key of its capture that names the file it made.
+        object ArtifactBuild {
+            field action QualifiedSpelling
+            field capture String
+        }
         object Artifact {
             field name Name
             field component "optional<String>"
@@ -127,6 +137,13 @@ schema map version="0" {
             field file-name "optional<Template>"
             field checksum "optional<Checksum>"
             field platforms "list<String>"
+            // A tarball's further contents beside the component's
+            // binaries: the shared library each unit path's crate builds
+            // for the same platform, and files of the repository, each
+            // at the archive's top level.
+            field libraries "list<String>"
+            field includes "list<String>"
+            field build "optional<ArtifactBuild>"
             field deliveries "list<Delivery>"
             constraints {
                 exactly-one-field component part
@@ -280,6 +297,21 @@ schema map version="0" {
                 }
             }
         }
+        field libraries {
+            from {
+                children library {
+                    args
+                }
+            }
+        }
+        field includes {
+            from {
+                children include {
+                    args
+                }
+            }
+        }
+        field build child=build
         field deliveries {
             from {
                 children to
@@ -291,6 +323,12 @@ schema map version="0" {
         }
         children name max-occurs=1
         children checksum max-occurs=1
+        children build max-occurs=1
+    }
+
+    node build type=ArtifactBuild parent=artifact {
+        field action arg=0
+        field capture property=capture
     }
 
     node to type=Delivery parent=artifact {
