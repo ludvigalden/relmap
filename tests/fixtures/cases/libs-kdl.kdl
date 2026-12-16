@@ -22,3 +22,31 @@ case libs-kdl-gen-schema-error {
     exit 1
     stdout "\"rule\":\"KDLITH-BND001\",\"severity\":\"error\",\"message\":\"unknown node bogus under schema\",\"detail\":null,\"path\":\"schemas/demo/demo.kdl\",\"line\":2"
 }
+
+// A repository that pins a kdlith version has kdlith from that release:
+// the archive of this host's platform, checked against the release's
+// SHA256SUMS and unpacked whole, so the core library and its header lie
+// beside the kdlith executable `tools path` names. The probe's version
+// stops at the commit a release presents as build metadata.
+case libs-kdl-release-side-by-side kind=program {
+    layer "run/libs/kdl-release"
+    unset "KDLITH_BIN"
+    step "sh" "release.sh" "9.9.9"
+    step "relmap" "tools" "install" "kdl.kdlith"
+    run "sh" "-c" "exe=$(relmap tools path kdl.kdlith | sed 's/.* path //') && ls \"$(dirname \"$exe\")\" | tr '\\n' ';' && \"$exe\" --version"
+    exit 0
+    stdout "kdlith;kdlith.h;libkdlith."
+    stdout "kdlith 9.9.9+g0123456789ab"
+}
+
+// By default a pinned kdlith is fetched from the releases of kdlith's
+// own repository: BASE/vVERSION/kdlith-VERSION-TRIPLE.tar.gz, the triple
+// this host's. Offline, the refusal names the archive it would fetch.
+case libs-kdl-release-default-base {
+    layer "run/libs/kdl-pin"
+    unset "KDLITH_BIN"
+    run "tools" "install" "--offline" "kdl.kdlith"
+    exit 3
+    errors "RELMAP-TOOL004"
+    stderr "https://github.com/ludvigalden/kdlith/releases/download/v9.9.9/kdlith-9.9.9-"
+}

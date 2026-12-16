@@ -918,6 +918,24 @@ pub(crate) fn input_files(
     }
 }
 
+/// Whether every `file PATH` condition of a recipe's `when` holds in the
+/// repository at `root` (`not file PATH` where nothing is there); the
+/// other conditions are the host's, and hold for this purpose.
+fn files_hold(when: Option<&str>, root: &Path) -> bool {
+    when.into_iter()
+        .flat_map(|when| when.split(" and "))
+        .all(|condition| {
+            let condition = condition.trim();
+            let (negated, condition) = match condition.strip_prefix("not ") {
+                Some(rest) => (true, rest.trim()),
+                None => (false, condition),
+            };
+            condition
+                .strip_prefix("file ")
+                .is_none_or(|path| root.join(path.trim()).exists() != negated)
+        })
+}
+
 /// The `inputs` globs of a tool's recipes.
 fn recipe_inputs(tool: &ToolDecl) -> Vec<&String> {
     tool.provides
@@ -942,7 +960,18 @@ pub(crate) fn input_findings(
     let files = input_files(model, index, root, &tools);
     let mut findings = Vec::new();
     for tool in &tools {
-        let globs: Vec<String> = recipe_inputs(tool).into_iter().cloned().collect();
+        // A recipe whose `file` condition the repository does not meet is
+        // never used here, so what its inputs select is no concern of it.
+        let globs: Vec<String> = tool
+            .provides
+            .iter()
+            .flat_map(|provide| match provide {
+                Provide::Recipe(recipe) if files_hold(recipe.when.as_deref(), root) => {
+                    recipe.inputs.to_vec()
+                }
+                _ => Vec::new(),
+            })
+            .collect();
         let Some(site) = declared
             .tools()
             .find(|(name, _)| *name == tool.name)
