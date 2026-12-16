@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.38.0 (2026-12-16)
+
+Release libraries, file artifacts and kdlith
+
+A tarball artifact can carry shared libraries and headers, a file artifact ships
+one built file, and the kdl profile installs kdlith from its release archives.
+
+### Added
+
+- A capture's prefix names its keys, and rust.build captures cdylibs
+- kdl.kdlith installs kdlith from its release for a pinned version
+- Release tarballs pack shared libraries and files; file artifacts ship
+
+### Changed
+
+- release init gives a binary Linux archives only
+
+### Fixed
+
+- Accept and expand a prefixed or underscored capture key in an argument
+
 ## 0.37.4 (2026-12-15)
 
 Release files pass through the Actions cache
@@ -28,12 +49,6 @@ fill the account's Actions storage.
 ## 0.37.2 (2026-12-15)
 
 Release jobs run on the caller's runner-label
-
-The reusable workflow takes `runner-label`, the caller's RUNNER_LABEL variable:
-every Linux job runs on it, and a Ubicloud label also replaces GitHub's Ubuntu
-labels of the release build.
-
-### Added
 
 - The release workflow runs its Linux jobs on the caller's runner-label
 
@@ -76,15 +91,9 @@ enable and disable name an ignore set again
 
 - enable and disable name an ignore set again
 
-## 0.36.0 (2026-12-13)
-
-Live by built digest; faster changelog reads
-
-- The commits of records that name none are read in one git walk
-- deploy plan reports a deployment live by the release's built digest
-
 ## Older releases
 
+- 0.36.0 (2026-12-13): Live by built digest; faster changelog reads
 - 0.35.1 (2026-12-12): core.versions runs only for its inputs
 - 0.35.0 (2026-12-12): release prepare writes version files
 - 0.34.2 (2026-12-12): Tags at seal merges; worktree hooks

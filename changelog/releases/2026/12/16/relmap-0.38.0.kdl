@@ -1,0 +1,11 @@
+release relmap version="0.38.0" channel=stable {
+    summary "Release libraries, file artifacts and kdlith"
+    paragraph """
+        A tarball artifact can carry shared libraries and headers, a file artifact \
+        ships one built file, and the kdl profile installs kdlith from its release \
+        archives.
+        """
+    includes capture-key-args capture-prefix kdl-kdlith-release \
+            release-init-linux-only release-libraries-files
+    sealed at="fee67fff1fb5f2115f4d65388336a3f74e435b33"
+}
