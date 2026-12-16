@@ -190,7 +190,8 @@ pub fn excerpt(out: &str, err: &str) -> String {
 }
 
 /// The named values a form's `capture` nodes take from the JSON lines of
-/// the stream each reads: its own, else the form's.
+/// the stream each reads: its own, else the form's. A capture's `prefix`
+/// is written before each key it reads.
 pub fn captures(form: &Form, stdout: &str, stderr: &str) -> Vec<(String, String)> {
     let mut out: Vec<(String, String)> = Vec::new();
     for spec in &form.captures {
@@ -204,7 +205,10 @@ pub fn captures(form: &Form, stdout: &str, stderr: &str) -> Vec<(String, String)
             if !json::passes(record, &spec.wheres) {
                 continue;
             }
-            let key = jsonpath::texts(record, &spec.key).into_iter().next();
+            let key = jsonpath::texts(record, &spec.key)
+                .into_iter()
+                .next()
+                .map(|key| format!("{}{key}", spec.prefix.as_deref().unwrap_or_default()));
             let value = jsonpath::texts(record, &spec.value).into_iter().next();
             if let (Some(key), Some(value)) = (key, value) {
                 out.retain(|(existing, _)| *existing != key);

@@ -843,6 +843,9 @@ schema map version="0" {
         object CaptureSpec {
             field key JsonPath
             field value JsonPath
+            // Written before each key read, so captures of one kind
+            // (`cdylib:NAME`) never take the key of another's.
+            field prefix "optional<String>"
             field stream "optional<Stream>"
             field where "list<Where>"
         }
@@ -2081,6 +2084,7 @@ schema map version="0" {
         parents check fix run probe plan apply drift destroy
         field key property=key
         field value property=value
+        field prefix property=prefix
         field stream property=stream
         field where {
             from {

@@ -895,7 +895,7 @@ A form is a command line: the program, then its arguments.
 | `findings CODE…`                                                                        | exit codes that mean the tool reported findings. A code in neither list is a tool error                                                                                      |
 | `stream stdout\|stderr\|both`                                                           | what parsers, captures and outcomes read unless they say otherwise; absent, stdout                                                                                           |
 | `parse NS.P [stream=] [rule=] [severity=] [message=] [fixable=] [path=]`                | a parser reading the output, and what a finding carries where the output does not say; repeatable. `path=` is a template the finding's path is rewritten through             |
-| `capture key="PATH" value="PATH" [stream=] { where … }`                                 | named values read from JSON records, for the actions that need this one: `{capture.ACTION.KEY}`                                                                              |
+| `capture key="PATH" value="PATH" [prefix=] [stream=] { where … }`                       | named values read from JSON records, for the actions that need this one: `{capture.ACTION.KEY}`; `prefix` is written before each key read (`cdylib:` of `cdylib:NAME`)       |
 | `outcome clean\|findings\|error\|skip [exit=N] [match=REGEX] [stream=] [reason="TEXT"]` | an exit that needs the output to classify; tried in order before the exit codes; at least one of `exit` and `match`. `outcome absent` is a deploy probe's "nothing deployed" |
 
 Which forms an action has follows from its kind (`RELMAP-RUN009`):
