@@ -1,0 +1,89 @@
+{
+  "artifacts": [
+    "relmap-archive"
+  ],
+  "bump": "minor",
+  "changes": [
+    {
+      "commits": [
+        "34831348c3971f96c472ef68b04054f9575f6501"
+      ],
+      "id": "capture-key-args",
+      "via": [
+        "input:library",
+        "data",
+        "tools/relmap"
+      ]
+    },
+    {
+      "commits": [
+        "56b9e8d271b9120d434110f9de4bc86ba2c11d18"
+      ],
+      "id": "capture-prefix",
+      "via": [
+        "input:library",
+        "data",
+        "tools/relmap"
+      ]
+    },
+    {
+      "commits": [
+        "fdff3b5c9cd44ba0d2bb85e114ac4bca99b85043"
+      ],
+      "id": "kdl-kdlith-release",
+      "via": [
+        "tools/relmap"
+      ]
+    },
+    {
+      "commits": [
+        "7e5e10f88a438eb662198906bbb5fecee4bf855e"
+      ],
+      "id": "release-init-linux-only",
+      "via": [
+        "tools/relmap"
+      ]
+    },
+    {
+      "commits": [
+        "3856715e1f286487f5bd6469124cfb9341e0f778"
+      ],
+      "id": "release-libraries-files",
+      "via": [
+        "tools/relmap"
+      ]
+    }
+  ],
+  "channel": "stable",
+  "component": "tools-relmap",
+  "evidence": "blake3:b3f1d3f133d8a49337b4a58a093ce63a85b8400b9654b55cd2b6f290bf43da9f",
+  "heads": [
+    "34831348c3971f96c472ef68b04054f9575f6501"
+  ],
+  "id": "relmap",
+  "identity": "blake3:14f52586c68b2d637175ad1ea6aba64741266d675861c7a845c03415dd7f2292",
+  "library": {
+    "core-changelog": "blake3:b8f525bac9ed09c5809b979d6596a7ab6c14240eb1acdfbd3a2ab4d2d8956f22"
+  },
+  "limits": {
+    "change-summary": {
+      "max": 72
+    },
+    "release-paragraph": {
+      "max": 249
+    },
+    "release-summary": {
+      "max": 49
+    },
+    "unit": "graphemes"
+  },
+  "line": "relmap",
+  "notes": null,
+  "path": "tools/relmap",
+  "promotes": null,
+  "reason": "affected",
+  "rebuilt_at": "34831348c3971f96c472ef68b04054f9575f6501",
+  "release": "changelog/releases/2026/12/16/relmap-0.38.0.kdl",
+  "schema": 2,
+  "version": "0.38.0"
+}
