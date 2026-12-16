@@ -143,9 +143,11 @@ schema map version="0" {
 
         // One argv element. A placeholder is {name}; a literal brace is
         // doubled. relmap expands placeholders; the pattern checks the
-        // braces.
+        // braces. A capture's key is what its action captured, a name
+        // as the tool wrote it (a crate's `my_tool`) behind the prefix
+        // the capture adds (`cdylib:`): {capture.ACTION.KEY}.
         string Arg {
-            pattern #"^([^{}]|\{\{|\}\}|\{[a-z][a-z0-9.-]*\})*$"#
+            pattern #"^([^{}]|\{\{|\}\}|\{[a-z][a-z0-9.-]*\}|\{capture\.[a-z][a-z0-9.-]*\.([a-z][a-z0-9-]*:)?[a-z0-9_][a-z0-9_.-]*\})*$"#
         }
         // A regular expression; relmap compiles it when the map is
         // vetted.

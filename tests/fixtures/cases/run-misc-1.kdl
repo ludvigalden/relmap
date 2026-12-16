@@ -36,6 +36,46 @@ case run-attach-unrelated kind=relmap {
     stderr "vacuous (no-targets); exit 3"
 }
 
+// A capture taken under a prefix. The suite names the shared library its
+// prerequisite captured under `cdylib:` and the library's name, as
+// rust.build captures a cdylib crate's, and is handed the file the
+// build named.
+case run-needs-prefixed-capture-vets kind=relmap {
+    layer "run/needs"
+    layer "run/needs-library"
+    run "vet" "map"
+    exit 0
+    stdout "ok: vet map"
+}
+
+case run-needs-prefixed-capture-runs kind=relmap {
+    layer "run/needs"
+    layer "run/needs-library"
+    run "test"
+    exit 0
+    stderr "demo.suite@.  run   clean"
+    file-holds "library.log" "target/debug/libwren_core.so"
+}
+
+// A capture's key is a name behind at most one prefix: a prefix that
+// names nothing, a name with a second colon, and a colon in any other
+// placeholder do not read.
+table run-needs-malformed-capture {
+    template kind=relmap {
+        layer "run/needs"
+        layer "run/needs-library"
+        step "stub" "subst" "map/needs.kdl" "{capture.build.cdylib:wren_core}" "%row.args%"
+        run "vet" "map"
+        exit 1
+        errors "KDLITH-BND003"
+        stderr "run.args expects Arg, found string \"%row.args%\""
+    }
+    row empty-name args="{capture.build.cdylib:}"
+    row second-colon args="{capture.build.cdylib:wren:core}"
+    row no-prefix-word args="{capture.build.:wren_core}"
+    row colon-elsewhere args="{var.cdylib:wren_core}"
+}
+
 // Prerequisites. A task whose prerequisite failed is a prominent skip;
 // the run is withheld by the prerequisite's own failure.
 case run-needs-failed kind=relmap {

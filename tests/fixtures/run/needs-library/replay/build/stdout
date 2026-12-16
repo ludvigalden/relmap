@@ -1,0 +1,3 @@
+{"reason":"artifact","target":{"name":"wren_harness","kind":"bin"},"executable":"sh"}
+{"reason":"artifact","target":{"name":"wren_core","kind":"cdylib"},"filenames":["target/debug/libwren_core.so"],"executable":null}
+{"reason":"other"}

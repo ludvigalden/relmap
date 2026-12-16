@@ -887,7 +887,12 @@ check "prettier" "--list-different" "{files}" {
 }
 ```
 
-A form is a command line: the program, then its arguments.
+A form is a command line: the program, then its arguments. A
+placeholder in it is a lowercase name of letters, digits, `.` and `-`;
+only a capture's KEY, which is what the needed action captured, may
+also hold `_` and one prefix word and its colon before the name
+(`{capture.build.cdylib:my_lib}`). Any other brace is doubled, and
+`vet map` refuses an argument that breaks this.
 
 | Child                                                                                   | Meaning                                                                                                                                                                      |
 | --------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

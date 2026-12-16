@@ -1,0 +1,29 @@
+// A suite that needs a build, runs the executable it names, and is
+// handed the shared library the build captured under a prefix, as
+// rust.build captures a cdylib crate's: {capture.build.cdylib:NAME},
+// NAME the library's name as cargo writes it. Both names are cargo's,
+// underscores and all.
+repo demo {
+    action build kind=build tool=demo.stub {
+        on repo
+        run "stub" "replay" "replay/build" {
+            capture key="target.name" value="executable" {
+                where "reason" equals="artifact"
+                where "executable" exists=#true
+            }
+            capture key="target.name" value="filenames" prefix="cdylib:" {
+                where "reason" equals="artifact"
+                where "target.kind" equals="cdylib"
+            }
+        }
+    }
+    action suite kind=test {
+        on repo
+        run "{capture.build.wren_harness}" "-c" """
+            echo "$1" > library.log; echo 'ok 1 - one'
+            """ "harness" "{capture.build.cdylib:wren_core}" {
+            parse demo.tap
+        }
+        needs demo.build
+    }
+}

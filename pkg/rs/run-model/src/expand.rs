@@ -134,10 +134,27 @@ pub enum Token {
     Name(String),
 }
 
+/// A placeholder's name: a lowercase letter, then letters, digits, `.`,
+/// `-` and `_`. A capture's key alone may carry the prefix its capture
+/// adds, a word and a colon before the name (`capture.build.cdylib:NAME`).
 fn is_name(text: &str) -> bool {
-    let mut chars = text.chars();
-    chars.next().is_some_and(|first| first.is_ascii_lowercase())
-        && chars.all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, '.' | '-' | '_'))
+    fn plain(text: &str) -> bool {
+        let mut chars = text.chars();
+        chars.next().is_some_and(|first| first.is_ascii_lowercase())
+            && chars.all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, '.' | '-' | '_'))
+    }
+    let Some((head, name)) = text.split_once(':') else {
+        return plain(text);
+    };
+    plain(head)
+        && head
+            .strip_prefix("capture.")
+            .and_then(|rest| rest.rsplit_once('.'))
+            .is_some_and(|(action, prefix)| !action.is_empty() && !prefix.is_empty())
+        && !name.is_empty()
+        && name
+            .chars()
+            .all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, '.' | '-' | '_'))
 }
 
 /// Splits a declared argument into literal text and placeholder names.
