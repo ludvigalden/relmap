@@ -240,11 +240,21 @@ error[RELMAP-RULE002]: dependency cycle over build contract generates ships: pkg
     belongs to the module with the longest path that is the import
     path or a directory of it.
 
-  Comments and string contents are not read as imports, and a name no
-  unit of the map is known by (a registry package, the standard
-  library) is outside the map. A manifest edge backs an import even
-  where the map suppresses it. Each unit a file imports undeclared is
-  an error, `RELMAP-RULE004`, once, at its first import:
+  Comments and the contents of strings, templates and regular
+  expressions are not read as imports; the code in a template's
+  `${…}` is. TypeScript and JavaScript are not parsed in full, so an
+  import can stay unseen. The text between JSX tags is read as if it
+  were code: a quote, a `//` or a `/` in it can hide the imports on the
+  rest of its line, and a lone backtick, a `/*`, an unpaired `a="`, or a
+  template that opens on such a line those below it too. A regular
+  expression is read as a division in a few places where one hardly
+  stands: right after a `>`, a label's block, a body whose `{` follows a
+  `>`, or a `break` or `continue`. A quote, a backtick or a `/*` in it
+  hides as much. A name no unit of the map is known by (a registry
+  package, the standard library) is outside the map. A manifest edge
+  backs an import even where the map suppresses it. Each unit a file
+  imports undeclared is an error, `RELMAP-RULE004`, once, at its first
+  import:
 
 ```text
 error[RELMAP-RULE004]: check undeclared-import: pkg/rs/ledger/src/total.rs imports tern_report from pkg/rs/report, and no manifest of pkg/rs/ledger depends on it

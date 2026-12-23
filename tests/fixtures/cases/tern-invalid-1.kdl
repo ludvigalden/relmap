@@ -201,6 +201,45 @@ case invalid-import-after-multibyte kind=relmap {
     stderr "--> pkg/es/runtime/src/retry.ts:5:29"
 }
 
+// A quote inside a regular expression opens no string.
+case invalid-import-after-regex-quote kind=relmap {
+    layer "invalid/import-after-regex-quote"
+    run "vet" "map"
+    exit 1
+    errors "RELMAP-RULE004"
+    stderr "--> pkg/es/runtime/src/retry.ts:2:29"
+}
+
+// What stands before a slash says whether it divides or opens a regular
+// expression, and a template's code may hold templates. Each line, read
+// wrongly, opens a comment that nothing closes and hides the import.
+case invalid-import-after-slashes kind=relmap {
+    layer "invalid/import-after-slashes"
+    run "vet" "map"
+    exit 1
+    errors "RELMAP-RULE004"
+    stderr "--> pkg/es/runtime/src/retry.ts:20:29"
+}
+
+// A JSX attribute's value may hold line breaks, a slash after a JSX tag
+// opens nothing, and an apostrophe in JSX text ends with its line.
+case invalid-import-after-jsx kind=relmap {
+    layer "invalid/import-after-jsx"
+    run "vet" "map"
+    exit 1
+    errors "RELMAP-RULE004"
+    stderr "--> pkg/es/runtime/src/notice.tsx:12:36"
+}
+
+// A raw C string has no escapes, as other raw strings have none.
+case invalid-import-after-c-string kind=relmap {
+    layer "invalid/import-after-c-string"
+    run "vet" "map"
+    exit 1
+    errors "RELMAP-RULE004"
+    stderr "--> pkg/rs/ledger/src/total.rs:2:5"
+}
+
 // Link controls. Unit references are plain paths that relmap links, and
 // line channels name channels of the changelog configuration.
 case invalid-map-edge-unknown-unit kind=relmap {
