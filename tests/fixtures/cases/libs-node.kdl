@@ -91,6 +91,67 @@ case libs-node-biomefmt-error {
     records "expect/biomefmt-error.jsonl"
 }
 
+// node.vitest: the report is read from a file of the task's, wherever the
+// project's Vitest would put it by itself (Vitest 5: into the package),
+// and what a test prints is no part of it. The layer's pnpm stands in for
+// a project's: it runs Vitest 5's report, a run that ends before it, or
+// no Vitest at all.
+case libs-node-vitest-report {
+    layer "run/libs/node-vitest"
+    step "sh" "link.sh" "%case%/bin"
+    run "test" "--only" "node.vitest" "packages/good"
+    exit 1
+    errors
+    stderr "node.vitest@packages/good"
+    stderr "1/2"
+    stderr "test failed: src/index.test.ts.fails"
+    no-files-below "packages/good/.vitest"
+}
+
+// A run that ends before its report has no verdict, and shows what
+// Vitest said.
+case libs-node-vitest-no-report {
+    layer "run/libs/node-vitest"
+    env "VITEST" "broken"
+    step "sh" "link.sh" "%case%/bin"
+    run "test" "--only" "node.vitest" "packages/good"
+    exit 3
+    errors "RELMAP-EXE002"
+    stderr "failed to load config"
+}
+
+// A run that passes and puts its report elsewhere is no run of no test.
+case libs-node-vitest-report-elsewhere {
+    layer "run/libs/node-vitest"
+    env "VITEST" "elsewhere"
+    step "sh" "link.sh" "%case%/bin"
+    run "test" "--only" "node.vitest" "packages/good"
+    exit 3
+    errors "RELMAP-EXE001"
+    stderr "move it to test.outputFile"
+}
+
+case libs-node-vitest-failures-elsewhere {
+    layer "run/libs/node-vitest"
+    env "VITEST" "elsewhere"
+    env "VITEST_EXIT" "1"
+    step "sh" "link.sh" "%case%/bin"
+    run "test" "--only" "node.vitest" "packages/good"
+    exit 3
+    errors "RELMAP-EXE002"
+    stderr "move it to test.outputFile"
+}
+
+// A package that does not depend on Vitest is skipped as not installed.
+case libs-node-vitest-not-installed {
+    layer "run/libs/node-vitest"
+    env "VITEST" "absent"
+    step "sh" "link.sh" "%case%/bin"
+    run "test" "--only" "node.vitest" "packages/good"
+    exit 3
+    stderr "not-installed: no package here depends on vitest"
+}
+
 table parsers {
     template {
         layer "%row.layer%"
