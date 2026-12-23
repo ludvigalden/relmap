@@ -1,0 +1,12 @@
+change load-problem-after-map-change {
+    summary "A map change no longer ends clean past a test file that did not load"
+    category fixed
+    impact public
+    touches "context" "pkg/rs/test-model" "tools/relmap"
+    commit "d9b707e623eb454c498e51c64d3004339ede8aae"
+    detail """
+        test --changed printed RELMAP-EXE050 and still ended with exit 0 where the map \
+        had changed and an engine could not load a file. The suite is now unresolved \
+        (load-problem, exit 3), as a plain relmap test already ends.
+        """
+}
