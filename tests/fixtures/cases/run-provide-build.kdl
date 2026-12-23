@@ -97,6 +97,17 @@ case run-provide-build-placeholder kind=relmap {
     stderr "demo.use-it@.  run   clean"
 }
 
+// Where the build fails in the middle of a run, what its compiler said
+// is written and the run ends: the check is withheld.
+case run-provide-build-check-broken kind=relmap {
+    step "stub" "cp" "variants/lint.kdl" "map/lint.kdl"
+    step "stub" "cp" "variants/broken.txt" "src/marker.txt"
+    run "check"
+    exit 3
+    stderr "expected a marker, found a syntax error"
+    stderr "demo.demo-bin: tool-build-failed: build: demo.build: the build failed"
+}
+
 // A shim is written for the name: inside each checkout it runs that
 // checkout's build, and outside every root the next demo-bin on PATH.
 case run-provide-build-shims kind=program {

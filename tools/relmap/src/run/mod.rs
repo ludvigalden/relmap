@@ -1049,8 +1049,7 @@ pub(crate) fn format_written(root: &Path, paths: &[String], who: &str) {
     let mut planned = plan_request(&world, &options, &request, scope);
     let gathered = commits::gather(&world.root, &world.decls, &options);
     gathered.apply(&mut planned);
-    let stderr = std::io::stderr();
-    let mut err = stderr.lock();
+    let mut err = std::io::stderr();
     let mut out = std::io::stderr();
     let _ = execute_planned_to(&world, &options, &store, &planned, &mut out, &mut err);
 }
@@ -1092,9 +1091,11 @@ pub(crate) fn execute(
 /// Run the plan of a request already made.
 fn execute_planned(world: &World, options: &Options, store: &Store, planned: &PlanRequest) -> Exit {
     let stdout = std::io::stdout();
-    let stderr = std::io::stderr();
     let mut out = stdout.lock();
-    let mut err = stderr.lock();
+    // Not locked: a thread of the run that writes there itself (what a
+    // tool's build that failed said, an install that begins) would wait
+    // for the run to end, and the run for the thread.
+    let mut err = std::io::stderr();
     let exit = execute_planned_to(world, options, store, planned, &mut out, &mut err);
     let _ = out.flush();
     exit
