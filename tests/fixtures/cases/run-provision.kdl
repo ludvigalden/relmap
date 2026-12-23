@@ -209,7 +209,7 @@ case run-hook-installs-the-tool {
 case run-hook-tool-missing-names-the-tool {
     step "git" "init" "-q" "-b" "main"
     step "git" "add" "-A"
-    step "stub" "write" "tools/install.sh" "echo 'error: no linker' >&2; exit 7"
+    step "stub" "write" "tools/install.sh" "echo 'error: no linker' >&2; echo 'note: see the log' >&2; exit 7"
     run "hook" "run" "pre-commit"
     exit 3
     stderr "demo.rt: tool-install-failed: recipe:"
@@ -237,6 +237,13 @@ case run-hook-installer-leaves-the-index kind=program {
     file-holds "map.local/tools.lock.kdl" "3.1.4"
 }
 
+// A run that is told to stop ends the installer it waits for.
+case run-check-interrupted-install kind=program {
+    run "sh" "tools/interrupt.sh"
+    exit 0
+    stdout "ended: 3\ninstaller: gone"
+}
+
 // In a linked worktree git also gives the hook GIT_DIR: an install
 // action that provisions works in its own directory too, and neither
 // the commit nor the repository both checkouts share is written to.
@@ -248,6 +255,7 @@ case run-hook-provisions-in-a-worktree kind=program {
     step "relmap" "hook" "install"
     run "sh" "tools/commit.sh" "%case%/wt"
     exit 0
+    stderr "hook checks: installing with demo.deps@."
     stdout "src/a.txt\nworktree: []\nbare: false\nmain: []"
 }
 

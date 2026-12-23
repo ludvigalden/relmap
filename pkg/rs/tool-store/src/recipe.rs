@@ -1982,7 +1982,16 @@ impl Store {
                     "{tool}: waiting for another process that holds the entry lock"
                 ));
                 waited = true;
-                sys::lock_exclusive(&lock, true).map_err(|e| io_failed("entry lock", e))?;
+                // Asked again and again, so that a run told to stop does.
+                while !sys::lock_exclusive(&lock, false).map_err(|e| io_failed("entry lock", e))? {
+                    if crate::proc::stopping() {
+                        return Err(Fail::hard(
+                            Failure::InstallFailed,
+                            "interrupted while another process held the entry lock",
+                        ));
+                    }
+                    std::thread::sleep(std::time::Duration::from_millis(50));
+                }
             }
             let present = Meta::read(&marker).filter(|_| prefix.is_dir());
             if !force

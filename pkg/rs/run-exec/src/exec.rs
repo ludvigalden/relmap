@@ -646,7 +646,14 @@ fn launch(
         ),
         redact: (!redactor.is_empty()).then_some(&redactor),
         interruptible: true,
+        // An install or a build that asked for a password would be stopped
+        // at the question, which nobody sees.
+        terminal: !matches!(task.kind, ActionKind::Install | ActionKind::Build),
     };
+    // A commit that waits for an install says what for.
+    if cx.options.hook && task.kind == ActionKind::Install && task.form == FormName::Run {
+        eprintln!("hook checks: installing with {}", task.id);
+    }
     let limits = crate::providers::limits(cx, task);
     let output = if interactive {
         proc::run_interactive(spec, limits.grace, cancel)
@@ -826,6 +833,7 @@ fn adapters(
             echo: None,
             redact: (!redactor.is_empty()).then_some(&redactor),
             interruptible: true,
+            terminal: true,
         };
         match proc::run(spec, cx.limits, cancel) {
             Ok(output) if output.exit == Some(0) => {

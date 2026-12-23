@@ -7,7 +7,7 @@ use std::io::{self, Read};
 use std::os::unix::process::CommandExt;
 use std::process::{Child, Command, ExitStatus, Stdio};
 use std::sync::OnceLock;
-use std::sync::mpsc::{self, Receiver};
+use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -49,6 +49,8 @@ pub(crate) struct Captured {
     pub(crate) stdout: Vec<u8>,
     pub(crate) stderr: Vec<u8>,
     pub(crate) timed_out: bool,
+    /// The embedding program was told to stop, and the group was ended.
+    pub(crate) interrupted: bool,
 }
 
 impl Captured {
@@ -119,6 +121,9 @@ impl Captured {
     }
 
     pub(crate) fn status(&self) -> String {
+        if self.interrupted {
+            return "interrupted".to_owned();
+        }
         match (self.timed_out, self.code) {
             (true, _) => "timed out".to_owned(),
             (_, Some(code)) => format!("exit {code}"),
@@ -143,6 +148,21 @@ pub(crate) fn prepared(command: &mut Command) {
     if let Some(prepare) = PREPARE.get() {
         prepare(command);
     }
+}
+
+/// Whether the embedding program was told to stop.
+static STOPPING: OnceLock<fn() -> bool> = OnceLock::new();
+
+/// Has the store ask `stopping` while it waits for a sub-process or for
+/// another installer: once it holds, the sub-process's group is ended
+/// and the wait is given up. The first call stands.
+pub fn stop_when(stopping: fn() -> bool) {
+    let _ = STOPPING.set(stopping);
+}
+
+/// What [`stop_when`] was given says now; never, without one.
+pub(crate) fn stopping() -> bool {
+    STOPPING.get().is_some_and(|stopping| stopping())
 }
 
 /// Reads a stream to its end, keeping its head and its tail.
@@ -214,7 +234,8 @@ fn end_group(child: &mut Child, group: Pid) -> Option<ExitStatus> {
 }
 
 /// Runs `command`, capturing stdout and stderr. The caller sets stdin.
-/// At `timeout` the process's group is ended.
+/// At `timeout`, or once the program is told to stop, the process's
+/// group is ended.
 pub(crate) fn run(command: Command, timeout: Duration) -> io::Result<Captured> {
     run_into(command, timeout, None)
 }
@@ -235,15 +256,20 @@ pub(crate) fn run_into(
     let mut child = command.spawn()?;
     let group = Pid::from_child(&child);
     let readers = [drain(child.stdout.take()), drain(child.stderr.take())];
-    let deadline = started + timeout;
+    let mut deadline = started + timeout;
     let mut timed_out = false;
+    let mut interrupted = false;
     let mut pause = Duration::from_micros(500);
     let mut status = loop {
         if let Some(status) = child.try_wait()? {
             break Some(status);
         }
-        if Instant::now() >= deadline {
-            timed_out = true;
+        interrupted = stopping();
+        if interrupted {
+            deadline = Instant::now() + GRACE;
+        }
+        if interrupted || Instant::now() >= deadline {
+            timed_out = !interrupted;
             break end_group(&mut child, group);
         }
         thread::sleep(pause);
@@ -253,15 +279,24 @@ pub(crate) fn run_into(
     // lets go of the pipes, which it may do until the deadline.
     let mut outputs = Vec::new();
     for reader in &readers {
-        let left = deadline.saturating_duration_since(Instant::now());
-        match reader.recv_timeout(left.max(Duration::from_millis(1))) {
-            Ok(bytes) => outputs.push(Some(bytes)),
-            Err(_) => outputs.push(None),
-        }
+        outputs.push(loop {
+            let left = deadline.saturating_duration_since(Instant::now());
+            let slice = left.clamp(Duration::from_millis(1), Duration::from_millis(50));
+            match reader.recv_timeout(slice) {
+                Ok(bytes) => break Some(bytes),
+                Err(_) if stopping() => {
+                    interrupted = true;
+                    break None;
+                }
+                Err(RecvTimeoutError::Timeout) if left > slice => {}
+                Err(_) => break None,
+            }
+        });
     }
     if outputs.iter().any(Option::is_none) {
-        // Something of the group outlived the leader past the deadline.
-        timed_out = true;
+        // Something of the group outlived the leader past the deadline,
+        // or past the request to stop.
+        timed_out = !interrupted;
         if ours(group, true) {
             let _ = kill_process_group(group, Signal::KILL);
         }
@@ -276,7 +311,7 @@ pub(crate) fn run_into(
     }
     let mut outputs = outputs.into_iter().map(Option::unwrap_or_default);
     Ok(Captured {
-        code: if timed_out {
+        code: if timed_out || interrupted {
             None
         } else {
             status.and_then(|status| status.code())
@@ -284,5 +319,6 @@ pub(crate) fn run_into(
         stdout: outputs.next().unwrap_or_default(),
         stderr: outputs.next().unwrap_or_default(),
         timed_out,
+        interrupted,
     })
 }

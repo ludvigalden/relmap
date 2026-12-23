@@ -827,6 +827,7 @@ impl<'a> Vault<'a> {
             // says on standard error is redacted like any output.
             redact: None,
             interruptible,
+            terminal: true,
         };
         let output = proc::run(spec, self.limits, &Cancel::default())
             .map_err(|error| format!("{program}: {error}"))?;

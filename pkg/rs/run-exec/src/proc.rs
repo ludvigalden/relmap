@@ -60,6 +60,9 @@ pub struct Spec<'a> {
     /// Whether the run's interrupt ends the process. A release that
     /// undoes what a source minted runs to its end, within its limit.
     pub interruptible: bool,
+    /// Whether it keeps the caller's terminal, which a process in a
+    /// group of its own may write to and is stopped for reading.
+    pub terminal: bool,
 }
 
 /// Where a shown process's standard output goes; its standard error
@@ -490,6 +493,9 @@ pub fn run(spec: Spec<'_>, limits: Limits, cancel: &Cancel) -> io::Result<Output
         .stderr(Stdio::piped())
         .process_group(0);
     signals::clear_in_child(&mut command);
+    if !spec.terminal {
+        signals::leave_terminal_in_child(&mut command);
+    }
     let mut child = command.spawn()?;
     let group = Pid::from_child(&child);
 

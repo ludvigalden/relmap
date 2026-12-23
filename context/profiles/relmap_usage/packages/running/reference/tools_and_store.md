@@ -687,7 +687,9 @@ An installer inherits the caller's environment without the variables
 that name the caller's repository (`GIT_DIR`, `GIT_INDEX_FILE` and their
 kin, which git sets for a hook), so a recipe that runs git works in its
 own directory and never in the repository being committed to. The same
-holds for an install action and for the action a `provide build` runs.
+holds for every install and build action. An installer has no terminal
+either: one that asks for a password there fails and says so. An
+interrupt (Ctrl-C) ends it, and a wait for another process's install.
 
 ## The store
 
