@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.39.0 (2026-12-23)
+
+Hooks install the tools they need, and Vitest 5
+
+Commits install the pinned tools their checks lack, and node.vitest reads Vitest
+5's report. Ctrl-C ends an install. An installer or build that writes to
+/dev/tty now fails, since it runs without a terminal.
+
+### Added
+
+- The git hooks install the pinned tools their checks lack
+
+### Fixed
+
+- An interrupt ends a tool install, and installs have no terminal
+- node.vitest gives a verdict with Vitest 5
+- A run whose tool build fails ends instead of hanging
+- vet changelog refuses a change whose touches names nothing
+
 ## 0.38.0 (2026-12-16)
 
 Release libraries, file artifacts and kdlith
@@ -37,12 +56,6 @@ full.
 ## 0.37.3 (2026-12-15)
 
 Release runs delete their files once published
-
-The reusable workflow keeps its release files one day and deletes them once they
-are published, where the caller grants `actions: write`, so releases no longer
-fill the account's Actions storage.
-
-### Changed
 
 - The release workflow deletes a run's release files once published
 
@@ -85,14 +98,9 @@ shims under cargo no longer cache map errors
 
 - a shim under cargo no longer caches the map's diagnostics
 
-## 0.36.1 (2026-12-13)
-
-enable and disable name an ignore set again
-
-- enable and disable name an ignore set again
-
 ## Older releases
 
+- 0.36.1 (2026-12-13): enable and disable name an ignore set again
 - 0.36.0 (2026-12-13): Live by built digest; faster changelog reads
 - 0.35.1 (2026-12-12): core.versions runs only for its inputs
 - 0.35.0 (2026-12-12): release prepare writes version files
