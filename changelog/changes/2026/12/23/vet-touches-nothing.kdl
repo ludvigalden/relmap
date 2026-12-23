@@ -1,0 +1,13 @@
+change vet-touches-nothing {
+    summary "vet changelog refuses a change whose touches names nothing"
+    category fixed
+    impact public
+    touches "context" "pkg/rs/changelog-model" "pkg/rs/diagnostics" "tools/relmap"
+    commit "a7cd1fc76d84c5eead74c5f32b0e6e29064988aa"
+    detail """
+        A change record with a bare touches passed the checks, and relmap version \
+        failed later. RELMAP-LINK012 now names the change and its line, in released \
+        records too; the repair is to name the paths the change touched. version and \
+        affected say which record it is.
+        """
+}
