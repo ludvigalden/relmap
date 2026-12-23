@@ -273,7 +273,7 @@ pub(super) fn path(args: ToolsPathArgs) -> Exit {
     let mut exit = Exit::Clean;
     let mut recorded: BTreeSet<String> = BTreeSet::new();
     for (tool, exe) in &wanted {
-        let outcome = store.resolve(tool);
+        let outcome = run_exec::signals::ending(|| store.resolve(tool));
         if args.json && recorded.insert(tool.clone()) {
             outln!(
                 "{}",
@@ -1146,7 +1146,7 @@ fn resolve_and_exec(
             Some(all)
         })
         .map(|paths| paths.iter().map(|path| input_stamped(root, path)).collect());
-    let resolved = match store.resolve(&tool) {
+    let resolved = match run_exec::signals::ending(|| store.resolve(&tool)) {
         Ok(resolved) => resolved,
         Err(error) if tool == OWN_TOOL => return own_unmet(&error, &args.args),
         Err(error) => return cannot(&error),

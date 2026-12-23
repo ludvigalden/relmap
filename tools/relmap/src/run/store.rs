@@ -647,6 +647,9 @@ fn resolve_each(
 ) -> Exit {
     let mut exit = Exit::Clean;
     for name in names {
+        if run_exec::signals::interrupted() {
+            break;
+        }
         let outcome = store.resolve(name);
         if json {
             outln!(
@@ -727,7 +730,9 @@ fn install(args: ToolsInstallArgs) -> Exit {
         outln!("{}", header("tools install", &world, &store));
     }
     let repository = repository(&world.root);
-    let exit = resolve_each(&store, &names, &in_use, args.json, repository.as_deref());
+    let exit = run_exec::signals::ending(|| {
+        resolve_each(&store, &names, &in_use, args.json, repository.as_deref())
+    });
     write_lock(&store);
     if carrying.failed && exit == Exit::Clean {
         return Exit::Withheld;

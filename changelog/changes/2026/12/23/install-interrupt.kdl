@@ -1,0 +1,14 @@
+change install-interrupt {
+    summary "An interrupt ends a tool install, and installs have no terminal"
+    category fixed
+    impact public
+    touches "context" "pkg/rs/run-exec" "pkg/rs/tool-store" "tools/relmap"
+    commit "4e4a2f1ad5e027461a1cb4e866e21ca5602386e1"
+    detail """
+        Ctrl-C now ends an installer, and the wait for another process's install, \
+        where relmap ignored it or left the installer running. Installers and install \
+        and build actions run without a terminal: one that asks for a password fails \
+        and says so, where it used to stop unseen until its time limit. One that \
+        writes to /dev/tty fails too; standard error is the place.
+        """
+}

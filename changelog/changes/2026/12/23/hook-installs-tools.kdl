@@ -1,0 +1,17 @@
+change hook-installs-tools {
+    summary "The git hooks install the pinned tools their checks lack"
+    category added
+    impact public
+    touches "context" "input:library" "pkg/rs/run-exec" "pkg/rs/run-model" \
+            "pkg/rs/tool-store" "tools/relmap"
+    commit "b3051b4be792bfee506490a085a5c6972d310f55"
+    detail """
+        The pre-commit and commit-msg hooks install a tool a check needs, at the map's \
+        pin, and run install actions that provision, as relmap check does. The first \
+        commit that needs one waits and says what for. A tool that cannot be had still \
+        refuses the commit, with what its installer said and the command that installs \
+        it. Installers, install actions and builds no longer see the hook's GIT_DIR \
+        and GIT_INDEX_FILE, so their own git commands cannot write to the repository \
+        being committed to.
+        """
+}

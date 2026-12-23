@@ -1049,8 +1049,7 @@ pub(crate) fn format_written(root: &Path, paths: &[String], who: &str) {
     let mut planned = plan_request(&world, &options, &request, scope);
     let gathered = commits::gather(&world.root, &world.decls, &options);
     gathered.apply(&mut planned);
-    let stderr = std::io::stderr();
-    let mut err = stderr.lock();
+    let mut err = std::io::stderr();
     let mut out = std::io::stderr();
     let _ = execute_planned_to(&world, &options, &store, &planned, &mut out, &mut err);
 }
@@ -1092,9 +1091,11 @@ pub(crate) fn execute(
 /// Run the plan of a request already made.
 fn execute_planned(world: &World, options: &Options, store: &Store, planned: &PlanRequest) -> Exit {
     let stdout = std::io::stdout();
-    let stderr = std::io::stderr();
     let mut out = stdout.lock();
-    let mut err = stderr.lock();
+    // Not locked: a thread of the run that writes there itself (what a
+    // tool's build that failed said, an install that begins) would wait
+    // for the run to end, and the run for the thread.
+    let mut err = std::io::stderr();
     let exit = execute_planned_to(world, options, store, planned, &mut out, &mut err);
     let _ = out.flush();
     exit
@@ -1165,7 +1166,8 @@ fn execute_planned_to(
 }
 
 /// The pre-commit duty: the checks the staged `paths` select, run on
-/// the work tree with nothing installed, and the tests they select
+/// the work tree, a tool or a provisioned install they lack installed
+/// first as `relmap check` does, and the tests they select
 /// where the map's policy says `hook-tests staged`; under `never`, the
 /// default, no test runs from the hook. What is staged is also held to
 /// the map's committed-tests policy and read by its scan. `conflicted`
@@ -1174,7 +1176,6 @@ fn execute_planned_to(
 /// selects is listed and fails nothing.
 pub(crate) fn staged(world: &World, paths: &[String], conflicted: &BTreeSet<String>) -> Exit {
     let options = Options {
-        no_install: true,
         hook: true,
         ..Options::default()
     };
@@ -1291,10 +1292,9 @@ pub(crate) fn staged(world: &World, paths: &[String], conflicted: &BTreeSet<Stri
 }
 
 /// The commit-msg duty: every action on commits the check verb runs,
-/// given the message being committed, run with nothing installed.
+/// given the message being committed, a tool they lack installed first.
 pub(crate) fn commit_message(root: &Path, message: &Path) -> Exit {
     let options = Options {
-        no_install: true,
         hook: true,
         ..Options::default()
     };

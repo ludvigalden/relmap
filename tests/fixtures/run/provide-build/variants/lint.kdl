@@ -1,0 +1,9 @@
+// A check that runs the checkout's binary.
+repo demo {
+    action lint-it kind=lint tool=demo.demo-bin {
+        on files {
+            classes text
+        }
+        check "demo-bin" "0"
+    }
+}

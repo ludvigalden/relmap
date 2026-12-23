@@ -1,0 +1,11 @@
+change tool-build-failure-hang {
+    summary "A run whose tool build fails ends instead of hanging"
+    category fixed
+    impact public
+    touches "tools/relmap"
+    commit "0cfe13a48525e373e9f9eee66f51a7f2a463650b"
+    detail """
+        A check or a hook that needed a tool from provide build waited forever when \
+        that build failed. It now shows what the build said and exits 3.
+        """
+}

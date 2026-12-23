@@ -211,6 +211,7 @@ impl<'a> Lister<'a> {
             echo: None,
             redact: (!redactor.is_empty()).then_some(&redactor),
             interruptible: true,
+            terminal: true,
         };
         let output = proc::run(spec, self.limits, &Cancel::default())
             .map_err(|error| format!("{}: {error}", ready.argv[0]));

@@ -220,6 +220,7 @@ fn run_check(
         echo: None,
         redact: (!redactor.is_empty()).then_some(&redactor),
         interruptible,
+        terminal: true,
     };
     match proc::run(spec, cx.limits, &Cancel::default()) {
         Ok(output) => {
