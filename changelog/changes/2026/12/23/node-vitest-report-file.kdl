@@ -1,0 +1,13 @@
+change node-vitest-report-file {
+    summary "node.vitest gives a verdict with Vitest 5"
+    category fixed
+    impact public
+    touches "context" "input:library"
+    commit "c070eaa11f277c2cf80eefdd9db624bd65ea6e9c"
+    detail """
+        Vitest 5 writes its JUnit report into the package instead of printing it, so \
+        the action read none. It now has Vitest 3, 4 and 5 write the report to a file \
+        of the task's. What a test prints no longer mixes with the report, and no \
+        report is left in the work tree.
+        """
+}
