@@ -1,0 +1,10 @@
+release relmap version="0.39.0" channel=stable {
+    summary "Hooks install the tools they need, and Vitest 5"
+    paragraph """
+        Commits install the pinned tools their checks lack, and node.vitest reads \
+        Vitest 5's report. Ctrl-C ends an install. An installer or build that writes \
+        to /dev/tty now fails, since it runs without a terminal.
+        """
+    includes hook-installs-tools install-interrupt node-vitest-report-file \
+            tool-build-failure-hang vet-touches-nothing
+}

@@ -1,0 +1,87 @@
+{
+  "artifacts": [
+    "relmap-archive"
+  ],
+  "bump": "minor",
+  "changes": [
+    {
+      "commits": [
+        "b3051b4be792bfee506490a085a5c6972d310f55"
+      ],
+      "id": "hook-installs-tools",
+      "via": [
+        "tools/relmap"
+      ]
+    },
+    {
+      "commits": [
+        "4e4a2f1ad5e027461a1cb4e866e21ca5602386e1"
+      ],
+      "id": "install-interrupt",
+      "via": [
+        "tools/relmap"
+      ]
+    },
+    {
+      "commits": [
+        "c070eaa11f277c2cf80eefdd9db624bd65ea6e9c"
+      ],
+      "id": "node-vitest-report-file",
+      "via": [
+        "input:library",
+        "data",
+        "tools/relmap"
+      ]
+    },
+    {
+      "commits": [
+        "0cfe13a48525e373e9f9eee66f51a7f2a463650b"
+      ],
+      "id": "tool-build-failure-hang",
+      "via": [
+        "tools/relmap"
+      ]
+    },
+    {
+      "commits": [
+        "a7cd1fc76d84c5eead74c5f32b0e6e29064988aa"
+      ],
+      "id": "vet-touches-nothing",
+      "via": [
+        "tools/relmap"
+      ]
+    }
+  ],
+  "channel": "stable",
+  "component": "tools-relmap",
+  "evidence": "blake3:e970ead5975071070dc870b44b5bc5d8e472ed08c7c537ffd528bbf3bf0c53f5",
+  "heads": [
+    "a7cd1fc76d84c5eead74c5f32b0e6e29064988aa"
+  ],
+  "id": "relmap",
+  "identity": "blake3:3050c084d1874930e99cb9d1919c69876cda03b5ff96cb7772b7db327e6ce3c4",
+  "library": {
+    "core-changelog": "blake3:b8f525bac9ed09c5809b979d6596a7ab6c14240eb1acdfbd3a2ab4d2d8956f22"
+  },
+  "limits": {
+    "change-summary": {
+      "max": 72
+    },
+    "release-paragraph": {
+      "max": 249
+    },
+    "release-summary": {
+      "max": 49
+    },
+    "unit": "graphemes"
+  },
+  "line": "relmap",
+  "notes": null,
+  "path": "tools/relmap",
+  "promotes": null,
+  "reason": "affected",
+  "rebuilt_at": "a7cd1fc76d84c5eead74c5f32b0e6e29064988aa",
+  "release": "changelog/releases/2026/12/23/relmap-0.39.0.kdl",
+  "schema": 2,
+  "version": "0.39.0"
+}
