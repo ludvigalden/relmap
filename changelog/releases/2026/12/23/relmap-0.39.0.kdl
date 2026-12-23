@@ -7,4 +7,5 @@ release relmap version="0.39.0" channel=stable {
         """
     includes hook-installs-tools install-interrupt node-vitest-report-file \
             tool-build-failure-hang vet-touches-nothing
+    sealed at="1b3804c2e4b6a0bb25bf157e651437e93dc1c415"
 }
