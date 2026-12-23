@@ -1,0 +1,7 @@
+// A change whose touches was left bare.
+change digest-timezone {
+    summary "Send digests at local midnight"
+    category fixed
+    touches
+    commit "c0ffee0000000000000000000000000000000031"
+}

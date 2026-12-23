@@ -190,6 +190,17 @@ case invalid-import-undeclared-go kind=relmap {
     stderr "--> pkg/go/extra/extra.go:6:2"
 }
 
+// Characters of several bytes beside quotes, in a regular expression, a
+// string and a template literal, are read past: the import below them is
+// found at its own place.
+case invalid-import-after-multibyte kind=relmap {
+    layer "invalid/import-after-multibyte"
+    run "vet" "map"
+    exit 1
+    errors "RELMAP-RULE004"
+    stderr "--> pkg/es/runtime/src/retry.ts:5:29"
+}
+
 // Link controls. Unit references are plain paths that relmap links, and
 // line channels name channels of the changelog configuration.
 case invalid-map-edge-unknown-unit kind=relmap {

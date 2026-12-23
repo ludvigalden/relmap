@@ -53,7 +53,8 @@ change add-console-widget {
   workspace's own files reach no unit, so they release nothing by
   themselves. When a map stands, a path none of these claims fails
   `relmap vet changelog` with `RELMAP-LINK008` (see "Released
-  changes" below);
+  changes" below). A `touches` that names nothing fails it with
+  `RELMAP-LINK012`;
 - `commit HASH...` — the commits that carried the change, always full
   hashes (SHA-1 or SHA-256) in quotes; optional (below, "Records that
   name no commit");
@@ -121,6 +122,11 @@ any rule that reads present state: names, categories, channels, lines
 and text limits. They are judged by the integrity rules instead
 (`RELMAP-GEN010`, `RELMAP-GEN011`). So no later map, configuration,
 library or map format can make them fail.
+
+One rule reads the change record alone and judges every one, released
+or not: a `touches` that names nothing is refused (`RELMAP-LINK012`).
+The repair is to name the paths the change touched, the one edit a
+released record takes.
 
 For any other sealed record, `vet changelog` judges each name with one
 resolver: the one that judges

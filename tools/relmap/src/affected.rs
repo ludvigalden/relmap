@@ -59,7 +59,8 @@ pub(crate) fn run(session: &Session<'_>, args: Args) -> Exit {
     let judged = match judge(declared, change, &args) {
         Ok(judged) => judged,
         Err(message) => {
-            eprintln!("relmap: {message}");
+            let of = change.map_or(String::new(), |change| format!("change {}: ", change.slug));
+            eprintln!("relmap: {of}{message}");
             return Exit::Usage;
         }
     };
@@ -128,8 +129,12 @@ pub(crate) fn judge(
         Some(change) => change.touches.clone(),
         None => args.paths.clone(),
     };
-    if touches.is_empty() {
-        return Err("a hypothetical change needs at least one --path".to_owned());
+    if touches.iter().all(String::is_empty) {
+        return Err(match change {
+            Some(_) => "its record's touches names no path, so nothing says what it reaches",
+            None => "a hypothetical change needs at least one --path",
+        }
+        .to_owned());
     }
     Ok(Judged {
         touches,

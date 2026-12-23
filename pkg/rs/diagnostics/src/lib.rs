@@ -234,6 +234,10 @@ codes! {
     /// line declares none for it.
     MISSING_REQUIRED_COMPAT = "RELMAP-LINK011", "missing-required-compat", Error,
         "release <line> <version> declares no compat range for line <line>, which line <line> requires";
+    /// A change's `touches` names nothing, so the change reaches nothing
+    /// and no version can be computed from it.
+    TOUCHES_NOTHING = "RELMAP-LINK012", "touches-nothing", Error,
+        "change <slug> touches nothing: its touches names no path";
     /// An exemption subject carries the breaking marker, which no
     /// exemption may cover.
     EXEMPTION_BREAKING = "RELMAP-COV001", "exemption-breaking-marker", Error,

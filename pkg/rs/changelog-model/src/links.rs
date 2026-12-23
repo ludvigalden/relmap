@@ -3,6 +3,7 @@
 //! uses must resolve, and its texts must fit the configured limits.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::path::Path;
 
 use changelog_kdl::ItemKind;
 use unicode_segmentation::UnicodeSegmentation;
@@ -159,6 +160,8 @@ sealed_rules! {
     Evidence = "evidence" => Integrity,
     /// The record reads under the changelog schema.
     Schema = "schema" => RecordOnly,
+    /// A change's `touches` names something (RELMAP-LINK012).
+    TouchesNothing = "touches-nothing" => RecordOnly,
     /// Release dates, order and compat ranges (RELMAP-REL001 to REL005).
     ReleaseOrder = "release-order" => RecordOnly,
     /// A dated record's directory is its date.
@@ -348,7 +351,7 @@ pub fn links(
     let categories = settled.category_names();
     let released = crate::releases(index).0.sealed_changes();
     let seals = seals(index);
-    let mut problems = Vec::new();
+    let mut problems = touching_nothing(index);
     let mut judge = |entry: &Entry,
                      reference: Reference<'_>,
                      (anchor, frozen): (Option<&Anchor<'_>>, bool),
@@ -401,7 +404,10 @@ pub fn links(
             if map.is_none() {
                 continue;
             }
-            for touch in unique(change.touches.iter().map(String::as_str)) {
+            // Empty ones alone name nothing, said once for the change.
+            let nothing = change.touches.iter().all(String::is_empty);
+            let touches = change.touches.iter().filter(|_| !nothing);
+            for touch in unique(touches.map(String::as_str)) {
                 judge(
                     entry,
                     Reference::touch(touch),
@@ -656,6 +662,48 @@ pub fn limits(index: &Index, settled: &Settled, pinned: &Pinned) -> Vec<Problem>
 
 fn problem(entry: &Entry, code: &'static diagnostics::Code, message: String) -> Problem {
     Problem::new(entry.path().to_path_buf(), code, message)
+}
+
+/// Every change whose `touches` names nothing, released or not: the
+/// schema asks for the node and not for what it names.
+fn touching_nothing(index: &Index) -> Vec<Problem> {
+    let mut problems = Vec::new();
+    for entry in index.family(Family::Changes) {
+        for value in entry.values() {
+            let ItemKind::Change(change) = value else {
+                continue;
+            };
+            let slug = change.slug.as_str();
+            if change.touches.iter().any(|path| !path.is_empty()) {
+                continue;
+            }
+            problems.push(problem(
+                entry,
+                &diagnostics::TOUCHES_NOTHING,
+                format!(
+                    "change {slug} touches nothing{}: its touches names no path; name each path, input:NAME or @repo it changes",
+                    touches_line(entry.path())
+                        .map(|line| format!(" (line {line})"))
+                        .unwrap_or_default()
+                ),
+            ));
+        }
+    }
+    problems
+}
+
+/// The line of the document at `path` that holds nothing but a bare
+/// `touches`; none unless exactly one does.
+fn touches_line(path: &Path) -> Option<usize> {
+    let text = std::fs::read_to_string(path).ok()?;
+    let mut bare = text.lines().enumerate().filter(|(_, line)| {
+        let line = line.split("//").next().unwrap_or_default();
+        line.trim()
+            .strip_prefix("touches")
+            .is_some_and(|rest| matches!(rest.trim_end_matches(';').trim(), "" | "\"\""))
+    });
+    let (at, _) = bare.next()?;
+    bare.next().is_none().then_some(at + 1)
 }
 
 /// Each name once, in first-written order: a name repeated in one
