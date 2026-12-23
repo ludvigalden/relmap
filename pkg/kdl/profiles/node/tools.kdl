@@ -7,7 +7,7 @@
 // manager (node.install for pnpm, node.npm-install, node.yarn-install),
 // whichever locks the package, and only `relmap install` runs them. Verified against Node.js 22.23.4, pnpm
 // 10.28.0, TypeScript 6.0.2, Biome 2.2.4, ESLint 10.1.0 and Vitest
-// 3.2.4; the tool-choice claims against Biome 2.6.7, oxlint 1.93.0,
+// 3.2.4 to 5.1.2; the tool-choice claims against Biome 2.6.7, oxlint 1.93.0,
 // oxlint-tsgolint 7.0.2007, oxfmt 0.78.0, prettier 3.10.1 and
 // TypeScript 7.0.2.
 profile node layer=ecosystem {
@@ -767,7 +767,8 @@ profile node layer=ecosystem {
     // covered by that configuration and not run on its own. A
     // configuration that finds no test file runs no test, which the
     // verdict says; one whose package does not depend on vitest cannot
-    // run, a skip that says so. Verified against Vitest 3.2.4.
+    // run, a skip that says so. Verified against Vitest 3.2.4, 4.1.12 and
+    // 5.1.2.
     action vitest kind=test tool=node.pnpm {
         about "Runs a package's Vitest suite"
         on units {
@@ -784,8 +785,19 @@ profile node layer=ecosystem {
             """ value=#true
         args filter "--testNamePattern" "{option.filter}" \
                 when="option filter and not work"
-        run "pnpm" "exec" "vitest" "run" "--reporter=junit" "--silent" \
-                "--passWithNoTests" "{filter}" "{work-config}" {
+        // The report goes to a file of the task's: by itself Vitest 3 and
+        // 4 print it, and Vitest 5 writes it into the package. What the
+        // tests print stays out of it, on stderr. --outputFile without a
+        // reporter's name replaces the configuration's own, a string or a
+        // map; an outputFile among the options of a configured junit
+        // reporter still wins on Vitest 4 and 5. A run that passes and
+        // leaves no report is then an error, never a run of no test.
+        run "sh" "-c" """
+            pnpm exec vitest run --reporter=junit --outputFile="$0" --silent --passWithNoTests "$@" >&2; s=$?
+            if [ -f "$0" ]; then cat "$0"; elif [ "$s" -le 1 ]; then
+            echo "no report where relmap asked for it; if the configuration gives the junit reporter an outputFile, move it to test.outputFile" >&2
+            [ "$s" = 1 ] || exit 2; fi; exit $s
+            """ "{scratch}/junit.xml" "{filter}" "{work-config}" {
             ok 0
             findings 1
             parse core.junit
