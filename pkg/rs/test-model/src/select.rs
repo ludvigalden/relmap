@@ -9,7 +9,7 @@ use run_model::index::{self, Index};
 
 use crate::cases::{Case, Knowledge, Rel, Source, SuiteIndex};
 use crate::enumerate::case_matches;
-use crate::model::{Suite, Tests, Whole};
+use crate::model::{Label, Suite, Tests, Whole};
 use crate::scope::Scope;
 use crate::vet::is_glob;
 
@@ -221,8 +221,10 @@ pub struct Undecided {
     pub why: &'static str,
     /// The subject is a case of the suite.
     pub case: bool,
-    /// A whole-suite run made it moot.
-    pub resolved_by_whole_run: bool,
+    /// What made it moot: `resolved-by-whole-run` where every case
+    /// runs, `resolved-by-exclusions` where the suite's own labels and
+    /// exclusions leave none to run.
+    pub resolved: Option<&'static str>,
 }
 
 /// How much of a suite the request runs, and by what right.
@@ -290,7 +292,7 @@ impl SuiteSelection {
     pub fn open(&self) -> impl Iterator<Item = &Undecided> {
         self.undecided
             .iter()
-            .filter(|entry| !entry.resolved_by_whole_run)
+            .filter(|entry| entry.resolved.is_none())
     }
 }
 
@@ -683,6 +685,41 @@ fn material_files<'a>(index: &'a dyn Index, scope: &Scope, seed: &'a Seed) -> Ve
     }
 }
 
+/// The labels a request for all of `suite` names: those `with` asks for
+/// already and, where the others leave no case to run, those too.
+pub fn labels_to_ask<'s>(suite: &'s Suite, index: &SuiteIndex, with: &[String]) -> Vec<&'s str> {
+    let holds =
+        |patterns: &[String], id: &str| patterns.iter().any(|pattern| case_matches(pattern, id));
+    let asked = |label: &Label| with.contains(&label.name);
+    // The unasked labels of each case no declaration excludes.
+    let unasked: Vec<Vec<&Label>> = index
+        .cases
+        .keys()
+        .filter(|id| {
+            !suite
+                .excludes
+                .iter()
+                .any(|exclude| holds(&exclude.cases, id))
+        })
+        .map(|id| {
+            let labels = suite.labels.iter();
+            labels
+                .filter(|label| !asked(label) && holds(&label.cases, id))
+                .collect()
+        })
+        .collect();
+    let needed = unasked.iter().all(|labels| !labels.is_empty());
+    suite
+        .labels
+        .iter()
+        .filter(|label| {
+            let held = |labels: &Vec<&Label>| labels.iter().any(|held| held.name == label.name);
+            asked(label) || (needed && unasked.iter().any(held))
+        })
+        .map(|label| label.name.as_str())
+        .collect()
+}
+
 /// The refusal of a suite that does not run whole unasked, of a request
 /// with no source whose filters leave it `kept` cases (unknown where
 /// its cases are): a filter narrows a source and is none itself.
@@ -854,7 +891,7 @@ pub fn select<'a>(
                     "not-discovered"
                 },
                 case: false,
-                resolved_by_whole_run: false,
+                resolved: None,
             };
             if !reached {
             } else if filtered && !named_suite {
@@ -1009,7 +1046,7 @@ pub fn select<'a>(
                     subject: seed.path.clone(),
                     why: "base-unknown",
                     case: false,
-                    resolved_by_whole_run: false,
+                    resolved: None,
                 });
                 needs_whole = true;
             }
@@ -1023,7 +1060,7 @@ pub fn select<'a>(
                         subject: path.to_owned(),
                         why: "scope-only",
                         case: false,
-                        resolved_by_whole_run: false,
+                        resolved: None,
                     });
                 }
             }
@@ -1053,7 +1090,7 @@ pub fn select<'a>(
                         subject: suite.name.clone(),
                         why: "topology-changed",
                         case: false,
-                        resolved_by_whole_run: false,
+                        resolved: None,
                     });
                     needs_whole = true;
                 }
@@ -1064,10 +1101,11 @@ pub fn select<'a>(
             all(index, "scope", &mut reasons);
         }
         // A file the engine could not load may hold cases nobody
-        // knows: a request that reaches the suite cannot be decided
-        // past it.
+        // knows: neither a request that reaches the suite nor a changed
+        // map can be decided past it.
         let reached = everything
             || named_suite
+            || request.map_changed
             || !material.is_empty()
             || !engine.is_empty()
             || request.cases.iter().any(|(name, _)| name == &suite.name);
@@ -1078,7 +1116,7 @@ pub fn select<'a>(
                         subject: problem.subject.clone().unwrap_or_default(),
                         why: "load-problem",
                         case: false,
-                        resolved_by_whole_run: false,
+                        resolved: None,
                     });
                 }
             }
@@ -1148,7 +1186,7 @@ pub fn select<'a>(
                         subject: case.id.clone(),
                         why,
                         case: true,
-                        resolved_by_whole_run: false,
+                        resolved: None,
                     });
                     // A case that names a path that is gone still runs:
                     // what it names is reported, and the run cannot
@@ -1195,7 +1233,7 @@ pub fn select<'a>(
             })
             .count();
         let selected = out.count("selected");
-        if selected > 0 && selected == runnable {
+        let settled = if selected > 0 && selected == runnable {
             let every = |test: &dyn Fn(&Reason) -> bool| {
                 out.states.values().all(|state| match state {
                     State::Selected(reasons) => reasons.iter().any(test),
@@ -1211,15 +1249,20 @@ pub fn select<'a>(
             } else {
                 WholeRun::Scope
             };
-            // Every case runs: what only a finer selection would have
-            // needed to know is moot.
-            for entry in &mut out.undecided {
-                if matches!(
-                    entry.why,
-                    "scope-only" | "base-unknown" | "topology-changed"
-                ) {
-                    entry.resolved_by_whole_run = true;
-                }
+            Some("resolved-by-whole-run")
+        } else if runnable == 0 && !out.states.is_empty() && suite.whole == Whole::Allow {
+            // The whole run the suite allows would run nothing of it.
+            Some("resolved-by-exclusions")
+        } else {
+            None
+        };
+        // What only a finer selection would have needed to know is moot.
+        for entry in &mut out.undecided {
+            if matches!(
+                entry.why,
+                "scope-only" | "base-unknown" | "topology-changed"
+            ) {
+                entry.resolved = settled;
             }
         }
         out.undecided.sort();

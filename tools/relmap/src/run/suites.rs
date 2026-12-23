@@ -468,8 +468,13 @@ fn reason_words(reason: &Reason) -> String {
 }
 
 /// What resolves an undecided entry.
-fn remedy(suite: &str, why: &str, coarse: bool) -> String {
-    let whole = format!("run all of it with --suite {suite} --whole \"REASON\"");
+/// `labels` are those a whole run asks for.
+fn remedy(suite: &str, why: &str, coarse: bool, labels: &[&str]) -> String {
+    let with: String = labels
+        .iter()
+        .map(|label| format!(" --with {label}"))
+        .collect();
+    let whole = format!("run all of it with --suite {suite} --whole \"REASON\"{with}");
     match why {
         "scope-only" if coarse => format!(
             "only the ids of {suite} are known; run `relmap discover {suite}`, then the same request"
@@ -816,7 +821,7 @@ pub(crate) fn prepare(
         let undecided: Vec<serde_json::Value> = chosen
             .undecided
             .iter()
-            .map(|entry| serde_json::json!([entry.subject, entry.why, entry.resolved_by_whole_run]))
+            .map(|entry| serde_json::json!([entry.subject, entry.why, entry.resolved]))
             .collect();
         digest.update(
             serde_json::json!([
@@ -1096,15 +1101,16 @@ pub(crate) fn prepare(
             );
         }
         let coarse = index.source == Some(test_model::cases::Source::Coarse);
+        let labels = test_model::select::labels_to_ask(suite, index, &options.with);
         for entry in &chosen.undecided {
             unresolved.push(serde_json::json!({
                 "suite": suite.name,
                 "case": entry.case.then_some(&entry.subject),
                 "subject": (!entry.case).then_some(&entry.subject),
                 "why": entry.why,
-                "resolved": entry.resolved_by_whole_run.then_some("resolved-by-whole-run"),
+                "resolved": entry.resolved,
             }));
-            if entry.resolved_by_whole_run {
+            if entry.resolved.is_some() {
                 continue;
             }
             open = true;
@@ -1129,7 +1135,7 @@ pub(crate) fn prepare(
                 &format!(
                     "{subject} is unresolved ({}): {}",
                     entry.why,
-                    remedy(&suite.name, entry.why, coarse)
+                    remedy(&suite.name, entry.why, coarse, &labels)
                 ),
                 site,
             ));
@@ -1229,11 +1235,10 @@ pub(crate) fn prepare(
             ));
         }
         for entry in chosen.undecided.iter().filter(|entry| !entry.case) {
-            let resolved = if entry.resolved_by_whole_run {
-                "  resolved-by-whole-run"
-            } else {
-                ""
-            };
+            let resolved = entry
+                .resolved
+                .map(|how| format!("  {how}"))
+                .unwrap_or_default();
             context.explain.push(format!(
                 "  unresolved {}  {}{resolved}",
                 entry.subject, entry.why
@@ -1246,7 +1251,7 @@ pub(crate) fn prepare(
                     "subject": entry.subject,
                     "state": "unresolved",
                     "why": entry.why,
-                    "resolved": entry.resolved_by_whole_run.then_some("resolved-by-whole-run"),
+                    "resolved": entry.resolved,
                 })
                 .to_string(),
             );

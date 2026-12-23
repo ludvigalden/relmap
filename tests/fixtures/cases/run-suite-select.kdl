@@ -151,6 +151,78 @@ case suite-select-promised-path-gone-runs-an-allowed-suite-whole kind=relmap {
     stdout "\"subject\":\"worlds/gone.yaml\",\"state\":\"unresolved\",\"why\":\"base-unknown\",\"resolved\":\"resolved-by-whole-run\""
 }
 
+// An allowed whole run of a suite whose labels hold every case runs
+// nothing, so the entry is settled without one, and each case is still
+// said to be left out by its label. One case outside the label runs.
+case suite-select-map-changed-settles-a-suite-its-label-holds kind=relmap {
+    layer "run/suite-select-tagged"
+    step "stub" "subst" "map/select.kdl" "complete \"worlds/**\"" \
+            "complete \"worlds/**\"\n        whole allow"
+    step "stub" "subst" "map/select.kdl" "cases \"slow.case\"" "cases \"**\""
+    run "test" "--paths-from" "changes/map.tsv" "--json" "--no-evidence"
+    exit 0
+    errors
+    stdout "\"subject\":\"demo.scenarios\",\"state\":\"unresolved\",\"why\":\"topology-changed\",\"resolved\":\"resolved-by-exclusions\""
+    stdout "\"case\":\"alpha.case\",\"state\":\"excluded\",\"origin\":\"committed\",\"by\":\"label\""
+    stdout "\"whole_suites\":[{\"suite\":\"demo.checks\",\"whole\":\"scope\""
+    stdout "\"selection\":{\"complete\":true,\"selected\":2,"
+}
+
+case suite-select-path-gone-settles-a-suite-its-label-holds kind=relmap {
+    layer "run/suite-select-tagged"
+    step "stub" "subst" "map/select.kdl" "complete \"worlds/**\"" \
+            "complete \"worlds/**\"\n        whole allow"
+    step "stub" "subst" "map/select.kdl" "cases \"slow.case\"" "cases \"**\""
+    step "stub" "append" "changes/world-deleted.tsv" "M\tchecks/first.case\n"
+    run "test" "--paths-from" "changes/world-deleted.tsv" "--json" "--no-evidence"
+    exit 0
+    errors
+    stdout "\"subject\":\"worlds/gone.yaml\",\"state\":\"unresolved\",\"why\":\"base-unknown\",\"resolved\":\"resolved-by-exclusions\""
+    stdout "\"selection\":{\"complete\":true,"
+}
+
+case suite-select-map-changed-runs-the-case-outside-the-label kind=relmap {
+    step "stub" "subst" "map/select.kdl" "complete \"worlds/**\"" \
+            "complete \"worlds/**\"\n        whole allow"
+    step "stub" "subst" "map/select.kdl" "cases \"slow.case\"" "cases \"[b-z]*.case\""
+    run "test" "--paths-from" "changes/map.tsv" "--json" "--no-evidence"
+    exit 0
+    errors
+    stdout "\"why\":\"topology-changed\",\"resolved\":\"resolved-by-whole-run\""
+    stdout "\"selection\":{\"complete\":true,\"selected\":1,"
+}
+
+// A suite that does not run whole unasked is not settled by its label,
+// and the remedy names the label a whole run needs.
+case suite-select-map-changed-stops-at-a-suite-its-label-holds kind=relmap {
+    step "stub" "subst" "map/select.kdl" "cases \"slow.case\"" "cases \"**\""
+    run "test" "--paths-from" "changes/map.tsv" "--no-evidence"
+    exit 3
+    errors "RELMAP-EXE051"
+    stderr "run all of it with --suite demo.scenarios --whole \"REASON\" --with slow"
+}
+
+// Where two labels hold the same cases the remedy names both, one the
+// request asked for already included.
+case suite-select-map-changed-remedy-names-every-label kind=relmap {
+    step "stub" "subst" "map/select.kdl" "cases \"slow.case\"" \
+            "cases \"**\"\n        }\n        label net {\n            reason \"needs a network\"\n            cases \"**\""
+    run "test" "--paths-from" "changes/map.tsv" "--with" "net" "--no-evidence"
+    exit 3
+    errors "RELMAP-EXE051"
+    stderr "run all of it with --suite demo.scenarios --whole \"REASON\" --with slow --with net"
+}
+
+case suite-select-map-changed-remedy-runs-a-suite-its-label-holds kind=relmap {
+    step "stub" "subst" "map/select.kdl" "cases \"slow.case\"" "cases \"**\""
+    run "test" "--paths-from" "changes/map.tsv" "--suite" "demo.scenarios" \
+        "--whole" "the map changed" "--with" "slow" "--json" "--no-evidence"
+    exit 0
+    errors
+    stdout "\"why\":\"topology-changed\",\"resolved\":\"resolved-by-whole-run\""
+    stdout "\"selection\":{\"complete\":true,\"selected\":4,"
+}
+
 case suite-select-change-across-a-tooling-edge kind=relmap {
     run "test" "--paths-from" "changes/tooling-edge.tsv" "--json" "--no-evidence"
     exit 3
