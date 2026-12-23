@@ -1,0 +1,40 @@
+// An install action that provisions with git of its own, a tool whose
+// build uses git of its own, and a check that needs both.
+repo demo {
+    tool host-sh {
+        version "sh" "-c" "echo sh 1" match=#"sh (?<version>\S+)"#
+        provide host
+    }
+    action deps kind=install tool=demo.host-sh {
+        on repo
+        check "sh" "-c" "test -f map.local/dep/theirs.txt"
+        run "sh" "tools/fetch.sh" "map.local/dep"
+        provision #true
+    }
+    parser made format=lines {
+        match #"^(?<path>[^:\s]+):(?<line>\d+): (?<message>.*)$"#
+        rule default="made"
+    }
+    action build kind=build tool=demo.host-sh {
+        on repo
+        exclusive "demo-build"
+        run "sh" "tools/build.sh" "map.local/built" {
+            ok 0
+            parse demo.made
+            capture key="name" value="executable" {
+                where "reason" equals="artifact"
+            }
+        }
+    }
+    tool built {
+        about "A tool the map builds"
+        provide build demo.build capture="built"
+    }
+    action needs-deps kind=lint tool=demo.built {
+        on files {
+            classes text
+        }
+        needs demo.deps
+        check "built" "map.local/dep/theirs.txt"
+    }
+}

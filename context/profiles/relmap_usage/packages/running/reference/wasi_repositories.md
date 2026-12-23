@@ -121,10 +121,10 @@ verify` and installs with `relmap sources place`, which writes each
 tree into `map.local/kdlith-store`, checked against its pin. An action
 that reads the store says `needs kdl.kdlith-sources`. The action
 provisions: `relmap check`, `relmap test` and `relmap install` place
-the trees where the probe does not hold, so a fresh checkout's check
-needs no install step. Under `--no-install` and in the pre-commit hook
-the action that needs them is withheld instead (skipped as
-`needs-install`, exit 3), naming `relmap install --only
+the trees where the probe does not hold, and so does the pre-commit
+hook, so a fresh checkout's check needs no install step. Under
+`--no-install` the action that needs them is withheld instead (skipped
+as `needs-install`, exit 3), naming `relmap install --only
 kdl.kdlith-sources`. `relmap install
 --offline` skips the install as `network-denied`; `relmap sources place
 --offline` places from the fetch cache, and `--repair` replaces a

@@ -15,6 +15,21 @@ fn first_line(text: &str, limit: usize) -> String {
     }
 }
 
+/// Why something did not run, on one line: what went wrong is cut at
+/// `limit`; what an installer said of it (`; it said: …`) and the
+/// commands that would have it (`; hint: …`) never are.
+fn cause_line(text: &str, limit: usize) -> String {
+    let line = text.lines().next().unwrap_or("");
+    let (cause, hints) = line.split_at(
+        ["; it said: ", "; hint: "]
+            .iter()
+            .filter_map(|mark| line.find(mark))
+            .min()
+            .unwrap_or(line.len()),
+    );
+    format!("{}{hints}", first_line(cause, limit))
+}
+
 /// One line for a task: id, form, status, members, findings, tests,
 /// seconds and a note.
 pub fn task_line(task: &TaskRecord, width: usize) -> String {
@@ -371,7 +386,7 @@ pub fn problems(
                     _ => cause.as_str().to_string(),
                 }
             } else {
-                first_line(detail, 240)
+                cause_line(detail, 240)
             };
             // The tool's own last words, which say why it failed.
             let tail: String = task
@@ -408,7 +423,7 @@ pub fn problems(
         if let Some(code) = codes::of_skip(&skip.reason, &skip.evidence) {
             say(
                 code,
-                &format!("{}: {}", skip.id, first_line(&skip.evidence, 240)),
+                &format!("{}: {}", skip.id, cause_line(&skip.evidence, 240)),
                 &site(&skip.action, &skip.id),
                 "",
             );

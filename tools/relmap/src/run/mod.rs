@@ -1166,7 +1166,8 @@ fn execute_planned_to(
 }
 
 /// The pre-commit duty: the checks the staged `paths` select, run on
-/// the work tree with nothing installed, and the tests they select
+/// the work tree, a tool or a provisioned install they lack installed
+/// first as `relmap check` does, and the tests they select
 /// where the map's policy says `hook-tests staged`; under `never`, the
 /// default, no test runs from the hook. What is staged is also held to
 /// the map's committed-tests policy and read by its scan. `conflicted`
@@ -1175,7 +1176,6 @@ fn execute_planned_to(
 /// selects is listed and fails nothing.
 pub(crate) fn staged(world: &World, paths: &[String], conflicted: &BTreeSet<String>) -> Exit {
     let options = Options {
-        no_install: true,
         hook: true,
         ..Options::default()
     };
@@ -1292,10 +1292,9 @@ pub(crate) fn staged(world: &World, paths: &[String], conflicted: &BTreeSet<Stri
 }
 
 /// The commit-msg duty: every action on commits the check verb runs,
-/// given the message being committed, run with nothing installed.
+/// given the message being committed, a tool they lack installed first.
 pub(crate) fn commit_message(root: &Path, message: &Path) -> Exit {
     let options = Options {
-        no_install: true,
         hook: true,
         ..Options::default()
     };

@@ -23,12 +23,19 @@ explicitly (`relmap hook run --checks pre-commit`).
 
 Unless `--no-checks` is given, pre-commit also runs `check` over the
 staged paths as they stand in the working tree, through the same
-path-to-target resolution as a typed request and with nothing
-installed (`--no-install`): a tool that would have to be built into
-the store is a `tool-missing` skip, and the hook exits 3. A staged
-path no action selects is listed (`note: no action selects …`) and
-does not fail it, nor does a staged path that was deleted or lies in
-no area.
+path-to-target resolution as a typed request. As in `relmap check`, a
+tool the checks need and this machine lacks is installed first, at the
+map's pin, from its recipe, and so is what an install action that
+provisions (`provision #true`) places; the first commit that needs one
+waits for it, and the hook says `hook checks: installing NS.TOOL
+VERSION`. A tool that cannot be had (no network, no recipe for the
+platform) is a `tool-missing` skip, and the hook exits 3: its line names
+`relmap tools install NS.TOOL` where a recipe could have provided it,
+and the tool's own hints otherwise. No other install action runs: a
+check that needs one (a package's dependencies) is a `needs-install`
+skip that names it. A staged path no action selects is listed (`note: no
+action selects …`) and does not fail it, nor does a staged path that was
+deleted or lies in no area.
 
 The checks duty also holds the commit to the map's `committed-tests`
 policy, over what is staged: test code the commit would add to a
@@ -67,7 +74,7 @@ commit is now checked and not tested, and tests run when someone runs
 | Hook           | Does                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | -------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `pre-commit`   | validates both families, checks the staged records (a staged change record naming a commit that is not an ancestor of HEAD, or, mid merge, of a merged head either, a staged change record filed under another directory than the UTC day of its newest commit (`RELMAP-PATH005`), a change record staged together with a path it touches, a release record staged while its line has uncovered commits), refreshes standing locks and version files, and stages them |
-| `commit-msg`   | checks the message file git names against the map's `commits` policy and its scan patterns, then runs the check actions declared `on commits` against it, with nothing installed; a finding refuses the commit (`{commit.sha}` is empty, `{commit.message-file}` is that file)                                                                                                                                                                                        |
+| `commit-msg`   | checks the message file git names against the map's `commits` policy and its scan patterns, then runs the check actions declared `on commits` against it, a tool they lack installed first; a finding refuses the commit (`{commit.sha}` is empty, `{commit.message-file}` is that file)                                                                                                                                                                              |
 | `post-rewrite` | records rewritten commits                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 | `post-merge`   | refreshes standing locks and version files                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | `pre-push`     | checks the author and committer of every commit the pushed refs reach that the remote does not hold, merges included, against the committed `commits` lists, a line bounded by `until` only for the commits its bound reaches; one they do not name, or a bound that does not read, refuses the push; then, where the root `.gitattributes` names `filter=lfs`, hands the push to `git lfs pre-push`                                                                  |

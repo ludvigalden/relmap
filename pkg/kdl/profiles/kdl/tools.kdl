@@ -155,8 +155,8 @@ profile kdl layer=ecosystem {
     // schema with a lock passes the same store and needs this one. It
     // provisions: `relmap check` and `relmap test` place the trees where
     // the probe does not hold, as they install a tool, so a fresh
-    // checkout's vet runs without a `relmap install` first. Under
-    // `--no-install` and in the pre-commit hook they only probe, and
+    // checkout's vet runs without a `relmap install` first, in the
+    // pre-commit hook too. Under `--no-install` they only probe, and
     // withhold the vet (exit 3, skipped as needs-install, naming
     // `relmap install --only kdl.kdlith-sources`) until it is placed:
     //   action vet-schema kind=lint tool=kdl.kdlith {

@@ -26,6 +26,28 @@ use crate::{
 /// The pattern of a probe that declares none.
 const DEFAULT_VERSION: &str = r"(?<version>\d+\.\d+(?:\.\d+)?)";
 
+/// The variables that name the repository git runs in: those it sets
+/// for a hook, and those that would take git to another one. The list is
+/// `git rev-parse --local-env-vars` but for the configuration a caller
+/// passes on (`GIT_CONFIG_PARAMETERS`, `GIT_CONFIG_COUNT`), and with
+/// `GIT_NAMESPACE`. What installs or builds a tool is given none.
+pub const CALLERS_REPOSITORY: [&str; 14] = [
+    "GIT_DIR",
+    "GIT_WORK_TREE",
+    "GIT_INDEX_FILE",
+    "GIT_PREFIX",
+    "GIT_OBJECT_DIRECTORY",
+    "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+    "GIT_COMMON_DIR",
+    "GIT_NAMESPACE",
+    "GIT_CONFIG",
+    "GIT_GRAFT_FILE",
+    "GIT_IMPLICIT_WORK_TREE",
+    "GIT_NO_REPLACE_OBJECTS",
+    "GIT_REPLACE_REF_BASE",
+    "GIT_SHALLOW_FILE",
+];
+
 /// Why one provider did not provide.
 pub(crate) struct Fail {
     pub(crate) kind: Failure,
@@ -389,6 +411,13 @@ impl Store {
         let path = without_shims(opts.env.get("PATH").map_or("", String::as_str));
         if let Some(inherited) = opts.env.get_mut("PATH") {
             inherited.clone_from(&path);
+        }
+        // Nor does one work in the caller's repository: git gives a hook
+        // the repository and the index being committed in variables, and
+        // an installer's own `git clone` or `cargo install --git` would
+        // read and write those.
+        for name in CALLERS_REPOSITORY {
+            opts.env.remove(name);
         }
         Ok(Self {
             root: base.join("v1"),

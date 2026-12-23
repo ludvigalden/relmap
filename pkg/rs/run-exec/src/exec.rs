@@ -148,7 +148,9 @@ impl Cx<'_> {
     }
 }
 
-/// How a store failure reads as a skip. The evidence ends with the
+/// How a store failure reads as a skip, on one line. The evidence ends
+/// with the last line of an installer's that speaks of an error (else
+/// its last), where the cause does not hold it, as `it said: LINE`, and the
 /// hints in effect of the tool that failed, each as
 /// `hint: NS.TOOL: COMMAND`: what would make the host provide it.
 pub fn tool_skip(unresolved: &Unresolved) -> (SkipReason, String) {
@@ -177,7 +179,7 @@ pub fn tool_skip(unresolved: &Unresolved) -> (SkipReason, String) {
     } else {
         reason
     };
-    let mut evidence = if unresolved.kind.code() == reason.as_str() || unresolved.busy {
+    let evidence = if unresolved.kind.code() == reason.as_str() || unresolved.busy {
         format!("{}: {}", unresolved.tool, unresolved.cause)
     } else {
         format!(
@@ -187,17 +189,59 @@ pub fn tool_skip(unresolved: &Unresolved) -> (SkipReason, String) {
             unresolved.cause
         )
     };
-    for hint in &unresolved.hints {
-        evidence.push_str(&format!("; hint: {}: {hint}", unresolved.tool));
+    let mut evidence = one_line(&evidence);
+    if matches!(
+        unresolved.kind,
+        Failure::InstallFailed | Failure::BuildFailed
+    ) && let Some(said) = last_words(&unresolved.detail)
+        && !evidence.contains(said)
+    {
+        let said: String = said.chars().take(200).collect();
+        evidence.push_str(&format!("; it said: {said}"));
     }
-    // What only refusing to install kept from it, relmap installs.
-    if unresolved.installable && !unresolved.busy {
+    for hint in &unresolved.hints {
+        evidence.push_str(&format!("; hint: {}: {}", unresolved.tool, one_line(hint)));
+    }
+    // What only refusing to install or to fetch kept from it, or an
+    // install or a listing of versions that failed, relmap
+    // has another go at when asked again.
+    let retry = matches!(
+        unresolved.kind,
+        Failure::InstallFailed | Failure::NoVersion | Failure::OfflineRefused
+    );
+    if (unresolved.installable || retry) && !unresolved.busy {
         evidence.push_str(&format!(
             "; hint: {}: relmap tools install {}",
             unresolved.tool, unresolved.tool
         ));
     }
     (reason, evidence)
+}
+
+/// The last line of an output that speaks of an error, else its last.
+fn last_words(output: &str) -> Option<&str> {
+    let lines = || {
+        output
+            .lines()
+            .rev()
+            .map(str::trim)
+            .filter(|line| !line.is_empty())
+    };
+    lines()
+        .find(|line| {
+            let line = line.to_ascii_lowercase();
+            line.contains("error") || line.contains("fatal")
+        })
+        .or_else(|| lines().next())
+}
+
+/// A text of several lines as one.
+fn one_line(text: &str) -> String {
+    text.lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty())
+        .collect::<Vec<_>>()
+        .join(" ")
 }
 
 /// The tools a task uses: its own, those its arguments name, and those
@@ -449,7 +493,7 @@ fn launch(
     let names = tool_names(cx.decls, task);
     let names: Vec<&str> = names.iter().map(String::as_str).collect();
     let key = cache_key(task, root, &cx.repo);
-    let tools = cx
+    let mut tools = cx
         .store
         .task_env_with(
             &names,
@@ -461,6 +505,14 @@ fn launch(
             let (reason, evidence) = tool_skip(&unresolved);
             TaskResult::skipped(reason, &evidence)
         })?;
+    // An install and a build work on what they make, not in the
+    // repository a hook's git names: their own `git init` or `git
+    // commit` would write there.
+    if matches!(task.kind, ActionKind::Install | ActionKind::Build) {
+        tools
+            .drop
+            .extend(tool_store::CALLERS_REPOSITORY.map(str::to_owned));
+    }
     let (mut env, withheld) = env::build(
         cx.options,
         &tools,

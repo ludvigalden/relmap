@@ -190,15 +190,65 @@ case run-check-no-install-names-the-tool {
     stderr "(tool-missing); exit 3"
 }
 
-// The pre-commit hook installs nothing: what it withholds for a tool it
-// does not have names the tool and what installs it (relmap#222).
-case run-hook-tool-missing-names-the-tool {
+// The pre-commit hook installs a tool its checks lack, at the map's
+// pin, as `relmap check` does, and the commit goes through.
+case run-hook-installs-the-tool {
     step "git" "init" "-q" "-b" "main"
     step "git" "add" "-A"
     run "hook" "run" "pre-commit"
+    exit 0
+    errors
+    stdout "hook pre-commit: ok"
+    stderr "hook checks: installing demo.rt 3.1"
+    stderr-lacks "tool-missing"
+    file-holds "map.local/tools.lock.kdl" "3.1.4"
+}
+
+// Where the install fails, the skip names the tool, the last thing its
+// installer said and the command that installs it (relmap#222).
+case run-hook-tool-missing-names-the-tool {
+    step "git" "init" "-q" "-b" "main"
+    step "git" "add" "-A"
+    step "stub" "write" "tools/install.sh" "echo 'error: no linker' >&2; exit 7"
+    run "hook" "run" "pre-commit"
     exit 3
-    stderr "demo.lint@.: demo.rt: recipe: not in the store (no-install); hint: demo.rt: relmap tools install demo.rt"
+    stderr "demo.rt: tool-install-failed: recipe:"
+    stderr "; it said: error: no linker; hint: demo.rt: relmap tools install demo.rt"
     stderr "(tool-missing); exit 3"
+}
+
+// Through git, which hands the hook its repository and the index of the
+// commit in the environment: an installer that runs git of its own (as
+// `cargo install --git` does) works in its own directory, and the
+// commit holds what was staged.
+case run-hook-installer-leaves-the-index kind=program {
+    layer "run/provision-git"
+    step "git" "init" "-q" "-b" "main"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "base"
+    step "relmap" "hook" "install"
+    step "stub" "write" "src/a.txt" "changed"
+    step "stub" "write" "src/b.txt" "unstaged"
+    step "git" "add" "src/b.txt"
+    run "sh" "-c" "git commit -q -m change src/a.txt && git show --format= --name-only HEAD && git status --porcelain"
+    exit 0
+    stdout "src/a.txt\nA  src/b.txt"
+    stdout-lacks "theirs.txt"
+    file-holds "map.local/tools.lock.kdl" "3.1.4"
+}
+
+// In a linked worktree git also gives the hook GIT_DIR: an install
+// action that provisions works in its own directory too, and neither
+// the commit nor the repository both checkouts share is written to.
+case run-hook-provisions-in-a-worktree kind=program {
+    layer "run/provision-worktree"
+    step "git" "init" "-q" "-b" "main"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "base"
+    step "relmap" "hook" "install"
+    run "sh" "tools/commit.sh" "%case%/wt"
+    exit 0
+    stdout "src/a.txt\nworktree: []\nbare: false\nmain: []"
 }
 
 // `tools doctor` says a tool a recipe would install can be had, and

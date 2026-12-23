@@ -695,6 +695,10 @@ pub(crate) fn options(
     let mut options = run.store_options(root, Arc::new(vet::tool_lock));
     options.files = files;
     options.fault = run.env.get(FAULT).cloned();
+    // A commit that waits for an install says what for.
+    if run.hook {
+        options.progress = Some(Arc::new(|line| eprintln!("hook checks: {line}")));
+    }
     options
 }
 
@@ -893,7 +897,11 @@ fn open_with(
     let files = input_files(&mapped.model, &mapped.index, root, &tools);
     let mut options = options(run, root, Some(files));
     options.accepted_licences = accepted(&mapped.declared);
-    options.builder = Some(super::build::builder(root.to_path_buf(), run.clone()));
+    let mut building = run.clone();
+    for name in tool_store::CALLERS_REPOSITORY {
+        building.env.remove(name);
+    }
+    options.builder = Some(super::build::builder(root.to_path_buf(), building));
     options.refresh = refresh;
     Store::open(options, tools)
 }

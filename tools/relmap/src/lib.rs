@@ -317,9 +317,10 @@ enum Command {
     /// the schemas a `use` names; or check what the store holds
     #[command(subcommand)]
     Sources(sources::SourcesCommand),
-    /// Run one git hook, or install all five; a hook writes only
-    /// changelog records, per-version files and locks that already
-    /// stand, and never commits
+    /// Run one git hook, or install all five; in the repository a hook
+    /// writes only changelog records, per-version files and locks that
+    /// already stand, and it never commits; its checks install the
+    /// pinned tools they lack into the store
     #[command(subcommand)]
     Hook(HookCommand),
     /// Judge a commit message and the identities a commit would be made
@@ -540,9 +541,9 @@ struct HookRunArgs {
     #[arg(long, value_name = "DIR")]
     root: Option<PathBuf>,
     /// Run the checks related to the staged paths, on the working
-    /// tree, installing nothing (pre-commit); the default. The tests
-    /// they select run too where the map's policy says hook-tests
-    /// staged
+    /// tree, installing the tools they lack (pre-commit); the default.
+    /// The tests they select run too where the map's policy says
+    /// hook-tests staged
     #[arg(long, conflicts_with = "no_checks")]
     checks: bool,
     /// Leave out the checks, and the tests, related to the staged

@@ -680,7 +680,14 @@ so; without, the lock is rewritten to `store:KEY`.
 | `--frozen`     | the lock is not rewritten; a resolution that differs from what it records is `RELMAP-TOOL005`, found before anything is installed; a tool it does not record (a fresh checkout has no lock) resolves and installs as usual and stays unrecorded                                                                                                              |
 
 `--offline` and `--frozen` apply to `relmap tools install` too. The
-pre-commit hook's checks duty installs nothing.
+pre-commit and commit-msg hooks run with none of the three: they install
+a tool they lack as `relmap check` does.
+
+An installer inherits the caller's environment without the variables
+that name the caller's repository (`GIT_DIR`, `GIT_INDEX_FILE` and their
+kin, which git sets for a hook), so a recipe that runs git works in its
+own directory and never in the repository being committed to. The same
+holds for an install action and for the action a `provide build` runs.
 
 ## The store
 

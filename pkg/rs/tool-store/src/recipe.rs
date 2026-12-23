@@ -2068,6 +2068,13 @@ impl Store {
         notes: &mut Vec<String>,
     ) -> Result<Meta, Fail> {
         let tool = decl.name.as_str();
+        self.say(&format!(
+            "installing {tool}{}",
+            plan.version
+                .as_deref()
+                .map(|version| format!(" {version}"))
+                .unwrap_or_default()
+        ));
         let started = Instant::now();
         let tmp = self.root.join("tmp");
         fs::create_dir_all(&tmp).map_err(|e| io_failed("staging", e))?;

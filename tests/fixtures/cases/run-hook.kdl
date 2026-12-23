@@ -3,7 +3,7 @@ defaults fixture="run/base"
 // The pre-commit duty (`hook run pre-commit`, on unless `--no-checks`). Each case builds
 // a git repository of its tree and commits it, then stages what it
 // tests. The staged paths are resolved as any request is and the checks
-// they select run on the work tree, installing nothing. The cases that
+// they select run on the work tree. The cases that
 // speak of the test verb lay `hook-tests staged` over the map: without
 // it the hook runs no test.
 // During a merge, a staged file still holding conflict markers is given
@@ -55,8 +55,9 @@ case run-hook-merge-conflict-alone kind=relmap {
     stdout-lacks "ok touched=0"
 }
 
-// The duty installs nothing: the suite needs an install that has not
-// run, so it is skipped naming the install, and the commit is refused.
+// The duty runs no install action that does not provision: the suite
+// needs an install that has not run, so it is skipped naming the
+// install, and the commit is refused.
 case run-hook-never-installs kind=relmap {
     overlay "hook-tests-staged"
     layer "run/hook"
