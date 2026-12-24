@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.39.2 (2026-12-24)
+
+Shims keep hyphenated names; more imports read
+
+vet map reads more import forms, so it may report ones it passed before. Tool
+shims now keep variables with a hyphen, as cargo's CARGO_BIN_EXE_name; run
+relmap tools shims again for existing ones.
+
+### Fixed
+
+- check undeclared-import reads import options and more Rust and Go forms
+- tool shims hand on variables whose names have a hyphen
+
 ## 0.39.1 (2026-12-24)
 
 A regular expression no longer hides imports
@@ -37,22 +50,11 @@ Commits install the pinned tools their checks lack, and node.vitest reads Vitest
 
 Release libraries, file artifacts and kdlith
 
-A tarball artifact can carry shared libraries and headers, a file artifact ships
-one built file, and the kdl profile installs kdlith from its release archives.
-
-### Added
-
+- Accept and expand a prefixed or underscored capture key in an argument
 - A capture's prefix names its keys, and rust.build captures cdylibs
 - kdl.kdlith installs kdlith from its release for a pinned version
 - Release tarballs pack shared libraries and files; file artifacts ship
-
-### Changed
-
 - release init gives a binary Linux archives only
-
-### Fixed
-
-- Accept and expand a prefixed or underscored capture key in an argument
 
 ## 0.37.4 (2026-12-15)
 
@@ -91,16 +93,9 @@ a run by hand can vouch for a named commit
 
 - A run by hand on the default branch can vouch for a named commit
 
-## 0.36.3 (2026-12-13)
-
-stuck releases publish; stale cargo errors clear
-
-- The pre-commit hook reads the map and changelog once
-- decide says when HEAD builds an older release commit's tree
-- a cargo slot is scrubbed of map diagnostics cached in its output
-
 ## Older releases
 
+- 0.36.3 (2026-12-13): stuck releases publish; stale cargo errors clear
 - 0.36.2 (2026-12-13): shims under cargo no longer cache map errors
 - 0.36.1 (2026-12-13): enable and disable name an ignore set again
 - 0.36.0 (2026-12-13): Live by built digest; faster changelog reads

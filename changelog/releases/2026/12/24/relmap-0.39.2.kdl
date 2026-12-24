@@ -1,0 +1,9 @@
+release relmap version="0.39.2" channel=stable {
+    summary "Shims keep hyphenated names; more imports read"
+    paragraph """
+        vet map reads more import forms, so it may report ones it passed before. Tool \
+        shims now keep variables with a hyphen, as cargo's CARGO_BIN_EXE_name; run \
+        relmap tools shims again for existing ones.
+        """
+    includes imports-in-more-forms shims-keep-hyphen-variables
+}

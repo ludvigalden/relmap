@@ -1,0 +1,63 @@
+{
+  "artifacts": [
+    "relmap-archive"
+  ],
+  "bump": "patch",
+  "changes": [
+    {
+      "commits": [
+        "6cb68e97ed21ebbaf33a2b142e267069093b20fb",
+        "c69549b7fcb6121da478bd5e36fccda23090be48"
+      ],
+      "id": "imports-in-more-forms",
+      "via": [
+        "pkg/rs/map-model",
+        "build",
+        "tools/relmap"
+      ]
+    },
+    {
+      "commits": [
+        "40e475b3b6aa05de7a36cddaf5c559ae3997fdc6"
+      ],
+      "id": "shims-keep-hyphen-variables",
+      "via": [
+        "tools/relmap"
+      ]
+    }
+  ],
+  "channel": "stable",
+  "component": "tools-relmap",
+  "evidence": "blake3:f26c2798ba55540e0340a4bd62fad72d32a1af505732befd56a2448c11dc0df7",
+  "heads": [
+    "40e475b3b6aa05de7a36cddaf5c559ae3997fdc6",
+    "6cb68e97ed21ebbaf33a2b142e267069093b20fb"
+  ],
+  "id": "relmap",
+  "identity": "blake3:d4ebea9a40c1da707d3fcb62c78ea2536f6e0b81ddcca9c5744de6a67a6ff322",
+  "library": {
+    "core-changelog": "blake3:b8f525bac9ed09c5809b979d6596a7ab6c14240eb1acdfbd3a2ab4d2d8956f22"
+  },
+  "limits": {
+    "change-summary": {
+      "max": 72
+    },
+    "release-paragraph": {
+      "max": 249
+    },
+    "release-summary": {
+      "max": 49
+    },
+    "unit": "graphemes"
+  },
+  "line": "relmap",
+  "notes": null,
+  "path": "tools/relmap",
+  "promotes": null,
+  "reason": "affected",
+  "rebuilt_at": null,
+  "rebuilt_at_reason": "divergent-heads",
+  "release": "changelog/releases/2026/12/24/relmap-0.39.2.kdl",
+  "schema": 2,
+  "version": "0.39.2"
+}
