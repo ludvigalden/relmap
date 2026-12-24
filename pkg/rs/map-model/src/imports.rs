@@ -436,10 +436,10 @@ fn rust(text: &str) -> Vec<(String, usize)> {
     // another, so no text is read twice.
     let mut read = 0;
     for keyword in RUST_USE.find_iter(&blanked.code) {
-        // `r#use` is a name, and `use<…>` lists what a return type
-        // captures.
+        // `r#use` is a name, `<use` an element in a macro's markup, and
+        // `use<…>` lists what a return type captures.
         if keyword.start() < read
-            || code[..keyword.start()].ends_with(b"#")
+            || matches!(code[..keyword.start()].last(), Some(b'#' | b'<'))
             || code.get(spaces(code, keyword.end())) == Some(&b'<')
         {
             continue;
@@ -528,7 +528,7 @@ fn es(text: &str) -> Vec<Import> {
         before.strip_suffix(word).is_some_and(|rest| {
             rest.as_bytes()
                 .last()
-                .is_none_or(|&byte| !ident(byte) && byte != b'.')
+                .is_none_or(|&byte| !ident(byte) && !matches!(byte, b'.' | b'#'))
         })
     };
     let mut found = Vec::new();

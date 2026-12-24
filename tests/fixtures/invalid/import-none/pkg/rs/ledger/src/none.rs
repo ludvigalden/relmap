@@ -6,3 +6,7 @@ use {crate::{total, tern_report}, self::tern_report};
 fn f<T>(r#use: T) -> impl Sized + use<T> {
     r#use
 }
+
+fn page() -> Markup {
+    html! { <use tern_report="x"/> }
+}
