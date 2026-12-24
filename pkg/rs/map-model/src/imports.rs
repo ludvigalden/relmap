@@ -417,32 +417,99 @@ fn names(lang: Language, text: &str) -> Vec<Import> {
     }
 }
 
+// `use` and `import` are keywords, so each names a declaration
+// wherever it stands in the blanked code.
 static RUST_USE: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(
-        r"(?m)^[ \t]*(?:pub(?:[ \t]*\([^)\n]*\))?[ \t]+)?(?:use[ \t]+(?:::)?|extern[ \t]+crate[ \t]+)([A-Za-z_][A-Za-z0-9_]*)",
-    )
-    .expect("the pattern is a literal that compiles")
+    Regex::new(r"\b(?:use|extern\s+crate)\b").expect("the pattern is a literal that compiles")
 });
 
-static GO_IMPORT: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"(?m)^[ \t]*import\b").expect("the pattern is a literal that compiles")
-});
+static GO_IMPORT: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"\bimport\b").expect("the pattern is a literal that compiles"));
 
-/// The crate each `use` and `extern crate` at the start of a line names,
+/// The first segment of each path a `use` or an `extern crate` names,
 /// less the paths that name no crate of a manifest.
 fn rust(text: &str) -> Vec<(String, usize)> {
     let blanked = blank(text, Compiled::Rust);
-    RUST_USE
-        .captures_iter(&blanked.code)
-        .filter_map(|captures| captures.get(1))
-        .filter(|name| {
-            !matches!(
-                name.as_str(),
-                "crate" | "self" | "super" | "std" | "core" | "alloc" | "proc_macro" | "test"
-            )
-        })
-        .map(|name| (name.as_str().to_owned(), name.start()))
-        .collect()
+    let code = blanked.code.as_bytes();
+    let mut found = Vec::new();
+    // How far the last declaration was read: nothing in it starts
+    // another, so no text is read twice.
+    let mut read = 0;
+    for keyword in RUST_USE.find_iter(&blanked.code) {
+        // `r#use` is a name, `<use` an element in a macro's markup, and
+        // `use<…>` lists what a return type captures.
+        if keyword.start() < read
+            || matches!(code[..keyword.start()].last(), Some(b'#' | b'<'))
+            || code.get(spaces(code, keyword.end())) == Some(&b'<')
+        {
+            continue;
+        }
+        read = paths(&blanked.code, keyword.end(), &mut found);
+    }
+    found
+}
+
+/// The offset of the first byte at or after `at` that is no space.
+fn spaces(code: &[u8], mut at: usize) -> usize {
+    while code.get(at).is_some_and(u8::is_ascii_whitespace) {
+        at += 1;
+    }
+    at
+}
+
+/// Read the use tree at `at`: the first segment of its path, or of each
+/// path of a group that no path stands before. Returns how far it read.
+fn paths(code: &str, mut at: usize, found: &mut Vec<(String, usize)>) -> usize {
+    let bytes = code.as_bytes();
+    // The open groups with no path before them, and the braces open
+    // under a path, whose items are no first segments.
+    let (mut groups, mut nested) = (0usize, 0usize);
+    let mut item = true;
+    loop {
+        at = spaces(bytes, at);
+        if item {
+            if bytes[at..].starts_with(b"::") {
+                at = spaces(bytes, at + 2);
+            }
+            if bytes.get(at) == Some(&b'{') {
+                groups += 1;
+                at += 1;
+                continue;
+            }
+            item = false;
+            let start = if bytes[at..].starts_with(b"r#") {
+                at + 2
+            } else {
+                at
+            };
+            let end = start
+                + bytes[start..]
+                    .iter()
+                    .take_while(|byte| byte.is_ascii_alphanumeric() || **byte == b'_')
+                    .count();
+            let name = &code[start..end];
+            if !matches!(
+                name,
+                "" | "crate" | "self" | "super" | "std" | "core" | "alloc" | "proc_macro" | "test"
+            ) && !name.starts_with(|c: char| c.is_ascii_digit())
+            {
+                found.push((name.to_owned(), at));
+            }
+            at = end;
+        } else if groups == 0 {
+            return at;
+        } else {
+            match bytes.get(at) {
+                None | Some(b';') => return at,
+                Some(b'{') => nested += 1,
+                Some(b'}') if nested > 0 => nested -= 1,
+                Some(b'}') => groups -= 1,
+                Some(b',') if nested == 0 => item = true,
+                Some(_) => {}
+            }
+            at += 1;
+        }
+    }
 }
 
 /// Each specifier an `import`, an `export … from`, a `require(…)` or an
@@ -461,7 +528,7 @@ fn es(text: &str) -> Vec<Import> {
         before.strip_suffix(word).is_some_and(|rest| {
             rest.as_bytes()
                 .last()
-                .is_none_or(|&byte| !ident(byte) && byte != b'.')
+                .is_none_or(|&byte| !ident(byte) && !matches!(byte, b'.' | b'#'))
         })
     };
     let mut found = Vec::new();
@@ -474,11 +541,24 @@ fn es(text: &str) -> Vec<Import> {
         // only when `before` ends with it.
         let paren = before.ends_with('(').then(|| before.len() - 1);
         let require = paren.is_some_and(|paren| keyword(paren, "require"));
-        let call = paren.is_some_and(|paren| require || keyword(paren, "import"))
-            && code
-                .get(literal.start + literal.text.len() + 1..)
-                .and_then(|rest| rest.iter().find(|byte| !byte.is_ascii_whitespace()))
-                == Some(&b')');
+        let mut after = code
+            .get(literal.start + literal.text.len() + 1..)
+            .unwrap_or_default()
+            .iter()
+            .filter(|byte| !byte.is_ascii_whitespace());
+        // `import(…)` may give options after the specifier; `require`
+        // takes it alone, with a comma after it or not.
+        let dynamic = |paren| {
+            ["import", "import.defer", "import.source"]
+                .iter()
+                .any(|word| keyword(paren, word))
+        };
+        let call = paren.is_some_and(|paren| require || dynamic(paren))
+            && match after.next() {
+                Some(b')') => true,
+                Some(b',') => !require || after.next() == Some(&b')'),
+                _ => false,
+            };
         let every = |form| Taken::Every {
             form,
             type_only: false,
@@ -641,36 +721,41 @@ fn go(text: &str) -> Vec<(String, usize)> {
     let blanked = blank(text, Compiled::Go);
     let code = blanked.code.as_bytes();
     let mut found = Vec::new();
-    for declaration in GO_IMPORT.find_iter(&blanked.code) {
-        let mut at = declaration.end();
-        while code
-            .get(at)
-            .is_some_and(|byte| *byte == b' ' || *byte == b'\t')
-        {
-            at += 1;
+    // How far the last block was read.
+    let mut read = 0;
+    for keyword in GO_IMPORT.find_iter(&blanked.code) {
+        if keyword.start() < read {
+            continue;
+        }
+        let mut at = spaces(code, keyword.end());
+        let block = code.get(at) == Some(&b'(');
+        if !block {
+            // A name for the package, `_` or `.` may stand before the
+            // path.
+            while code.get(at).is_some_and(|byte| {
+                byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'.') || !byte.is_ascii()
+            }) {
+                at += 1;
+            }
+            at = spaces(code, at);
         }
         let first = blanked
             .literals
             .partition_point(|literal| literal.start <= at);
-        if code.get(at) == Some(&b'(') {
-            let close = blanked.code[at..]
+        if block {
+            read = blanked.code[at..]
                 .find(')')
                 .map_or(code.len(), |offset| at + offset);
             for literal in blanked.literals[first..]
                 .iter()
-                .take_while(|literal| literal.start < close)
+                .take_while(|literal| literal.start < read)
             {
                 found.push((literal.text.clone(), literal.start - 1));
             }
-        } else {
-            let line_end = blanked.code[at..]
-                .find('\n')
-                .map_or(code.len(), |offset| at + offset);
-            if let Some(literal) = blanked.literals.get(first)
-                && literal.start < line_end
-            {
-                found.push((literal.text.clone(), literal.start - 1));
-            }
+        } else if let Some(literal) = blanked.literals.get(first)
+            && literal.start == at + 1
+        {
+            found.push((literal.text.clone(), at));
         }
     }
     found

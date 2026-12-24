@@ -229,12 +229,17 @@ error[RELMAP-RULE002]: dependency cycle over build contract generates ships: pkg
   unit. It reads the files of every kind that declares
   `infer imports lang=...` (the rust, node and go profiles' crates,
   packages and modules), by extension, outside fixture areas:
-  - Rust: each `use` and `extern crate` at the start of a line, its
-    first segment a crate's package name with hyphens as underscores
-    (`crate`, `self`, `super` and the standard crates name none);
+  - Rust: each `use` and `extern crate`, wherever it stands, the first
+    segment of each path, also of each in `use {a::x, b::y}`, a crate's
+    package name with hyphens as underscores (`r#` aside; `crate`,
+    `self`, `super` and the standard crates name none). A path written
+    in the code without a `use` is not read, and a `use` in the body of
+    a macro is, though the code it writes may belong to another crate;
   - TypeScript and JavaScript: each `import … from`, bare `import`,
     `export … from`, `require(…)` and `import(…)` with a string
-    specifier; a bare specifier names the package of that name, a
+    specifier in quotes, not in backticks; `import(…)` may give options
+    after it, and `import.defer(…)` and `import.source(…)` are read as
+    it is. A bare specifier names the package of that name, a
     relative one the package holding the file it reaches;
   - Go: each path an `import` declaration names, alone or in a block,
     belongs to the module with the longest path that is the import
