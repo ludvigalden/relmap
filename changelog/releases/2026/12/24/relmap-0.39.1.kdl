@@ -7,4 +7,5 @@ release relmap version="0.39.1" channel=stable {
         """
     includes imports-below-a-regex label-held-suite-settles \
             load-problem-after-map-change
+    sealed at="561a09675d21dcc71e9901d6700bf262b4ddfb23"
 }
