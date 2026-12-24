@@ -6,4 +6,5 @@ release relmap version="0.39.2" channel=stable {
         relmap tools shims again for existing ones.
         """
     includes imports-in-more-forms shims-keep-hyphen-variables
+    sealed at="ba9b31c245a1698420f78f4baa17cbac75454b58"
 }
