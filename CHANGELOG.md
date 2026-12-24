@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.39.1 (2026-12-24)
+
+A regular expression no longer hides imports
+
+vet map now sees imports below a regular expression, so it may report ones that
+were hidden. test --changed ends clean beside a suite its labels hold back, and
+a map change now stops it where an engine cannot load a test file.
+
+### Fixed
+
+- check undeclared-import reads the imports below a regular expression
+- test --changed ends clean beside a suite its labels hold back
+- A map change no longer ends clean past a test file that did not load
+
 ## 0.39.0 (2026-12-23)
 
 Hooks install the tools they need, and Vitest 5
@@ -44,13 +58,6 @@ one built file, and the kdl profile installs kdlith from its release archives.
 
 Release files pass through the Actions cache
 
-The reusable workflow hands the release files from build to the publishing jobs
-as cache entries, each file checked against its SHA-256, so a private
-repository's release no longer stops when the account's artifact storage is
-full.
-
-### Changed
-
 - Release files go from build to publish through the Actions cache
 
 ## 0.37.3 (2026-12-15)
@@ -92,14 +99,9 @@ stuck releases publish; stale cargo errors clear
 - decide says when HEAD builds an older release commit's tree
 - a cargo slot is scrubbed of map diagnostics cached in its output
 
-## 0.36.2 (2026-12-13)
-
-shims under cargo no longer cache map errors
-
-- a shim under cargo no longer caches the map's diagnostics
-
 ## Older releases
 
+- 0.36.2 (2026-12-13): shims under cargo no longer cache map errors
 - 0.36.1 (2026-12-13): enable and disable name an ignore set again
 - 0.36.0 (2026-12-13): Live by built digest; faster changelog reads
 - 0.35.1 (2026-12-12): core.versions runs only for its inputs
