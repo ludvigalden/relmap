@@ -20,6 +20,7 @@ mod infer;
 mod link;
 mod repository;
 mod rules;
+mod script;
 pub mod target;
 mod template;
 mod tree;

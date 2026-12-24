@@ -1,0 +1,13 @@
+change imports-below-a-regex {
+    summary "check undeclared-import reads the imports below a regular expression"
+    category fixed
+    impact public
+    touches "context" "pkg/rs/map-model"
+    commit "8f18e6e5231eac201fb80c8cc3b0576f5abba153"
+    detail """
+        A quote in a TypeScript or JavaScript regular expression, a template inside a \
+        template, or a raw C string in Rust hid every import below it, and vet map \
+        passed the unit. vet map may now report RELMAP-RULE004 for imports that were \
+        hidden; rules_checks.md says what still stays unseen.
+        """
+}

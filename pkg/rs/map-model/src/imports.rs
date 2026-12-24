@@ -10,7 +10,7 @@ use regex::Regex;
 
 use crate::classify::Classification;
 use crate::identity::Identities;
-use crate::{Catalog, Tree, glob};
+use crate::{Catalog, Tree, glob, script};
 
 /// What the check found in the files it read.
 #[derive(Clone, Debug, Default)]
@@ -385,17 +385,17 @@ fn relative(at: &str, relative: &str) -> Option<String> {
 
 /// A string literal of the source: where its contents start, and the
 /// contents as written, escapes included.
-struct Literal {
-    start: usize,
-    text: String,
+pub(crate) struct Literal {
+    pub(crate) start: usize,
+    pub(crate) text: String,
 }
 
 /// The source with every comment and every literal's contents replaced
 /// by spaces, newlines kept, so offsets stay those of the source; and
 /// the string literals in order.
-struct Blanked {
-    code: String,
-    literals: Vec<Literal>,
+pub(crate) struct Blanked {
+    pub(crate) code: String,
+    pub(crate) literals: Vec<Literal>,
 }
 
 /// Each name `text` imports, with the byte offset it is written at and
@@ -431,7 +431,7 @@ static GO_IMPORT: LazyLock<Regex> = LazyLock::new(|| {
 /// The crate each `use` and `extern crate` at the start of a line names,
 /// less the paths that name no crate of a manifest.
 fn rust(text: &str) -> Vec<(String, usize)> {
-    let blanked = blank(text, Language::Rust);
+    let blanked = blank(text, Compiled::Rust);
     RUST_USE
         .captures_iter(&blanked.code)
         .filter_map(|captures| captures.get(1))
@@ -448,7 +448,7 @@ fn rust(text: &str) -> Vec<(String, usize)> {
 /// Each specifier an `import`, an `export … from`, a `require(…)` or an
 /// `import(…)` names with a string literal, with the names it takes.
 fn es(text: &str) -> Vec<Import> {
-    let blanked = blank(text, Language::Ts);
+    let blanked = script::blank(text);
     let code = blanked.code.as_bytes();
     let ident = |byte: u8| byte.is_ascii_alphanumeric() || byte == b'_' || byte == b'$';
     // Whether the code before `end` ends with the keyword `word`, not as
@@ -638,7 +638,7 @@ fn specifier(blanked: &Blanked, entry: &str, at: usize) -> Option<(String, bool)
 
 /// Each path an `import` declaration names, alone or in a block.
 fn go(text: &str) -> Vec<(String, usize)> {
-    let blanked = blank(text, Language::Go);
+    let blanked = blank(text, Compiled::Go);
     let code = blanked.code.as_bytes();
     let mut found = Vec::new();
     for declaration in GO_IMPORT.find_iter(&blanked.code) {
@@ -676,14 +676,20 @@ fn go(text: &str) -> Vec<(String, usize)> {
     found
 }
 
+/// The languages `blank` reads; `script::blank` reads the others.
+#[derive(Clone, Copy, PartialEq)]
+enum Compiled {
+    Rust,
+    Go,
+}
+
 /// Blank the comments and literal contents of `text` as `lang` writes
 /// them. Unterminated comments and literals run to the end of the text.
-fn blank(text: &str, lang: Language) -> Blanked {
+fn blank(text: &str, lang: Compiled) -> Blanked {
     let bytes = text.as_bytes();
     let mut code = bytes.to_vec();
     let mut literals = Vec::new();
     let mut at = 0;
-    let ident = |byte: u8| byte.is_ascii_alphanumeric() || byte == b'_';
     let clear = |code: &mut Vec<u8>, from: usize, to: usize| {
         for byte in &mut code[from..to] {
             if *byte != b'\n' {
@@ -703,12 +709,12 @@ fn blank(text: &str, lang: Language) -> Blanked {
                 at = end;
             }
             b'/' if next == Some(b'*') => {
-                let end = block_end(bytes, at + 2, lang == Language::Rust);
+                let end = block_end(bytes, at + 2, lang == Compiled::Rust);
                 clear(&mut code, at, end);
                 at = end;
             }
-            b'r' if lang == Language::Rust
-                && (at == 0 || !ident(bytes[at - 1]) || bytes[at - 1] == b'b')
+            b'r' if lang == Compiled::Rust
+                && raw_prefix(bytes, at)
                 && raw_start(bytes, at + 1).is_some() =>
             {
                 let (hashes, open) = raw_start(bytes, at + 1).unwrap_or((0, at + 1));
@@ -726,8 +732,11 @@ fn blank(text: &str, lang: Language) -> Blanked {
                 clear(&mut code, at + 1, end);
                 at = (end + 1).min(bytes.len());
             }
-            b'\'' if lang == Language::Ts => {
-                let end = quoted_end(bytes, at + 1, b'\'');
+            b'`' if lang == Compiled::Go => {
+                let end = bytes[at + 1..]
+                    .iter()
+                    .position(|&b| b == b'`')
+                    .map_or(bytes.len(), |offset| at + 1 + offset);
                 literals.push(Literal {
                     start: at + 1,
                     text: text[at + 1..end].to_owned(),
@@ -735,31 +744,13 @@ fn blank(text: &str, lang: Language) -> Blanked {
                 clear(&mut code, at + 1, end);
                 at = (end + 1).min(bytes.len());
             }
-            b'`' if lang != Language::Rust => {
-                let end = if lang == Language::Go {
-                    bytes[at + 1..]
-                        .iter()
-                        .position(|&b| b == b'`')
-                        .map_or(bytes.len(), |offset| at + 1 + offset)
-                } else {
-                    quoted_end(bytes, at + 1, b'`')
-                };
-                if lang == Language::Go {
-                    literals.push(Literal {
-                        start: at + 1,
-                        text: text[at + 1..end].to_owned(),
-                    });
-                }
-                clear(&mut code, at + 1, end);
-                at = (end + 1).min(bytes.len());
-            }
             b'\'' => {
                 // A character literal; in Rust an apostrophe before a
                 // name with no closing one is a lifetime and stays.
-                let end = match (next, lang) {
-                    (Some(b'\\'), _) => Some(quoted_end(bytes, at + 1, b'\'')),
-                    (_, Language::Go) => Some(quoted_end(bytes, at + 1, b'\'')),
-                    _ => char_end(text, at + 1),
+                let end = if lang == Compiled::Go || next == Some(b'\\') {
+                    Some(quoted_end(bytes, at + 1, b'\''))
+                } else {
+                    char_end(text, at + 1)
                 };
                 match end {
                     Some(end) => {
@@ -778,9 +769,20 @@ fn blank(text: &str, lang: Language) -> Blanked {
     }
 }
 
+/// Whether the `r` at `at` starts a word, alone or after the `b` or `c`
+/// of a byte or C string.
+fn raw_prefix(bytes: &[u8], at: usize) -> bool {
+    let ident = |byte: u8| byte.is_ascii_alphanumeric() || byte == b'_' || !byte.is_ascii();
+    let start = match bytes[..at].last() {
+        Some(b'b' | b'c') => at - 1,
+        _ => at,
+    };
+    !bytes[..start].last().is_some_and(|&byte| ident(byte))
+}
+
 /// The offset just past the `*/` closing a block comment whose body
 /// starts at `from`; Rust's nest.
-fn block_end(bytes: &[u8], from: usize, nests: bool) -> usize {
+pub(crate) fn block_end(bytes: &[u8], from: usize, nests: bool) -> usize {
     let mut depth = 1usize;
     let mut at = from;
     while at + 1 < bytes.len() {
