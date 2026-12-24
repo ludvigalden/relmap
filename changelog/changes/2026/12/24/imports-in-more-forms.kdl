@@ -6,6 +6,7 @@ change imports-in-more-forms {
     impact public
     touches "context" "pkg/rs/map-model"
     commit "c69549b7fcb6121da478bd5e36fccda23090be48"
+    commit "6cb68e97ed21ebbaf33a2b142e267069093b20fb"
     detail """
         vet map passed a unit that imported through import() with options, a use with \
         its path on the next line, r#name or a group, or a second Go import on a line. \
