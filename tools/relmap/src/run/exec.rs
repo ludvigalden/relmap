@@ -1269,9 +1269,14 @@ fn own_unmet(error: &tool_store::Unresolved, args: &[OsString]) -> Exit {
     }
 }
 
-/// The first lines of a shim, before the path of the relmap that wrote
-/// it: each shim counts itself in `RELMAP_SHIM_DEPTH`.
-const SHIM_HEAD: &str = "#!/bin/sh\nRELMAP_SHIM_DEPTH=$((${RELMAP_SHIM_DEPTH:-0} + 1))\nexport RELMAP_SHIM_DEPTH\nexec '";
+/// A shim's first lines, before the path of the relmap that wrote it.
+/// Bash, since dash drops variables whose names are no shell identifiers
+/// (cargo's `CARGO_BIN_EXE_my-tool`); `-p` keeps `BASH_ENV` out.
+const SHIM_HEAD: &str = "#!/bin/bash -p\nRELMAP_SHIM_DEPTH=$((${RELMAP_SHIM_DEPTH:-0} + 1))\nexport RELMAP_SHIM_DEPTH\nexec '";
+
+/// The same lines for `/bin/sh`: a shim on a system without `/bin/bash`,
+/// and every counted shim written before.
+const SHIM_HEAD_SH: &str = "#!/bin/sh\nRELMAP_SHIM_DEPTH=$((${RELMAP_SHIM_DEPTH:-0} + 1))\nexport RELMAP_SHIM_DEPTH\nexec '";
 
 /// The first two lines of a shim as relmap wrote them before shims
 /// counted their depth: still a shim of relmap's, rewritten.
@@ -1297,8 +1302,13 @@ fn quoted(text: &str) -> String {
 
 /// The shim of `name`, calling the relmap at `relmap`.
 fn shim(relmap: &str, name: &str) -> String {
+    let head = if Path::new("/bin/bash").is_file() {
+        SHIM_HEAD
+    } else {
+        SHIM_HEAD_SH
+    };
     format!(
-        "{SHIM_HEAD}{}' tools exec --shim '{}' -- \"$@\"\n",
+        "{head}{}' tools exec --shim '{}' -- \"$@\"\n",
         quoted(relmap),
         quoted(name)
     )
@@ -1310,7 +1320,8 @@ fn is_shim(text: &str, name: &str) -> bool {
         "' tools exec --shim '{}' -- \"$@\"\n",
         quoted(name)
     ));
-    tail && ((text.starts_with(SHIM_HEAD) && text.lines().count() == 4)
+    let counted = text.starts_with(SHIM_HEAD) || text.starts_with(SHIM_HEAD_SH);
+    tail && ((counted && text.lines().count() == 4)
         || (text.starts_with(SHIM_HEAD_UNCOUNTED) && text.lines().count() == 2))
 }
 
