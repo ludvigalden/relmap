@@ -240,6 +240,34 @@ case invalid-import-after-c-string kind=relmap {
     stderr "--> pkg/rs/ledger/src/total.rs:2:5"
 }
 
+// The forms an import may take besides one on a line of its own: a
+// path on the next line, a raw name, a group with no path before it,
+// options or a trailing comma in `import()`, `import.defer()`, two
+// imports on a line.
+case invalid-import-forms kind=relmap {
+    layer "invalid/import-forms"
+    run "vet" "map"
+    exit 1
+    errors "RELMAP-RULE004" "RELMAP-RULE004" "RELMAP-RULE004" "RELMAP-RULE004" "RELMAP-RULE004" "RELMAP-RULE004" "RELMAP-RULE004" "RELMAP-RULE004" "RELMAP-RULE004" "RELMAP-RULE004"
+    stderr "--> pkg/rs/ledger/src/next_line.rs:3:5"
+    stderr "--> pkg/rs/ledger/src/raw_name.rs:1:5"
+    stderr "--> pkg/rs/ledger/src/group.rs:2:39"
+    stderr "--> pkg/rs/ledger/src/attribute.rs:1:29"
+    stderr "--> pkg/es/runtime/src/options.ts:1:34"
+    stderr "--> pkg/es/runtime/src/comma.ts:3:5"
+    stderr "--> pkg/go/extra/extra.go:3:29"
+    stderr "--> pkg/go/extra/cmd/main.go:5:2"
+    stderr "--> pkg/es/runtime/src/defer.ts:1:40"
+    stderr "--> pkg/es/runtime/src/require.cjs:2:3"
+}
+
+// What looks like an import and names no unit: the check passes.
+case valid-import-none kind=relmap {
+    layer "invalid/import-none"
+    run "vet" "map"
+    exit 0
+}
+
 // Link controls. Unit references are plain paths that relmap links, and
 // line channels name channels of the changelog configuration.
 case invalid-map-edge-unknown-unit kind=relmap {
