@@ -1,0 +1,13 @@
+change label-held-suite-settles {
+    summary "test --changed ends clean beside a suite its labels hold back"
+    category fixed
+    impact public
+    touches "context" "pkg/rs/test-model" "tools/relmap"
+    commit "d9b707e623eb454c498e51c64d3004339ede8aae"
+    detail """
+        After a map change or a deleted path, a whole allow suite whose labels and \
+        exclusions leave no case to run no longer stays unresolved. Its entry is kept, \
+        marked resolved-by-exclusions, and each case's record says what left it out. \
+        The remedy for other suites names every --with a whole run needs.
+        """
+}

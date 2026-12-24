@@ -95,6 +95,48 @@ case suite-engine-load-problem-is-partial-discovery kind=relmap {
     stdout "\"state\":\"withheld\",\"cause\":\"discovery-load\",\"exit\":3"
 }
 
+// A file nobody could load may hold a case outside the label, so a
+// changed map is not settled where the label holds the known ones.
+case suite-engine-load-problem-withholds-a-suite-its-label-holds kind=relmap {
+    step "stub" "cp" "listings/load-problem" "listing/current"
+    step "stub" "subst" "map/engine.kdl" "whole allow" \
+            "whole allow\n        label slow {\n            reason \"needs a quiet host\"\n            cases \"**\"\n        }"
+    step "stub" "write" "changes/map.tsv" "M\tmap/engine.kdl\n"
+    run "test" "--paths-from" "changes/map.tsv" "--json" "--no-evidence"
+    exit 3
+    errors "RELMAP-EXE050" "RELMAP-EXE051"
+    stdout "\"why\":\"load-problem\",\"resolved\":null"
+}
+
+// The same where the whole suite may run, and where a base is filed to
+// hold the changed map against.
+case suite-engine-load-problem-withholds-a-whole-run kind=relmap {
+    step "stub" "cp" "listings/load-problem" "listing/current"
+    step "stub" "cp" "recordings/group-a" "records/current"
+    step "stub" "write" "changes/map.tsv" "M\tmap/engine.kdl\n"
+    run "test" "--paths-from" "changes/map.tsv" "--json" "--no-evidence"
+    exit 3
+    errors "RELMAP-EXE050" "RELMAP-EXE051"
+    stdout "\"why\":\"load-problem\",\"resolved\":null"
+}
+
+case suite-engine-load-problem-withholds-past-a-filed-base kind=relmap {
+    rename "gitignore" ".gitignore"
+    step "git" "init" "-q" "-b" "main"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "base"
+    step "relmap" "discover" "--no-evidence"
+    step "stub" "cp" "listings/load-problem" "listing/current"
+    step "stub" "write" "records/current" \
+        "{\"type\":\"case\",\"id\":\"a/two.case\",\"status\":\"passed\",\"checks\":2}\n{\"type\":\"end\",\"dispatched\":1,\"terminal\":1}\n"
+    step "stub" "append" "map/engine.kdl" "// a changed map"
+    run "test" "--changed" "--base" "HEAD" "--json" "--no-evidence"
+    exit 3
+    errors "RELMAP-EXE050" "RELMAP-EXE051"
+    stdout "\"why\":\"load-problem\",\"resolved\":null"
+    stdout-lacks "topology-changed"
+}
+
 // A dangling dependency does not keep the case from running: it runs,
 // what it names is reported, and the run cannot vouch.
 case suite-engine-dangling-case-runs-and-withholds kind=relmap {

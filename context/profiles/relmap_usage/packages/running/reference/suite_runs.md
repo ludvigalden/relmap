@@ -236,7 +236,12 @@ it (`unclaimed-in-scope`). A suite declared `whole allow` selects every
 case with the reason `scope` instead of leaving an entry. It does the
 same for a `base-unknown` or `topology-changed` entry, which it keeps,
 marked `resolved-by-whole-run` once every case runs, so the record says
-why the suite ran whole.
+why the suite ran whole. Where its labels and exclusions leave no case
+to run, as in a suite under one label the request did not ask for with
+`--with`, the entry is marked `resolved-by-exclusions` instead: nothing
+of the suite runs, and each case's record says what left it out. A file
+the engine could not load may hold a case they do not cover, so under a
+changed map it still leaves the suite unresolved.
 
 A **whole-suite run** is one that selects every case the suite's labels
 and exclusions leave. The suite's record and the summary's
@@ -245,7 +250,8 @@ and exclusions leave. The suite's record and the summary's
 changed), `scope` or `unscoped`. It makes `scope-only`, `base-unknown`
 and `topology-changed` entries moot; they are kept, marked
 `resolved-by-whole-run`. Under `whole deny` it is asked for with
-`--suite NS.SUITE --whole "REASON"`.
+`--suite NS.SUITE --whole "REASON"`, and with `--with LABEL` for each
+label it needs where labels hold every case.
 
 ### Every changed path is accounted for
 
