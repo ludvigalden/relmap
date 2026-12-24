@@ -494,12 +494,14 @@ Writes into `DIR`, creating it, the marker file `.relmap-shims` and
 one executable file per executable name the tools of the roots provide
 (default: the nearest root):
 
-    #!/bin/sh
+    #!/bin/bash -p
     RELMAP_SHIM_DEPTH=$((${RELMAP_SHIM_DEPTH:-0} + 1))
     export RELMAP_SHIM_DEPTH
     exec '/usr/local/bin/relmap' tools exec --shim 'rt' -- "$@"
 
-with the absolute path of the relmap that wrote it. Each shim counts
+with the absolute path of the relmap that wrote it. Bash keeps variables
+whose names are no shell identifiers, which dash drops; where there is
+no `/bin/bash` the first line is `#!/bin/sh`. Each shim counts
 itself in `RELMAP_SHIM_DEPTH`. A tool may run itself through its shim,
 as recursive make does. But when more than 16 shims run inside each
 other, `tools exec --shim` refuses at once (exit 3), because only a

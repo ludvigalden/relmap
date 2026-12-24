@@ -1,0 +1,13 @@
+change shims-keep-hyphen-variables {
+    summary "tool shims hand on variables whose names have a hyphen"
+    category fixed
+    impact public
+    touches "context" "tools/relmap"
+    commit "40e475b3b6aa05de7a36cddaf5c559ae3997fdc6"
+    detail """
+        Shims are bash scripts where /bin/bash exists. A /bin/sh that is dash
+        dropped such variables, so cargo's CARGO_BIN_EXE_my-tool never reached
+        rustc and env! failed to compile. Run `relmap tools shims` again to
+        rewrite existing shims.
+        """
+}
