@@ -1887,6 +1887,7 @@ impl Store {
                     .collect(),
                 facts: meta.facts,
                 prefix: Some(prefix.clone()),
+                task_env: Vec::new(),
                 env: plan
                     .env
                     .iter()

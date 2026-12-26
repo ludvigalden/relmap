@@ -331,6 +331,116 @@ case libs-rust-eco-cargo-run {
     stdout "cargo 1.100.0 (c980f4866 2026-06-30)"
 }
 
+// The host's rustup proxies are held to the pinned toolchain wherever a
+// task starts them: outside the repository, where no toolchain file is,
+// they would run rustup's default.
+case libs-rust-host-toolchain-outside-the-tree {
+    layer "run/libs/rust-proxy"
+    env "PROXY_HAS" "1.100.0"
+    step "stub" "write" "rust-toolchain.toml" "[toolchain]\nchannel = \"1.100.0\"\n"
+    step "mkdir" "-p" "%case%/bin"
+    step "cp" "proxy.sh" "%case%/bin/cargo"
+    step "cp" "proxy.sh" "%case%/bin/rustfmt"
+    step "cp" "proxy.sh" "%case%/bin/cargo-clippy"
+    run "run" "rust.cargo-run" "--" "outside"
+    exit 0
+    stdout "ran on: 1.100.0\n"
+    stderr-lacks "RUSTUP_TOOLCHAIN not set"
+}
+
+// A toolchain rustup has under the pin's own spelling alone is held by
+// that name: the version it answers is none rustup knows.
+case libs-rust-host-toolchain-by-the-pin-as-written {
+    layer "run/libs/rust-proxy"
+    env "PROXY_HAS" "1.100"
+    step "stub" "write" "rust-toolchain.toml" "[toolchain]\nchannel = \"1.100\"\n"
+    step "mkdir" "-p" "%case%/bin"
+    step "cp" "proxy.sh" "%case%/bin/cargo"
+    step "cp" "proxy.sh" "%case%/bin/rustfmt"
+    step "cp" "proxy.sh" "%case%/bin/cargo-clippy"
+    run "run" "rust.cargo-run" "--" "outside"
+    exit 0
+    stdout "ran on: 1.100\n"
+    stderr-lacks "RUSTUP_TOOLCHAIN not set"
+}
+
+// Where rustup does not know the toolchain by the pin's name (its
+// default is installed as stable), the host's cargo runs, told nothing.
+case libs-rust-host-toolchain-by-no-name {
+    layer "run/libs/rust-proxy"
+    env "PROXY_HAS" "stable"
+    step "stub" "write" "rust-toolchain.toml" "[toolchain]\nchannel = \"1.100.0\"\n"
+    step "mkdir" "-p" "%case%/bin"
+    step "cp" "proxy.sh" "%case%/bin/cargo"
+    step "cp" "proxy.sh" "%case%/bin/rustfmt"
+    step "cp" "proxy.sh" "%case%/bin/cargo-clippy"
+    run "run" "rust.cargo-run" "--" "outside"
+    exit 0
+    stdout "ran on: default\n"
+}
+
+// Where no file pins the toolchain, rustup's own choice runs, in the
+// repository too, though it knows one named for the same version.
+case libs-rust-host-toolchain-pinned-by-no-file {
+    layer "run/libs/rust-proxy"
+    env "PROXY_HAS" "1.100.0"
+    env "PROXY_DEFAULT" "1.100.0"
+    step "mkdir" "-p" "%case%/bin"
+    step "cp" "proxy.sh" "%case%/bin/cargo"
+    step "cp" "proxy.sh" "%case%/bin/rustfmt"
+    step "cp" "proxy.sh" "%case%/bin/cargo-clippy"
+    run "run" "rust.cargo-run" "--" "from"
+    exit 0
+    stdout "ran on: default\n"
+}
+
+// A cargo that is no rustup proxy does not read the variable and gets
+// none: it would reach proxies further along PATH.
+case libs-rust-host-toolchain-plain-cargo {
+    layer "run/libs/rust-proxy"
+    step "stub" "write" "rust-toolchain.toml" "[toolchain]\nchannel = \"1.100.0\"\n"
+    step "mkdir" "-p" "%case%/bin"
+    step "cp" "plain.sh" "%case%/bin/cargo"
+    step "cp" "plain.sh" "%case%/bin/rustfmt"
+    step "cp" "plain.sh" "%case%/bin/cargo-clippy"
+    run "run" "rust.cargo-run" "--" "told"
+    exit 0
+    stdout "told: nothing\n"
+    stderr-lacks "RUSTUP_TOOLCHAIN not set"
+}
+
+// A toolchain the caller names, as a task of another repository's does,
+// is no more seen by the probe than by the tasks.
+case libs-rust-host-toolchain-named-by-the-caller {
+    layer "run/libs/rust-proxy"
+    env "PROXY_HAS" "1.100.0"
+    env "RUSTUP_TOOLCHAIN" "default"
+    step "stub" "write" "rust-toolchain.toml" "[toolchain]\nchannel = \"1.100.0\"\n"
+    step "mkdir" "-p" "%case%/bin"
+    step "cp" "proxy.sh" "%case%/bin/cargo"
+    step "cp" "proxy.sh" "%case%/bin/rustfmt"
+    step "cp" "proxy.sh" "%case%/bin/cargo-clippy"
+    run "run" "rust.cargo-run" "--" "outside"
+    exit 0
+    stdout "ran on: 1.100.0\n"
+}
+
+// What a resolution notes then is why the variable is not set.
+case libs-rust-host-toolchain-by-no-name-noted {
+    layer "run/libs/rust-proxy"
+    env "PROXY_HAS" "stable"
+    step "stub" "write" "rust-toolchain.toml" "[toolchain]\nchannel = \"1.100.0\"\n"
+    step "mkdir" "-p" "%case%/bin"
+    step "cp" "proxy.sh" "%case%/bin/cargo"
+    step "cp" "proxy.sh" "%case%/bin/rustfmt"
+    step "cp" "proxy.sh" "%case%/bin/cargo-clippy"
+    run "tools" "path" "rust.cargo"
+    exit 0
+    stdout "provenance host:"
+    stderr "RUSTUP_TOOLCHAIN not set for the host's cargo"
+    stderr "toolchain '1.100.0' is not installed"
+}
+
 // A repository's configure pins cargo and leaves only the host to
 // provide it: the host's 1.97.0 is not the pin, so the task is skipped.
 case libs-rust-eco-configure {
