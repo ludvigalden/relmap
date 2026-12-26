@@ -417,3 +417,24 @@ case committed-test-shapes-changed-module-and-link-refused kind=relmap {
     stderr "shapes/link.test.ts is a new file holding test excused, through a link to shapes/allowed/real.test.ts"
     stderr "2 error(s)"
 }
+
+// Rebased and not yet pushed, a branch answers for what it did, not for
+// a test the default branch took meanwhile, though the branch's own
+// upstream still lies before it.
+case committed-tests-rebased-before-push kind=relmap {
+    step "git" "init" "-q" "-b" "main"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "base"
+    step "git" "config" "remote.origin.url" "."
+    step "git" "config" "remote.origin.fetch" "+refs/heads/*:refs/remotes/origin/*"
+    step "git" "config" "branch.main.remote" "origin"
+    step "git" "config" "branch.main.merge" "refs/heads/work"
+    step "git" "update-ref" "refs/remotes/origin/work" "HEAD"
+    step "stub" "cp" "variants/lib_with_test.rs" "src/fresh.rs"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "theirs"
+    step "git" "update-ref" "refs/remotes/origin/main" "HEAD"
+    run "check"
+    exit 0
+    stderr-lacks "src/fresh.rs is a new file"
+}

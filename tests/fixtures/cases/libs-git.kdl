@@ -15,3 +15,39 @@ case libs-git-commitlint-findings kind=relmap fixture="run/libs/git" {
     exit 1
     stdout "\"rule\":\"parser\",\"severity\":\"error\",\"message\":\"scope must be followed by ': '\""
 }
+
+// An action on commits leaves out what the default branch already has:
+// rebased and not pushed, the branch has no commit of its own here.
+case libs-git-commitlint-default-branch-left-out kind=relmap fixture="run/libs/git" {
+    env "STUB_TOOLS" "%tree%/rec/lint-findings:%tree%/rec/versions"
+    env "STUB_ROOT" "%tree%"
+    step "stub" "link" "%case%/bin" "commitlint"
+    step "git" "init" "-q" "-b" "main"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "base"
+    step "git" "config" "remote.origin.url" "."
+    step "git" "config" "remote.origin.fetch" "+refs/heads/*:refs/remotes/origin/*"
+    step "git" "config" "branch.main.remote" "origin"
+    step "git" "config" "branch.main.merge" "refs/heads/work"
+    step "git" "update-ref" "refs/remotes/origin/work" "HEAD"
+    step "stub" "append" "src/a.md" "b"
+    step "git" "commit" "-qam" "wip:x"
+    step "git" "update-ref" "refs/remotes/origin/main" "HEAD"
+    run "check" "--only" "git.commit-lint"
+    exit 3
+    stderr "no commit of its range"
+}
+
+// A range git cannot list withholds the verdict, though the rest of the
+// check would pass.
+case libs-git-commitlint-unreadable-range-withheld kind=relmap fixture="run/libs/git" {
+    env "STUB_TOOLS" "%tree%/rec/lint-findings:%tree%/rec/versions"
+    env "STUB_ROOT" "%tree%"
+    step "stub" "link" "%case%/bin" "commitlint"
+    step "git" "init" "-q" "-b" "main"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "base"
+    run "check" "--base" "no-such-ref"
+    exit 3
+    stderr "git cannot list the commits of no-such-ref..HEAD"
+}

@@ -218,7 +218,7 @@ pub(crate) struct RunFlags {
     /// The revision an action on commits starts its range from (default:
     /// the merge base with the current branch's upstream, else with the
     /// default branch on origin, the one the changelog's stable channel
-    /// publishes from)
+    /// publishes from; what that branch already has is then left out)
     #[arg(long, value_name = "REF")]
     pub(crate) base: Option<String>,
     /// Have the commits task of check read every commit HEAD reaches,

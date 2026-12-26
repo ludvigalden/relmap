@@ -465,7 +465,23 @@ merges included, against the committed lists. The window starts after
 an explicit `--base`, else after the merge base with the branch's
 upstream, else with the default branch on `origin`: the one branch the
 changelog's stable channels publish from (`channel stable
-branch="main"` in the core layer), which must be fetched. It never
+branch="main"` in the core layer), which must be fetched.
+
+What the default branch's remote already has is not the branch's to
+answer for, and unless `--base` says where to start it is left out.
+Between a rebase and its push the upstream is the branch as it was, so
+the window starts at the default branch's merge base with `HEAD` where
+that lies after the upstream's; a commit the default branch brought in
+by a merge is left out of the window and counted in the row (`, 4
+already on origin/main left out`). The default branch is read as
+last fetched: from the remote whose default branch the branch tracks,
+else from the remote named `upstream` where it has that branch
+(`origin` is then a fork, and what only the fork has is judged), else
+from `origin`; no other remote is asked, and `origin/HEAD` is not
+read. Commits not pushed are judged, on the default branch itself too.
+Where the changelog names no default branch, or one that is not here,
+the window after the upstream's merge base stands whole, and the row
+says that its commits are not told apart. The window never
 starts at the `floor` or the root on its own: without a base the task
 is skipped (`no-base`, which withholds the verdict) and its row says
 why. `relmap check --from-root` reads every commit `HEAD` reaches

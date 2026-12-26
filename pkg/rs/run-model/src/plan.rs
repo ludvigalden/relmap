@@ -154,6 +154,9 @@ pub struct PlanRequest {
     /// The commits of each range an action on commits names (with
     /// `{base}` replaced), oldest first, as the caller listed them.
     pub commits: BTreeMap<String, Vec<String>>,
+    /// The ranges git could not list: an action on one is withheld, for
+    /// none of its commits were read.
+    pub commits_unread: BTreeSet<String>,
     /// [`Verb::Deploy`]: the values of the `{deploy.*}` placeholders,
     /// by the name after `deploy.`.
     pub deploy: BTreeMap<String, String>,
@@ -228,6 +231,7 @@ impl PlanRequest {
             base: None,
             commits: BTreeMap::new(),
             deploy: BTreeMap::new(),
+            commits_unread: BTreeSet::new(),
             commit_files: BTreeMap::new(),
             message: None,
             unclaimed: false,
@@ -1413,6 +1417,18 @@ impl Cx<'_> {
                 SkipReason::NoBase,
                 "no --base was given, and neither the branch's upstream nor the default branch on origin names a base to start from"
                     .to_string(),
+            );
+            return Vec::new();
+        }
+        if action.on == On::Commits
+            && self.req.message.is_none()
+            && let Some(range) = commit_range(action, self.req.base.as_deref())
+            && self.req.commits_unread.contains(&range)
+        {
+            skip(
+                action.name.clone(),
+                SkipReason::NoBase,
+                format!("git cannot list the commits of {range}"),
             );
             return Vec::new();
         }

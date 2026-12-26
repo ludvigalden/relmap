@@ -2,7 +2,7 @@
 //! from, the commits of each range, and each commit's message written to
 //! a file. Git is read by sub-process.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 
@@ -16,6 +16,7 @@ use run_model::plan::{PlanRequest, commit_range};
 pub(crate) struct Gathered {
     base: Option<String>,
     commits: BTreeMap<String, Vec<String>>,
+    unread: BTreeSet<String>,
     files: BTreeMap<String, String>,
     dir: Option<PathBuf>,
 }
@@ -33,6 +34,7 @@ impl Gathered {
     pub(crate) fn apply(&self, request: &mut PlanRequest) {
         request.base = self.base.clone();
         request.commits = self.commits.clone();
+        request.commits_unread = self.unread.clone();
         request.commit_files = self.files.clone();
     }
 }
@@ -63,37 +65,127 @@ pub(crate) fn git_ok(root: &Path, args: &[&str]) -> bool {
         .is_ok_and(|status| status.success())
 }
 
-/// The base of a run: `--base`, else the merge base of HEAD with the
-/// upstream of the current branch, else with the default branch on
-/// `origin` ([`default_branch`]). Never all of history: where none of
-/// them names a start, the error says why.
-pub(super) fn base(root: &Path, options: &Options) -> Result<String, String> {
-    if let Some(base) = &options.base {
-        return Ok(base.clone());
-    }
-    if let Some(base) =
-        git(root, &["merge-base", "HEAD", "@{upstream}"]).filter(|base| !base.is_empty())
-    {
-        return Ok(base);
-    }
-    let trunk = default_branch(root)?;
-    git(root, &["merge-base", "HEAD", &trunk])
-        .filter(|base| !base.is_empty())
-        .ok_or_else(|| {
-            format!(
-                "no --base was given, the branch has no upstream, and HEAD shares no history with {trunk}; pass --base REF"
-            )
-        })
+/// Where a run's change starts: the commit after which it does, and what
+/// is none of its own.
+pub(super) struct Start {
+    /// The commit the change starts after.
+    pub(super) base: String,
+    /// The default branch as its remote has it ([`trunk`]): a commit it
+    /// reaches is no part of the change. None under an explicit `--base`.
+    held: Option<String>,
+    /// Why nothing says which commits the default branch has, where the
+    /// upstream alone names the base.
+    untold: Option<String>,
 }
 
-/// The remote-tracking ref of the repository's default branch: the one
-/// branch the changelog's stable channels publish from, on `origin`.
+/// The base of a run ([`start`]).
+pub(super) fn base(root: &Path, options: &Options) -> Result<String, String> {
+    start(root, options).map(|start| start.base)
+}
+
+/// Where a run's change starts: after `--base`; else after the merge base
+/// of HEAD with the branch's upstream, or, without one, with the default
+/// branch on `origin`. Never all of history: else the error says why.
+pub(super) fn start(root: &Path, options: &Options) -> Result<Start, String> {
+    if let Some(base) = &options.base {
+        return Ok(Start {
+            base: base.clone(),
+            held: None,
+            untold: None,
+        });
+    }
+    let fork = |with: &str| git(root, &["merge-base", "HEAD", with]).filter(|at| !at.is_empty());
+    let named = default_branch(root);
+    let (base, held, untold) = if let Some(base) = fork("@{upstream}") {
+        // The upstream alone starts a window too wide, never too narrow.
+        match named.and_then(|branch| trunk(root, &branch)) {
+            Ok(held) => (base, Some(held), None),
+            Err(why) => (base, None, Some(why)),
+        }
+    } else {
+        let start = named.and_then(|branch| {
+            let origin = format!("refs/remotes/origin/{branch}");
+            if !is_commit(root, &origin) {
+                return Err(absent(&branch));
+            }
+            let base = fork(&origin).ok_or_else(|| {
+                format!("HEAD shares no history with origin/{branch}; pass --base REF")
+            })?;
+            Ok((base, trunk(root, &branch)?))
+        });
+        match start {
+            Ok((base, held)) => (base, Some(held), None),
+            Err(why) => {
+                return Err(format!(
+                    "no --base was given, the branch has no upstream, and {why}"
+                ));
+            }
+        }
+    };
+    // Between a rebase and its push the upstream is the branch as it was:
+    // what lies before the fork from the default branch is that branch's.
+    let base = held
+        .as_deref()
+        .and_then(fork)
+        .filter(|at| git_ok(root, &["merge-base", "--is-ancestor", &base, at]))
+        .unwrap_or(base);
+    Ok(Start { base, held, untold })
+}
+
+/// A remote-tracking ref as git shortens it.
+fn shown(name: &str) -> &str {
+    name.strip_prefix("refs/remotes/").unwrap_or(name)
+}
+
+/// Whether `name` is a ref here that names a commit.
+fn is_commit(root: &Path, name: &str) -> bool {
+    let commit = format!("{name}^{{commit}}");
+    git_ok(root, &["rev-parse", "--verify", "--quiet", &commit])
+}
+
+/// Why the default branch says nothing: its ref is not here.
+fn absent(branch: &str) -> String {
+    format!(
+        "origin/{branch}, the default branch the changelog's stable channel names, is not here; fetch it, or pass --base REF"
+    )
+}
+
+/// The default branch as the repository's own remote has it: the one
+/// whose default branch HEAD's branch tracks, else `upstream` (`origin`
+/// is then a fork, with commits the repository may never have taken),
+/// else `origin`.
+fn trunk(root: &Path, branch: &str) -> Result<String, String> {
+    let known = ["upstream", "origin"].map(|remote| format!("refs/remotes/{remote}/{branch}"));
+    let tracked = git(root, &["rev-parse", "--symbolic-full-name", "@{upstream}"]).filter(|name| {
+        name.strip_prefix("refs/remotes/")
+            .is_some_and(|name| name.ends_with(&format!("/{branch}")))
+            && !known.contains(name)
+            && git(root, &["config", "--get", &tracks(root)]).as_deref()
+                == Some(&format!("refs/heads/{branch}"))
+    });
+    tracked
+        .into_iter()
+        .chain(known)
+        .find(|name| is_commit(root, name))
+        .ok_or_else(|| absent(branch))
+}
+
+/// The configuration key of the branch HEAD's branch tracks.
+fn tracks(root: &Path) -> String {
+    // Not `--short`, which a tag of the same name makes `heads/NAME`.
+    let head = git(root, &["symbolic-ref", "--quiet", "HEAD"]).unwrap_or_default();
+    let branch = head.strip_prefix("refs/heads/").unwrap_or(&head);
+    format!("branch.{branch}.merge")
+}
+
+/// The name of the repository's default branch: the one branch the
+/// changelog's stable channels publish from.
 fn default_branch(root: &Path) -> Result<String, String> {
-    let pass = "pass --base REF";
     let Some(settled) = crate::vet::settle_quietly(root) else {
-        return Err(format!(
-            "no --base was given, the branch has no upstream, and the changelog configuration that names the default branch does not read (`relmap vet changelog`); {pass}"
-        ));
+        return Err(
+            "the changelog configuration that names the default branch does not read (`relmap vet changelog`); pass --base REF"
+                .to_owned(),
+        );
     };
     let mut branches: Vec<&str> = settled
         .channel_names()
@@ -110,31 +202,17 @@ fn default_branch(root: &Path) -> Result<String, String> {
     branches.dedup();
     let [branch] = branches.as_slice() else {
         return Err(format!(
-            "no --base was given, the branch has no upstream, and the changelog's stable channels name {} branch(es) ({}), not the one default branch; {pass}",
+            "the changelog's stable channels name {} branch(es) ({}), not the one default branch; pass --base REF",
             branches.len(),
             branches.join(", ")
         ));
     };
     if branch.contains(['*', '?', '[', '{']) {
         return Err(format!(
-            "no --base was given, the branch has no upstream, and the changelog's stable channel names the pattern {branch}, not the default branch; {pass}"
+            "the changelog's stable channel names the pattern {branch}, not the default branch; pass --base REF"
         ));
     }
-    let trunk = format!("origin/{branch}");
-    if !git_ok(
-        root,
-        &[
-            "rev-parse",
-            "--verify",
-            "--quiet",
-            &format!("refs/remotes/{trunk}^{{commit}}"),
-        ],
-    ) {
-        return Err(format!(
-            "no --base was given, the branch has no upstream, and {trunk}, the default branch the changelog's stable channel names, is not here; fetch it, or {pass}"
-        ));
-    }
-    Ok(trunk)
+    Ok((*branch).to_owned())
 }
 
 /// Reads the commits of every range an action on commits in effect
@@ -151,7 +229,11 @@ pub(crate) fn gather(root: &Path, decls: &Decls, options: &Options) -> Gathered 
         return Gathered::default();
     }
     let mut gathered = Gathered::default();
-    gathered.base = base(root, options).ok();
+    let (base, held) = match start(root, options) {
+        Ok(start) => (Some(start.base), start.held),
+        Err(_) => (None, None),
+    };
+    gathered.base = base;
     let dir = std::env::temp_dir().join(format!("relmap-commits-{}", std::process::id()));
     for action in actions {
         let Some(range) = commit_range(action, gathered.base.as_deref()) else {
@@ -160,7 +242,21 @@ pub(crate) fn gather(root: &Path, decls: &Decls, options: &Options) -> Gathered 
         if gathered.commits.contains_key(&range) {
             continue;
         }
-        let listed = git(root, &["rev-list", "--reverse", &range]).unwrap_or_default();
+        // A range that starts at the run's base leaves out what the
+        // default branch has; one the action writes out is its own.
+        let from_base = action
+            .select
+            .range
+            .as_deref()
+            .is_none_or(|range| range.contains("{base}"));
+        let mut args = vec!["rev-list", "--reverse", range.as_str()];
+        if from_base && let Some(held) = &held {
+            args.extend(["--not", held.as_str()]);
+        }
+        let Some(listed) = git(root, &args) else {
+            gathered.unread.insert(range);
+            continue;
+        };
         let shas: Vec<String> = listed.lines().map(str::to_owned).collect();
         for sha in &shas {
             if gathered.files.contains_key(sha) {
@@ -345,8 +441,9 @@ pub(crate) fn judged(
 /// policy names checked against the rules the committed map declares (a
 /// merge's message aside, as git writes it), and the author and
 /// committer of each, merges included, against the committed lists. The
-/// window starts after the base ([`base`]); under `--from-root` it is
-/// every commit HEAD reaches. The declared floor bounds the messages
+/// window starts after the base ([`start`]) and leaves out what the
+/// default branch's remote already has, unless `--base` says where it
+/// starts; under `--from-root` it is every commit HEAD reaches. The declared floor bounds the messages
 /// read in every window, an explicit `--base` included: a commit the
 /// floor reaches is judged by identity alone. An identity bounded by
 /// `until` names only the commits its bound reaches; a bound that does
@@ -375,11 +472,11 @@ pub(crate) fn policy_task(
     let declared_floor = policy.as_ref().and_then(|policy| policy.floor.as_ref());
     // The commit the window starts after: the base, never all of history
     // unless --from-root asks for it.
-    let start = if options.from_root {
-        None
+    let (start, held, untold) = if options.from_root {
+        (None, None, None)
     } else {
-        match base(root, options) {
-            Ok(base) => Some(base),
+        match start(root, options) {
+            Ok(start) => (Some(start.base), start.held, start.untold),
             Err(why) => {
                 record.status = TaskStatus::Skipped;
                 record.cause = Some(Cause::Skip(SkipReason::NoBase));
@@ -414,16 +511,33 @@ pub(crate) fn policy_task(
         None => "HEAD".to_owned(),
     };
     // The commits whose messages are read: the window's after the floor.
-    let messages: Option<std::collections::BTreeSet<String>> = match &floor_at {
+    let messages: Option<BTreeSet<String>> = match &floor_at {
         Some(floor) => match git(root, &["rev-list", &format!("{floor}..HEAD")]) {
             Some(listed) => Some(listed.lines().map(str::to_owned).collect()),
             None => return Some(unreadable(record, findings, &range, started)),
         },
         None => None,
     };
-    let Some(read) = window(root, &range) else {
+    let mut revisions = vec![range.as_str()];
+    if let Some(held) = &held {
+        revisions.extend(["--not", held.as_str()]);
+    }
+    let Some(read) = window_of(root, &revisions) else {
         return Some(unreadable(record, findings, &range, started));
     };
+    // What the default branch brought into the window, by a merge of it.
+    let mut left_out = String::new();
+    if let Some(held) = &held {
+        let Some(all) = git(root, &["rev-list", "--count", &range])
+            .and_then(|count| count.parse::<usize>().ok())
+        else {
+            return Some(unreadable(record, findings, &range, started));
+        };
+        let count = all.saturating_sub(read.len());
+        if count > 0 {
+            left_out = format!(", {count} already on {} left out", shown(held));
+        }
+    }
     let (bounds, broken) = Bounds::read(
         root,
         &[
@@ -465,14 +579,18 @@ pub(crate) fn policy_task(
         finding.message = problem.message;
         findings.push(finding);
     }
-    let mut merged = if merges > 0 {
-        format!(", {merges} merge(s) judged by identity alone")
-    } else {
-        String::new()
-    };
+    let mut merged = left_out;
+    if merges > 0 {
+        merged.push_str(&format!(", {merges} merge(s) judged by identity alone"));
+    }
     if bounded > 0 {
         merged.push_str(&format!(
             ", {bounded} named by an identity bounded by until"
+        ));
+    }
+    if let Some(why) = untold.filter(|_| !read.is_empty()) {
+        merged.push_str(&format!(
+            "; commits the default branch already has are not told apart: {why}"
         ));
     }
     record.detail = Some(match (&start, &floor_at) {
@@ -512,14 +630,9 @@ pub(crate) struct Read {
     pub(crate) committer: String,
 }
 
-/// The commits git lists for `args` (a range, or revisions and
+/// The commits git lists for `revisions` (a range, or revisions and
 /// exclusions), oldest first, merges included; `None` when git cannot
 /// list them.
-fn window(root: &Path, range: &str) -> Option<Vec<Read>> {
-    window_of(root, &[range])
-}
-
-/// As [`window`], for several revision arguments.
 pub(crate) fn window_of(root: &Path, revisions: &[&str]) -> Option<Vec<Read>> {
     let mut args = vec![
         "log",

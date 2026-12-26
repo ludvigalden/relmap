@@ -111,7 +111,9 @@ loosen it: a looser local line is refused (`RELMAP-TST013`,
   leaves it out.
 - In `relmap check` with a base (`--base REF`, else the merge base with
   the branch's upstream, else with the default branch on `origin` the
-  changelog's stable channel publishes from): what the branch
+  changelog's stable channel publishes from; on a branch rebased and
+  not yet pushed, the later of the two; what an unpushed merge of the
+  default branch brought in counts as the branch's): what the branch
   added or modified since the merge base of that revision and `HEAD`,
   what is not committed, and the files git does not track yet and does
   not ignore.

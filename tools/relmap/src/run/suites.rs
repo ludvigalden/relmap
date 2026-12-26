@@ -51,8 +51,8 @@ pub(crate) struct SelectFlags {
     pub(crate) excludes: Vec<String>,
     /// Test what the paths that differ between the base and the work
     /// tree reach, untracked files included (the base: --base, else the
-    /// merge base with the upstream, else with the default branch on
-    /// origin)
+    /// merge base with the upstream, or the default branch's where that
+    /// is later or there is no upstream)
     #[arg(long)]
     pub(crate) changed: bool,
     /// Test what the changed paths listed in this file reach, one
