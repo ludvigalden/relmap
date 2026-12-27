@@ -795,13 +795,12 @@ pub(crate) fn assess(
                     let mut before = subject.names(&old, rule.specs.iter().copied());
                     let mut now = now;
                     let mut verdict = committed::judge(&before, &now);
-                    // A name the default branch holds is none the change
-                    // adds, and one it dropped since the two parted is
+                    // A name the default branch added since the two parted
+                    // is none the change adds, and one it dropped since is
                     // none the change took away.
                     if verdict != Verdict::Earlier
                         && let Some(brought) = brought.or_else(|| held(&mut blobs))
                     {
-                        now.retain(|name| before.contains(name) || !brought.contains(name));
                         let was = match origin {
                             Origin::Renamed { from, .. } => from,
                             _ => path,
@@ -814,6 +813,11 @@ pub(crate) fn assess(
                             })
                             .map(|text| subject.names(&text, rule.specs.iter().copied()))
                             .unwrap_or_default();
+                        now.retain(|name| {
+                            before.contains(name)
+                                || !brought.contains(name)
+                                || parted.contains(name)
+                        });
                         before.retain(|name| {
                             now.contains(name) || brought.contains(name) || !parted.contains(name)
                         });

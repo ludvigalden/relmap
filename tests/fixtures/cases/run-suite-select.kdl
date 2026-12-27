@@ -415,6 +415,33 @@ case suite-select-changed-merged-change-of-a-removed-file kind=relmap {
     stdout-lacks "spare.yaml\",\"change"
 }
 
+// The branch undoes a pushed change of its own and the default branch
+// renames the file: it counts under the name it has now.
+case suite-select-changed-undone-in-a-file-the-merge-renamed kind=relmap {
+    step "stub" "write" "cases/extra.case" "base"
+    step "git" "init" "-q" "-b" "main"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "base"
+    step "git" "config" "remote.origin.url" "."
+    step "git" "config" "remote.origin.fetch" "+refs/heads/*:refs/remotes/origin/*"
+    step "git" "config" "branch.work.remote" "origin"
+    step "git" "config" "branch.work.merge" "refs/heads/work"
+    step "git" "switch" "-q" "-c" "work"
+    step "stub" "write" "cases/extra.case" "mine"
+    step "git" "commit" "-q" "-a" "-m" "pushed"
+    step "git" "update-ref" "refs/remotes/origin/work" "HEAD"
+    step "git" "checkout" "-q" "main" "--" "cases/extra.case"
+    step "git" "commit" "-q" "-m" "undone"
+    step "git" "switch" "-q" "main"
+    step "git" "mv" "cases/extra.case" "cases/renamed.case"
+    step "git" "commit" "-q" "-m" "theirs"
+    step "git" "update-ref" "refs/remotes/origin/main" "HEAD"
+    step "git" "switch" "-q" "work"
+    step "git" "merge" "-q" "--no-edit" "main"
+    run "test" "--changed" "--json" "--no-evidence"
+    stdout #""case":"renamed.case","state":"selected""#
+}
+
 // A merge and nothing else: the request says what it left out.
 case suite-select-changed-only-merged-in kind=relmap {
     step "git" "init" "-q" "-b" "main"

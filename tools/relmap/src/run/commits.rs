@@ -151,10 +151,33 @@ impl Start {
             held,
             "--",
         ])?;
+        // A file the default branch renamed is the branch's under its new
+        // name too, where the branch had changed it under the old one.
+        let renames = [
+            "diff",
+            "--name-status",
+            "-M",
+            "--diff-filter=R",
+            "-z",
+            "--relative",
+            &fork,
+            commit,
+            "--",
+        ];
+        let renames = git_untrimmed(root, &renames)?;
+        let renames: Vec<&str> = renames.split('\0').collect();
+        let renamed: BTreeMap<&str, &str> = renames
+            .as_chunks::<3>()
+            .0
+            .iter()
+            .map(|entry| (entry[2], entry[1]))
+            .collect();
         paths.retain(|path| {
-            ![&pushed, &ours, &touched]
-                .iter()
-                .any(|own| own.contains(path))
+            let before = renamed.get(path.as_str()).copied().unwrap_or(path);
+            !ours.contains(path)
+                && [&pushed, &touched]
+                    .iter()
+                    .all(|own| !own.contains(path) && !own.contains(before))
         });
         Some(Merged {
             commit: commit.to_owned(),

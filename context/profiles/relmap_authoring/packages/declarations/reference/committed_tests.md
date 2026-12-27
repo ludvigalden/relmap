@@ -116,8 +116,8 @@ loosen it: a looser local line is refused (`RELMAP-TST013`,
   modified since the merge base of that revision and `HEAD`, what is
   not committed, and the files git does not track yet and does not
   ignore. What an unpushed merge of the default branch brought in is not
-  the branch's: a test the merged commit holds counts as earlier, also
-  in a file the branch edits or renames since. A test function so brought
+  the branch's: a test the default branch added since the two parted
+  counts as earlier, also in a file the branch edits or renames since. A test function so brought
   in that the branch renames before it pushes the merge counts as new,
   not as a renamed one. With `--base` given, all that came after that
   base counts, merged in or not.
