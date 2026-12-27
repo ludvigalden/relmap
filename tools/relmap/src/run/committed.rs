@@ -193,28 +193,6 @@ impl<'a> Theirs<'a> {
     }
 }
 
-/// The names a file held before the change, where the default branch was
-/// merged in: those at the base and those the default branch has. A name
-/// that is gone because one of the two had dropped it since `fork` is
-/// none the change took away.
-fn merged_names(
-    base: Vec<String>,
-    theirs: Vec<String>,
-    fork: &[String],
-    now: &[String],
-) -> Vec<String> {
-    let dropped = |name: &String| {
-        !now.contains(name)
-            && fork.contains(name)
-            && !(base.contains(name) && theirs.contains(name))
-    };
-    base.iter()
-        .chain(theirs.iter().filter(|name| !base.contains(name)))
-        .filter(|name| !dropped(name))
-        .cloned()
-        .collect()
-}
-
 const DIFF: [&str; 5] = ["diff", "--name-status", "-z", "-M", "--relative"];
 
 /// The basis of a run and the paths of its change, from the root.
@@ -768,20 +746,18 @@ pub(crate) fn assess(
                 continue;
             }
             examined += 1;
-            // The names the default branch, merged in, holds in the file,
-            // and those it held where the two parted.
-            let merged = theirs.as_ref().and_then(|theirs| {
-                let from = theirs.path(path)?;
-                let mut names = |revision: &str| {
-                    let text = blobs.earlier(revision, from).ok()?;
-                    Some(subject.names(&text, rule.specs.iter().copied()))
-                };
-                let held = names(theirs.commit)?;
-                let fork = theirs.fork.as_deref().and_then(names).unwrap_or_default();
-                Some((held, fork))
-            });
+            // The names the default branch, merged in, holds in the file.
+            let held = |blobs: &mut Blobs<'_>| {
+                let theirs = theirs.as_ref()?;
+                let text = blobs.earlier(theirs.commit, theirs.path(path)?).ok()?;
+                Some(subject.names(&text, rule.specs.iter().copied()))
+            };
+            let mut brought = None;
+            if *origin == Origin::Created {
+                brought = held(&mut blobs);
+            }
             let before = match origin {
-                Origin::Created if merged.is_some() => Ok(String::new()),
+                Origin::Created if brought.is_some() => Ok(String::new()),
                 Origin::Created => {
                     said.insert(path.clone());
                     report.errors.push(Problem {
@@ -810,10 +786,30 @@ pub(crate) fn assess(
             match before {
                 Ok(old) => {
                     let mut before = subject.names(&old, rule.specs.iter().copied());
-                    if let Some((held, fork)) = merged {
-                        before = merged_names(before, held, &fork, &now);
+                    let mut now = now;
+                    let mut verdict = committed::judge(&before, &now);
+                    // A name the default branch holds is none the change
+                    // adds, and one it dropped since the two parted is
+                    // none the change took away.
+                    if verdict != Verdict::Earlier
+                        && let Some(brought) = brought.or_else(|| held(&mut blobs))
+                    {
+                        now.retain(|name| before.contains(name) || !brought.contains(name));
+                        let was = match origin {
+                            Origin::Renamed { from, .. } => from,
+                            _ => path,
+                        };
+                        let fork = theirs.as_ref().and_then(|theirs| theirs.fork.as_deref());
+                        let parted = fork
+                            .and_then(|fork| blobs.earlier(fork, was).ok())
+                            .map(|text| subject.names(&text, rule.specs.iter().copied()))
+                            .unwrap_or_default();
+                        before.retain(|name| {
+                            now.contains(name) || brought.contains(name) || !parted.contains(name)
+                        });
+                        verdict = committed::judge(&before, &now);
                     }
-                    match committed::judge(&before, &now) {
+                    match verdict {
                         Verdict::Earlier => {
                             earlier.insert(path.clone());
                         }

@@ -42,6 +42,12 @@ impl Gathered {
 /// The trimmed standard output of `git ARGS` in `root`, when it
 /// succeeds.
 pub(super) fn git(root: &Path, args: &[&str]) -> Option<String> {
+    git_untrimmed(root, args).map(|text| text.trim().to_owned())
+}
+
+/// The standard output of `git ARGS` in `root` as it is, when it
+/// succeeds: a file's name may start or end with a space.
+fn git_untrimmed(root: &Path, args: &[&str]) -> Option<String> {
     let output = crate::git::command(root)
         .args(args)
         .stdin(Stdio::null())
@@ -51,7 +57,7 @@ pub(super) fn git(root: &Path, args: &[&str]) -> Option<String> {
     output
         .status
         .success()
-        .then(|| String::from_utf8_lossy(&output.stdout).trim().to_owned())
+        .then(|| String::from_utf8_lossy(&output.stdout).into_owned())
 }
 
 /// Whether `git ARGS` in `root` succeeds.
@@ -89,17 +95,18 @@ pub(super) struct Merged {
 
 impl Start {
     /// What the default branch brought in since the base: a path it
-    /// changed that the work tree still holds as it does and that no
-    /// commit of the branch's own touched. None where nothing was merged
-    /// or git cannot tell.
+    /// changed that the work tree still holds as it does and that the
+    /// branch had not changed, neither before the base nor in a commit
+    /// of its own since. None where nothing was merged or git cannot
+    /// tell.
     pub(super) fn merged(&self, root: &Path) -> Option<Merged> {
         let held = self.held.as_deref()?;
-        let commit = git(root, &["merge-base", "HEAD", held]).filter(|at| !at.is_empty())?;
-        if git_ok(root, &["merge-base", "--is-ancestor", &commit, &self.base]) {
-            return None;
-        }
+        // Branches merged both ways have several merge bases.
+        let shared = git(root, &["merge-base", "--all", "HEAD", held])?;
+        let known = |at: &&str| git_ok(root, &["merge-base", "--is-ancestor", at, &self.base]);
+        let commit = shared.lines().find(|at| !known(at))?.to_owned();
         let names = |args: &[&str]| -> Option<BTreeSet<String>> {
-            let listed = git(root, args)?;
+            let listed = git_untrimmed(root, args)?;
             let listed = listed.split('\0').map(|path| path.trim_start_matches('\n'));
             Some(
                 listed
@@ -111,6 +118,8 @@ impl Start {
         const DIFF: [&str; 5] = ["diff", "--name-only", "--no-renames", "-z", "--relative"];
         let differs = |from: &[&str]| names(&[&DIFF[..], from, &["--"]].concat());
         let mut paths = differs(&[&self.base, &commit])?;
+        let fork = git(root, &["merge-base", &self.base, &commit])?;
+        let pushed = differs(&[&fork, &self.base])?;
         let ours = differs(&[&commit])?;
         let range = format!("{}..HEAD", self.base);
         let touched = names(&[
@@ -127,7 +136,11 @@ impl Start {
             held,
             "--",
         ])?;
-        paths.retain(|path| !ours.contains(path) && !touched.contains(path));
+        paths.retain(|path| {
+            ![&pushed, &ours, &touched]
+                .iter()
+                .any(|own| own.contains(path))
+        });
         Some(Merged { commit, paths })
     }
 }

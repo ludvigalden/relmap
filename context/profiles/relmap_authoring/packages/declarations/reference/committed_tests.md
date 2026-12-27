@@ -117,8 +117,10 @@ loosen it: a looser local line is refused (`RELMAP-TST013`,
   not committed, and the files git does not track yet and does not
   ignore. What an unpushed merge of the default branch brought in is not
   the branch's: a test the merged commit holds counts as earlier, also
-  in a file the branch edits or renames since. With `--base` given, all
-  that came after that base counts, merged in or not.
+  in a file the branch edits or renames since. A test function so brought
+  in that the branch renames before it pushes the merge counts as new,
+  not as a renamed one. With `--base` given, all that came after that
+  base counts, merged in or not.
 - In `relmap check` with no base to be had: what is not committed, and
   the summary says so (`uncommitted changes only, no base`), so a clean
   tree is not read as a checked history.

@@ -113,8 +113,16 @@ pub(crate) struct Sourced {
     pub(crate) scope: Scope,
     /// The changed paths, when the request names a change source.
     changes: Option<Vec<(Change, String)>>,
-    /// The request names a change source and nothing changed.
-    pub(crate) nothing: bool,
+    /// The request names a change source and nothing changed: what to
+    /// say of it.
+    pub(crate) nothing: Option<&'static str>,
+}
+
+/// A change source's paths.
+struct Listed {
+    changes: Vec<(Change, String)>,
+    /// Paths a merge of the default branch brought in were left out.
+    left_out: bool,
 }
 
 /// One line of a change listing: a status and its paths.
@@ -148,7 +156,7 @@ fn change_line(line: &str) -> Result<Vec<(Change, String)>, String> {
 /// The paths that differ between the base and the work tree, untracked
 /// files included, those an unpushed merge of the default branch brought
 /// in left out.
-fn git_changes(world: &World, options: &Options) -> Result<Vec<(Change, String)>, String> {
+fn git_changes(world: &World, options: &Options) -> Result<Listed, String> {
     let root = &world.root;
     let start =
         commits::start(root, options).map_err(|why| format!("--changed needs a base: {why}"))?;
@@ -194,15 +202,17 @@ fn git_changes(world: &World, options: &Options) -> Result<Vec<(Change, String)>
             }
         }
     }
+    let differing = changes.len();
     if let Some(merged) = start.merged(root) {
         changes.retain(|(_, path)| !merged.paths.contains(path));
     }
+    let left_out = changes.len() < differing;
     let untracked = commits::git(root, &["ls-files", "-z", "--others", "--exclude-standard"])
         .unwrap_or_default();
     for path in untracked.split('\0').filter(|path| !path.is_empty()) {
         changes.push((Change::Added, path.to_owned()));
     }
-    Ok(changes)
+    Ok(Listed { changes, left_out })
 }
 
 /// The scope and the changes a test request names. Positional paths
@@ -220,7 +230,7 @@ pub(crate) fn sources(
         return Ok(Sourced {
             scope: typed,
             changes: None,
-            nothing: false,
+            nothing: None,
         });
     }
     let unreadable = |message: &str| {
@@ -251,11 +261,17 @@ pub(crate) fn sources(
                 for line in text.lines().filter(|line| !line.trim().is_empty()) {
                     changes.extend(change_line(line)?);
                 }
-                Ok(changes)
+                Ok(Listed {
+                    changes,
+                    left_out: false,
+                })
             })
         }
     };
-    let listed = listed.map_err(|message| unreadable(&message))?;
+    let Listed {
+        changes: listed,
+        left_out,
+    } = listed.map_err(|message| unreadable(&message))?;
     // Each path once, from the root; one that is gone must be said to
     // be.
     let mut changes: BTreeMap<String, Change> = BTreeMap::new();
@@ -318,7 +334,11 @@ pub(crate) fn sources(
                 .map(|(path, change)| (change, path))
                 .collect(),
         ),
-        nothing,
+        nothing: nothing.then_some(if left_out {
+            "only what a merge of the default branch brought in differs from the base: the request selects nothing"
+        } else {
+            "no path differs from the base: the request selects nothing"
+        }),
     })
 }
 

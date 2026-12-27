@@ -571,3 +571,65 @@ case committed-tests-merged-deletion-hides-no-new-test kind=relmap {
     stderr "src/legacy.rs gains test code it did not hold before (mine)"
     stderr "1 error(s)"
 }
+
+// A test the default branch added and the branch did not take is not
+// one that went: it makes no renamed test of the branch's new one.
+case committed-tests-merged-test-dropped-hides-no-new-test kind=relmap {
+    step "git" "init" "-q" "-b" "main"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "base"
+    step "git" "config" "remote.origin.url" "."
+    step "git" "config" "remote.origin.fetch" "+refs/heads/*:refs/remotes/origin/*"
+    step "git" "config" "branch.work.remote" "origin"
+    step "git" "config" "branch.work.merge" "refs/heads/work"
+    step "git" "switch" "-q" "-c" "work"
+    step "stub" "cp" "variants/lib_plain.rs" "src/pushed.rs"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "pushed"
+    step "git" "update-ref" "refs/remotes/origin/work" "HEAD"
+    step "git" "switch" "-q" "main"
+    step "stub" "append" "src/legacy.rs" "#[test]\nfn theirs() {}\n"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "theirs"
+    step "git" "update-ref" "refs/remotes/origin/main" "HEAD"
+    step "git" "switch" "-q" "work"
+    step "stub" "append" "src/legacy.rs" "#[test]\nfn mine() {}\n"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "own"
+    step "git" "merge" "-q" "--no-edit" "-X" "ours" "main"
+    run "check"
+    exit 1
+    stderr "src/legacy.rs gains test code it did not hold before (mine)"
+    stderr "1 error(s)"
+}
+
+// A test the default branch deleted and the branch kept was there
+// before: only the branch's new one is named.
+case committed-tests-merged-deletion-not-taken kind=relmap {
+    step "git" "init" "-q" "-b" "main"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "base"
+    step "git" "config" "remote.origin.url" "."
+    step "git" "config" "remote.origin.fetch" "+refs/heads/*:refs/remotes/origin/*"
+    step "git" "config" "branch.work.remote" "origin"
+    step "git" "config" "branch.work.merge" "refs/heads/work"
+    step "git" "switch" "-q" "-c" "work"
+    step "stub" "cp" "variants/lib_plain.rs" "src/pushed.rs"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "pushed"
+    step "git" "update-ref" "refs/remotes/origin/work" "HEAD"
+    step "git" "switch" "-q" "main"
+    step "stub" "cp" "variants/lib_plain.rs" "src/legacy.rs"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "theirs"
+    step "git" "update-ref" "refs/remotes/origin/main" "HEAD"
+    step "git" "switch" "-q" "work"
+    step "stub" "append" "src/legacy.rs" "#[test]\nfn mine() {}\n"
+    step "git" "commit" "-q" "-a" "-m" "own"
+    step "git" "merge" "-q" "--no-edit" "-X" "ours" "main"
+    step "git" "checkout" "-q" "HEAD^1" "--" "src/legacy.rs"
+    run "check"
+    exit 1
+    stderr "src/legacy.rs gains test code it did not hold before (mine)"
+    stderr "1 error(s)"
+}

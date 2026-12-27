@@ -153,17 +153,18 @@ The base of `--changed` is `--base`, else the merge base of `HEAD` with
 the branch's upstream, else with the default branch on `origin` (the
 one the changelog's stable channel publishes from), and the later of the
 two on a branch rebased and not yet pushed, so that what came to the
-default branch since is no change of the branch. Nor is what an unpushed
-merge of it brought in: a path the default branch changed is left out
-where the work tree holds it as the merged commit does and no commit of
-the branch's own touched it. With `--base` given, every path that differs
-counts. With no base to be had the
+default branch since is no change of the branch. What a merge of that
+branch, committed and not yet pushed, brought in is left out too: a path
+it changed that the branch had not, where the work tree holds it as the
+merged commit does. With `--base` given, every path that differs counts.
+With no base to be had the
 request is refused (`RELMAP-REQ013`). In a listing, `A`, `M`, `T` and
 `D` take one path; `R` and `C` take the old and the new one, and a
 rename counts as the old path deleted and the new one added. Paths are
 read from the repository's root. A listed path that does not exist and
 is not marked deleted is `RELMAP-REQ002`. A change source with no
-changed path selects nothing (`nothing-selected`, exit 3). The changed
+changed path, or none but those left out, selects nothing
+(`nothing-selected`, exit 3). The changed
 paths are also what the plain test actions of the request are asked
 about, as a hook's staged paths are.
 

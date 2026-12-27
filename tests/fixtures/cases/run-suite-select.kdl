@@ -294,6 +294,91 @@ case suite-select-changed-default-branch-merged-in kind=relmap {
     stdout-lacks "theirs.case"
 }
 
+// What the branch had pushed and takes back after the merge is its own
+// change, though the default branch never had it.
+case suite-select-changed-pushed-change-undone-after-merge kind=relmap {
+    step "git" "init" "-q" "-b" "main"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "base"
+    step "git" "config" "remote.origin.url" "."
+    step "git" "config" "remote.origin.fetch" "+refs/heads/*:refs/remotes/origin/*"
+    step "git" "config" "branch.work.remote" "origin"
+    step "git" "config" "branch.work.merge" "refs/heads/work"
+    step "git" "switch" "-q" "-c" "work"
+    step "stub" "write" "worlds/one.yaml" "mine"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "pushed"
+    step "git" "update-ref" "refs/remotes/origin/work" "HEAD"
+    step "git" "switch" "-q" "main"
+    step "stub" "write" "cases/theirs.case" "new"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "theirs"
+    step "git" "update-ref" "refs/remotes/origin/main" "HEAD"
+    step "git" "switch" "-q" "work"
+    step "git" "merge" "-q" "--no-edit" "main"
+    step "git" "checkout" "-q" "main" "--" "worlds/one.yaml"
+    run "test" "--changed" "--json" "--no-evidence"
+    exit 0
+    stdout #"{"type":"seed","path":"worlds/one.yaml","change":"M""#
+    stdout #""case":"alpha.case","state":"selected""#
+    stdout-lacks "theirs.case"
+}
+
+// So is a conflict settled for the default branch's side.
+case suite-select-changed-conflict-settled-for-theirs kind=relmap {
+    step "git" "init" "-q" "-b" "main"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "base"
+    step "git" "config" "remote.origin.url" "."
+    step "git" "config" "remote.origin.fetch" "+refs/heads/*:refs/remotes/origin/*"
+    step "git" "config" "branch.work.remote" "origin"
+    step "git" "config" "branch.work.merge" "refs/heads/work"
+    step "git" "switch" "-q" "-c" "work"
+    step "stub" "write" "worlds/one.yaml" "mine"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "pushed"
+    step "git" "update-ref" "refs/remotes/origin/work" "HEAD"
+    step "git" "switch" "-q" "main"
+    step "stub" "write" "cases/theirs.case" "new"
+    step "stub" "write" "worlds/one.yaml" "theirs"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "theirs"
+    step "git" "update-ref" "refs/remotes/origin/main" "HEAD"
+    step "git" "switch" "-q" "work"
+    step "git" "merge" "-q" "--no-edit" "-X" "theirs" "main"
+    run "test" "--changed" "--json" "--no-evidence"
+    exit 0
+    stdout #"{"type":"seed","path":"worlds/one.yaml","change":"M""#
+    stdout-lacks "theirs.case"
+}
+
+// A merge and nothing else: the request says what it left out.
+case suite-select-changed-only-merged-in kind=relmap {
+    step "git" "init" "-q" "-b" "main"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "base"
+    step "git" "config" "remote.origin.url" "."
+    step "git" "config" "remote.origin.fetch" "+refs/heads/*:refs/remotes/origin/*"
+    step "git" "config" "branch.work.remote" "origin"
+    step "git" "config" "branch.work.merge" "refs/heads/work"
+    step "git" "switch" "-q" "-c" "work"
+    step "stub" "write" "worlds/one.yaml" "mine"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "pushed"
+    step "git" "update-ref" "refs/remotes/origin/work" "HEAD"
+    step "git" "switch" "-q" "main"
+    step "stub" "write" "cases/theirs.case" "new"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "theirs"
+    step "git" "update-ref" "refs/remotes/origin/main" "HEAD"
+    step "git" "switch" "-q" "work"
+    step "git" "merge" "-q" "--no-edit" "main"
+    run "test" "--changed" "--json" "--no-evidence"
+    exit 3
+    errors "RELMAP-EXE053"
+    stderr "only what a merge of the default branch brought in differs from the base: the request selects nothing"
+}
+
 case suite-select-changed-without-a-base kind=relmap {
     step "git" "init" "-q" "-b" "main"
     step "git" "add" "-A"
