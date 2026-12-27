@@ -409,6 +409,9 @@ adopt_cargo_target() {
     elif mv "$used" "$dir"; then
       echo "moved the build into relmap's cargo target directory $dir"
     else
+      # What a move across filesystems copied before it failed is no
+      # build cargo could go on from.
+      command rm -rf "$dir"
       warn "the build could not move from $used to relmap's cargo target directory $dir;" \
         "relmap is installed, and cargo builds afresh there"
     fi

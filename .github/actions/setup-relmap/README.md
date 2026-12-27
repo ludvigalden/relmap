@@ -534,8 +534,8 @@ stale header persisted for the server as `actions/checkout` persists
 its own: the local action taking a working token and refusing a broken
 one, a ref resolved, and a revision cloned and built by a stub `cargo`.
 It also builds a checkout in a directory restored from a build cache,
-last used 29 and 32 days ago, and one whose directory is gone when the
-build should move.
+last used 29 and 32 days ago, one whose directory is gone when the
+build should move, and one whose move breaks off.
 
 ```sh
 .github/actions/setup-relmap/test.sh

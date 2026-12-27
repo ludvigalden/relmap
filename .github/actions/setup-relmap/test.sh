@@ -4,8 +4,9 @@
 # request carrying another. Every case first persists a stale token's
 # header for the server the way actions/checkout does, so a token given
 # must win over it: the local action probing a token, a ref resolved, and
-# a revision cloned and installed (with a fake cargo). Needs git and
-# python3; talks to nothing but 127.0.0.1.
+# a revision cloned and installed (with a fake cargo). Then runs its
+# build of a checkout in a directory a build cache brought back. Needs
+# git and python3; talks to nothing but 127.0.0.1.
 #
 #   .github/actions/setup-relmap/test.sh
 #
@@ -162,7 +163,8 @@ check "and the clone keeps no token" \
 # recorded and the build cache brought back, by a cargo whose relmap does
 # what the real one does here: `tools exec` first removes the caches
 # whose lock is older than 30 days (relmap's own upkeep), then names the
-# directory the checkout has now, which the build moves to.
+# directory the checkout has now, made and still empty, which the build
+# moves to.
 cat >"$work/bin/cargo" <<'EOF'
 #!/usr/bin/env bash
 mkdir -p "$CARGO_TARGET_DIR/release"
@@ -175,6 +177,7 @@ case "$1" in
     caches="$RELMAP_STORE/v1/cache/rust.cargo/target"
     find "$caches" -name '*.lock' -mtime +30 | while read -r lock; do rm -rf "${lock%.lock}"; done
     [ -z "${UPKEEP_TAKES:-}" ] || rm -rf "$UPKEEP_TAKES"
+    mkdir -p "$caches/new"
     echo "{\"target_directory\":\"$caches/new\",\"version\":1}"
     ;;
   *) echo 0.0.0+unknown.0 ;;
@@ -208,6 +211,18 @@ check "a build whose directory is gone installs too" install_checkout 1
 check "and records the directory relmap names" eval "$installed"
 check "and says what is lost" grep -q "::warning title=setup-relmap::.*$caches/old is gone" "$work/log"
 unset UPKEEP_TAKES
+# A move that breaks off halfway, as one across filesystems can.
+cat >"$work/bin/mv" <<'EOF'
+#!/usr/bin/env bash
+mkdir -p "$2/release"
+: >"$2/release/half"
+exit 1
+EOF
+chmod +x "$work/bin/mv"
+check "a build that cannot move installs too" install_checkout 1
+check "and leaves no half of it where relmap builds" eval "$installed"' && [ ! -e "$caches/new" ]'
+check "and says so" grep -q "::warning title=setup-relmap::the build could not move from $caches/old" "$work/log"
+rm "$work/bin/mv"
 
 if [ "$failed" -ne 0 ]; then
   echo "--- the last case's output:" >&2
