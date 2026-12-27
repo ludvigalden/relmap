@@ -62,6 +62,12 @@ profile rust layer=ecosystem {
                 CARGO_BUILD_TARGET
         pin toml "rust-toolchain.toml" "toolchain.channel"
         pin line "rust-toolchain" #"^\s*(?<version>[0-9A-Za-z.-]+)\s*$"#
+        // rustup reads TOML there too. By its line, for the file may be
+        // no TOML: a bare name the pin above does not take. Only a
+        // release channel or version counts: rustup installs no custom
+        // toolchain, and no version answers to a name with a triple.
+        pin line "rust-toolchain" \
+                #"^\s*(?:toolchain\s*\.\s*)?["']?channel["']?\s*=\s*["'](?<version>(?:stable|beta|nightly)(?:-\d{4}-\d{2}-\d{2})?|\d+\.\d+(?:\.\d+)?(?:-beta(?:\.\d+)?)?)["']"#
         // The build directory cargo creates beside a workspace.
         prune "target"
         // A build directory of the repository's pool, outside the tree:
