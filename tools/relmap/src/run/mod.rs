@@ -794,13 +794,13 @@ fn run_verb(flags: &RunFlags, request: Request, strict_tests: bool) -> Exit {
         Ok(sourced) => sourced,
         Err(exit) => return exit,
     };
-    if sourced.nothing {
+    if let Some(why) = sourced.nothing {
         // A change source and no change: the request selects nothing,
         // and says so instead of reading as everything.
         return refuse(
             flags.json,
             &diagnostics::NOTHING_SELECTED,
-            "no path differs from the base: the request selects nothing",
+            why,
             "the request",
             Cause::NothingSelected,
             Exit::Withheld,
@@ -894,9 +894,11 @@ fn run_verb(flags: &RunFlags, request: Request, strict_tests: bool) -> Exit {
             })
             .filter_map(|finding| finding.path.clone())
             .collect();
-        let base = commits::base(&world.root, &options).ok();
+        let start = commits::start(&world.root, &options).ok();
+        let merged = start.as_ref().and_then(|start| start.merged(&world.root));
         let change = committed::Change::Tree {
-            base: base.as_deref(),
+            base: start.as_ref().map(|start| start.base.as_str()),
+            merged: merged.as_ref(),
         };
         if let Some(report) = committed::assess(&world, change, &from_root, strict_tests, &hidden) {
             for warning in &report.warnings {

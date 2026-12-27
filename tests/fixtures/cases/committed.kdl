@@ -438,3 +438,291 @@ case committed-tests-rebased-before-push kind=relmap {
     exit 0
     stderr-lacks "src/fresh.rs is a new file"
 }
+
+// The default branch merged in and not yet pushed: the tests it brought
+// are not the branch's, nor is one it added to a file the branch edits
+// since. A test of the branch's own is, also in a file it brought.
+case committed-tests-default-branch-merged-in kind=relmap {
+    step "git" "init" "-q" "-b" "main"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "base"
+    step "git" "config" "remote.origin.url" "."
+    step "git" "config" "remote.origin.fetch" "+refs/heads/*:refs/remotes/origin/*"
+    step "git" "config" "branch.work.remote" "origin"
+    step "git" "config" "branch.work.merge" "refs/heads/work"
+    step "git" "switch" "-q" "-c" "work"
+    step "stub" "cp" "variants/lib_plain.rs" "src/pushed.rs"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "pushed"
+    step "git" "update-ref" "refs/remotes/origin/work" "HEAD"
+    step "git" "switch" "-q" "main"
+    step "stub" "cp" "variants/lib_with_test.rs" "src/fresh.rs"
+    step "stub" "cp" "variants/lib_with_test.rs" "src/lib.rs"
+    step "stub" "cp" "variants/lib_with_test.rs" "src/edited.rs"
+    step "stub" "cp" "variants/lib_plain.rs" "src/plain.rs"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "theirs"
+    step "git" "update-ref" "refs/remotes/origin/main" "HEAD"
+    step "git" "switch" "-q" "work"
+    step "git" "merge" "-q" "--no-edit" "main"
+    step "stub" "append" "src/lib.rs" "pub fn four() {}\n"
+    step "stub" "append" "src/edited.rs" "pub fn four() {}\n"
+    step "stub" "cp" "variants/lib_with_test.rs" "src/plain.rs"
+    step "stub" "cp" "variants/lib_with_test.rs" "src/own.rs"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "own"
+    run "check"
+    exit 1
+    stderr "src/own.rs is a new file holding"
+    stderr "src/plain.rs gains test code it did not hold before"
+    stderr "2 error(s)"
+    stderr-lacks "src/fresh.rs is"
+    stderr-lacks "src/lib.rs gains"
+    stderr-lacks "src/edited.rs is"
+}
+
+// What a merge commit itself adds to the default branch's files is the
+// branch's.
+case committed-tests-merge-commit-adds-a-test kind=relmap {
+    step "git" "init" "-q" "-b" "main"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "base"
+    step "git" "config" "remote.origin.url" "."
+    step "git" "config" "remote.origin.fetch" "+refs/heads/*:refs/remotes/origin/*"
+    step "git" "config" "branch.work.remote" "origin"
+    step "git" "config" "branch.work.merge" "refs/heads/work"
+    step "git" "switch" "-q" "-c" "work"
+    step "stub" "cp" "variants/lib_plain.rs" "src/pushed.rs"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "pushed"
+    step "git" "update-ref" "refs/remotes/origin/work" "HEAD"
+    step "git" "switch" "-q" "main"
+    step "stub" "cp" "variants/lib_plain.rs" "src/plain.rs"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "theirs"
+    step "git" "update-ref" "refs/remotes/origin/main" "HEAD"
+    step "git" "switch" "-q" "work"
+    step "git" "merge" "-q" "--no-commit" "--no-ff" "main"
+    step "stub" "cp" "variants/lib_with_test.rs" "src/plain.rs"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "merge"
+    run "check"
+    exit 1
+    stderr "src/plain.rs gains test code it did not hold before"
+    stderr "1 error(s)"
+}
+
+// The branch renames a file the default branch brought: its tests are
+// not the branch's under the new name either.
+case committed-tests-merged-file-renamed kind=relmap {
+    step "git" "init" "-q" "-b" "main"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "base"
+    step "git" "config" "remote.origin.url" "."
+    step "git" "config" "remote.origin.fetch" "+refs/heads/*:refs/remotes/origin/*"
+    step "git" "config" "branch.work.remote" "origin"
+    step "git" "config" "branch.work.merge" "refs/heads/work"
+    step "git" "switch" "-q" "-c" "work"
+    step "stub" "cp" "variants/lib_plain.rs" "src/pushed.rs"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "pushed"
+    step "git" "update-ref" "refs/remotes/origin/work" "HEAD"
+    step "git" "switch" "-q" "main"
+    step "stub" "cp" "variants/lib_with_test.rs" "src/fresh.rs"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "theirs"
+    step "git" "update-ref" "refs/remotes/origin/main" "HEAD"
+    step "git" "switch" "-q" "work"
+    step "git" "merge" "-q" "--no-edit" "main"
+    step "git" "mv" "src/fresh.rs" "src/moved.rs"
+    step "stub" "append" "src/moved.rs" "pub fn four() {}\n"
+    step "git" "commit" "-q" "-a" "-m" "own"
+    run "check"
+    exit 0
+    stderr-lacks "src/moved.rs is"
+}
+
+// A test the default branch deleted is not one the branch renamed: what
+// the branch adds to that file is new.
+case committed-tests-merged-deletion-hides-no-new-test kind=relmap {
+    step "git" "init" "-q" "-b" "main"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "base"
+    step "git" "config" "remote.origin.url" "."
+    step "git" "config" "remote.origin.fetch" "+refs/heads/*:refs/remotes/origin/*"
+    step "git" "config" "branch.work.remote" "origin"
+    step "git" "config" "branch.work.merge" "refs/heads/work"
+    step "git" "switch" "-q" "-c" "work"
+    step "stub" "cp" "variants/lib_plain.rs" "src/pushed.rs"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "pushed"
+    step "git" "update-ref" "refs/remotes/origin/work" "HEAD"
+    step "git" "switch" "-q" "main"
+    step "stub" "cp" "variants/lib_plain.rs" "src/legacy.rs"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "theirs"
+    step "git" "update-ref" "refs/remotes/origin/main" "HEAD"
+    step "git" "switch" "-q" "work"
+    step "git" "merge" "-q" "--no-edit" "main"
+    step "stub" "append" "src/legacy.rs" "#[test]\nfn mine() {}\n"
+    step "git" "commit" "-q" "-a" "-m" "own"
+    run "check"
+    exit 1
+    stderr "src/legacy.rs gains test code it did not hold before (mine)"
+    stderr "1 error(s)"
+}
+
+// A test the default branch added and the branch did not take is not
+// one that went: it makes no renamed test of the branch's new one.
+case committed-tests-merged-test-dropped-hides-no-new-test kind=relmap {
+    step "git" "init" "-q" "-b" "main"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "base"
+    step "git" "config" "remote.origin.url" "."
+    step "git" "config" "remote.origin.fetch" "+refs/heads/*:refs/remotes/origin/*"
+    step "git" "config" "branch.work.remote" "origin"
+    step "git" "config" "branch.work.merge" "refs/heads/work"
+    step "git" "switch" "-q" "-c" "work"
+    step "stub" "cp" "variants/lib_plain.rs" "src/pushed.rs"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "pushed"
+    step "git" "update-ref" "refs/remotes/origin/work" "HEAD"
+    step "git" "switch" "-q" "main"
+    step "stub" "append" "src/legacy.rs" "#[test]\nfn theirs() {}\n"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "theirs"
+    step "git" "update-ref" "refs/remotes/origin/main" "HEAD"
+    step "git" "switch" "-q" "work"
+    step "stub" "append" "src/legacy.rs" "#[test]\nfn mine() {}\n"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "own"
+    step "git" "merge" "-q" "--no-edit" "-X" "ours" "main"
+    run "check"
+    exit 1
+    stderr "src/legacy.rs gains test code it did not hold before (mine)"
+    stderr "1 error(s)"
+}
+
+// A test the default branch deleted and the branch kept was there
+// before: only the branch's new one is named.
+case committed-tests-merged-deletion-not-taken kind=relmap {
+    step "git" "init" "-q" "-b" "main"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "base"
+    step "git" "config" "remote.origin.url" "."
+    step "git" "config" "remote.origin.fetch" "+refs/heads/*:refs/remotes/origin/*"
+    step "git" "config" "branch.work.remote" "origin"
+    step "git" "config" "branch.work.merge" "refs/heads/work"
+    step "git" "switch" "-q" "-c" "work"
+    step "stub" "cp" "variants/lib_plain.rs" "src/pushed.rs"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "pushed"
+    step "git" "update-ref" "refs/remotes/origin/work" "HEAD"
+    step "git" "switch" "-q" "main"
+    step "stub" "cp" "variants/lib_plain.rs" "src/legacy.rs"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "theirs"
+    step "git" "update-ref" "refs/remotes/origin/main" "HEAD"
+    step "git" "switch" "-q" "work"
+    step "stub" "append" "src/legacy.rs" "#[test]\nfn mine() {}\n"
+    step "git" "commit" "-q" "-a" "-m" "own"
+    step "git" "merge" "-q" "--no-edit" "-X" "ours" "main"
+    step "git" "checkout" "-q" "HEAD^1" "--" "src/legacy.rs"
+    run "check"
+    exit 1
+    stderr "src/legacy.rs gains test code it did not hold before (mine)"
+    stderr "1 error(s)"
+}
+
+// Nor where the branch had renamed the file before.
+case committed-tests-merged-deletion-in-a-renamed-file kind=relmap {
+    step "git" "init" "-q" "-b" "main"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "base"
+    step "git" "config" "remote.origin.url" "."
+    step "git" "config" "remote.origin.fetch" "+refs/heads/*:refs/remotes/origin/*"
+    step "git" "config" "branch.work.remote" "origin"
+    step "git" "config" "branch.work.merge" "refs/heads/work"
+    step "git" "switch" "-q" "-c" "work"
+    step "git" "mv" "src/legacy.rs" "src/moved.rs"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "pushed"
+    step "git" "update-ref" "refs/remotes/origin/work" "HEAD"
+    step "git" "switch" "-q" "main"
+    step "stub" "cp" "variants/lib_plain.rs" "src/legacy.rs"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "theirs"
+    step "git" "update-ref" "refs/remotes/origin/main" "HEAD"
+    step "git" "switch" "-q" "work"
+    step "git" "merge" "-q" "--no-edit" "main"
+    step "stub" "append" "src/moved.rs" "#[test]\nfn mine() {}\n"
+    step "git" "commit" "-q" "-a" "-m" "own"
+    run "check"
+    exit 1
+    stderr "src/moved.rs gains test code it did not hold before (mine)"
+    stderr "1 error(s)"
+}
+
+// Merged both ways: an earlier commit of the branch is no default
+// branch, so a test only that one still held is new when it comes back.
+case committed-tests-merged-both-ways-restored-test kind=relmap {
+    step "git" "init" "-q" "-b" "main"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "base"
+    step "git" "config" "remote.origin.url" "."
+    step "git" "config" "remote.origin.fetch" "+refs/heads/*:refs/remotes/origin/*"
+    step "git" "switch" "-q" "-c" "work"
+    step "stub" "cp" "variants/lib_plain.rs" "src/pushed.rs"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "pushed"
+    step "git" "tag" "own"
+    step "git" "switch" "-q" "main"
+    step "stub" "cp" "variants/lib_plain.rs" "src/legacy.rs"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "theirs"
+    step "git" "switch" "-q" "work"
+    step "git" "merge" "-q" "--no-edit" "main"
+    step "git" "switch" "-q" "main"
+    step "git" "merge" "-q" "--no-ff" "-m" "take" "own"
+    step "git" "update-ref" "refs/remotes/origin/main" "HEAD"
+    step "git" "switch" "-q" "work"
+    step "stub" "append" "src/legacy.rs" "#[test]\nfn three_is_three() {}\n"
+    step "git" "commit" "-q" "-a" "-m" "own"
+    run "check"
+    exit 1
+    stderr "src/legacy.rs gains test code it did not hold before (three_is_three)"
+    stderr-lacks "src/pushed.rs is"
+}
+
+// The default branch only still holds the test the branch had renamed:
+// it brought no name in, so taking the rename back frees none for a new
+// test.
+case committed-tests-merged-test-taken-back kind=relmap {
+    step "git" "init" "-q" "-b" "main"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "base"
+    step "git" "config" "remote.origin.url" "."
+    step "git" "config" "remote.origin.fetch" "+refs/heads/*:refs/remotes/origin/*"
+    step "git" "config" "branch.work.remote" "origin"
+    step "git" "config" "branch.work.merge" "refs/heads/work"
+    step "git" "switch" "-q" "-c" "work"
+    step "stub" "cp" "variants/lib_plain.rs" "src/legacy.rs"
+    step "stub" "append" "src/legacy.rs" "#[test]\nfn pushed() {}\n"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "pushed"
+    step "git" "update-ref" "refs/remotes/origin/work" "HEAD"
+    step "git" "switch" "-q" "main"
+    step "stub" "write" "notes.txt" "theirs"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "theirs"
+    step "git" "update-ref" "refs/remotes/origin/main" "HEAD"
+    step "git" "switch" "-q" "work"
+    step "git" "merge" "-q" "--no-edit" "main"
+    step "git" "checkout" "-q" "main" "--" "src/legacy.rs"
+    step "stub" "append" "src/legacy.rs" "#[test]\nfn mine() {}\n"
+    step "git" "commit" "-q" "-a" "-m" "own"
+    run "check"
+    exit 1
+    stderr "src/legacy.rs gains test code it did not hold before (three_is_three, mine)"
+    stderr "1 error(s)"
+}

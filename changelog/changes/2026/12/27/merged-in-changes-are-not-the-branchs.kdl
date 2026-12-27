@@ -1,0 +1,18 @@
+change merged-in-changes-are-not-the-branchs {
+    summary "What a merge of the default branch brings in is not the branch's"
+    category fixed
+    impact public
+    touches "context" "tools/relmap"
+    commit "77a548d66724d7c662f562585ac347fb2afb41e1"
+    commit "d4f8662f1e395a700bea649f7619e952ec75fc50"
+    commit "9af65443f28253820768ab2c8d6bfe76e7e26c6f"
+    commit "8de7a290b30ebbcccabd1bdb9633b74ef6f246a4"
+    commit "3233875da67ed3cad65abe993b9d163ed3986eed"
+    detail """
+        After a merge of the default branch that was not pushed yet, `committed-tests` \
+        blamed the branch for the tests the merge brought in, and `test --changed` \
+        chose cases for files the branch never touched. Both now count what the branch \
+        did. `test --changed` also sees a merged change the branch takes back, which \
+        it missed.
+        """
+}

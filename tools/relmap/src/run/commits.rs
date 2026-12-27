@@ -42,6 +42,12 @@ impl Gathered {
 /// The trimmed standard output of `git ARGS` in `root`, when it
 /// succeeds.
 pub(super) fn git(root: &Path, args: &[&str]) -> Option<String> {
+    git_untrimmed(root, args).map(|text| text.trim().to_owned())
+}
+
+/// The standard output of `git ARGS` in `root` as it is, when it
+/// succeeds: a file's name may start or end with a space.
+fn git_untrimmed(root: &Path, args: &[&str]) -> Option<String> {
     let output = crate::git::command(root)
         .args(args)
         .stdin(Stdio::null())
@@ -51,7 +57,7 @@ pub(super) fn git(root: &Path, args: &[&str]) -> Option<String> {
     output
         .status
         .success()
-        .then(|| String::from_utf8_lossy(&output.stdout).trim().to_owned())
+        .then(|| String::from_utf8_lossy(&output.stdout).into_owned())
 }
 
 /// Whether `git ARGS` in `root` succeeds.
@@ -76,6 +82,109 @@ pub(super) struct Start {
     /// Why nothing says which commits the default branch has, where the
     /// upstream alone names the base.
     untold: Option<String>,
+}
+
+/// What a merge of the default branch, not pushed yet, brought into the
+/// change: it lies after the base, and is no work of the branch.
+pub(super) struct Merged {
+    /// The commit of the default branch that was merged.
+    pub(super) commit: String,
+    /// The paths, from the root, that only the default branch changed.
+    pub(super) paths: BTreeSet<String>,
+    /// The paths the default branch changed and the work tree does not
+    /// hold as it does, but for those the branch had removed by the
+    /// base: where one is as it was at the base, the branch took that
+    /// change back.
+    pub(super) kept_out: BTreeSet<String>,
+}
+
+impl Start {
+    /// What the default branch brought in since the base: a path it
+    /// changed that the work tree still holds as it does and that the
+    /// branch had not changed, neither before the base nor in a commit
+    /// of its own since. None where nothing was merged or git cannot
+    /// tell.
+    pub(super) fn merged(&self, root: &Path) -> Option<Merged> {
+        let held = self.held.as_deref()?;
+        // Branches merged both ways have several merge bases, some of
+        // them the branch's own commits: those on its first-parent line.
+        let shared = git(root, &["merge-base", "--all", "HEAD", held])?;
+        let since = format!("{}..HEAD", self.base);
+        let line = git(root, &["rev-list", "--first-parent", &since])?;
+        let own: BTreeSet<&str> = line.lines().collect();
+        let known = |at: &str| git_ok(root, &["merge-base", "--is-ancestor", at, &self.base]);
+        let commit = shared.lines().find(|at| !own.contains(at) && !known(at))?;
+        let names = |args: &[&str]| -> Option<BTreeSet<String>> {
+            let listed = git_untrimmed(root, args)?;
+            let listed = listed.split('\0').map(|path| path.trim_start_matches('\n'));
+            Some(
+                listed
+                    .filter(|path| !path.is_empty())
+                    .map(str::to_owned)
+                    .collect(),
+            )
+        };
+        const DIFF: [&str; 5] = ["diff", "--name-only", "--no-renames", "-z", "--relative"];
+        let differs = |from: &[&str]| names(&[&DIFF[..], from, &["--"]].concat());
+        let mut paths = differs(&[&self.base, commit])?;
+        let fork = git(root, &["merge-base", &self.base, commit])?;
+        let pushed = differs(&[&fork, &self.base])?;
+        let ours = differs(&[commit])?;
+        let theirs = differs(&[&fork, commit])?;
+        let removed = differs(&["--diff-filter=D", &fork, &self.base])?;
+        let kept_out = theirs
+            .intersection(&ours)
+            .filter(|path| !removed.contains(*path))
+            .cloned()
+            .collect();
+        let touched = names(&[
+            "log",
+            "--no-merges",
+            "--no-show-signature",
+            "--format=",
+            "--name-only",
+            "--no-renames",
+            "-z",
+            "--relative",
+            &since,
+            "--not",
+            held,
+            "--",
+        ])?;
+        // A file the default branch renamed is the branch's under its new
+        // name too, where the branch had changed it under the old one.
+        let renames = [
+            "diff",
+            "--name-status",
+            "-M",
+            "--diff-filter=R",
+            "-z",
+            "--relative",
+            &fork,
+            commit,
+            "--",
+        ];
+        let renames = git_untrimmed(root, &renames)?;
+        let renames: Vec<&str> = renames.split('\0').collect();
+        let renamed: BTreeMap<&str, &str> = renames
+            .as_chunks::<3>()
+            .0
+            .iter()
+            .map(|entry| (entry[2], entry[1]))
+            .collect();
+        paths.retain(|path| {
+            let before = renamed.get(path.as_str()).copied().unwrap_or(path);
+            !ours.contains(path)
+                && [&pushed, &touched]
+                    .iter()
+                    .all(|own| !own.contains(path) && !own.contains(before))
+        });
+        Some(Merged {
+            commit: commit.to_owned(),
+            paths,
+            kept_out,
+        })
+    }
 }
 
 /// The base of a run ([`start`]).

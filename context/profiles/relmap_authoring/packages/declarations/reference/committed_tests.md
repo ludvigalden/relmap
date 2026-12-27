@@ -112,11 +112,16 @@ loosen it: a looser local line is refused (`RELMAP-TST013`,
 - In `relmap check` with a base (`--base REF`, else the merge base with
   the branch's upstream, else with the default branch on `origin` the
   changelog's stable channel publishes from; on a branch rebased and
-  not yet pushed, the later of the two; what an unpushed merge of the
-  default branch brought in counts as the branch's): what the branch
-  added or modified since the merge base of that revision and `HEAD`,
-  what is not committed, and the files git does not track yet and does
-  not ignore.
+  not yet pushed, the later of the two): what the branch added or
+  modified since the merge base of that revision and `HEAD`, what is
+  not committed, and the files git does not track yet and does not
+  ignore. What an unpushed merge of the default branch into the branch
+  brought in is not the branch's: a test the default branch added since
+  the two parted counts as earlier, also in a file the branch edits or
+  renames since. A test function so brought in that the branch renames
+  before it pushes the merge counts as new, not as a renamed one. With
+  `--base` given, all that came after that base counts, merged in or
+  not.
 - In `relmap check` with no base to be had: what is not committed, and
   the summary says so (`uncommitted changes only, no base`), so a clean
   tree is not read as a checked history.
@@ -132,7 +137,8 @@ not run; a map that writes the policy line is told so.
   helper beside the tests) follows its file: refused when new, left
   alone when it was there.
 - A test name an edited file did not hold before. The file's earlier
-  content (at the base; `HEAD` in the hook; under its old name for a
+  content (at the base, and at the commit of the default branch merged
+  in since; `HEAD` in the hook; under its old name for a
   renamed file) is read through one `git cat-file --batch` process for
   the whole run, and the same expression is applied to it; only names
   found now and not before are findings.

@@ -553,8 +553,8 @@ pub(crate) fn plan(flags: &RunFlags, request: Request, batch: Option<u32>, expla
         }
     } else {
         match super::suites::sources(&world, &options, &request, flags.json) {
-            Ok(sourced) if sourced.nothing => {
-                eprintln!("plan: no path differs from the base: the request selects nothing");
+            Ok(sourced) if sourced.nothing.is_some() => {
+                eprintln!("plan: {}", sourced.nothing.unwrap_or_default());
                 sources = Some(sourced);
                 (run_model::scope::Scope::whole(), None)
             }
@@ -566,7 +566,10 @@ pub(crate) fn plan(flags: &RunFlags, request: Request, batch: Option<u32>, expla
             Err(exit) => return exit,
         }
     };
-    if sources.as_ref().is_some_and(|sourced| sourced.nothing) {
+    if sources
+        .as_ref()
+        .is_some_and(|sourced| sourced.nothing.is_some())
+    {
         if flags.json {
             outln!(
                 "{}",
