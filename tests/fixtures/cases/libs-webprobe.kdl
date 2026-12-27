@@ -36,7 +36,7 @@ case env-webprobe-browsers-default-urls {
     errors "RELMAP-TOOL004" "RELMAP-TOOL004"
     stdout "tool webprobe.lightpanda tool-offline-refused"
     stdout "tool webprobe.chrome tool-offline-refused"
-    stderr "https://github.com/lightpanda-io/browser/releases/download/1.0.4/lightpanda-"
+    stderr "https://github.com/lightpanda-io/browser/releases/download/1.0.7/lightpanda-"
     stderr "https://storage.googleapis.com/chrome-for-testing-public/156.0.8078.73/"
 }
 
@@ -50,7 +50,7 @@ case env-webprobe-release-default-base {
     exit 3
     errors "RELMAP-TOOL004"
     stdout "tool webprobe.webprobe tool-offline-refused"
-    stderr "https://github.com/ludvigalden/webprobe/releases/download/v0.2.0/webprobe-0.2.0-"
+    stderr "https://github.com/ludvigalden/webprobe/releases/download/v0.10.0/webprobe-0.10.0-"
 }
 
 // Installed from a directory, the stand-in lands in the store checked
@@ -61,9 +61,9 @@ case env-webprobe-browsers-installs-pinned {
     run "tools" "install" "webprobe.lightpanda"
     exit 0
     errors
-    stdout "tool webprobe.lightpanda ok version 1.0.4 provenance store:"
+    stdout "tool webprobe.lightpanda ok version 1.0.7 provenance store:"
     stdout "installed"
-    file-holds "map.local/tools.lock.kdl" #"/payload/lightpanda" digest="sha256:d5043898524f01e0ef5f050ec8b33254d24369df7bc5035e34ee95b08da4355f" origin=pinned"#
+    file-holds "map.local/tools.lock.kdl" #"/payload/lightpanda" digest="sha256:71493ed2dab0dd9c0e7e7b9a477456b12945c63dd44c247e1ac762af88110c98" origin=pinned"#
 }
 
 case env-webprobe-browsers-handed-over {
