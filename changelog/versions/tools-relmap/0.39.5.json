@@ -1,0 +1,60 @@
+{
+  "artifacts": [
+    "relmap-archive"
+  ],
+  "bump": "patch",
+  "changes": [
+    {
+      "commits": [
+        "44abe28a7fc2a1df56c1e97a0c6bcd7832a8348d"
+      ],
+      "id": "ledger-of-any-length",
+      "via": [
+        "tools/relmap"
+      ]
+    },
+    {
+      "commits": [
+        "07a3bf3e0bf5f4555bffeec537a0ff808fe9624c"
+      ],
+      "id": "webprobe-lightpanda-1-0-7",
+      "via": [
+        "input:library",
+        "data",
+        "tools/relmap"
+      ]
+    }
+  ],
+  "channel": "stable",
+  "component": "tools-relmap",
+  "evidence": "blake3:9f9ff94f4c5dc03936a589f004adafc911836cc95f8febe034dc07135fae84fa",
+  "heads": [
+    "44abe28a7fc2a1df56c1e97a0c6bcd7832a8348d"
+  ],
+  "id": "relmap",
+  "identity": "blake3:f129b2853938ec930813ea3bbbe15254e9a4cd7dafd3f8a732fa4d14599680c8",
+  "library": {
+    "core-changelog": "blake3:b8f525bac9ed09c5809b979d6596a7ab6c14240eb1acdfbd3a2ab4d2d8956f22"
+  },
+  "limits": {
+    "change-summary": {
+      "max": 72
+    },
+    "release-paragraph": {
+      "max": 249
+    },
+    "release-summary": {
+      "max": 49
+    },
+    "unit": "graphemes"
+  },
+  "line": "relmap",
+  "notes": null,
+  "path": "tools/relmap",
+  "promotes": null,
+  "reason": "affected",
+  "rebuilt_at": "44abe28a7fc2a1df56c1e97a0c6bcd7832a8348d",
+  "release": "changelog/releases/2026/12/27/relmap-0.39.5.kdl",
+  "schema": 2,
+  "version": "0.39.5"
+}
