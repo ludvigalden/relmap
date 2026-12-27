@@ -338,6 +338,7 @@ install_build() {
   fi
   local target
   target="$(build_target_dir)"
+  mark_used "$target"
   (
     cd "$src"
     CARGO_TARGET_DIR="$target" cargo build --release --locked -p relmap
@@ -367,6 +368,19 @@ build_target_dir() {
   echo "$PLAN_BOOTSTRAP_TARGET/build"
 }
 
+# Say that the store's cache directory $1 is in use now, as relmap says
+# it: the time of the lock file beside it. A build cache brings back the
+# time of the run that saved it, and relmap's upkeep, which the first
+# `relmap tools exec` runs, removes a cache not used for 30 days.
+mark_used() {
+  case "$1" in
+    "$PLAN_STORE"/*)
+      mkdir -p "$1"
+      touch "$1.lock"
+      ;;
+  esac
+}
+
 # Learn the target directory relmap's cargo tasks use in the checkout
 # and record it for the next run. When this build went elsewhere and
 # that directory holds nothing yet, the build moves there, so this run's
@@ -387,8 +401,20 @@ adopt_cargo_target() {
   if [ "$used" != "$dir" ] && { [ ! -e "$dir" ] || [ -z "$(ls -A "$dir")" ]; }; then
     mkdir -p "$(dirname "$dir")"
     rmdir "$dir" 2>/dev/null || true
-    mv "$used" "$dir"
-    echo "moved the build into relmap's cargo target directory $dir"
+    # relmap itself is installed by now, so a build that cannot move
+    # costs a later build its units and nothing else.
+    if [ ! -d "$used" ]; then
+      warn "the build directory $used is gone, removed since relmap was built in it;" \
+        "relmap is installed, and cargo builds afresh in $dir"
+    elif mv "$used" "$dir"; then
+      echo "moved the build into relmap's cargo target directory $dir"
+    else
+      # What a move across filesystems copied before it failed is no
+      # build cargo could go on from.
+      command rm -rf "$dir"
+      warn "the build could not move from $used to relmap's cargo target directory $dir;" \
+        "relmap is installed, and cargo builds afresh there"
+    fi
   fi
   mkdir -p "$PLAN_BOOTSTRAP_TARGET"
   echo "$dir" >"$PLAN_BOOTSTRAP_TARGET/cargo-target"

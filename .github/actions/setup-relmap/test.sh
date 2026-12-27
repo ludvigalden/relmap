@@ -4,8 +4,9 @@
 # request carrying another. Every case first persists a stale token's
 # header for the server the way actions/checkout does, so a token given
 # must win over it: the local action probing a token, a ref resolved, and
-# a revision cloned and installed (with a fake cargo). Needs git and
-# python3; talks to nothing but 127.0.0.1.
+# a revision cloned and installed (with a fake cargo). Then runs its
+# build of a checkout in a directory a build cache brought back. Needs
+# git and python3; talks to nothing but 127.0.0.1.
 #
 #   .github/actions/setup-relmap/test.sh
 #
@@ -157,6 +158,71 @@ check "a revision clones with the token over the persisted headers" install_clon
 check "and installs the relmap built from it" eval '[ "$(output version)" = 0.0.0+unknown.0 ]'
 check "and the clone keeps no token" \
   eval '! git -C "$RUNNER_TEMP/relmap-ci/src" config --local --get-regexp "extraheader" >/dev/null'
+
+# A checkout built in the store's cargo target directory an earlier run
+# recorded and the build cache brought back, by a cargo whose relmap does
+# what the real one does here: `tools exec` first removes the caches
+# whose lock is older than 30 days (relmap's own upkeep), then names the
+# directory the checkout has now, made and still empty, which the build
+# moves to.
+cat >"$work/bin/cargo" <<'EOF'
+#!/usr/bin/env bash
+mkdir -p "$CARGO_TARGET_DIR/release"
+touch "$CARGO_TARGET_DIR/release/built"
+cat >"$CARGO_TARGET_DIR/release/relmap" <<'RELMAP'
+#!/usr/bin/env bash
+case "$1" in
+  --version) echo "relmap 0.0.0" ;;
+  tools)
+    caches="$RELMAP_STORE/v1/cache/rust.cargo/target"
+    find "$caches" -name '*.lock' -mtime +30 | while read -r lock; do rm -rf "${lock%.lock}"; done
+    [ -z "${UPKEEP_TAKES:-}" ] || rm -rf "$UPKEEP_TAKES"
+    mkdir -p "$caches/new"
+    echo "{\"target_directory\":\"$caches/new\",\"version\":1}"
+    ;;
+  *) echo 0.0.0+unknown.0 ;;
+esac
+RELMAP
+chmod +x "$CARGO_TARGET_DIR/release/relmap"
+EOF
+caches="$work/runner/store/v1/cache/rust.cargo/target"
+# $1 is how many days ago the directory was last used; UPKEEP_TAKES names
+# one the upkeep removes whatever its lock says.
+install_checkout() {
+  rm -rf "$work/runner/store" "$work/runner/bin" "$work/runner/bootstrap"
+  mkdir -p "$caches/old/release" "$work/runner/bin" "$work/runner/bootstrap"
+  echo "$caches/old" >"$work/runner/bootstrap/cargo-target"
+  touch -t "$(date -u -d "@$(($(date +%s) - $1 * 86400))" +%Y%m%d%H%M 2>/dev/null ||
+    date -u -r "$(($(date +%s) - $1 * 86400))" +%Y%m%d%H%M)" "$caches/old.lock"
+  : >"$GITHUB_OUTPUT"
+  (cd "$work/ws" && PATH="$work/bin:$PATH" GH_TOKEN=good INPUT_CACHE=false PLAN_MODE=checkout \
+    PLAN_REPOSITORY=o/r PLAN_ROOT="$work/src" PLAN_COMMIT="$main" PLAN_TARGET=x86_64-unknown-linux-gnu \
+    PLAN_BIN_DIR="$work/runner/bin" PLAN_STORE="$work/runner/store" \
+    PLAN_BOOTSTRAP_TARGET="$work/runner/bootstrap" GITHUB_PATH="$work/path" GITHUB_ENV="$work/env" \
+    "$here/setup.sh" install) >"$work/log" 2>&1
+}
+installed='[ "$(output version)" = 0.0.0+unknown.0 ] && [ "$(cat "$work/runner/bootstrap/cargo-target")" = "$caches/new" ]'
+for days in 29 32; do
+  check "a build in a directory last used $days days ago installs" install_checkout "$days"
+  check "and is kept, in the directory relmap names" eval "$installed"' && [ -e "$caches/new/release/built" ]'
+done
+export UPKEEP_TAKES="$caches/old"
+check "a build whose directory is gone installs too" install_checkout 1
+check "and records the directory relmap names" eval "$installed"
+check "and says what is lost" grep -q "::warning title=setup-relmap::.*$caches/old is gone" "$work/log"
+unset UPKEEP_TAKES
+# A move that breaks off halfway, as one across filesystems can.
+cat >"$work/bin/mv" <<'EOF'
+#!/usr/bin/env bash
+mkdir -p "$2/release"
+: >"$2/release/half"
+exit 1
+EOF
+chmod +x "$work/bin/mv"
+check "a build that cannot move installs too" install_checkout 1
+check "and leaves no half of it where relmap builds" eval "$installed"' && [ ! -e "$caches/new" ]'
+check "and says so" grep -q "::warning title=setup-relmap::the build could not move from $caches/old" "$work/log"
+rm "$work/bin/mv"
 
 if [ "$failed" -ne 0 ]; then
   echo "--- the last case's output:" >&2
