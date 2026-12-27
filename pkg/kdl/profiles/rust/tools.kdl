@@ -72,7 +72,12 @@ profile rust layer=ecosystem {
         // which cargo would otherwise take as fresh (and whose warnings
         // it would replay); what came from registries and git stays.
         cache target env=CARGO_TARGET_DIR scope=repository handover=cargo
-        provide host "cargo" "rustfmt" "cargo-clippy"
+        provide host "cargo" "rustfmt" "cargo-clippy" {
+            // Outside the repository no toolchain file is found, so a
+            // rustup proxy a task starts there would run rustup's
+            // default toolchain. As the file writes it (env-drop, above).
+            env RUSTUP_TOOLCHAIN "{version}"
+        }
         provide recipe {
             run "rustup" "toolchain" "install" "{version}" "--profile" "minimal" \
                     "--component" "clippy" "--component" "rustfmt" "--no-self-update" {

@@ -86,6 +86,21 @@ impl Fail {
     }
 }
 
+/// A version no tool has: what tells a tool that reads a variable from
+/// one that does not.
+const NO_VERSION: &str = "relmap-none";
+
+/// What a host provider's variables come to.
+#[derive(Default)]
+struct HostEnv {
+    env: Vec<(String, String)>,
+    /// Those that steer the tool to a version: a task's alone, for the
+    /// answer a tool run in the caller's place is remembered by does not
+    /// see a toolchain go.
+    task_env: Vec<(String, String)>,
+    note: Option<String>,
+}
+
 /// What a provider found, before the tool-level checks.
 pub(crate) struct Draft {
     pub(crate) version: Option<String>,
@@ -95,6 +110,8 @@ pub(crate) struct Draft {
     pub(crate) prefix: Option<PathBuf>,
     /// The recipe's task variables, the prefix filled in.
     pub(crate) env: Vec<(String, String)>,
+    /// As `env`, for tasks alone.
+    pub(crate) task_env: Vec<(String, String)>,
     pub(crate) recipe: Option<String>,
     pub(crate) installed: bool,
     pub(crate) fetches: Vec<FetchRecord>,
@@ -1414,6 +1431,7 @@ impl Store {
             facts: draft.facts,
             prefix: draft.prefix,
             env: draft.env,
+            task_env: draft.task_env,
             recipe: draft.recipe,
             installed: draft.installed,
             fetches: draft.fetches,
@@ -1483,43 +1501,25 @@ impl Store {
         let version = facts
             .as_ref()
             .and_then(|facts| facts.get("version").cloned());
-        let notes = self
+        let mut notes = self
             .check_pin(decl, pin, version.as_deref())
             .map_err(|e| Fail::soft(Failure::PinMismatch, e))?;
         // Every other executable the host must hold has to run: a shim
         // that stands for a missing component answers with an error.
         for (name, path) in bins.iter().skip(1) {
-            self.answers(decl, path)
+            self.answers(decl, path, &[])
                 .map_err(|e| Fail::soft(Failure::Missing, format!("{name} does not run: {e}")))?;
         }
-        // The provider's variables, `{version}` the version the host's
-        // executable answered: what keeps a proxy on the toolchain it
-        // probed. A placeholder it does not know is the declaration's
-        // fault, as in a recipe's.
-        let lookup = |name: &str| match name {
-            "version" => version.clone(),
-            _ => None,
-        };
-        let env = env
-            .iter()
-            .map(|(name, value)| {
-                Template::parse(value)
-                    .and_then(|template| {
-                        template
-                            .finish(&lookup)
-                            .map_err(|e| format!("`{value}`: {e}"))
-                    })
-                    .map(|value| (name.clone(), value))
-                    .map_err(|e| Fail::hard(Failure::Declaration, format!("host: {e}")))
-            })
-            .collect::<Result<Vec<_>, _>>()?;
+        let env = self.host_env(decl, &bins, env, pin, version.as_deref())?;
+        notes.extend(env.note);
         Ok(Draft {
             version,
             provenance: Provenance::Host(bins[0].1.clone()),
             bins,
             facts: facts.unwrap_or_default(),
             prefix: None,
-            env,
+            env: env.env,
+            task_env: env.task_env,
             recipe: None,
             installed: false,
             fetches: Vec::new(),
@@ -1529,6 +1529,117 @@ impl Store {
             inputs: None,
             legacy: None,
         })
+    }
+
+    /// The variables of a host provider, those that steer the tool to a
+    /// version set only where it holds.
+    fn host_env(
+        &self,
+        decl: &ToolDecl,
+        bins: &[(String, PathBuf)],
+        env: &[(String, String)],
+        pin: Option<&Pin>,
+        version: Option<&str>,
+    ) -> Result<HostEnv, Fail> {
+        let filled = |stands: Option<&str>| {
+            env.iter()
+                .map(|(name, value)| {
+                    let lookup = |key: &str| match key {
+                        "version" => stands.map(str::to_owned),
+                        _ => None,
+                    };
+                    Template::parse(value)
+                        .and_then(|template| {
+                            template
+                                .finish(&lookup)
+                                .map_err(|e| format!("`{value}`: {e}"))
+                        })
+                        .map(|filled| (name.clone(), filled))
+                        .map_err(|e| Fail::hard(Failure::Declaration, format!("host: {e}")))
+                })
+                .collect::<Result<Vec<_>, _>>()
+        };
+        // A variable the tool takes from no caller (`env-drop`) steers
+        // it: one that names a version (its value is not the same
+        // whatever stands there) is set only where the tool holds.
+        let set = filled(version)?;
+        let none = filled(Some(NO_VERSION))?;
+        let (steers, plain): (Vec<_>, Vec<_>) = set
+            .into_iter()
+            .zip(none)
+            .partition(|(set, none)| set != none && decl.env_drop.contains(&set.0));
+        let mut out = HostEnv {
+            env: plain.into_iter().map(|(set, _)| set).collect(),
+            ..HostEnv::default()
+        };
+        // The declaration's own `env` stands before it.
+        let none: Vec<(String, String)> = steers
+            .into_iter()
+            .map(|(_, none)| none)
+            .filter(|(name, _)| !decl.env.iter().any(|(own, _)| own == name))
+            .collect();
+        // Only a pin a file of the repository writes is a name to hold
+        // the tool to; any other matched the version of what the tool
+        // picked, whose name is not known.
+        let Some(pin) = pin.filter(|pin| Self::written_by_a_file(decl, pin)) else {
+            return Ok(out);
+        };
+        if none.is_empty() {
+            return Ok(out);
+        }
+        let mut held = filled(Some(pin.requested.as_deref().unwrap_or(&pin.value)))?;
+        held.retain(|(name, _)| none.iter().any(|(steers, _)| steers == name));
+        // One that answers under a name no version has does not read it,
+        // and its answers do not vouch for what it starts.
+        if self.holds_with(decl, bins, &none, version).is_ok() {
+            return Ok(out);
+        }
+        match self.holds_with(decl, bins, &held, version) {
+            Ok(()) => out.task_env = held,
+            Err(why) => {
+                let names: Vec<&str> = held.iter().map(|(name, _)| name.as_str()).collect();
+                out.note = Some(format!(
+                    "{} not set for the host's {}: {why}",
+                    names.join(", "),
+                    bins[0].0
+                ));
+            }
+        }
+        Ok(out)
+    }
+
+    /// Whether `pin` was read from a file of the repository.
+    fn written_by_a_file(decl: &ToolDecl, pin: &Pin) -> bool {
+        decl.pins.iter().any(|source| {
+            matches!(source, crate::decl::PinSource::File { path, .. } if *path == pin.source)
+        })
+    }
+
+    /// Whether the host's executables answer with `env` set as they did
+    /// without it: the first with the same version, each other one at
+    /// all.
+    fn holds_with(
+        &self,
+        decl: &ToolDecl,
+        bins: &[(String, PathBuf)],
+        env: &[(String, String)],
+        version: Option<&str>,
+    ) -> Result<(), String> {
+        let mut told = decl.clone();
+        told.env.extend(env.iter().cloned());
+        let facts = self.probe(&told, bins, &self.needs_dirs(decl), false)?;
+        let answered = facts.as_ref().and_then(|facts| facts.get("version"));
+        if answered.map(String::as_str) != version {
+            return Err(format!(
+                "with it the version is {}",
+                answered.map_or("none", String::as_str)
+            ));
+        }
+        for (name, path) in bins.iter().skip(1) {
+            self.answers(decl, path, env)
+                .map_err(|e| format!("with it {name} does not run: {e}"))?;
+        }
+        Ok(())
     }
 
     /// The executable a build action of the map builds in the checkout,
@@ -1587,6 +1698,7 @@ impl Store {
             facts: facts.unwrap_or_default(),
             prefix: None,
             env: Vec::new(),
+            task_env: Vec::new(),
             recipe: None,
             installed: false,
             fetches: Vec::new(),
@@ -1636,6 +1748,7 @@ impl Store {
             facts: facts.unwrap_or_default(),
             prefix: None,
             env: Vec::new(),
+            task_env: Vec::new(),
             recipe: None,
             installed: false,
             fetches: Vec::new(),
@@ -1766,17 +1879,27 @@ impl Store {
         dirs
     }
 
+    /// The caller's environment as the tool sees it: without what its
+    /// `env-drop` names, which no task of it gets either.
+    fn told<'a>(&'a self, decl: &'a ToolDecl) -> impl Iterator<Item = (&'a String, &'a String)> {
+        self.opts
+            .env
+            .iter()
+            .filter(|(name, _)| !decl.env_drop.contains(name))
+    }
+
     /// Whether a host executable answers `--version`, with the tool's
-    /// environment, from the repository root.
-    fn answers(&self, decl: &ToolDecl, exe: &Path) -> Result<(), String> {
+    /// environment and `env`, from the repository root.
+    fn answers(&self, decl: &ToolDecl, exe: &Path, env: &[(String, String)]) -> Result<(), String> {
         let mut command = Command::new(exe);
         command
             .arg("--version")
             .env_clear()
-            .envs(&self.opts.env)
+            .envs(self.told(decl))
             .env("RUST_BACKTRACE", "0")
             .env("PATH", &self.path)
             .envs(decl.env.iter().map(|(k, v)| (k, v)))
+            .envs(env.iter().map(|(k, v)| (k, v)))
             .env("PWD", &self.repo)
             .current_dir(&self.repo)
             .stdin(Stdio::null());
@@ -1835,7 +1958,7 @@ impl Store {
             command
                 .args(&probe.argv[1..])
                 .env_clear()
-                .envs(&self.opts.env)
+                .envs(self.told(decl))
                 // A probe that panics says why in a line, not a backtrace.
                 .env("RUST_BACKTRACE", "0")
                 .env("PATH", &path)
@@ -2140,7 +2263,12 @@ impl Store {
         let mut vars = BTreeMap::new();
         for resolved in order.iter().rev() {
             let decl = &self.tools[&resolved.tool];
-            for (key, value) in decl.env.iter().chain(&resolved.env) {
+            let task_env = if outside_run {
+                &[][..]
+            } else {
+                &resolved.task_env[..]
+            };
+            for (key, value) in decl.env.iter().chain(&resolved.env).chain(task_env) {
                 vars.insert(key.clone(), value.clone());
                 env.cache_vars.retain(|name| name != key);
             }

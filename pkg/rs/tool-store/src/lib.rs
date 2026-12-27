@@ -263,6 +263,9 @@ pub struct Resolved {
     /// The variables its recipe sets for the tool's tasks, for a store
     /// entry: set after the tool's own `env`.
     pub env: Vec<(String, String)>,
+    /// The host provider's variables that steer the tool to a version, set
+    /// after `env` for its tasks alone.
+    pub task_env: Vec<(String, String)>,
     /// The hash of the normalised recipe, for a store entry.
     pub recipe: Option<String>,
     /// Whether this process ran the recipe.

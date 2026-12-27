@@ -1,0 +1,13 @@
+change host-rustup-held-to-the-pin {
+    summary "a cargo task runs the pinned toolchain outside the repository too"
+    category fixed
+    impact public
+    touches "context" "input:library" "pkg/rs/tool-store"
+    commit "dc739573cee188e8ff6e6cebcc9fa0dd5191af0d"
+    detail """
+        Where a file pins the toolchain and the host's rustup has it, tasks of \
+        rust.cargo get RUSTUP_TOOLCHAIN set to the pin. Another rust-toolchain.toml or \
+        a rustup directory override no longer changes what they run: use cargo +NAME \
+        or an action's env. A plain cargo gets nothing, as before.
+        """
+}

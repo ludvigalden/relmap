@@ -204,10 +204,10 @@ pub enum Provide {
         unnamed: bool,
         /// Tried only where the condition holds.
         when: Option<String>,
-        /// Variables set for every task of the tool, and the tool run in
-        /// the caller's place, where the tool comes from the host:
-        /// templates that may name `{version}`, the version the host's
-        /// executable answered.
+        /// Variables set for the tool's tasks, and the tool run in the
+        /// caller's place, from the host: templates that may name
+        /// `{version}`, the version answered. One `env_drop` names too is
+        /// for tasks alone, `{version}` the pin a file writes.
         env: Vec<(String, String)>,
     },
     /// The executable an environment variable names. A set variable

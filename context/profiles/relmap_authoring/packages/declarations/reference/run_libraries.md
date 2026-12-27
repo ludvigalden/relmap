@@ -181,7 +181,17 @@ lacks is installed into the store with the host's rustup (`rust.rustup`),
 and no probe installs one by itself. A store toolchain's tasks get
 `RUSTUP_TOOLCHAIN` naming it by path, so `cargo clippy` and `cargo fmt`
 run it even where cargo finds the host's rustup proxies first. A host toolchain counts only
-where its rustfmt and cargo-clippy run. Where the host has no rustup,
+where its rustfmt and cargo-clippy run. Where a file of the repository
+pins it (a toolchain file, or one the map's own `pin` names), its tasks
+get `RUSTUP_TOOLCHAIN` too, the pin as written: a task that starts cargo
+or rustc outside the repository, where rustup's default would run, so
+runs the pinned toolchain. Another `rust-toolchain.toml`, further down
+the tree or in another checkout, and a directory override of rustup's
+are then not read, as they are not with a store toolchain. The variable
+is not set where the host's toolchain of that name is missing,
+incomplete or of another version, where the host's cargo is no rustup
+proxy, or where no file writes the pin: rustup picks its own then.
+Where the host has no rustup,
 `rust.rustup` is installed from its release (`rustup-init`, run by the
 name rustup). Stable releases are listed from the Rust tags, so a
 range or `latest` resolves to a release; a channel (`stable` is the
