@@ -25,6 +25,12 @@ nothing outside an area is read. A run that read a local document says
 so on stderr, `relmap: note: map.local/ applies: <paths>`, and a JSON
 document carries the same paths as `map_local`.
 
+A verb reads every document it finds, however many: a changelog only
+grows, and no count of records stops a run. What stays bounded is one
+document (16 MiB) and the imports of one reading (4,096 in all, and
+64 documents in one chain), so that imports that multiply end. Past a bound the run fails
+with `KDLITH-SRC003`, which names the bound and what to do.
+
 ## Index options
 
 Two options steer the changelog index. They are written before the
