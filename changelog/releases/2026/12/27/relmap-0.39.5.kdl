@@ -1,0 +1,10 @@
+release relmap version="0.39.5" channel=stable {
+    summary "Ledgers of any length; lightpanda 1.0.7"
+    paragraph """
+        A changelog or a map of 1,024 documents or more no longer fails with \
+        KDLITH-SRC003, in the verbs or the pre-commit hook. The webprobe profile \
+        installs lightpanda 1.0.7; a map that pins 1.0.4 moves or drops the pin.
+        """
+    includes ledger-of-any-length webprobe-lightpanda-1-0-7
+    sealed at="cc1c0a8b45c7dc82eab5b51c32c4b6decf61a1ad"
+}

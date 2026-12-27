@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.39.5 (2026-12-27)
+
+Ledgers of any length; lightpanda 1.0.7
+
+A changelog or a map of 1,024 documents or more no longer fails with
+KDLITH-SRC003, in the verbs or the pre-commit hook. The webprobe profile
+installs lightpanda 1.0.7; a map that pins 1.0.4 moves or drops the pin.
+
+### Changed
+
+- webprobe profile: lightpanda 1.0.7; pin webprobe 0.10.0 or newer
+
+### Fixed
+
+- A changelog or map may hold any number of documents, not 1,023
+
 ## 0.39.4 (2026-12-27)
 
 Merged-in changes left out; TOML pins are read
@@ -29,12 +45,6 @@ whose written range git cannot list now withholds the verdict (exit 3).
 ## 0.39.2 (2026-12-24)
 
 Shims keep hyphenated names; more imports read
-
-vet map reads more import forms, so it may report ones it passed before. Tool
-shims now keep variables with a hyphen, as cargo's CARGO_BIN_EXE_name; run
-relmap tools shims again for existing ones.
-
-### Fixed
 
 - check undeclared-import reads import options and more Rust and Go forms
 - tool shims hand on variables whose names have a hyphen
@@ -85,14 +95,9 @@ Release jobs run on the caller's runner-label
 
 - The release workflow runs its Linux jobs on the caller's runner-label
 
-## 0.37.1 (2026-12-14)
-
-core.kdlith pins kdlith 0.7.0 for the schemas
-
-- Pin core.kdlith to kdlith 0.7.0, which binds relmap's own schemas
-
 ## Older releases
 
+- 0.37.1 (2026-12-14): core.kdlith pins kdlith 0.7.0 for the schemas
 - 0.37.0 (2026-12-14): list secrets names each secret's sources
 - 0.36.4 (2026-12-13): a run by hand can vouch for a named commit
 - 0.36.3 (2026-12-13): stuck releases publish; stale cargo errors clear
