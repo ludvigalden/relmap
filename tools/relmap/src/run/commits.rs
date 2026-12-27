@@ -91,6 +91,11 @@ pub(super) struct Merged {
     pub(super) commit: String,
     /// The paths, from the root, that only the default branch changed.
     pub(super) paths: BTreeSet<String>,
+    /// The paths the default branch changed and the work tree does not
+    /// hold as it does, but for those the branch had removed by the
+    /// base: where one is as it was at the base, the branch took that
+    /// change back.
+    pub(super) kept_out: BTreeSet<String>,
 }
 
 impl Start {
@@ -101,10 +106,14 @@ impl Start {
     /// tell.
     pub(super) fn merged(&self, root: &Path) -> Option<Merged> {
         let held = self.held.as_deref()?;
-        // Branches merged both ways have several merge bases.
+        // Branches merged both ways have several merge bases, some of
+        // them the branch's own commits: those on its first-parent line.
         let shared = git(root, &["merge-base", "--all", "HEAD", held])?;
-        let known = |at: &&str| git_ok(root, &["merge-base", "--is-ancestor", at, &self.base]);
-        let commit = shared.lines().find(|at| !known(at))?.to_owned();
+        let since = format!("{}..HEAD", self.base);
+        let line = git(root, &["rev-list", "--first-parent", &since])?;
+        let own: BTreeSet<&str> = line.lines().collect();
+        let known = |at: &str| git_ok(root, &["merge-base", "--is-ancestor", at, &self.base]);
+        let commit = shared.lines().find(|at| !own.contains(at) && !known(at))?;
         let names = |args: &[&str]| -> Option<BTreeSet<String>> {
             let listed = git_untrimmed(root, args)?;
             let listed = listed.split('\0').map(|path| path.trim_start_matches('\n'));
@@ -117,11 +126,17 @@ impl Start {
         };
         const DIFF: [&str; 5] = ["diff", "--name-only", "--no-renames", "-z", "--relative"];
         let differs = |from: &[&str]| names(&[&DIFF[..], from, &["--"]].concat());
-        let mut paths = differs(&[&self.base, &commit])?;
-        let fork = git(root, &["merge-base", &self.base, &commit])?;
+        let mut paths = differs(&[&self.base, commit])?;
+        let fork = git(root, &["merge-base", &self.base, commit])?;
         let pushed = differs(&[&fork, &self.base])?;
-        let ours = differs(&[&commit])?;
-        let range = format!("{}..HEAD", self.base);
+        let ours = differs(&[commit])?;
+        let theirs = differs(&[&fork, commit])?;
+        let removed = differs(&["--diff-filter=D", &fork, &self.base])?;
+        let kept_out = theirs
+            .intersection(&ours)
+            .filter(|path| !removed.contains(*path))
+            .cloned()
+            .collect();
         let touched = names(&[
             "log",
             "--no-merges",
@@ -131,7 +146,7 @@ impl Start {
             "--no-renames",
             "-z",
             "--relative",
-            &range,
+            &since,
             "--not",
             held,
             "--",
@@ -141,7 +156,11 @@ impl Start {
                 .iter()
                 .any(|own| own.contains(path))
         });
-        Some(Merged { commit, paths })
+        Some(Merged {
+            commit: commit.to_owned(),
+            paths,
+            kept_out,
+        })
     }
 }
 

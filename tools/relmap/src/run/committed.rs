@@ -158,19 +158,24 @@ fn name_status(bytes: &[u8]) -> BTreeMap<String, Origin> {
 /// test it holds is not the branch's, whatever the base says.
 struct Theirs<'a> {
     commit: &'a str,
-    /// Where the base and that commit parted.
-    fork: Option<String>,
+    /// Where the base and that commit parted, and how the base differs
+    /// from it.
+    fork: Option<(String, BTreeMap<String, Origin>)>,
     /// How the work tree differs from that commit.
     entries: BTreeMap<String, Origin>,
 }
 
 impl<'a> Theirs<'a> {
     fn of(root: &Path, commit: &'a str, base: &str) -> Option<Theirs<'a>> {
-        let args = [&DIFF[..], &[commit]].concat();
+        let since =
+            |from: &[&str]| git(root, &[&DIFF[..], from].concat()).map(|bytes| name_status(&bytes));
         Some(Theirs {
             commit,
-            fork: line(root, &["merge-base", base, commit]),
-            entries: name_status(&git(root, &args)?),
+            fork: line(root, &["merge-base", base, commit]).and_then(|fork| {
+                let entries = since(&[&fork, base])?;
+                Some((fork, entries))
+            }),
+            entries: since(&[commit])?,
         })
     }
 
@@ -181,15 +186,15 @@ impl<'a> Theirs<'a> {
             Some(Origin::Created | Origin::Renamed { .. } | Origin::Unknown)
         )
     }
+}
 
-    /// The path the default branch holds the file at, which may be one
-    /// the branch renamed.
-    fn path<'p>(&'p self, path: &'p str) -> Option<&'p str> {
-        match self.entries.get(path) {
-            Some(Origin::Created | Origin::Unknown) => None,
-            Some(Origin::Renamed { from, .. }) => Some(from),
-            Some(Origin::Edited) | None => Some(path),
-        }
+/// Where a file was before the entries' change, which may have renamed
+/// it; none for one they make.
+fn earlier_path<'p>(entries: &'p BTreeMap<String, Origin>, path: &'p str) -> Option<&'p str> {
+    match entries.get(path) {
+        Some(Origin::Created | Origin::Unknown) => None,
+        Some(Origin::Renamed { from, .. }) => Some(from),
+        Some(Origin::Edited) | None => Some(path),
     }
 }
 
@@ -749,7 +754,9 @@ pub(crate) fn assess(
             // The names the default branch, merged in, holds in the file.
             let held = |blobs: &mut Blobs<'_>| {
                 let theirs = theirs.as_ref()?;
-                let text = blobs.earlier(theirs.commit, theirs.path(path)?).ok()?;
+                let text = blobs
+                    .earlier(theirs.commit, earlier_path(&theirs.entries, path)?)
+                    .ok()?;
                 Some(subject.names(&text, rule.specs.iter().copied()))
             };
             let mut brought = None;
@@ -799,9 +806,12 @@ pub(crate) fn assess(
                             Origin::Renamed { from, .. } => from,
                             _ => path,
                         };
-                        let fork = theirs.as_ref().and_then(|theirs| theirs.fork.as_deref());
-                        let parted = fork
-                            .and_then(|fork| blobs.earlier(fork, was).ok())
+                        let parted = theirs
+                            .as_ref()
+                            .and_then(|theirs| theirs.fork.as_ref())
+                            .and_then(|(fork, entries)| {
+                                blobs.earlier(fork, earlier_path(entries, was)?).ok()
+                            })
                             .map(|text| subject.names(&text, rule.specs.iter().copied()))
                             .unwrap_or_default();
                         before.retain(|name| {

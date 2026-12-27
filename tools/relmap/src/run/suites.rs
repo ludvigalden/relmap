@@ -202,11 +202,27 @@ fn git_changes(world: &World, options: &Options) -> Result<Listed, String> {
             }
         }
     }
-    let differing = changes.len();
+    let mut left_out = false;
     if let Some(merged) = start.merged(root) {
+        left_out = changes.iter().any(|(_, path)| merged.paths.contains(path));
         changes.retain(|(_, path)| !merged.paths.contains(path));
+        let listed: BTreeSet<&String> = changes.iter().map(|(_, path)| path).collect();
+        let undone: Vec<_> = merged
+            .kept_out
+            .iter()
+            .filter(|path| !listed.contains(path))
+            .map(|path| {
+                let held = std::fs::symlink_metadata(root.join(path)).is_ok();
+                let change = if held {
+                    Change::Modified
+                } else {
+                    Change::Deleted
+                };
+                (change, path.clone())
+            })
+            .collect();
+        changes.extend(undone);
     }
-    let left_out = changes.len() < differing;
     let untracked = commits::git(root, &["ls-files", "-z", "--others", "--exclude-standard"])
         .unwrap_or_default();
     for path in untracked.split('\0').filter(|path| !path.is_empty()) {

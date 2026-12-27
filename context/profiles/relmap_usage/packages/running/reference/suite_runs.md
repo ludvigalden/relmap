@@ -156,7 +156,8 @@ two on a branch rebased and not yet pushed, so that what came to the
 default branch since is no change of the branch. What a merge of that
 branch, committed and not yet pushed, brought in is left out too: a path
 it changed that the branch had not, where the work tree holds it as the
-merged commit does. With `--base` given, every path that differs counts.
+merged commit does. One the branch has set back counts, also where it is
+again as it was at the base. With `--base` given, every path that differs counts.
 With no base to be had the
 request is refused (`RELMAP-REQ013`). In a listing, `A`, `M`, `T` and
 `D` take one path; `R` and `C` take the old and the new one, and a

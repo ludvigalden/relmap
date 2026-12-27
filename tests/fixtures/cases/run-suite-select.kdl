@@ -352,6 +352,69 @@ case suite-select-changed-conflict-settled-for-theirs kind=relmap {
     stdout-lacks "theirs.case"
 }
 
+// What the default branch changed and the branch takes back is the
+// branch's change, though the file is as it was at the base.
+case suite-select-changed-merged-change-undone kind=relmap {
+    step "git" "init" "-q" "-b" "main"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "base"
+    step "git" "config" "remote.origin.url" "."
+    step "git" "config" "remote.origin.fetch" "+refs/heads/*:refs/remotes/origin/*"
+    step "git" "config" "branch.work.remote" "origin"
+    step "git" "config" "branch.work.merge" "refs/heads/work"
+    step "git" "switch" "-q" "-c" "work"
+    step "stub" "write" "worlds/spare.yaml" "mine"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "pushed"
+    step "git" "update-ref" "refs/remotes/origin/work" "HEAD"
+    step "git" "switch" "-q" "main"
+    step "stub" "write" "cases/theirs.case" "new"
+    step "stub" "write" "worlds/one.yaml" "theirs"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "theirs"
+    step "git" "update-ref" "refs/remotes/origin/main" "HEAD"
+    step "git" "switch" "-q" "work"
+    step "git" "merge" "-q" "--no-edit" "main"
+    step "git" "checkout" "-q" "main^" "--" "worlds/one.yaml"
+    step "git" "commit" "-q" "-m" "own"
+    run "test" "--changed" "--json" "--no-evidence"
+    exit 0
+    stdout #"{"type":"seed","path":"worlds/one.yaml","change":"M""#
+    stdout #""case":"alpha.case","state":"selected""#
+    stdout-lacks "theirs.case"
+    stdout-lacks "spare.yaml"
+}
+
+// The branch had pushed the file's removal: that the default branch
+// then edits it is no change of the branch.
+case suite-select-changed-merged-change-of-a-removed-file kind=relmap {
+    step "git" "init" "-q" "-b" "main"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "base"
+    step "git" "config" "remote.origin.url" "."
+    step "git" "config" "remote.origin.fetch" "+refs/heads/*:refs/remotes/origin/*"
+    step "git" "config" "branch.work.remote" "origin"
+    step "git" "config" "branch.work.merge" "refs/heads/work"
+    step "git" "switch" "-q" "-c" "work"
+    step "git" "mv" "worlds/spare.yaml" "worlds/moved.yaml"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "pushed"
+    step "git" "update-ref" "refs/remotes/origin/work" "HEAD"
+    step "git" "switch" "-q" "main"
+    step "stub" "write" "cases/theirs.case" "new"
+    step "stub" "write" "worlds/spare.yaml" "theirs"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "theirs"
+    step "git" "update-ref" "refs/remotes/origin/main" "HEAD"
+    step "git" "switch" "-q" "work"
+    step "git" "merge" "-q" "--no-edit" "main"
+    step "stub" "write" "worlds/one.yaml" "mine"
+    run "test" "--changed" "--json" "--no-evidence"
+    exit 0
+    stdout #"{"type":"seed","path":"worlds/one.yaml","change":"M""#
+    stdout-lacks "spare.yaml\",\"change"
+}
+
 // A merge and nothing else: the request says what it left out.
 case suite-select-changed-only-merged-in kind=relmap {
     step "git" "init" "-q" "-b" "main"
