@@ -1,0 +1,14 @@
+change ledger-of-any-length {
+    summary "A changelog or map may hold any number of documents, not 1,023"
+    category fixed
+    touches "tools/relmap"
+    commit "44abe28a7fc2a1df56c1e97a0c6bcd7832a8348d"
+    detail """
+        With 1,024 documents under changelog/, imports counted, vet changelog, refs \
+        check, coverage, decide, export, release prepare and the pre-commit hook all \
+        failed with KDLITH-SRC003, so no commit went through; vet map failed the same \
+        way over a map of that many documents. The limit now follows the documents \
+        found. What stays bounded is 4,096 imports in one reading, and the message \
+        says what to do in relmap, not an option of kdlith's.
+        """
+}
