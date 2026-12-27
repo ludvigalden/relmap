@@ -1,0 +1,13 @@
+change window-leaves-default-branch-out {
+    summary "check judges no commit the default branch already has"
+    category fixed
+    impact public
+    touches "context" "pkg/rs/run-model" "tools/relmap"
+    commit "c5375a8e4bf48e227bf38ecf5c709ca070a4cbc1"
+    detail """
+        After a rebase and before its push, relmap check judged what had come to the \
+        default branch since. commits, committed-tests, on commits and test --changed \
+        now start at the later merge base, unless --base is given. An action's written \
+        range git cannot list now withholds the verdict (no-base).
+        """
+}

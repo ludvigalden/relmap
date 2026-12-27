@@ -226,3 +226,263 @@ case commit-policy-no-base-no-floor-withheld {
     exit 3
     stderr "no-base"
 }
+
+// ---- what the default branch already has (commits/base) ---------------
+
+// Rebased and not yet pushed, a branch's upstream is the branch as it
+// was: what came to the default branch since is that branch's, and the
+// window holds the branch's own commit alone.
+case commit-policy-rebased-before-push {
+    overlay "no-floor"
+    step "git" "commit" "-q" "-F" "variants/base-ok.txt"
+    step "git" "config" "remote.origin.url" "."
+    step "git" "config" "remote.origin.fetch" "+refs/heads/*:refs/remotes/origin/*"
+    step "git" "config" "branch.work.remote" "origin"
+    step "git" "config" "branch.work.merge" "refs/heads/work"
+    step "git" "update-ref" "refs/remotes/origin/main" "HEAD"
+    step "git" "switch" "-q" "-c" "work"
+    step "stub" "write" "variants/own.txt" "x"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-F" "variants/ok.txt"
+    step "git" "update-ref" "refs/remotes/origin/work" "HEAD"
+    step "git" "switch" "-q" "main"
+    step "stub" "write" "variants/main.txt" "x"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-F" "variants/long.txt"
+    step "git" "update-ref" "refs/remotes/origin/main" "HEAD"
+    step "git" "switch" "-q" "work"
+    step "git" "rebase" "-q" "main"
+    run "check" "--only" "commits"
+    exit 0
+    stderr "commits  check clean"
+    stderr "1 commit(s) since"
+    stderr-lacks "RELMAP-COMMIT"
+}
+
+// The branch's own commit is judged in that window.
+case commit-policy-rebased-before-push-own-refused {
+    overlay "no-floor"
+    step "git" "commit" "-q" "-F" "variants/base-ok.txt"
+    step "git" "config" "remote.origin.url" "."
+    step "git" "config" "remote.origin.fetch" "+refs/heads/*:refs/remotes/origin/*"
+    step "git" "config" "branch.work.remote" "origin"
+    step "git" "config" "branch.work.merge" "refs/heads/work"
+    step "git" "update-ref" "refs/remotes/origin/main" "HEAD"
+    step "git" "switch" "-q" "-c" "work"
+    step "stub" "write" "variants/own.txt" "x"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-F" "variants/ok.txt"
+    step "git" "update-ref" "refs/remotes/origin/work" "HEAD"
+    step "git" "switch" "-q" "main"
+    step "stub" "write" "variants/main.txt" "x"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-F" "variants/long.txt"
+    step "git" "update-ref" "refs/remotes/origin/main" "HEAD"
+    step "git" "switch" "-q" "work"
+    step "git" "rebase" "-q" "main"
+    step "stub" "write" "variants/more.txt" "x"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-F" "variants/trailers.txt"
+    run "check" "--only" "commits"
+    exit 1
+    stderr "2 commit(s) since"
+    stderr "RELMAP-COMMIT"
+    stderr-lacks "RELMAP-COMMIT002"
+}
+
+// The default branch merged into the branch: its commits are left out
+// and counted, and the merge is judged by identity.
+case commit-policy-default-branch-merged-in {
+    overlay "no-floor"
+    step "git" "commit" "-q" "-F" "variants/base-ok.txt"
+    step "git" "config" "remote.origin.url" "."
+    step "git" "config" "remote.origin.fetch" "+refs/heads/*:refs/remotes/origin/*"
+    step "git" "config" "branch.work.remote" "origin"
+    step "git" "config" "branch.work.merge" "refs/heads/work"
+    step "git" "update-ref" "refs/remotes/origin/main" "HEAD"
+    step "git" "switch" "-q" "-c" "work"
+    step "stub" "write" "variants/own.txt" "x"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-F" "variants/ok.txt"
+    step "git" "update-ref" "refs/remotes/origin/work" "HEAD"
+    step "git" "switch" "-q" "main"
+    step "stub" "write" "variants/main.txt" "x"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-F" "variants/long.txt"
+    step "git" "update-ref" "refs/remotes/origin/main" "HEAD"
+    step "git" "switch" "-q" "work"
+    step "git" "merge" "-q" "--no-edit" "main"
+    run "check" "--only" "commits"
+    exit 0
+    stderr "1 commit(s) since"
+    stderr "1 already on origin/main left out, 1 merge(s) judged by identity alone"
+    stderr-lacks "RELMAP-COMMIT"
+}
+
+// A fork's checkout: origin is the fork, its default branch behind, and
+// the remote named upstream has the commits the branch was rebased onto.
+case commit-policy-rebased-onto-upstream-remote {
+    overlay "no-floor"
+    step "git" "commit" "-q" "-F" "variants/base-ok.txt"
+    step "git" "config" "remote.origin.url" "."
+    step "git" "config" "remote.origin.fetch" "+refs/heads/*:refs/remotes/origin/*"
+    step "git" "config" "branch.work.remote" "origin"
+    step "git" "config" "branch.work.merge" "refs/heads/work"
+    step "git" "update-ref" "refs/remotes/origin/main" "HEAD"
+    step "git" "switch" "-q" "-c" "work"
+    step "stub" "write" "variants/own.txt" "x"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-F" "variants/ok.txt"
+    step "git" "update-ref" "refs/remotes/origin/work" "HEAD"
+    step "git" "switch" "-q" "main"
+    step "stub" "write" "variants/main.txt" "x"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-F" "variants/long.txt"
+    step "git" "update-ref" "refs/remotes/upstream/main" "HEAD"
+    step "git" "switch" "-q" "work"
+    step "git" "rebase" "-q" "main"
+    run "check" "--only" "commits"
+    exit 0
+    stderr "commits  check clean"
+    stderr "1 commit(s) since"
+    stderr-lacks "RELMAP-COMMIT"
+}
+
+// The repository's remote may have any name: the one whose default
+// branch the branch tracks. What the fork's own default branch has is
+// judged there too, also beside a tag of the branch's name.
+case commit-policy-fork-of-another-remote-judged {
+    overlay "no-floor"
+    step "git" "commit" "-q" "-F" "variants/base-ok.txt"
+    step "git" "config" "remote.canonical.url" "."
+    step "git" "config" "remote.canonical.fetch" "+refs/heads/*:refs/remotes/canonical/*"
+    step "git" "config" "branch.work.remote" "canonical"
+    step "git" "config" "branch.work.merge" "refs/heads/main"
+    step "git" "update-ref" "refs/remotes/canonical/main" "HEAD"
+    step "git" "switch" "-q" "-c" "work"
+    step "stub" "write" "variants/own.txt" "x"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-F" "variants/long.txt"
+    step "git" "update-ref" "refs/remotes/origin/main" "HEAD"
+    step "git" "tag" "work" "HEAD~1"
+    run "check" "--only" "commits"
+    exit 1
+    stderr "1 commit(s) since"
+    stderr "RELMAP-COMMIT002"
+}
+
+// What only the fork's own default branch has is not the repository's:
+// a commit pushed there is judged.
+case commit-policy-fork-default-branch-judged {
+    overlay "no-floor"
+    step "git" "commit" "-q" "-F" "variants/base-ok.txt"
+    step "git" "config" "remote.upstream.url" "."
+    step "git" "config" "remote.upstream.fetch" "+refs/heads/*:refs/remotes/upstream/*"
+    step "git" "config" "branch.main.remote" "upstream"
+    step "git" "config" "branch.main.merge" "refs/heads/main"
+    step "git" "update-ref" "refs/remotes/upstream/main" "HEAD"
+    step "stub" "write" "variants/main.txt" "x"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-F" "variants/long.txt"
+    step "git" "update-ref" "refs/remotes/origin/main" "HEAD"
+    run "check" "--only" "commits"
+    exit 1
+    stderr "1 commit(s) since"
+    stderr "RELMAP-COMMIT002"
+}
+
+// origin/HEAD says nothing of the default branch: it may name the
+// branch itself, whose pushed commits would then go unjudged.
+case commit-policy-origin-head-names-the-branch {
+    overlay "no-floor"
+    step "git" "commit" "-q" "-F" "variants/base-ok.txt"
+    step "git" "config" "branch.work.remote" "."
+    step "git" "config" "branch.work.merge" "refs/heads/main"
+    step "git" "switch" "-q" "-c" "work"
+    step "stub" "write" "variants/own.txt" "x"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-F" "variants/long.txt"
+    step "git" "update-ref" "refs/remotes/origin/work" "HEAD"
+    step "git" "symbolic-ref" "refs/remotes/origin/HEAD" "refs/remotes/origin/work"
+    run "check" "--only" "commits"
+    exit 1
+    stderr "1 commit(s) since"
+    stderr "are not told apart"
+    stderr "RELMAP-COMMIT002"
+}
+
+// An explicit base says where the window starts, whatever the default
+// branch has.
+case commit-policy-explicit-base-judges-default-branch {
+    overlay "no-floor"
+    step "git" "commit" "-q" "-F" "variants/base-ok.txt"
+    step "git" "config" "remote.origin.url" "."
+    step "git" "config" "remote.origin.fetch" "+refs/heads/*:refs/remotes/origin/*"
+    step "git" "config" "branch.work.remote" "origin"
+    step "git" "config" "branch.work.merge" "refs/heads/work"
+    step "git" "update-ref" "refs/remotes/origin/main" "HEAD"
+    step "git" "switch" "-q" "-c" "work"
+    step "stub" "write" "variants/own.txt" "x"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-F" "variants/ok.txt"
+    step "git" "update-ref" "refs/remotes/origin/work" "HEAD"
+    step "git" "switch" "-q" "main"
+    step "stub" "write" "variants/main.txt" "x"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-F" "variants/long.txt"
+    step "git" "update-ref" "refs/remotes/origin/main" "HEAD"
+    step "git" "switch" "-q" "work"
+    step "git" "rebase" "-q" "main"
+    run "check" "--only" "commits" "--base" "origin/main~1"
+    exit 1
+    stderr "2 commit(s) since"
+    stderr "RELMAP-COMMIT002"
+}
+
+// On the default branch itself a commit not pushed yet is judged.
+case commit-policy-unpushed-on-default-branch-refused {
+    overlay "no-floor"
+    step "git" "commit" "-q" "-F" "variants/base-ok.txt"
+    step "git" "config" "remote.origin.url" "."
+    step "git" "config" "remote.origin.fetch" "+refs/heads/*:refs/remotes/origin/*"
+    step "git" "config" "branch.main.remote" "origin"
+    step "git" "config" "branch.main.merge" "refs/heads/main"
+    step "git" "update-ref" "refs/remotes/origin/main" "HEAD"
+    step "stub" "write" "variants/main.txt" "x"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-F" "variants/long.txt"
+    run "check" "--only" "commits"
+    exit 1
+    stderr "1 commit(s) since"
+    stderr "RELMAP-COMMIT002"
+}
+
+// Where the default branch is not here, the upstream's window stands,
+// wider than the branch, and the row says so.
+case commit-policy-default-branch-not-here-says-so {
+    overlay "no-floor"
+    step "git" "commit" "-q" "-F" "variants/base-ok.txt"
+    step "git" "config" "remote.origin.url" "."
+    step "git" "config" "remote.origin.fetch" "+refs/heads/*:refs/remotes/origin/*"
+    step "git" "config" "branch.work.remote" "origin"
+    step "git" "config" "branch.work.merge" "refs/heads/work"
+    step "git" "update-ref" "refs/remotes/origin/main" "HEAD"
+    step "git" "switch" "-q" "-c" "work"
+    step "stub" "write" "variants/own.txt" "x"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-F" "variants/ok.txt"
+    step "git" "update-ref" "refs/remotes/origin/work" "HEAD"
+    step "git" "switch" "-q" "main"
+    step "stub" "write" "variants/main.txt" "x"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-F" "variants/long.txt"
+    step "git" "update-ref" "refs/remotes/origin/main" "HEAD"
+    step "git" "switch" "-q" "work"
+    step "git" "rebase" "-q" "main"
+    step "git" "update-ref" "-d" "refs/remotes/origin/main"
+    run "check" "--only" "commits"
+    exit 1
+    stderr "2 commit(s) since"
+    stderr "commits the default branch already has are not told apart: origin/main"
+    stderr "RELMAP-COMMIT002"
+}

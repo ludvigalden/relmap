@@ -113,7 +113,7 @@ each source tried and the tool's login hint) and `other-platform` (the
 action is bound to platforms this host is not one of:
 `RELMAP-EXE093`) and `no-base` (an action on commits, or the `commits`
 task, with no base: no `--base`, no upstream, and no default branch on
-`origin`; the detail says which). Under `--platform`, an action bound to no platform is
+`origin`, or with a range git cannot list; the detail says which). Under `--platform`, an action bound to no platform is
 the listed skip `unbound`. A prominent
 skip withholds the verdict (exit 3), except a `prerequisite-failed`
 whose prerequisite's findings fail the run by themselves (Gates, below);
