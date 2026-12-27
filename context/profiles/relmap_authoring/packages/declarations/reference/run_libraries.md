@@ -176,7 +176,9 @@ repository's style; the security scanners (`core.private-keys`,
 ## rust
 
 The tool `rust.cargo` is pinned by `rust-toolchain.toml`
-(`toolchain.channel`) or a `rust-toolchain` file; a toolchain the host
+(`toolchain.channel`) or a `rust-toolchain` file, which holds a bare
+version or the same TOML, its `channel` on a line of its own
+and a release channel or version; a toolchain the host
 lacks is installed into the store with the host's rustup (`rust.rustup`),
 and no probe installs one by itself. A store toolchain's tasks get
 `RUSTUP_TOOLCHAIN` naming it by path, so `cargo clippy` and `cargo fmt`

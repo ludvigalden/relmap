@@ -1,0 +1,12 @@
+change rust-toolchain-file-in-toml {
+    summary "rust.cargo reads the channel of a rust-toolchain file in TOML"
+    category fixed
+    impact public
+    touches "context" "input:library"
+    commit "53cb2e54bbf3d608bab01c1c1a0ae3f43d229415"
+    detail """
+        A file named rust-toolchain may hold TOML, as rust-toolchain.toml does. It was \
+        read as no pin and the default version ran. Tasks now run the release channel \
+        or version it names; a custom name or one with a triple stays unread.
+        """
+}

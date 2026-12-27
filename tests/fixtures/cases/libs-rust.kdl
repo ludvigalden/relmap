@@ -379,6 +379,63 @@ case libs-rust-host-toolchain-by-no-name {
     stdout "ran on: default\n"
 }
 
+// rustup reads TOML in a file named rust-toolchain too.
+case libs-rust-toolchain-file-toml {
+    layer "run/libs/rust-proxy"
+    env "PROXY_DEFAULT" "1.100.0"
+    step "stub" "write" "rust-toolchain" "[metadata]\nx-channel = \"1.98.0\"\n[toolchain]\n# channel = \"1.99.0\"\nchannel = \"1.100.0\"\ncomponents = [\"clippy\"]\n"
+    step "mkdir" "-p" "%case%/bin"
+    step "cp" "proxy.sh" "%case%/bin/cargo"
+    step "cp" "proxy.sh" "%case%/bin/rustfmt"
+    step "cp" "proxy.sh" "%case%/bin/cargo-clippy"
+    run "tools" "path" "rust.cargo"
+    exit 0
+    stderr "pin 1.100.0 from rust-toolchain\n"
+}
+
+// A channel with a triple is no pin: no toolchain answers to that
+// version.
+case libs-rust-toolchain-file-toml-triple {
+    layer "run/libs/rust-proxy"
+    env "PROXY_DEFAULT" "1.100.0"
+    step "stub" "write" "rust-toolchain" "[toolchain]\nchannel = \"1.99.0-aarch64-apple-darwin\"\n"
+    step "mkdir" "-p" "%case%/bin"
+    step "cp" "proxy.sh" "%case%/bin/cargo"
+    step "cp" "proxy.sh" "%case%/bin/rustfmt"
+    step "cp" "proxy.sh" "%case%/bin/cargo-clippy"
+    run "tools" "path" "rust.cargo"
+    exit 0
+    stderr "pin 1.100.0 from default\n"
+}
+
+// Nor is the name of a custom toolchain, which rustup cannot install.
+case libs-rust-toolchain-file-toml-custom {
+    layer "run/libs/rust-proxy"
+    env "PROXY_DEFAULT" "1.100.0"
+    step "stub" "write" "rust-toolchain" "[toolchain]\nchannel = \"mine\"\n"
+    step "mkdir" "-p" "%case%/bin"
+    step "cp" "proxy.sh" "%case%/bin/cargo"
+    step "cp" "proxy.sh" "%case%/bin/rustfmt"
+    step "cp" "proxy.sh" "%case%/bin/cargo-clippy"
+    run "tools" "path" "rust.cargo"
+    exit 0
+    stderr "pin 1.100.0 from default\n"
+}
+
+// A bare name no pin takes is no TOML, and no error.
+case libs-rust-toolchain-file-bare-name {
+    layer "run/libs/rust-proxy"
+    env "PROXY_DEFAULT" "1.100.0"
+    step "stub" "write" "rust-toolchain" "1.100.0-x86_64-unknown-linux-gnu\n"
+    step "mkdir" "-p" "%case%/bin"
+    step "cp" "proxy.sh" "%case%/bin/cargo"
+    step "cp" "proxy.sh" "%case%/bin/rustfmt"
+    step "cp" "proxy.sh" "%case%/bin/cargo-clippy"
+    run "tools" "path" "rust.cargo"
+    exit 0
+    stderr "pin 1.100.0 from default\n"
+}
+
 // Where no file pins the toolchain, rustup's own choice runs, in the
 // repository too, though it knows one named for the same version.
 case libs-rust-host-toolchain-pinned-by-no-file {
