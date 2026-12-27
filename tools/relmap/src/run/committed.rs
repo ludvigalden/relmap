@@ -14,6 +14,7 @@ use run_model::model::ActionKind;
 use run_model::work::WorkSpec;
 
 use super::World;
+use super::commits::Merged;
 
 /// The name of the task, and of the action its findings carry.
 pub(crate) const TASK: &str = "committed-tests";
@@ -26,8 +27,12 @@ pub(crate) enum Change<'a> {
     /// The pre-commit hook: what is staged, against `HEAD`.
     Staged,
     /// `relmap check`: what changed between the base and `HEAD`, what
-    /// is not committed, and what git does not know yet.
-    Tree { base: Option<&'a str> },
+    /// is not committed, and what git does not know yet, without what
+    /// a merge of the default branch brought in.
+    Tree {
+        base: Option<&'a str>,
+        merged: Option<&'a Merged>,
+    },
 }
 
 /// One thing the rule reports, at a path.
@@ -172,7 +177,10 @@ fn change_of(
                 .unwrap_or_default();
             return (Basis::Staged, entries);
         }
-        Change::Tree { base: Some(base) } => {
+        Change::Tree {
+            base: Some(base),
+            merged,
+        } => {
             let named = format!("{base}^{{commit}}");
             match line(root, &["rev-parse", "--verify", "--quiet", &named]) {
                 Some(commit) if head.is_some() => {
@@ -184,7 +192,11 @@ fn change_of(
                     match git(root, &args) {
                         Some(bytes) => {
                             let shown = commit[..commit.len().min(12)].to_owned();
-                            (Basis::Since { commit, shown }, name_status(&bytes))
+                            let mut entries = name_status(&bytes);
+                            if let Some(merged) = merged {
+                                entries.retain(|path, _| !merged.paths.contains(path));
+                            }
+                            (Basis::Since { commit, shown }, entries)
                         }
                         None => (
                             Basis::Unreadable((*base).to_owned()),
@@ -198,7 +210,7 @@ fn change_of(
                 ),
             }
         }
-        Change::Tree { base: None } => {
+        Change::Tree { base: None, .. } => {
             let entries = if head.is_some() {
                 let mut args = DIFF.to_vec();
                 args.push("HEAD");
@@ -687,7 +699,17 @@ pub(crate) fn assess(
                 continue;
             }
             examined += 1;
+            // What the default branch, merged in, holds at the path was
+            // there before too, whatever the base says.
+            let theirs = match &change {
+                Change::Tree {
+                    merged: Some(merged),
+                    ..
+                } => blobs.earlier(&merged.commit, path).ok(),
+                _ => None,
+            };
             let before = match origin {
+                Origin::Created if theirs.is_some() => Ok(String::new()),
                 Origin::Created => {
                     said.insert(path.clone());
                     report.errors.push(Problem {
@@ -715,7 +737,10 @@ pub(crate) fn assess(
             };
             match before {
                 Ok(old) => {
-                    let before = subject.names(&old, rule.specs.iter().copied());
+                    let mut before = subject.names(&old, rule.specs.iter().copied());
+                    if let Some(theirs) = &theirs {
+                        before.extend(subject.names(theirs, rule.specs.iter().copied()));
+                    }
                     match committed::judge(&before, &now) {
                         Verdict::Earlier => {
                             earlier.insert(path.clone());

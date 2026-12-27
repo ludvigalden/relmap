@@ -438,3 +438,76 @@ case committed-tests-rebased-before-push kind=relmap {
     exit 0
     stderr-lacks "src/fresh.rs is a new file"
 }
+
+// The default branch merged in and not yet pushed: the tests it brought
+// are not the branch's, nor is one it added to a file the branch edits
+// since. A test of the branch's own is, also in a file it brought.
+case committed-tests-default-branch-merged-in kind=relmap {
+    step "git" "init" "-q" "-b" "main"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "base"
+    step "git" "config" "remote.origin.url" "."
+    step "git" "config" "remote.origin.fetch" "+refs/heads/*:refs/remotes/origin/*"
+    step "git" "config" "branch.work.remote" "origin"
+    step "git" "config" "branch.work.merge" "refs/heads/work"
+    step "git" "switch" "-q" "-c" "work"
+    step "stub" "cp" "variants/lib_plain.rs" "src/pushed.rs"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "pushed"
+    step "git" "update-ref" "refs/remotes/origin/work" "HEAD"
+    step "git" "switch" "-q" "main"
+    step "stub" "cp" "variants/lib_with_test.rs" "src/fresh.rs"
+    step "stub" "cp" "variants/lib_with_test.rs" "src/lib.rs"
+    step "stub" "cp" "variants/lib_with_test.rs" "src/edited.rs"
+    step "stub" "cp" "variants/lib_plain.rs" "src/plain.rs"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "theirs"
+    step "git" "update-ref" "refs/remotes/origin/main" "HEAD"
+    step "git" "switch" "-q" "work"
+    step "git" "merge" "-q" "--no-edit" "main"
+    step "stub" "append" "src/lib.rs" "pub fn four() {}\n"
+    step "stub" "append" "src/edited.rs" "pub fn four() {}\n"
+    step "stub" "cp" "variants/lib_with_test.rs" "src/plain.rs"
+    step "stub" "cp" "variants/lib_with_test.rs" "src/own.rs"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "own"
+    run "check"
+    exit 1
+    stderr "src/own.rs is a new file holding"
+    stderr "src/plain.rs gains test code it did not hold before"
+    stderr "2 error(s)"
+    stderr-lacks "src/fresh.rs"
+    stderr-lacks "src/lib.rs"
+    stderr-lacks "src/edited.rs"
+}
+
+// What a merge commit itself adds to the default branch's files is the
+// branch's.
+case committed-tests-merge-commit-adds-a-test kind=relmap {
+    step "git" "init" "-q" "-b" "main"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "base"
+    step "git" "config" "remote.origin.url" "."
+    step "git" "config" "remote.origin.fetch" "+refs/heads/*:refs/remotes/origin/*"
+    step "git" "config" "branch.work.remote" "origin"
+    step "git" "config" "branch.work.merge" "refs/heads/work"
+    step "git" "switch" "-q" "-c" "work"
+    step "stub" "cp" "variants/lib_plain.rs" "src/pushed.rs"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "pushed"
+    step "git" "update-ref" "refs/remotes/origin/work" "HEAD"
+    step "git" "switch" "-q" "main"
+    step "stub" "cp" "variants/lib_plain.rs" "src/plain.rs"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "theirs"
+    step "git" "update-ref" "refs/remotes/origin/main" "HEAD"
+    step "git" "switch" "-q" "work"
+    step "git" "merge" "-q" "--no-commit" "--no-ff" "main"
+    step "stub" "cp" "variants/lib_with_test.rs" "src/plain.rs"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "merge"
+    run "check"
+    exit 1
+    stderr "src/plain.rs gains test code it did not hold before"
+    stderr "1 error(s)"
+}

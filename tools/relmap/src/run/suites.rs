@@ -146,11 +146,13 @@ fn change_line(line: &str) -> Result<Vec<(Change, String)>, String> {
 }
 
 /// The paths that differ between the base and the work tree, untracked
-/// files included.
+/// files included, those an unpushed merge of the default branch brought
+/// in left out.
 fn git_changes(world: &World, options: &Options) -> Result<Vec<(Change, String)>, String> {
     let root = &world.root;
-    let base =
-        commits::base(root, options).map_err(|why| format!("--changed needs a base: {why}"))?;
+    let start =
+        commits::start(root, options).map_err(|why| format!("--changed needs a base: {why}"))?;
+    let base = &start.base;
     // NUL-separated, so a path is read as it is, whatever it holds (a
     // tab, a quote, a line break), never as git quotes it for a reader.
     let Some(diff) = commits::git(
@@ -161,7 +163,7 @@ fn git_changes(world: &World, options: &Options) -> Result<Vec<(Change, String)>
             "-z",
             "--find-renames",
             "--relative",
-            &base,
+            base,
             "--",
         ],
     ) else {
@@ -191,6 +193,9 @@ fn git_changes(world: &World, options: &Options) -> Result<Vec<(Change, String)>
                 ));
             }
         }
+    }
+    if let Some(merged) = start.merged(root) {
+        changes.retain(|(_, path)| !merged.paths.contains(path));
     }
     let untracked = commits::git(root, &["ls-files", "-z", "--others", "--exclude-standard"])
         .unwrap_or_default();

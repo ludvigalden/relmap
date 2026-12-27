@@ -261,6 +261,39 @@ case suite-select-changed-nothing kind=relmap {
     stdout "\"state\":\"vacuous\",\"cause\":\"nothing-selected\",\"exit\":3"
 }
 
+// The default branch merged in and not yet pushed: what it brought is no
+// change of the branch, but a file the branch set back to it is one.
+case suite-select-changed-default-branch-merged-in kind=relmap {
+    step "git" "init" "-q" "-b" "main"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "base"
+    step "git" "config" "remote.origin.url" "."
+    step "git" "config" "remote.origin.fetch" "+refs/heads/*:refs/remotes/origin/*"
+    step "git" "config" "branch.work.remote" "origin"
+    step "git" "config" "branch.work.merge" "refs/heads/work"
+    step "git" "switch" "-q" "-c" "work"
+    step "stub" "write" "cases/back.case" "mine"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "pushed"
+    step "git" "update-ref" "refs/remotes/origin/work" "HEAD"
+    step "git" "switch" "-q" "main"
+    step "stub" "write" "cases/theirs.case" "new"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "theirs"
+    step "git" "update-ref" "refs/remotes/origin/main" "HEAD"
+    step "git" "switch" "-q" "work"
+    step "stub" "rm" "cases/back.case"
+    step "stub" "write" "cases/own.case" "new"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "own"
+    step "git" "merge" "-q" "--no-edit" "main"
+    run "test" "--changed" "--json" "--no-evidence"
+    exit 0
+    stdout #"{"type":"seed","path":"cases/own.case","change":"A""#
+    stdout #"{"type":"seed","path":"cases/back.case","change":"D""#
+    stdout-lacks "theirs.case"
+}
+
 case suite-select-changed-without-a-base kind=relmap {
     step "git" "init" "-q" "-b" "main"
     step "git" "add" "-A"

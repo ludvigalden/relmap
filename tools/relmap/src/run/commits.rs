@@ -78,6 +78,60 @@ pub(super) struct Start {
     untold: Option<String>,
 }
 
+/// What a merge of the default branch, not pushed yet, brought into the
+/// change: it lies after the base, and is no work of the branch.
+pub(super) struct Merged {
+    /// The commit of the default branch that was merged.
+    pub(super) commit: String,
+    /// The paths, from the root, that only the default branch changed.
+    pub(super) paths: BTreeSet<String>,
+}
+
+impl Start {
+    /// What the default branch brought in since the base: a path it
+    /// changed that the work tree still holds as it does and that no
+    /// commit of the branch's own touched. None where nothing was merged
+    /// or git cannot tell.
+    pub(super) fn merged(&self, root: &Path) -> Option<Merged> {
+        let held = self.held.as_deref()?;
+        let commit = git(root, &["merge-base", "HEAD", held]).filter(|at| !at.is_empty())?;
+        if git_ok(root, &["merge-base", "--is-ancestor", &commit, &self.base]) {
+            return None;
+        }
+        let names = |args: &[&str]| -> Option<BTreeSet<String>> {
+            let listed = git(root, args)?;
+            let listed = listed.split('\0').map(|path| path.trim_start_matches('\n'));
+            Some(
+                listed
+                    .filter(|path| !path.is_empty())
+                    .map(str::to_owned)
+                    .collect(),
+            )
+        };
+        const DIFF: [&str; 5] = ["diff", "--name-only", "--no-renames", "-z", "--relative"];
+        let differs = |from: &[&str]| names(&[&DIFF[..], from, &["--"]].concat());
+        let mut paths = differs(&[&self.base, &commit])?;
+        let ours = differs(&[&commit])?;
+        let range = format!("{}..HEAD", self.base);
+        let touched = names(&[
+            "log",
+            "--no-merges",
+            "--no-show-signature",
+            "--format=",
+            "--name-only",
+            "--no-renames",
+            "-z",
+            "--relative",
+            &range,
+            "--not",
+            held,
+            "--",
+        ])?;
+        paths.retain(|path| !ours.contains(path) && !touched.contains(path));
+        Some(Merged { commit, paths })
+    }
+}
+
 /// The base of a run ([`start`]).
 pub(super) fn base(root: &Path, options: &Options) -> Result<String, String> {
     start(root, options).map(|start| start.base)
