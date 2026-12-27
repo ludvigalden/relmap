@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.39.4 (2026-12-27)
+
+Merged-in changes left out; TOML pins are read
+
+After a merge of the default branch not pushed yet, committed-tests and test
+--changed count only what the branch did. A rust-toolchain file written in TOML
+is now read as a pin, so tasks may run another toolchain than before.
+
+### Fixed
+
+- What a merge of the default branch brings in is not the branch's
+- rust.cargo reads the channel of a rust-toolchain file in TOML
+
 ## 0.39.3 (2026-12-27)
 
 Checks leave main's commits out; Rust pins hold
@@ -29,12 +42,6 @@ relmap tools shims again for existing ones.
 ## 0.39.1 (2026-12-24)
 
 A regular expression no longer hides imports
-
-vet map now sees imports below a regular expression, so it may report ones that
-were hidden. test --changed ends clean beside a suite its labels hold back, and
-a map change now stops it where an engine cannot load a test file.
-
-### Fixed
 
 - check undeclared-import reads the imports below a regular expression
 - test --changed ends clean beside a suite its labels hold back
@@ -84,15 +91,9 @@ core.kdlith pins kdlith 0.7.0 for the schemas
 
 - Pin core.kdlith to kdlith 0.7.0, which binds relmap's own schemas
 
-## 0.37.0 (2026-12-14)
-
-list secrets names each secret's sources
-
-- relmap list secrets lists each secret's sources and its actions
-- Reads of a schema build its decoder once
-
 ## Older releases
 
+- 0.37.0 (2026-12-14): list secrets names each secret's sources
 - 0.36.4 (2026-12-13): a run by hand can vouch for a named commit
 - 0.36.3 (2026-12-13): stuck releases publish; stale cargo errors clear
 - 0.36.2 (2026-12-13): shims under cargo no longer cache map errors
