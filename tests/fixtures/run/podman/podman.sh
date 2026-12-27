@@ -6,10 +6,13 @@
 # file for import. It builds a one-file image from the entry's own
 # static catatonit (no registry is reached), runs it with no network
 # and with memory and CPU limits, and runs a program the image lacks.
-# Storage is the case's own directory (--root and --runroot: podman
-# reads no variable for them). Needs a Linux host where podman can make a
-# container: as root, or rootless with user namespaces and a
-# subordinate id range. Every line printed is an observation.
+# Its images, containers and state are the case's own directory (--root,
+# --runroot and --tmpdir: podman reads no variable for them); a cache and
+# lock files stay the host's. Without --tmpdir the state is root's
+# /run/libpod, and one left there from before the last boot fails every
+# run. Needs a Linux host where podman can make a container: as root, or
+# rootless with user namespaces and a subordinate id range. Every line
+# printed is an observation.
 set -u
 bin=$(relmap tools path --builtin containers.podman@5.8.11 | sed -n 's/^exe .* path //p')
 [ -x "$bin" ] || { echo "podman: not served"; exit 1; }
@@ -20,7 +23,7 @@ PATH=$entry/usr/local/bin:$PATH
 export CONTAINERS_HELPER_BINARY_DIR PODMAN_IGNORE_CGROUPSV1_WARNING PATH
 podman() {
 	"$bin" --runtime "$entry/usr/local/bin/runc" --conmon "$entry/usr/local/lib/podman/conmon" \
-		--root "$PWD/storage" --runroot "$PWD/runroot" "$@"
+		--root "$PWD/storage" --runroot "$PWD/runroot" --tmpdir "$PWD/tmp" "$@"
 }
 podman --version | sed 's/^/version: /'
 mkdir -p rootfs && cp "$entry/usr/local/lib/podman/catatonit" rootfs/
@@ -33,4 +36,5 @@ echo "run: exit=$? stdout=$out"
 podman run --rm --network none localhost/relmap-probe:1 /missing > /dev/null 2>&1
 echo "run of a missing program: exit=$?"
 podman rmi -f localhost/relmap-probe:1 > /dev/null 2>&1
+[ -e tmp/alive ] && echo "state: the case's own"
 exit 0
