@@ -1,0 +1,13 @@
+// One released crate, whose changelog fixtures/grow.sh writes: a ledger
+// longer than the reader takes in one reading unless it is told to.
+repo large-ledger {
+    import "$relmap/profiles/core/profile.kdl"
+    import "$relmap/profiles/rust/profile.kdl"
+    area "src" "map" "changelog"
+    line app {
+        components "src"
+        version-file "src/Cargo.toml" toml="package.version"
+        tag "v{version}"
+        channels stable
+    }
+}

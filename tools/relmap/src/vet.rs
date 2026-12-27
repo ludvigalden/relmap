@@ -43,6 +43,14 @@ const TOOLS_LOCK: &str = "tools.lock.kdl";
 /// The changelog configuration line channels are declared in.
 const CHANGELOG_CONFIG: &str = "changelog/config.kdl";
 
+/// The most imports one reading follows, however many documents it
+/// starts from: a stop for a document whose imports multiply without
+/// end, far above what any map or changelog imports. See [`admitting`].
+const MAX_IMPORTS: usize = 4_096;
+
+/// The code of a limit of the reader's that a reading passed.
+const LIMIT_CODE: &str = "KDLITH-SRC003";
+
 /// The changelog schema profile that reads the configuration.
 const CONFIG_PROFILE: &str = "config";
 
@@ -1164,7 +1172,8 @@ impl DocumentSet {
         definition: &Definition,
         index: &Index,
     ) -> Result<Reading<changelog_kdl::ItemKind>, Exit> {
-        let read = match changelog_model::read_index(definition, read_options(&self.root), index) {
+        let options = admitting(read_options(&self.root), index.entries().len());
+        let read = match changelog_model::read_index(definition, options, index) {
             Ok(reading) => Ok(Read {
                 diagnostics: reading.diagnostics().to_vec(),
                 reading: (!reading.failed()).then_some(reading),
@@ -1443,7 +1452,26 @@ fn relative_to(root: &Path, mut record: DiagnosticRecord) -> DiagnosticRecord {
     for label in &mut record.labels {
         strip(&mut label.source_path);
     }
+    if record.code == LIMIT_CODE {
+        record.correction = past_limit(record.message.as_deref());
+    }
     record
+}
+
+/// What to do about a limit of the reader's, in place of its own help:
+/// that names an option of kdlith's command line, which relmap has not.
+fn past_limit(message: Option<&str>) -> String {
+    let of = |limit: &str| message.is_some_and(|message| message.contains(limit));
+    if of("invocation count") {
+        format!(
+            "relmap reads any number of documents, and follows {MAX_IMPORTS} imports in one reading: import each document once, or write repeated=coalesce where an import repeats"
+        )
+    } else if of("import depth") {
+        "relmap has no option that raises this limit: shorten the chain of imports that ends here"
+            .to_owned()
+    } else {
+        "relmap has no option that raises this limit: bring the document within it".to_owned()
+    }
 }
 
 /// What to write in place of a `work "ROOT"` node, said under the
@@ -1805,6 +1833,14 @@ fn read_options(root: &Path) -> ReadOptions {
     }
 }
 
+/// `options` for a reading of `documents` documents. The reader has one
+/// limit for them and their imports, 1,024 by default; here it follows
+/// the documents, so only imports are bounded. Every reading that
+/// follows imports takes this.
+fn admitting(options: ReadOptions, documents: usize) -> ReadOptions {
+    options.with_max_invocations(documents.saturating_add(MAX_IMPORTS))
+}
+
 /// Whether the sources manifest at `path` declares `source relmap`:
 /// the host may not register a name the manifest declares. An unreadable
 /// manifest counts as not declaring it; kdlith reports why on load.
@@ -1882,8 +1918,12 @@ fn read_with<T: 'static>(
         Ok(reader) => reader,
         Err(records) => return Ok(failed(records)),
     };
+    let documents = match entries {
+        Entries::Paths(paths) => paths.len(),
+        Entries::Sources(sources) => sources.len(),
+    };
     let reader = reader
-        .with_options(options)
+        .with_options(admitting(options, documents))
         .with_contribution_resolver(Arc::new(Layered))
         .link(CheckScope::Complete);
     let reading = match entries {
