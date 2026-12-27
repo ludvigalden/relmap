@@ -1,0 +1,6 @@
+change webprobe-lightpanda-1-0-7 {
+    summary "webprobe profile: lightpanda 1.0.7; pin webprobe 0.10.0 or newer"
+    category changed
+    touches "context" "input:library"
+    commit "07a3bf3e0bf5f4555bffeec537a0ff808fe9624c"
+}

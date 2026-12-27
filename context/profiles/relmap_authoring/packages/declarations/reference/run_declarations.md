@@ -534,13 +534,13 @@ profile webprobe-browsers layer=ecosystem {
         version "lightpanda" "version" match=#"^(?<version>\d+\.\d+\.\d+)"#
         accept "^1.0"
         versions recipes
-        provide recipe when="version = 1.0.4" {
+        provide recipe when="version = 1.0.7" {
             fetch "https://github.com/lightpanda-io/browser/releases/download/{version}/lightpanda-{arch}-{os}" \
                     as="bin/lightpanda" {
                 os linux="linux" macos="macos"
                 arch x64="x86_64" arm64="aarch64"
-                sha256 linux-x64="7d22651129901203abdb95c64f49069c49e88f5211f4d8c4c6828c123c4adab4"
-                bytes linux-x64=77649224
+                sha256 linux-x64="955491863b0eec8c92a2093697205d331a8944174965ba3f772c67492e3a4d16"
+                bytes linux-x64=77473096
             }
             bin lightpanda "bin/lightpanda"
         }

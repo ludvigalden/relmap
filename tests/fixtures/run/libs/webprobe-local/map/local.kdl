@@ -3,9 +3,9 @@
 // the stand-in under payload/ in place of the release.
 repo demo {
     configure webprobe.lightpanda {
-        provide recipe when="version = 1.0.4" {
+        provide recipe when="version = 1.0.7" {
             fetch "file://{repo}/payload/lightpanda" as="bin/lightpanda" {
-                sha256 "d5043898524f01e0ef5f050ec8b33254d24369df7bc5035e34ee95b08da4355f"
+                sha256 "71493ed2dab0dd9c0e7e7b9a477456b12945c63dd44c247e1ac762af88110c98"
             }
             bin lightpanda "bin/lightpanda"
         }

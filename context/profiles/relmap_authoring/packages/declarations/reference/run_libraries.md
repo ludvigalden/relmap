@@ -1056,7 +1056,7 @@ process.env.PLAYWRIGHT_WEBKIT })`).
 ## webprobe
 
 `webprobe/tools.kdl` declares webprobe (`webprobe.webprobe`, taken from
-the host) and the two browser builds webprobe launches by an override,
+the host, or on Linux from a release at a pinned version) and the two browser builds webprobe launches by an override,
 as tools of the store: lightpanda (`webprobe.lightpanda`) and Chrome for
 Testing (`webprobe.chrome`). Each is installed once into the store,
 shared by every repository on the host, and checked against the
@@ -1067,13 +1067,15 @@ checked build.
 
 | Tool                  | Default version | Recipe                                                                           |
 | --------------------- | --------------- | -------------------------------------------------------------------------------- |
-| `webprobe.lightpanda` | 1.0.4           | the release binary of lightpanda-io/browser, one per platform                    |
+| `webprobe.lightpanda` | 1.0.7           | the release binary of lightpanda-io/browser, one per platform                    |
 | `webprobe.chrome`     | 156.0.8078.73   | the Chrome for Testing zip of `storage.googleapis.com/chrome-for-testing-public` |
 
-These are the builds webprobe 0.2.0 pins. A recipe is written for
-those versions alone: webprobe verified no other build, so another pin
-has no recipe and the tool is missing. The headless shell, firefox and
-webkit are left out, since webprobe takes none of them by an override.
+These are the builds webprobe 0.10.0 pins. A recipe is written for those
+two builds alone: webprobe verified no other, so another pin has no
+recipe and the tool is missing. The headless shell, firefox and webkit
+are left out, since webprobe takes none of them by an override. Take
+webprobe 0.10.0 or newer: before 0.9.5 it could print secrets, or parts
+of them, in its logs.
 
 webprobe takes a browser it did not install through `--light-binary`
 (`WEBPROBE_LIGHT_BINARY`) and `--browser-path` (`WEBPROBE_BROWSER_PATH`),

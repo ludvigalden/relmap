@@ -2,6 +2,6 @@
 // the builds of.
 repo demo {
     configure webprobe.webprobe {
-        pin "0.2.0"
+        pin "0.10.0"
     }
 }

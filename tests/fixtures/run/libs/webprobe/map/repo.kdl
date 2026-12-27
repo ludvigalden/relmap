@@ -15,6 +15,6 @@ repo demo {
         on repo
         needs-tool webprobe.lightpanda
         env WEBPROBE_LIGHT_BINARY "{tool.lightpanda}"
-        check "sh" "-c" #"test "$("$WEBPROBE_LIGHT_BINARY" version)" = 1.0.4"#
+        check "sh" "-c" #"test "$("$WEBPROBE_LIGHT_BINARY" version)" = 1.0.7"#
     }
 }
