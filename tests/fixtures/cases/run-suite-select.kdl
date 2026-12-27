@@ -272,7 +272,7 @@ case suite-select-changed-default-branch-merged-in kind=relmap {
     step "git" "config" "branch.work.remote" "origin"
     step "git" "config" "branch.work.merge" "refs/heads/work"
     step "git" "switch" "-q" "-c" "work"
-    step "stub" "write" "cases/back.case" "mine"
+    step "stub" "write" "cases/alpha.case" "mine"
     step "git" "add" "-A"
     step "git" "commit" "-q" "-m" "pushed"
     step "git" "update-ref" "refs/remotes/origin/work" "HEAD"
@@ -282,7 +282,7 @@ case suite-select-changed-default-branch-merged-in kind=relmap {
     step "git" "commit" "-q" "-m" "theirs"
     step "git" "update-ref" "refs/remotes/origin/main" "HEAD"
     step "git" "switch" "-q" "work"
-    step "stub" "rm" "cases/back.case"
+    step "git" "checkout" "-q" "main" "--" "cases/alpha.case"
     step "stub" "write" "cases/own.case" "new"
     step "git" "add" "-A"
     step "git" "commit" "-q" "-m" "own"
@@ -290,7 +290,7 @@ case suite-select-changed-default-branch-merged-in kind=relmap {
     run "test" "--changed" "--json" "--no-evidence"
     exit 0
     stdout #"{"type":"seed","path":"cases/own.case","change":"A""#
-    stdout #"{"type":"seed","path":"cases/back.case","change":"D""#
+    stdout #"{"type":"seed","path":"cases/alpha.case","change":"M""#
     stdout-lacks "theirs.case"
 }
 

@@ -476,9 +476,9 @@ case committed-tests-default-branch-merged-in kind=relmap {
     stderr "src/own.rs is a new file holding"
     stderr "src/plain.rs gains test code it did not hold before"
     stderr "2 error(s)"
-    stderr-lacks "src/fresh.rs"
-    stderr-lacks "src/lib.rs"
-    stderr-lacks "src/edited.rs"
+    stderr-lacks "src/fresh.rs is"
+    stderr-lacks "src/lib.rs gains"
+    stderr-lacks "src/edited.rs is"
 }
 
 // What a merge commit itself adds to the default branch's files is the
@@ -509,5 +509,65 @@ case committed-tests-merge-commit-adds-a-test kind=relmap {
     run "check"
     exit 1
     stderr "src/plain.rs gains test code it did not hold before"
+    stderr "1 error(s)"
+}
+
+// The branch renames a file the default branch brought: its tests are
+// not the branch's under the new name either.
+case committed-tests-merged-file-renamed kind=relmap {
+    step "git" "init" "-q" "-b" "main"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "base"
+    step "git" "config" "remote.origin.url" "."
+    step "git" "config" "remote.origin.fetch" "+refs/heads/*:refs/remotes/origin/*"
+    step "git" "config" "branch.work.remote" "origin"
+    step "git" "config" "branch.work.merge" "refs/heads/work"
+    step "git" "switch" "-q" "-c" "work"
+    step "stub" "cp" "variants/lib_plain.rs" "src/pushed.rs"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "pushed"
+    step "git" "update-ref" "refs/remotes/origin/work" "HEAD"
+    step "git" "switch" "-q" "main"
+    step "stub" "cp" "variants/lib_with_test.rs" "src/fresh.rs"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "theirs"
+    step "git" "update-ref" "refs/remotes/origin/main" "HEAD"
+    step "git" "switch" "-q" "work"
+    step "git" "merge" "-q" "--no-edit" "main"
+    step "git" "mv" "src/fresh.rs" "src/moved.rs"
+    step "stub" "append" "src/moved.rs" "pub fn four() {}\n"
+    step "git" "commit" "-q" "-a" "-m" "own"
+    run "check"
+    exit 0
+    stderr-lacks "src/moved.rs is"
+}
+
+// A test the default branch deleted is not one the branch renamed: what
+// the branch adds to that file is new.
+case committed-tests-merged-deletion-hides-no-new-test kind=relmap {
+    step "git" "init" "-q" "-b" "main"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "base"
+    step "git" "config" "remote.origin.url" "."
+    step "git" "config" "remote.origin.fetch" "+refs/heads/*:refs/remotes/origin/*"
+    step "git" "config" "branch.work.remote" "origin"
+    step "git" "config" "branch.work.merge" "refs/heads/work"
+    step "git" "switch" "-q" "-c" "work"
+    step "stub" "cp" "variants/lib_plain.rs" "src/pushed.rs"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "pushed"
+    step "git" "update-ref" "refs/remotes/origin/work" "HEAD"
+    step "git" "switch" "-q" "main"
+    step "stub" "cp" "variants/lib_plain.rs" "src/legacy.rs"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "theirs"
+    step "git" "update-ref" "refs/remotes/origin/main" "HEAD"
+    step "git" "switch" "-q" "work"
+    step "git" "merge" "-q" "--no-edit" "main"
+    step "stub" "append" "src/legacy.rs" "#[test]\nfn mine() {}\n"
+    step "git" "commit" "-q" "-a" "-m" "own"
+    run "check"
+    exit 1
+    stderr "src/legacy.rs gains test code it did not hold before (mine)"
     stderr "1 error(s)"
 }

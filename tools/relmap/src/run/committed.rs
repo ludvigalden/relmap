@@ -154,13 +154,75 @@ fn name_status(bytes: &[u8]) -> BTreeMap<String, Origin> {
     entries
 }
 
+/// What the files of a change were on the default branch merged in: a
+/// test it holds is not the branch's, whatever the base says.
+struct Theirs<'a> {
+    commit: &'a str,
+    /// Where the base and that commit parted.
+    fork: Option<String>,
+    /// How the work tree differs from that commit.
+    entries: BTreeMap<String, Origin>,
+}
+
+impl<'a> Theirs<'a> {
+    fn of(root: &Path, commit: &'a str, base: &str) -> Option<Theirs<'a>> {
+        let args = [&DIFF[..], &[commit]].concat();
+        Some(Theirs {
+            commit,
+            fork: line(root, &["merge-base", base, commit]),
+            entries: name_status(&git(root, &args)?),
+        })
+    }
+
+    /// Whether the change makes the file, seen from the default branch.
+    fn lacks(&self, path: &str) -> bool {
+        matches!(
+            self.entries.get(path),
+            Some(Origin::Created | Origin::Renamed { .. } | Origin::Unknown)
+        )
+    }
+
+    /// The path the default branch holds the file at, which may be one
+    /// the branch renamed.
+    fn path<'p>(&'p self, path: &'p str) -> Option<&'p str> {
+        match self.entries.get(path) {
+            Some(Origin::Created | Origin::Unknown) => None,
+            Some(Origin::Renamed { from, .. }) => Some(from),
+            Some(Origin::Edited) | None => Some(path),
+        }
+    }
+}
+
+/// The names a file held before the change, where the default branch was
+/// merged in: those at the base and those the default branch has. A name
+/// that is gone because one of the two had dropped it since `fork` is
+/// none the change took away.
+fn merged_names(
+    base: Vec<String>,
+    theirs: Vec<String>,
+    fork: &[String],
+    now: &[String],
+) -> Vec<String> {
+    let dropped = |name: &String| {
+        !now.contains(name)
+            && fork.contains(name)
+            && !(base.contains(name) && theirs.contains(name))
+    };
+    base.iter()
+        .chain(theirs.iter().filter(|name| !base.contains(name)))
+        .filter(|name| !dropped(name))
+        .cloned()
+        .collect()
+}
+
+const DIFF: [&str; 5] = ["diff", "--name-status", "-z", "-M", "--relative"];
+
 /// The basis of a run and the paths of its change, from the root.
 fn change_of(
     root: &Path,
     change: &Change<'_>,
     tracked: &[String],
 ) -> (Basis, BTreeMap<String, Origin>) {
-    const DIFF: [&str; 5] = ["diff", "--name-status", "-z", "-M", "--relative"];
     let head = line(root, &["rev-parse", "--verify", "--quiet", "HEAD^{commit}"]);
     let everything = |origin: Origin| -> BTreeMap<String, Origin> {
         tracked
@@ -647,6 +709,13 @@ pub(crate) fn assess(
     rule.read_links(tracked.iter().chain(entries.keys()));
     let rule = rule;
     let staged = matches!(basis, Basis::Staged);
+    let theirs = match &change {
+        Change::Tree {
+            merged: Some(merged),
+            ..
+        } => Theirs::of(&world.root, &merged.commit, basis.revision()),
+        _ => None,
+    };
     let mut blobs = Blobs::new(&world.root);
     // The paths said something about, so nothing is said twice.
     let mut said: BTreeSet<String> = BTreeSet::new();
@@ -699,17 +768,20 @@ pub(crate) fn assess(
                 continue;
             }
             examined += 1;
-            // What the default branch, merged in, holds at the path was
-            // there before too, whatever the base says.
-            let theirs = match &change {
-                Change::Tree {
-                    merged: Some(merged),
-                    ..
-                } => blobs.earlier(&merged.commit, path).ok(),
-                _ => None,
-            };
+            // The names the default branch, merged in, holds in the file,
+            // and those it held where the two parted.
+            let merged = theirs.as_ref().and_then(|theirs| {
+                let from = theirs.path(path)?;
+                let mut names = |revision: &str| {
+                    let text = blobs.earlier(revision, from).ok()?;
+                    Some(subject.names(&text, rule.specs.iter().copied()))
+                };
+                let held = names(theirs.commit)?;
+                let fork = theirs.fork.as_deref().and_then(names).unwrap_or_default();
+                Some((held, fork))
+            });
             let before = match origin {
-                Origin::Created if theirs.is_some() => Ok(String::new()),
+                Origin::Created if merged.is_some() => Ok(String::new()),
                 Origin::Created => {
                     said.insert(path.clone());
                     report.errors.push(Problem {
@@ -738,8 +810,8 @@ pub(crate) fn assess(
             match before {
                 Ok(old) => {
                     let mut before = subject.names(&old, rule.specs.iter().copied());
-                    if let Some(theirs) = &theirs {
-                        before.extend(subject.names(theirs, rule.specs.iter().copied()));
+                    if let Some((held, fork)) = merged {
+                        before = merged_names(before, held, &fork, &now);
                     }
                     match committed::judge(&before, &now) {
                         Verdict::Earlier => {
@@ -857,7 +929,7 @@ pub(crate) fn assess(
         let added = matches!(
             entries.get(&path),
             Some(Origin::Created | Origin::Renamed { .. } | Origin::Unknown)
-        );
+        ) && theirs.as_ref().is_none_or(|theirs| theirs.lacks(&path));
         let problem = Problem {
             code: &diagnostics::TRACKED_IGNORED,
             message: format!(

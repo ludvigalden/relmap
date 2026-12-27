@@ -153,8 +153,11 @@ The base of `--changed` is `--base`, else the merge base of `HEAD` with
 the branch's upstream, else with the default branch on `origin` (the
 one the changelog's stable channel publishes from), and the later of the
 two on a branch rebased and not yet pushed, so that what came to the
-default branch since is no change of the branch (what an unpushed merge of
-it brought in is); with none of them the
+default branch since is no change of the branch. Nor is what an unpushed
+merge of it brought in: a path the default branch changed is left out
+where the work tree holds it as the merged commit does and no commit of
+the branch's own touched it. With `--base` given, every path that differs
+counts. With no base to be had the
 request is refused (`RELMAP-REQ013`). In a listing, `A`, `M`, `T` and
 `D` take one path; `R` and `C` take the old and the new one, and a
 rename counts as the old path deleted and the new one added. Paths are
