@@ -6,4 +6,5 @@ release relmap version="0.39.4" channel=stable {
         TOML is now read as a pin, so tasks may run another toolchain than before.
         """
     includes merged-in-changes-are-not-the-branchs rust-toolchain-file-in-toml
+    sealed at="bf4ad48b08097bfb54e7e633ba314c09e61f7903"
 }
