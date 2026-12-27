@@ -1,0 +1,10 @@
+release relmap version="0.39.3" channel=stable {
+    summary "Checks leave main's commits out; Rust pins hold"
+    paragraph """
+        A task on a rustup host runs the toolchain a file pins, outside the repository \
+        too; a nested rust-toolchain.toml no longer changes it. An action on commits \
+        whose written range git cannot list now withholds the verdict (exit 3).
+        """
+    includes host-rustup-held-to-the-pin window-leaves-default-branch-out
+    sealed at="9aaedc7f512a94f53a84f804dd4e4717b9f9f236"
+}
