@@ -1,0 +1,64 @@
+{
+  "artifacts": [
+    "relmap-archive"
+  ],
+  "bump": "patch",
+  "changes": [
+    {
+      "commits": [
+        "3233875da67ed3cad65abe993b9d163ed3986eed",
+        "77a548d66724d7c662f562585ac347fb2afb41e1",
+        "8de7a290b30ebbcccabd1bdb9633b74ef6f246a4",
+        "9af65443f28253820768ab2c8d6bfe76e7e26c6f",
+        "d4f8662f1e395a700bea649f7619e952ec75fc50"
+      ],
+      "id": "merged-in-changes-are-not-the-branchs",
+      "via": [
+        "tools/relmap"
+      ]
+    },
+    {
+      "commits": [
+        "87dc55c52a264cf505bd3302cbac952953ff8585"
+      ],
+      "id": "rust-toolchain-file-in-toml",
+      "via": [
+        "input:library",
+        "data",
+        "tools/relmap"
+      ]
+    }
+  ],
+  "channel": "stable",
+  "component": "tools-relmap",
+  "evidence": "blake3:32fec8e4a14237d625a7cb04818176322a7a2e80fb355d1979ec6c312edd4599",
+  "heads": [
+    "3233875da67ed3cad65abe993b9d163ed3986eed"
+  ],
+  "id": "relmap",
+  "identity": "blake3:149a47febc395f5882cf2f41f8dec3474150d2837d0dbbb9fdc04c78da1754e3",
+  "library": {
+    "core-changelog": "blake3:b8f525bac9ed09c5809b979d6596a7ab6c14240eb1acdfbd3a2ab4d2d8956f22"
+  },
+  "limits": {
+    "change-summary": {
+      "max": 72
+    },
+    "release-paragraph": {
+      "max": 249
+    },
+    "release-summary": {
+      "max": 49
+    },
+    "unit": "graphemes"
+  },
+  "line": "relmap",
+  "notes": null,
+  "path": "tools/relmap",
+  "promotes": null,
+  "reason": "affected",
+  "rebuilt_at": "3233875da67ed3cad65abe993b9d163ed3986eed",
+  "release": "changelog/releases/2026/12/27/relmap-0.39.4.kdl",
+  "schema": 2,
+  "version": "0.39.4"
+}

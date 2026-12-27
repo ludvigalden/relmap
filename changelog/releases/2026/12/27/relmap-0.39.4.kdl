@@ -1,0 +1,9 @@
+release relmap version="0.39.4" channel=stable {
+    summary "Merged-in changes left out; TOML pins are read"
+    paragraph """
+        After a merge of the default branch not pushed yet, committed-tests and test \
+        --changed count only what the branch did. A rust-toolchain file written in \
+        TOML is now read as a pin, so tasks may run another toolchain than before.
+        """
+    includes merged-in-changes-are-not-the-branchs rust-toolchain-file-in-toml
+}
