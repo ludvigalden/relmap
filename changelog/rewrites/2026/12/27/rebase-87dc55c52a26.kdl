@@ -1,0 +1,5 @@
+rewrite rebase-87dc55c52a26 mode=hook {
+    reason "rewritten by git rebase"
+    replace from="53cb2e54bbf3d608bab01c1c1a0ae3f43d229415" \
+            to="87dc55c52a264cf505bd3302cbac952953ff8585" committed="2026-12-27T01:17:36Z"
+}
