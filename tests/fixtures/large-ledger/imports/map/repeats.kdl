@@ -1,0 +1,5 @@
+// Imports that multiply: each document of parts/ imports the next one
+// twice and has it read again each time, 2^16 readings in all.
+repo large-ledger {
+    import "../parts/p1.kdl" repeated=instantiate
+}

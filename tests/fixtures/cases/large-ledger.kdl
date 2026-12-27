@@ -1,0 +1,153 @@
+defaults kind=relmap fixture="large-ledger"
+
+// A changelog of more documents than kdlith reads in one reading unless
+// told otherwise (1,024 with their imports). fixtures/grow.sh writes it,
+// 1,131 documents: every verb that reads it whole takes them as one set,
+// so the releases resolve the changes read before them, and the
+// rewrites, read last, lead the changes' old commits to the one that
+// stands.
+case ledger-past-the-readers-default {
+    step "sh" "fixtures/grow.sh" "1100"
+    check vet-changelog {
+        run "vet" "changelog"
+        exit 0
+        stdout "ok: vet changelog documents=1131"
+        errors
+    }
+    check refs-check {
+        run "refs" "check"
+        exit 0
+        stdout "refs check total=1120 resolved=1120 unresolved=0 unused=0 misfiled=0"
+        errors
+    }
+    check coverage {
+        run "coverage"
+        exit 0
+        stdout "coverage verdict=pass"
+        errors
+    }
+    check pre-commit {
+        run "hook" "run" "--no-checks" "pre-commit"
+        exit 0
+        stdout "ok: vet changelog documents=1131"
+        stdout "hook pre-commit: ok"
+        errors
+    }
+    check pending {
+        run "pending"
+        exit 0
+        stdout "pending 1079 changes"
+        errors
+    }
+    check release-prepare {
+        run "release" "prepare"
+        exit 0
+        stdout "failed=0"
+        errors
+    }
+    check map-check {
+        run "map" "--check"
+        exit 0
+        errors
+    }
+}
+
+// The same ledger with the period of its changes served from a lock:
+// the documents are then read from memory, under the same limit.
+case ledger-past-the-readers-default-locked {
+    step "sh" "fixtures/grow.sh" "1100"
+    step "relmap" "lock" "regenerate" "changes/2026/01"
+    run "--trace" "vet" "changelog"
+    exit 0
+    stdout "ok: vet changelog documents=1131"
+    stderr "01.lock.rkyv served documents=1100"
+    errors
+}
+
+// The export pipelines read takes the whole ledger too.
+case ledger-past-the-readers-default-export {
+    step "sh" "fixtures/grow.sh" "1100"
+    run "export" "--target" "ndjson" "--out" "out"
+    exit 0
+    file-holds "out/changelog.ndjson" "change-1100"
+    file-holds "out/changelog.ndjson" "0.1.20"
+    errors
+}
+
+// Read as one set, a ledger this long still refuses what is wrong
+// across its documents: a change declared in two of them, in different
+// thousands of the reading order.
+case invalid-ledger-duplicate-far-apart {
+    step "sh" "fixtures/grow.sh" "1100"
+    step "sh" "-c" "mkdir -p changelog/changes/2026/01/03 && cp changelog/changes/2026/01/02/change-1.kdl changelog/changes/2026/01/03/change-1.kdl"
+    run "vet" "changelog"
+    exit 1
+    stdout "failed: vet changelog documents=1132"
+    stderr "changes change-1 declared more than once"
+    errors "KDLITH-REF002"
+}
+
+// A release that includes a change no document declares.
+case invalid-ledger-dangling-include {
+    step "sh" "fixtures/grow.sh" "1100"
+    step "sh" "-c" "sed 's/includes change-20 .*/includes change-20 no-such-change/' changelog/releases/2026/01/02/app-0.1.20.kdl > changed && mv changed changelog/releases/2026/01/02/app-0.1.20.kdl"
+    run "refs" "check"
+    exit 1
+    stderr "reference no-such-change in changes held by release.includes does not resolve"
+    errors "KDLITH-REF001"
+}
+
+// A rewrite record, read last of all, that contradicts another.
+case invalid-ledger-conflicting-rewrite {
+    step "sh" "fixtures/grow.sh" "1100"
+    step "sh" "-c" "sed 's/0000000009\" to=\"[0-9a-f]*/0000000008\" to=\"1111111111111111111111111111111111111111/' changelog/rewrites/2026/01/02/rewrite-9.kdl > changed && mv changed changelog/rewrites/2026/01/02/rewrite-9.kdl"
+    run "vet" "changelog"
+    exit 1
+    stderr "maps 0000000000000000000000000000000000000008 to"
+    errors "RELMAP-RWR001"
+}
+
+// The hook that refused every commit over a long ledger refuses one
+// over a record that does not read, and says which.
+case invalid-ledger-broken-record {
+    step "sh" "fixtures/grow.sh" "1100"
+    step "sh" "-c" "echo 'change {{{' > changelog/changes/2026/01/02/change-1099.kdl"
+    run "hook" "run" "--no-checks" "pre-commit"
+    exit 1
+    stdout "hook pre-commit: refused"
+    stderr "changelog/changes/2026/01/02/change-1099.kdl"
+    stderr-lacks "KDLITH-SRC003"
+}
+
+// A map takes as many documents as a changelog.
+case map-past-the-readers-default {
+    step "sh" "-c" "i=0; while [ $i -lt 1100 ]; do i=$((i + 1)); printf 'repo large-ledger {\n    exclude \"part %s\" {\n        path \"src/gone-%s\"\n    }\n}\n' $i $i > map/part-$i.kdl; done"
+    run "vet" "map"
+    exit 0
+    stdout "ok: vet map documents=1101"
+    errors
+}
+
+// What stays bounded is how many imports one reading follows, so that
+// imports that multiply end; the message says what to do in relmap,
+// which has no option of kdlith's.
+case invalid-map-imports-without-end {
+    layer "large-ledger/imports"
+    run "vet" "map"
+    exit 1
+    stderr "invocation count (entries plus imports) limit 4098 exceeded"
+    stderr "relmap reads any number of documents, and follows 4096 imports in one reading"
+    stderr-lacks "--max-invocations"
+}
+
+// A chain of imports is bounded apart, and its message names the chain:
+// no one document is too large.
+case invalid-map-import-chain-too-deep {
+    step "sh" "-c" "mkdir parts; i=1; while [ $i -lt 70 ]; do printf 'repo large-ledger {\n    import \"p%s.kdl\"\n}\n' $((i + 1)) > parts/p$i.kdl; i=$((i + 1)); done; printf 'repo large-ledger {}\n' > parts/p70.kdl; printf 'repo large-ledger {\n    import \"../parts/p1.kdl\"\n}\n' > map/chain.kdl"
+    run "vet" "map"
+    exit 1
+    stderr "import depth limit 64 exceeded"
+    stderr "shorten the chain of imports that ends here"
+    stderr-lacks "--max-invocations"
+    errors "KDLITH-SRC003"
+}
