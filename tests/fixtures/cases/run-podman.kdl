@@ -19,4 +19,5 @@ case podman-runs-a-container kind=program {
     stdout "import: exit=0"
     stdout "run: exit=0 stdout=tini version 0.2.1_catatonit"
     stdout "run of a missing program: exit=127"
+    stdout "state: the case's own"
 }
