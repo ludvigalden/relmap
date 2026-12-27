@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.39.3 (2026-12-27)
+
+Checks leave main's commits out; Rust pins hold
+
+A task on a rustup host runs the toolchain a file pins, outside the repository
+too; a nested rust-toolchain.toml no longer changes it. An action on commits
+whose written range git cannot list now withholds the verdict (exit 3).
+
+### Fixed
+
+- a cargo task runs the pinned toolchain outside the repository too
+- check judges no commit the default branch already has
+
 ## 0.39.2 (2026-12-24)
 
 Shims keep hyphenated names; more imports read
@@ -31,16 +44,7 @@ a map change now stops it where an engine cannot load a test file.
 
 Hooks install the tools they need, and Vitest 5
 
-Commits install the pinned tools their checks lack, and node.vitest reads Vitest
-5's report. Ctrl-C ends an install. An installer or build that writes to
-/dev/tty now fails, since it runs without a terminal.
-
-### Added
-
 - The git hooks install the pinned tools their checks lack
-
-### Fixed
-
 - An interrupt ends a tool install, and installs have no terminal
 - node.vitest gives a verdict with Vitest 5
 - A run whose tool build fails ends instead of hanging
@@ -87,14 +91,9 @@ list secrets names each secret's sources
 - relmap list secrets lists each secret's sources and its actions
 - Reads of a schema build its decoder once
 
-## 0.36.4 (2026-12-13)
-
-a run by hand can vouch for a named commit
-
-- A run by hand on the default branch can vouch for a named commit
-
 ## Older releases
 
+- 0.36.4 (2026-12-13): a run by hand can vouch for a named commit
 - 0.36.3 (2026-12-13): stuck releases publish; stale cargo errors clear
 - 0.36.2 (2026-12-13): shims under cargo no longer cache map errors
 - 0.36.1 (2026-12-13): enable and disable name an ignore set again

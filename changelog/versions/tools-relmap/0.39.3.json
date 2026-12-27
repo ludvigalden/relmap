@@ -1,0 +1,62 @@
+{
+  "artifacts": [
+    "relmap-archive"
+  ],
+  "bump": "patch",
+  "changes": [
+    {
+      "commits": [
+        "dc739573cee188e8ff6e6cebcc9fa0dd5191af0d"
+      ],
+      "id": "host-rustup-held-to-the-pin",
+      "via": [
+        "input:library",
+        "data",
+        "tools/relmap"
+      ]
+    },
+    {
+      "commits": [
+        "c5375a8e4bf48e227bf38ecf5c709ca070a4cbc1"
+      ],
+      "id": "window-leaves-default-branch-out",
+      "via": [
+        "tools/relmap"
+      ]
+    }
+  ],
+  "channel": "stable",
+  "component": "tools-relmap",
+  "evidence": "blake3:ab19b839ae7baa0a25deef8897a6e44999be4fd2c9e53ac951d95cfdf64a36a4",
+  "heads": [
+    "c5375a8e4bf48e227bf38ecf5c709ca070a4cbc1",
+    "dc739573cee188e8ff6e6cebcc9fa0dd5191af0d"
+  ],
+  "id": "relmap",
+  "identity": "blake3:7f6dce7446ada820b4c02a73dab2aaead30110246a3c5d41e7f4de5d04885652",
+  "library": {
+    "core-changelog": "blake3:b8f525bac9ed09c5809b979d6596a7ab6c14240eb1acdfbd3a2ab4d2d8956f22"
+  },
+  "limits": {
+    "change-summary": {
+      "max": 72
+    },
+    "release-paragraph": {
+      "max": 249
+    },
+    "release-summary": {
+      "max": 49
+    },
+    "unit": "graphemes"
+  },
+  "line": "relmap",
+  "notes": null,
+  "path": "tools/relmap",
+  "promotes": null,
+  "reason": "affected",
+  "rebuilt_at": null,
+  "rebuilt_at_reason": "divergent-heads",
+  "release": "changelog/releases/2026/12/27/relmap-0.39.3.kdl",
+  "schema": 2,
+  "version": "0.39.3"
+}
