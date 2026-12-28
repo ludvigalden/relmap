@@ -36,3 +36,14 @@ case gitfiles-lfs-bad-size kind=relmap {
     errors "RELMAP-FILE022"
     stderr #"lfs over="5kb" is no size"#
 }
+
+// ---- what .gitattributes marks ----
+// Thousands of lines mark as one does, and a blank pattern matches
+// nothing.
+case gitfiles-lfs-marks-many kind=program {
+    run "sh" "marks-many.sh"
+    exit 0
+    stdout "file data/big.bin class blob part - components [] workspaces [] inputs [] units [] tags [generated lfs]"
+    stdout "file data/plain.bin class blob part - components [] workspaces [] inputs [] units [] tags [generated]"
+    stdout "file data/sub/big.bin class blob part - components [] workspaces [] inputs [] units [] tags [generated lfs]"
+}

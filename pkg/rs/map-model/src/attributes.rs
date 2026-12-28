@@ -22,13 +22,36 @@ const LFS: &str = "lfs";
 
 /// What one `.gitattributes` says of either attribute: a line that
 /// sets one is an ignore pattern, a line that unsets it a negated one,
-/// so the last line that matches decides, and a file is asked once
-/// however many lines there are.
+/// and the last line that matches decides.
 struct Level {
     /// The directory of the file: it speaks for what lies below it alone.
     dir: String,
-    generated: Gitignore,
-    lfs: Gitignore,
+    generated: Vec<Gitignore>,
+    lfs: Vec<Gitignore>,
+}
+
+/// The most lines matched as one: a pattern set has a size limit.
+const LINES: usize = 1000;
+
+/// The lines as sets of patterns, the last lines first. A set over the
+/// size limit is halved; a line that is no valid pattern is left out.
+fn sets(lines: &[String]) -> Vec<Gitignore> {
+    let mut found = Vec::new();
+    for chunk in lines.rchunks(LINES) {
+        // Matched against the path from the file's own directory.
+        let mut builder = GitignoreBuilder::new("");
+        for line in chunk {
+            let _invalid_pattern_marks_nothing = builder.add_line(None, line);
+        }
+        if let Ok(set) = builder.build() {
+            found.push(set);
+        } else if chunk.len() > 1 {
+            let (first, last) = chunk.split_at(chunk.len() / 2);
+            found.extend(sets(last));
+            found.extend(sets(first));
+        }
+    }
+    found
 }
 
 /// The `linguist-generated` and `filter` lines of every
@@ -63,30 +86,24 @@ impl Marks {
             let text = String::from_utf8_lossy(&bytes);
             // git reads past a byte-order mark.
             let text = text.strip_prefix('\u{feff}').unwrap_or(&text);
-            // Matched against the path from the file's own directory.
-            let mut generated = GitignoreBuilder::new("");
-            let mut lfs = GitignoreBuilder::new("");
+            let mut generated = Vec::new();
+            let mut lfs = Vec::new();
             for line in text.lines() {
                 let Some(rule) = rule(line) else {
                     continue;
                 };
-                for (builder, set) in [(&mut generated, rule.generated), (&mut lfs, rule.lfs)] {
-                    let Some(set) = set else {
-                        continue;
-                    };
-                    let not = if set { "" } else { "!" };
-                    let _invalid_pattern_marks_nothing =
-                        builder.add_line(None, &format!("{not}{}", rule.pattern));
+                for (lines, set) in [(&mut generated, rule.generated), (&mut lfs, rule.lfs)] {
+                    if let Some(set) = set {
+                        let not = if set { "" } else { "!" };
+                        lines.push(format!("{not}{}", rule.pattern));
+                    }
                 }
             }
-            let (Ok(generated), Ok(lfs)) = (generated.build(), lfs.build()) else {
-                continue;
-            };
             if !generated.is_empty() || !lfs.is_empty() {
                 levels.push(Level {
                     dir: dir.to_owned(),
-                    generated,
-                    lfs,
+                    generated: sets(&generated),
+                    lfs: sets(&lfs),
                 });
             }
         }
@@ -106,13 +123,11 @@ impl Marks {
         self.last(path, |level| &level.lfs)
     }
 
-    fn last(&self, path: &str, lines: impl Fn(&Level) -> &Gitignore) -> bool {
+    fn last(&self, path: &str, lines: impl Fn(&Level) -> &[Gitignore]) -> bool {
         self.levels
             .iter()
-            .filter_map(|level| {
-                let inside = glob::below(path, &level.dir)?;
-                Some(lines(level).matched(inside, false))
-            })
+            .filter_map(|level| Some((glob::below(path, &level.dir)?, lines(level))))
+            .flat_map(|(inside, sets)| sets.iter().map(move |set| set.matched(inside, false)))
             .find(|found| !found.is_none())
             .is_some_and(|found| found.is_ignore())
     }
@@ -140,7 +155,8 @@ fn rule(line: &str) -> Option<Rule> {
         return None;
     }
     let (pattern, rest) = file_model::git::attribute_pattern(line)?;
-    if pattern.starts_with('!') {
+    // Quoted, it may be blank or begin as an ignore file's comment.
+    if pattern.trim().is_empty() || pattern.starts_with(['!', '#']) {
         return None;
     }
     let mut generated = None;
