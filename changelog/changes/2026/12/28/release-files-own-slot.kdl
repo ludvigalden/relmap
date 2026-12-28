@@ -1,0 +1,11 @@
+change release-files-own-slot {
+    summary "release-files unpacks only a build slot's own directory"
+    category changed
+    impact public
+    touches "@repo"
+    commit "8f113b68d5155a077a249ad36b71cc72000e87d9"
+    detail """
+        A job that publishes a release restores each build slot's files into that \
+        slot's directory, and takes plain files only.
+        """
+}
