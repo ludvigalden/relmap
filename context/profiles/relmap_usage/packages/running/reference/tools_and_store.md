@@ -614,7 +614,9 @@ and the tool run. That reads the documents of the map and not the
 repository's files, so it costs the same in a repository of any size,
 with three exceptions, each paid when such a tool has no answer that
 holds: a name several tools declare, where the files say which of them
-is in use; a recipe with `inputs`, which looks only in the directories
+is in use (an answer once kept stands when files that come or go put
+another in use, until the stamp changes; `tools path` asks the files
+each time); a recipe with `inputs`, which looks only in the directories
 its globs name (`Cargo.lock` in one, `tools/gen/**` below that one,
 `**/*.go` in all), after an edit of its inputs too; and a recipe with
 `inputs unit=`, whose units the files make, likewise.

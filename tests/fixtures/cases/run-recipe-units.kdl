@@ -110,7 +110,7 @@ case run-recipe-inputs-exec-files kind=program {
     stdout "after an input was added: 0"
     stdout #""inputs":{"files":3"#
     stdout "after a file was added elsewhere: 0"
-    stdout #"with a fixture repository: "inputs":{"files":4"#
+    stdout #"with fixture repositories: "inputs":{"files":5"#
 }
 
 // A file outside the closure keeps the key: nothing is built again.

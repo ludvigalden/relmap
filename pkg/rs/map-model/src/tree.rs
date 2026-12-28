@@ -357,6 +357,22 @@ struct Walker<'a> {
 }
 
 impl Walker<'_> {
+    /// Whether a fixture area names `path` itself.
+    fn fixture(&self, path: &str) -> bool {
+        self.model
+            .areas()
+            .any(|(area, fixture)| fixture && glob::file(area, ".", path))
+    }
+
+    /// Whether a fixture area can lie below the directory `dir`.
+    fn fixture_below(&self, dir: &str) -> bool {
+        let depth = dir.split('/').count();
+        self.model.areas().any(|(area, fixture)| {
+            let above: Vec<&str> = area.split('/').take(depth).collect();
+            fixture && area.split('/').count() > depth && glob::file(&above.join("/"), ".", dir)
+        })
+    }
+
     /// Visit the root-relative `dir`: every entry inside an area, only
     /// what `pending` can still match above one, in byte order. Whether
     /// an area root was found at or below `dir`.
@@ -464,11 +480,8 @@ impl Walker<'_> {
                 // an area names it.
                 let nested =
                     || std::fs::symlink_metadata(on_disk.join(&name).join(VCS_STORE)).is_ok();
-                let fixture = || {
-                    let mut areas = self.model.areas();
-                    areas.any(|(area, fixture)| fixture && glob::file(area, ".", &path))
-                };
-                if self.entered.is_some() && nested() && !fixture() {
+                let foreign = self.entered.is_some() && nested() && !self.fixture(&path);
+                if foreign && !self.fixture_below(&path) {
                     continue;
                 }
                 let inside = !named.is_empty() || (whole && (self.entered.is_some() || !nested()));
@@ -481,6 +494,17 @@ impl Walker<'_> {
                 }
                 self.mark(&path, &named, tree);
                 found |= self.walk(&path, inside, &deeper, levels, tree)?;
+                if foreign {
+                    // Of the other repository, the fixture areas alone.
+                    tree.files.retain(|file| {
+                        glob::below(file, &path).is_none()
+                            || std::iter::successors(Some(file.as_str()), |at| {
+                                Some(glob::parent(at))
+                            })
+                            .take_while(|at| *at != path)
+                            .any(|at| self.fixture(at))
+                    });
+                }
             } else if is_file
                 && (whole || !named.is_empty())
                 && (!self.excludes || self.model.excluded(&path).is_none())

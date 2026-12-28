@@ -526,18 +526,11 @@ impl Answers {
 
     /// Records what `name` means now; the others keep what they were
     /// answered by.
-    fn mean(&mut self, name: &str, meaning: Option<&Provided>) {
-        let Some(names) = self
-            .document
-            .get_mut("provided")
-            .and_then(Value::as_object_mut)
-        else {
-            return;
-        };
-        match meaning {
-            Some(meaning) => names.insert(name.to_owned(), Self::meant(meaning)),
-            None => names.remove(name),
-        };
+    fn mean(&mut self, name: &str, meaning: &Provided) {
+        let names = self.document.get_mut("provided");
+        if let Some(names) = names.and_then(Value::as_object_mut) {
+            names.insert(name.to_owned(), Self::meant(meaning));
+        }
     }
 
     fn meant(meaning: &Provided) -> Value {
@@ -1216,7 +1209,11 @@ fn resolve_and_exec(
             meaning = provided(&store, Some(&InUse::of(&world).all())).remove(name);
         }
     }
-    answers.mean(name, meaning.as_ref());
+    // A name no longer provided stays in the table, to be asked anew: a
+    // document outside map/ may declare it again, unseen by the stamp.
+    if let Some(meaning) = &meaning {
+        answers.mean(name, meaning);
+    }
     let (tool, exe) = match meaning {
         Some(Provided::One { tool, exe }) => (tool, exe),
         Some(Provided::Ambiguous(tools) | Provided::Unsettled(tools)) => {
