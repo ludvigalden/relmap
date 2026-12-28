@@ -1,0 +1,13 @@
+change kdlith-reads-the-records {
+    summary "Read maps and changelogs with kdlith 0.14.0"
+    category changed
+    impact public
+    touches "pkg/rs/cases-kdl" "pkg/rs/changelog-kdl" "pkg/rs/map-kdl" \
+            "pkg/rs/tools-kdl"
+    commit "738356b135f75480fd5bd26db942c1e4984c8ea0"
+    detail """
+        The same documents are accepted and refused as before. A few diagnostics are \
+        worded otherwise ("is missing required child origin"), and an error that only \
+        follows from another one in the same place is left out.
+        """
+}
