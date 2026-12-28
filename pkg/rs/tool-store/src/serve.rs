@@ -224,7 +224,10 @@ impl Store {
                 match self.served_entry(decl, &listed.version, raw.as_deref()) {
                     Ok(Some(_)) if !require_asset => {}
                     Ok(Some(_)) => {
-                        match self.with_asset(decl, &[listed], "request").map_err(from)? {
+                        match self
+                            .with_asset(decl, &[listed], "request", false)
+                            .map_err(from)?
+                        {
                             Ok(_) => {}
                             Err(_) => {
                                 tried.push(listed.version.clone());
@@ -379,6 +382,7 @@ impl Store {
             installed: draft.installed,
             fetches: draft.fetches,
             notes,
+            unlooked: None,
             size: draft.size,
             seconds: started.elapsed().as_secs_f64(),
             inputs: None,
@@ -549,6 +553,7 @@ impl Store {
             installed: false,
             fetches: Vec::new(),
             notes,
+            unlooked: None,
             size: None,
             seconds: started.elapsed().as_secs_f64(),
             inputs: None,

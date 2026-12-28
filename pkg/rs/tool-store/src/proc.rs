@@ -21,6 +21,9 @@ pub(crate) mod limit {
     pub(crate) const PROBE: Duration = Duration::from_secs(60);
     /// Listing a tool's versions.
     pub(crate) const LIST: Duration = Duration::from_secs(120);
+    /// Asking what is newest where something else can stand for it: a
+    /// network that says nothing must not hold up a tool that is there.
+    pub(crate) const LOOKUP: Duration = Duration::from_secs(15);
     /// One download.
     pub(crate) const FETCH: Duration = Duration::from_secs(30 * 60);
     /// Checking a signature.

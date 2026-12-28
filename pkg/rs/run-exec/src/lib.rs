@@ -433,6 +433,7 @@ fn run_plan(
     let tools = engine::provision(decls, store, &planned, options.max_tools);
     let mut notes = options.notes.clone();
     notes.extend(scratch.notes.iter().cloned());
+    notes.extend(engine::unlooked(&tools));
     if let Err(error) = store.write_lock() {
         let _ = writeln!(
             stderr,

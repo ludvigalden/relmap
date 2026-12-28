@@ -15,7 +15,7 @@ use regex::Regex;
 use crate::decl::{CacheDecl, CacheScope, Provide, ToolDecl};
 use crate::lock::{LockEntry, LockFile};
 use crate::moving;
-use crate::pin::{self, Pin};
+use crate::pin::{self, Pin, Stands, Unlisted};
 use crate::platform::{Distro, Platform};
 use crate::template::Template;
 use crate::versions::{self, Listing, PinKind};
@@ -673,15 +673,25 @@ impl Store {
         {
             // A moving pin the lock settled moves on by itself once its
             // re-check interval has passed and a newer version is out.
-            if kind == PinKind::Moving
-                && let Some((version, raw)) = self.newer_release(decl, &pin, listed)
-            {
-                return Ok(Pin {
+            let newer = match kind {
+                PinKind::Moving => self.newer_release(decl, &pin, listed),
+                _ => Ok(None),
+            };
+            return Ok(match newer {
+                Ok(Some((version, raw))) => Pin {
                     moved: Some(format!("listed again, newer than the lock's {listed}")),
                     ..resolved(version, Some(raw))
-                });
-            }
-            return Ok(resolved(listed.clone(), entry.raw.clone()));
+                },
+                Ok(None) => resolved(listed.clone(), entry.raw.clone()),
+                // It stays where the lock has it, and says so.
+                Err(why) => Pin {
+                    unlisted: moving::follows_newest(&pin.value).then_some(Unlisted {
+                        why,
+                        stands: Stands::Lock,
+                    }),
+                    ..resolved(listed.clone(), entry.raw.clone())
+                },
+            });
         }
         let text = if pin.range && versions::pin_kind(&pin.value) == PinKind::Literal {
             format!("{}.x", pin.value)
@@ -700,7 +710,20 @@ impl Store {
                 ..resolved(version, raw)
             });
         }
+        // The newest version cannot be looked up: the tool is had as it
+        // can be without the lookup, and says so.
+        let newest = kind == PinKind::Moving && moving::follows_newest(&pin.value);
+        let instead = |why: String, asked: bool| {
+            self.without_listing(decl, asked)
+                .map(|(version, raw, stands)| Pin {
+                    unlisted: Some(Unlisted { why, stands }),
+                    ..resolved(version, raw)
+                })
+        };
         if self.opts.offline {
+            if newest && let Some(pin) = instead(moving::unasked("offline"), false) {
+                return Ok(pin);
+            }
             let fallback = decl.default_version.as_ref().filter(|default| {
                 kind == PinKind::Moving
                     || versions::Range::parse(&text)
@@ -717,7 +740,36 @@ impl Store {
                 )),
             };
         }
-        let listing = self.listing(decl)?;
+        // A listing that fails, and a declaration that is wrong, are said
+        // and not passed over where a new listing is what was asked for.
+        let passable = newest && !self.opts.refresh;
+        if passable
+            && let Some(pin) = self
+                .failed_lately(decl, &pin.value)
+                .and_then(|why| instead(why, false))
+        {
+            return Ok(pin);
+        }
+        let pass = |fail: Fail| {
+            if !passable || fail.kind == Failure::Declaration {
+                return Err(fail);
+            }
+            let why = moving::unasked(&fail.cause);
+            // A run that installs nothing (a diagnosis) tried no download
+            // and puts none off.
+            if !self.opts.no_install {
+                self.keep_checked(decl, &pin.value, Err(&why));
+            }
+            instead(why, true).ok_or(fail)
+        };
+        let limit = match passable {
+            true => proc::limit::LOOKUP,
+            false => proc::limit::LIST,
+        };
+        let listing = match self.listing_within(decl, limit) {
+            Ok(listing) => listing,
+            Err(fail) => return pass(fail),
+        };
         // A name the listing does not know (a channel such as nightly)
         // is the installer's to resolve, as for a tool that lists
         // nothing.
@@ -733,33 +785,121 @@ impl Store {
                 format!("no listed version satisfies the pin {}", pin.value),
             ));
         }
-        match self.with_asset(decl, &candidates, &pin.source)? {
-            Ok(listed) => {
+        match self.with_asset(decl, &candidates, &pin.source, newest) {
+            Ok(Ok(listed)) => {
                 if kind == PinKind::Moving {
-                    self.keep_checked(decl, &pin.value, Some((&listed.version, &listed.raw)));
+                    let found = Some((listed.version.as_str(), listed.raw.as_str()));
+                    self.keep_checked(decl, &pin.value, Ok(found));
                 }
                 Ok(resolved(listed.version.clone(), Some(listed.raw.clone())))
             }
-            Err(tried) => Err(Fail::hard(
+            Ok(Err(tried)) => pass(Fail::hard(
                 Failure::NoVersion,
-                format!(
-                    "no version the pin {} allows has its download yet (tried {})",
-                    pin.value,
-                    tried.join(", ")
-                ),
+                moving::no_download(&pin.value, &tried),
             )),
+            Err(fail) => pass(fail),
         }
+    }
+
+    /// What stands for a newest version not looked up: the newest accepted
+    /// one the store holds, else the default version, which a run that
+    /// has just `asked` in vain takes before an older one of the store.
+    fn without_listing(
+        &self,
+        decl: &ToolDecl,
+        asked: bool,
+    ) -> Option<(String, Option<String>, Stands)> {
+        let held = self
+            .installed_in_range(decl, decl.accept.as_deref().unwrap_or("*"))
+            .map(|(version, raw)| (version, raw, Stands::Store));
+        let default = decl
+            .default_version
+            .clone()
+            .map(|version| (version, None, Stands::Default));
+        match (held, default) {
+            (Some(held), Some(default))
+                if asked && moving::precedence(&default.0, &held.0) == Ordering::Greater =>
+            {
+                Some(default)
+            }
+            (held, default) => held.or(default),
+        }
+    }
+
+    /// What stands for a newest version that could not be had (`error`):
+    /// what the lock lists, the newest the store holds, an accepted host.
+    /// None where the failure is of another kind, or the caller asked
+    /// for the newest itself.
+    fn stand_ins(&self, decl: &ToolDecl, pin: &Pin, error: &Unresolved) -> Vec<Pin> {
+        let Some(requested) = pin
+            .requested
+            .as_ref()
+            .filter(|requested| moving::follows_newest(requested))
+        else {
+            return Vec::new();
+        };
+        if self.opts.frozen
+            || self.opts.refresh
+            || error.installable
+            || error.busy
+            || !matches!(
+                error.kind,
+                Failure::InstallFailed | Failure::OfflineRefused | Failure::NoVersion
+            )
+        {
+            return Vec::new();
+        }
+        let why = match &pin.unlisted {
+            Some(unlisted) => unlisted.why.clone(),
+            None => format!("could not be had at {} ({})", pin.value, error.cause),
+        };
+        // One that already stood in is not put off again.
+        if !self.opts.offline && pin.unlisted.is_none() {
+            self.keep_checked(decl, requested, Err(&why));
+        }
+        let instead = |version: String, raw: Option<String>, stands: Stands| Pin {
+            requested: Some(requested.clone()),
+            raw,
+            unlisted: Some(Unlisted {
+                why: why.clone(),
+                stands,
+            }),
+            ..Pin::new(version, pin.source.clone())
+        };
+        let locked = self
+            .locked(&decl.name)
+            .filter(|entry| entry.pin.as_ref() == Some(requested))
+            .and_then(|entry| Some(instead(entry.listed?, entry.raw, Stands::Lock)));
+        let held = self
+            .installed_in_range(decl, decl.accept.as_deref().unwrap_or("*"))
+            .map(|(version, raw)| instead(version, raw, Stands::Store));
+        let default = decl
+            .default_version
+            .clone()
+            .map(|version| instead(version, None, Stands::Default));
+        [
+            locked.filter(|locked| locked.value != pin.value),
+            held.filter(|held| held.value != pin.value),
+            default,
+        ]
+        .into_iter()
+        .flatten()
+        .collect()
     }
 
     /// The first of the candidates (newest first) whose download exists,
     /// where the tool's versions say `require-asset`; else the first.
     /// `Err` holds the versions tried when none of the first twenty has
-    /// its download yet.
+    /// its download yet. A download that could not be asked for is a
+    /// failure where the newest is wanted (`strict`), so that an older
+    /// version never stands for it unsaid; elsewhere the next candidate
+    /// is taken.
     pub(crate) fn with_asset<'a>(
         &self,
         decl: &ToolDecl,
         candidates: &[&'a versions::Listed],
         source: &str,
+        strict: bool,
     ) -> Result<Result<&'a versions::Listed, Vec<String>>, Fail> {
         let require_asset = decl
             .versions
@@ -791,8 +931,12 @@ impl Store {
                 return Ok(Ok(listed));
             };
             match self.first_download(decl, recipe, &candidate)? {
-                Some(url) if self.head(&url).is_none() => tried.push(listed.version.clone()),
-                _ => return Ok(Ok(listed)),
+                Some(url) => match self.is_absent(&url) {
+                    Ok(false) => return Ok(Ok(listed)),
+                    Err(fail) if strict => return Err(fail),
+                    Ok(true) | Err(_) => tried.push(listed.version.clone()),
+                },
+                None => return Ok(Ok(listed)),
             }
         }
         Ok(Err(tried))
@@ -1165,7 +1309,6 @@ impl Store {
     }
 
     fn resolve_fresh(&self, tool: &str, options: &BTreeMap<String, String>) -> Outcome {
-        let started = Instant::now();
         let fail = |kind, cause: String, detail: String| Unresolved {
             tool: tool.to_owned(),
             kind,
@@ -1198,6 +1341,41 @@ impl Store {
                     .map_err(|e| fail(e.kind, e.cause, e.detail))?,
             ),
             None => None,
+        };
+        let outcome = self.resolve_at(decl, pin.clone(), options, true);
+        let (Some(pin), Err(error)) = (&pin, &outcome) else {
+            return outcome;
+        };
+        for instead in self.stand_ins(decl, pin, error) {
+            // What could not be had is not tried again: only a host.
+            let recipes = instead.value != pin.value;
+            let had = self.resolve_at(decl, Some(instead), options, recipes);
+            if had.is_ok() {
+                return had;
+            }
+        }
+        outcome
+    }
+
+    /// Resolves a tool at the version its pin resolved to; without
+    /// `recipes`, from this host alone.
+    fn resolve_at(
+        &self,
+        decl: &ToolDecl,
+        pin: Option<Pin>,
+        options: &BTreeMap<String, String>,
+        recipes: bool,
+    ) -> Outcome {
+        let started = Instant::now();
+        let tool = decl.name.as_str();
+        let fail = |kind, cause: String, detail: String| Unresolved {
+            tool: tool.to_owned(),
+            kind,
+            cause,
+            detail,
+            installable: false,
+            busy: false,
+            hints: Vec::new(),
         };
         for need in &decl.needs {
             if let Err(error) = self.resolve_with(need, options) {
@@ -1236,6 +1414,9 @@ impl Store {
         let options = self.recipe_options(decl, given);
         for provide in provides {
             if !options.is_empty() && !matches!(provide, Provide::Recipe(_)) {
+                continue;
+            }
+            if !recipes && matches!(provide, Provide::Recipe(_)) {
                 continue;
             }
             let when = match provide {
@@ -1308,6 +1489,7 @@ impl Store {
                 ..fail(kind, join_causes(&causes), detail)
             });
         };
+        let mut unlooked = None;
         for (_, cause) in &causes {
             draft.notes.push(format!("not {cause}"));
         }
@@ -1328,6 +1510,24 @@ impl Store {
                 None => format!("pin {} from {}", pin.value, pin.source),
             };
             draft.notes.insert(0, note);
+            if let (Some(unlisted), Some(requested)) = (&pin.unlisted, &pin.requested) {
+                let version = draft.version.as_deref().unwrap_or(&pin.value);
+                let used = match &draft.provenance {
+                    Provenance::Store(_) if unlisted.stands == Stands::Default => {
+                        format!("the default version {version}")
+                    }
+                    Provenance::Store(_) => format!("{version} from the store"),
+                    Provenance::Env(var) => format!("{version} from {var}"),
+                    Provenance::Host(path) => format!("{version} from {}", path.display()),
+                    Provenance::Build(action) => format!("{version} from {action}"),
+                };
+                let said = format!(
+                    "the pin {requested} {}: using {used}, which may not be the newest",
+                    unlisted.why
+                );
+                draft.notes.insert(1, said.clone());
+                unlooked = Some(said);
+            }
             if let Some(moved) = &pin.moved {
                 draft.notes.insert(1, moved.clone());
             }
@@ -1335,6 +1535,12 @@ impl Store {
         if let Err(why) = self.check_requires(decl, &draft.facts) {
             return Err(fail(Failure::Unusable, why.0, why.1));
         }
+        // What stood for want of a listing was not listed, and is not
+        // recorded: the next run looks the pin up, a frozen one too.
+        let stood_in = pin
+            .as_ref()
+            .and_then(|pin| pin.unlisted.as_ref())
+            .is_some_and(|unlisted| unlisted.stands != Stands::Lock);
         let entry = LockEntry {
             tool: tool.to_owned(),
             platform: self.platform.id(),
@@ -1416,7 +1622,7 @@ impl Store {
                         );
                         return Err(fail(Failure::LockMismatch, cause, String::new()));
                     }
-                } else {
+                } else if !stood_in {
                     lock.dirty.insert(tool.to_owned(), entry);
                 }
             }
@@ -1435,6 +1641,7 @@ impl Store {
             installed: draft.installed,
             fetches: draft.fetches,
             notes: draft.notes,
+            unlooked,
             size: draft.size,
             seconds: started.elapsed().as_secs_f64(),
             inputs: draft.inputs,
@@ -1787,10 +1994,15 @@ impl Store {
         };
         // A host at or above what a pin that follows the newest version
         // resolved to stands for it: it is that version or a newer one.
-        // A frozen lock is held to what it records.
-        let newer_host = |resolved: &str| {
-            !self.opts.frozen && moving::precedence(version, resolved) != Ordering::Less
-        };
+        // A frozen lock is held to what it records, and to nothing where
+        // it records no listing of the pin.
+        let held = self.opts.frozen
+            && pin.unlisted.is_none()
+            && self
+                .locked_resolution(&decl.name, pin.requested.as_ref().unwrap_or(&pin.value))
+                .is_some();
+        let newer_host =
+            |resolved: &str| !held && moving::precedence(version, resolved) != Ordering::Less;
         if !pin.moving() {
             if pin::satisfies(version, &pin.value) {
                 return Ok(Vec::new());
@@ -1802,7 +2014,33 @@ impl Store {
                         pin.value
                     )])
                 }
-                _ => Err(format!("it is {version}, the pin wants {}", pin.value)),
+                // Where the newest version could not be looked up and the
+                // store holds none, a host the declaration accepts is
+                // better than nothing.
+                _ if pin
+                    .unlisted
+                    .as_ref()
+                    .is_some_and(|unlisted| unlisted.stands == Stands::Default)
+                    && !held
+                    && decl.accept.as_deref().is_some_and(|accept| {
+                        versions::Range::parse(accept)
+                            .is_ok_and(|range| range.allows(version, versions::is_pre(version)))
+                    }) =>
+                {
+                    Ok(vec![format!(
+                        "the host's {version} is one the declaration accepts"
+                    )])
+                }
+                _ => Err(match (&pin.unlisted, &decl.accept) {
+                    (Some(unlisted), Some(accept)) if unlisted.stands == Stands::Default => {
+                        format!(
+                            "it is {version}, the declaration accepts {accept} (its pin {} {})",
+                            pin.requested.as_ref().unwrap_or(&pin.value),
+                            unlisted.why
+                        )
+                    }
+                    _ => format!("it is {version}, the pin wants {}", pin.value),
+                }),
             };
         }
         match self.locked_resolution(&decl.name, &pin.value) {
