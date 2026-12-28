@@ -167,6 +167,16 @@ cancelled publish leaves a tag or a draft half made. A repository with
 push cancels the run it overtakes. The reusable workflow sets no
 concurrency of its own.
 
+## Builds of the default branch
+
+A tool that sessions should run at its default branch, ahead of its
+release, can call a second workflow, `main-build.yml`: it builds a merge
+once, checks the build, and publishes it on the rolling prerelease
+`main-build`, with a manifest `main.json` that readers take it by. It
+needs no secret, never touches a release, and `relmap decide` does not
+see it. The caller file, the inputs and the rules for a reader are in
+<https://github.com/ludvigalden/relmap/blob/main/.github/actions/main-build/README.md>.
+
 ## Which relmap
 
 The call names `@v0`, a tag relmap's own release workflow moves to the
