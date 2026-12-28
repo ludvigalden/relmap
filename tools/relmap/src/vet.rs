@@ -175,20 +175,32 @@ pub(crate) fn declarations(root: &Path) -> Option<Declarations> {
     Some(Declarations::read(&map))
 }
 
-/// The run declarations and the catalog of the session's map, read
-/// without walking the tree or classifying a file: what a verb needs
-/// that reports only what the map's documents say, so it also reads a
-/// `map/` copied out of its repository. A map that does not read is
-/// reported. With them, the `map.local/` documents that applied.
-pub(crate) fn declarations_of(
-    session: &Session<'_>,
-) -> Result<(Declarations, Catalog, Vec<String>), Failure> {
+/// What the map's documents alone say.
+pub(crate) struct Documents {
+    pub(crate) model: Model,
+    pub(crate) catalog: Catalog,
+    pub(crate) declared: Declarations,
+    /// Each `map.local/` document that applied, by its path from the
+    /// root.
+    pub(crate) local: Vec<String>,
+}
+
+/// The documents of the session's map, read without walking the tree or
+/// classifying a file: what a verb needs that asks only what they say,
+/// so it costs the same in a tree of any size, and also reads a `map/`
+/// copied out of its repository. A map that does not read is reported.
+pub(crate) fn documents_of(session: &Session<'_>) -> Result<Documents, Failure> {
     session.loaded(Facet::Map);
     let set = DocumentSet::open(Family::Map, session.root()?.clone(), &[], session.shown())?;
-    let (map, _, catalog) = set
+    let (map, model, catalog) = set
         .read_map()
         .map_err(|exit| Failure::reported(exit.class()))?;
-    Ok((Declarations::read(&map), catalog, set.local.clone()))
+    Ok(Documents {
+        model,
+        catalog,
+        declared: Declarations::read(&map),
+        local: set.local,
+    })
 }
 
 /// Everything relmap derives from a repository's map.
@@ -1192,10 +1204,14 @@ impl DocumentSet {
     /// classification draws on, reporting every finding.
     fn read_map(&self) -> Result<(Reading<map_kdl::Item>, Model, Catalog), Exit> {
         if !self.local.is_empty() && !self.quiet {
-            eprintln!(
+            let note = format!(
                 "relmap: note: {MAP_LOCAL}/ applies: {}",
                 self.local.join(" ")
             );
+            // Once for a session that reads the map twice.
+            if self.shown.borrow_mut().insert(note.clone()) {
+                eprintln!("{note}");
+            }
         }
         let definition = self.report_loaded(map_schema())?;
         let paths = self.paths();

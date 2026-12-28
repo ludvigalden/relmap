@@ -7,7 +7,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use map_kdl::types::{Input, Marker, Severity};
 use regex::Regex;
 
-use crate::catalog::{BASE_PROFILE, Catalog, KindDecl, Role, Tier};
+use crate::catalog::{BASE_PROFILE, Catalog, ClassDecl, KindDecl, Role, Tier};
 use crate::finding::Level;
 use crate::{Finding, Form, Model, Site, Tree, glob};
 
@@ -171,7 +171,17 @@ pub fn classify(model: &Model, catalog: &Catalog, tree: &Tree) -> Classification
     let contents = contents(catalog, &mut findings);
     let classes = Classes {
         catalog,
-        profiles: &profiles,
+        on: catalog
+            .classes
+            .iter()
+            .filter(|(_, class)| {
+                class
+                    .profile
+                    .as_ref()
+                    .is_none_or(|profile| profiles.get(profile).is_some_and(|why| !why.is_empty()))
+            })
+            .map(|(name, class)| (name.as_str(), class))
+            .collect(),
         contents: &contents,
         tree,
     };
@@ -593,25 +603,31 @@ fn select(
     selections.into_values().collect()
 }
 
-/// The directories a class glob is read from. A repository's class
-/// reads `in-dir` from the root; a profile cannot know where its kinds
-/// sit, so its `in-dir` names a directory at any depth.
-fn anchors(path: &str, in_dir: Option<&str>, tier: Tier) -> Vec<String> {
-    let Some(in_dir) = in_dir else {
-        return vec![".".to_owned()];
-    };
-    if tier == Tier::Repository {
-        return vec![in_dir.to_owned()];
-    }
-    let mut found = Vec::new();
-    let mut dir = glob::parent(path);
-    while dir != "." {
-        if dir == in_dir || dir.ends_with(&format!("/{in_dir}")) {
-            found.push(dir.to_owned());
+/// Whether one of a class's globs selects the file at `path`. A
+/// repository's class reads `in-dir` from the root; a profile cannot
+/// know where its kinds sit, so its `in-dir` names a directory at any
+/// depth.
+fn globbed(path: &str, class: &ClassDecl) -> bool {
+    class.globs.iter().any(|(patterns, in_dir)| {
+        let from = |anchor: &str| {
+            patterns
+                .iter()
+                .any(|pattern| glob::file(pattern, anchor, path))
+        };
+        match in_dir.as_deref() {
+            None => from("."),
+            Some(in_dir) if class.tier == Tier::Repository => from(in_dir),
+            Some(in_dir) => {
+                std::iter::successors(Some(glob::parent(path)), |dir| Some(glob::parent(dir)))
+                    .take_while(|dir| *dir != ".")
+                    .any(|dir| {
+                        dir.strip_suffix(in_dir)
+                            .is_some_and(|above| above.is_empty() || above.ends_with('/'))
+                            && from(dir)
+                    })
+            }
         }
-        dir = glob::parent(dir);
-    }
-    found
+    })
 }
 
 impl Catalog {
@@ -622,17 +638,7 @@ impl Catalog {
         self.classes
             .iter()
             .filter(|(name, class)| class.content.is_none() && self.tests(name))
-            .filter(|(_, class)| {
-                class.globs.iter().any(|(patterns, in_dir)| {
-                    anchors(path, in_dir.as_deref(), class.tier)
-                        .iter()
-                        .any(|anchor| {
-                            patterns
-                                .iter()
-                                .any(|pattern| glob::file(pattern, anchor, path))
-                        })
-                })
-            })
+            .filter(|(_, class)| globbed(path, class))
             .filter_map(|(_, class)| class.profile.as_deref())
             .filter(|profile| *profile != BASE_PROFILE)
             .collect()
@@ -879,7 +885,8 @@ pub(crate) fn brief(error: &regex::Error) -> String {
 /// in effect, and the head of the file where a class asks for it.
 struct Classes<'a> {
     catalog: &'a Catalog,
-    profiles: &'a BTreeMap<String, Vec<String>>,
+    /// The classes of the map and of the profiles in effect.
+    on: Vec<(&'a str, &'a ClassDecl)>,
     contents: &'a BTreeMap<String, Option<Regex>>,
     tree: &'a Tree,
 }
@@ -891,28 +898,12 @@ impl Classes<'_> {
     fn of(&self, path: &str, findings: &mut Vec<Finding>) -> Option<String> {
         let catalog = self.catalog;
         let mut head: Option<String> = None;
-        let matching: BTreeSet<&str> = catalog
-            .classes
+        let matching: BTreeSet<&str> = self
+            .on
             .iter()
             .filter(|(_, class)| {
-                class.profile.as_ref().is_none_or(|profile| {
-                    self.profiles
-                        .get(profile)
-                        .is_some_and(|why| !why.is_empty())
-                })
-            })
-            .filter(|(_, class)| {
                 // A class of content alone reads every file's head.
-                (class.globs.is_empty() && class.content.is_some())
-                    || class.globs.iter().any(|(patterns, in_dir)| {
-                        anchors(path, in_dir.as_deref(), class.tier)
-                            .iter()
-                            .any(|anchor| {
-                                patterns
-                                    .iter()
-                                    .any(|pattern| glob::file(pattern, anchor, path))
-                            })
-                    })
+                (class.globs.is_empty() && class.content.is_some()) || globbed(path, class)
             })
             .filter(|(name, _)| match self.contents.get(*name) {
                 None => true,
@@ -923,7 +914,7 @@ impl Classes<'_> {
                     regex.is_match(head)
                 }
             })
-            .map(|(name, _)| name.as_str())
+            .map(|(name, _)| *name)
             .collect();
         let overridden: BTreeSet<&str> = matching
             .iter()

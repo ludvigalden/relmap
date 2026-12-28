@@ -456,7 +456,7 @@ impl Pass<'_, '_> {
             return false;
         }
         let base = Task {
-            extent: extent.into_iter().collect(),
+            extent: Arc::new(extent.into_iter().collect()),
             ..task.clone()
         };
         self.tasks[at] = plan::with_members(

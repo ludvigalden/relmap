@@ -74,9 +74,7 @@ pub(crate) fn file(pattern: &str, anchor: &str, path: &str) -> bool {
         let name = relative.rsplit('/').next().unwrap_or(relative);
         return wildcard(pattern, name);
     }
-    let pattern: Vec<&str> = pattern.split('/').collect();
-    let path: Vec<&str> = relative.split('/').collect();
-    segments(&pattern, &path)
+    segments(Some(pattern), Some(relative))
 }
 
 /// Whether one path segment matches one pattern segment, where `*`
@@ -116,20 +114,26 @@ pub(crate) fn depth(path: &str) -> usize {
     }
 }
 
-fn segments(pattern: &[&str], path: &[&str]) -> bool {
-    match (pattern.split_first(), path.split_first()) {
-        (None, None) => true,
-        (Some((&"**", rest)), _) => {
-            segments(rest, path)
-                || path
-                    .split_first()
-                    .is_some_and(|(_, tail)| segments(pattern, tail))
-        }
-        (Some((head, rest)), Some((segment, tail))) => {
-            wildcard(head, segment) && segments(rest, tail)
-        }
-        _ => false,
+/// The first segment of `text`, and what follows its `/`.
+fn first(text: &str) -> (&str, Option<&str>) {
+    text.split_once('/')
+        .map_or((text, None), |(head, rest)| (head, Some(rest)))
+}
+
+/// Whether the segments left of a path match those left of a pattern;
+/// `None` when none is left.
+fn segments(pattern: Option<&str>, path: Option<&str>) -> bool {
+    let Some(written) = pattern else {
+        return path.is_none();
+    };
+    let (head, rest) = first(written);
+    if head == "**" {
+        return segments(rest, path) || path.is_some_and(|path| segments(pattern, first(path).1));
     }
+    path.is_some_and(|path| {
+        let (segment, tail) = first(path);
+        wildcard(head, segment) && segments(rest, tail)
+    })
 }
 
 /// Whether `text` matches `pattern`, where `*` stands for any run of

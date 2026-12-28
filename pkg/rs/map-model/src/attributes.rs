@@ -6,7 +6,6 @@ use std::collections::BTreeSet;
 use std::fs;
 use std::path::Path;
 
-use ignore::Match;
 use ignore::gitignore::{Gitignore, GitignoreBuilder};
 
 use crate::glob;
@@ -21,22 +20,44 @@ const GENERATED: &str = "linguist-generated";
 const FILTER: &str = "filter";
 const LFS: &str = "lfs";
 
-/// One `.gitattributes` line that sets or unsets either attribute:
-/// `None` where it leaves one as it was.
-struct Rule {
-    /// The directory of the `.gitattributes` the line is in: it speaks
-    /// for what lies below it alone.
+/// What one `.gitattributes` says of either attribute: a line that
+/// sets one is an ignore pattern, a line that unsets it a negated one,
+/// and the last line that matches decides.
+struct Level {
+    /// The directory of the file: it speaks for what lies below it alone.
     dir: String,
-    pattern: Gitignore,
-    generated: Option<bool>,
-    lfs: Option<bool>,
+    generated: Vec<Gitignore>,
+    lfs: Vec<Gitignore>,
+}
+
+/// The most lines matched as one: a pattern set has a size limit.
+const LINES: usize = 1000;
+
+/// The lines as sets of patterns, the last lines first. A set over the
+/// size limit is halved; a line that is no valid pattern is left out.
+fn sets(lines: &[String]) -> Vec<Gitignore> {
+    let mut found = Vec::new();
+    for chunk in lines.rchunks(LINES) {
+        // Matched against the path from the file's own directory.
+        let mut builder = GitignoreBuilder::new("");
+        for line in chunk {
+            let _invalid_pattern_marks_nothing = builder.add_line(None, line);
+        }
+        if let Ok(set) = builder.build() {
+            found.push(set);
+        } else if chunk.len() > 1 {
+            let (first, last) = chunk.split_at(chunk.len() / 2);
+            found.extend(sets(last));
+            found.extend(sets(first));
+        }
+    }
+    found
 }
 
 /// The `linguist-generated` and `filter` lines of every
-/// `.gitattributes` of a tree, shallowest file first, each file's lines
-/// in order.
+/// `.gitattributes` of a tree, deepest file first.
 pub(crate) struct Marks {
-    rules: Vec<Rule>,
+    levels: Vec<Level>,
 }
 
 impl Marks {
@@ -46,8 +67,8 @@ impl Marks {
     pub(crate) fn load<'a>(root: &Path, dirs: impl Iterator<Item = &'a str>) -> Self {
         let mut dirs: Vec<&str> = dirs.collect::<BTreeSet<_>>().into_iter().collect();
         dirs.sort_by_key(|dir| (glob::depth(dir), *dir));
-        let mut rules = Vec::new();
-        for dir in dirs {
+        let mut levels = Vec::new();
+        for dir in dirs.into_iter().rev() {
             let file = if dir == "." {
                 root.join(ATTRIBUTES_FILE)
             } else {
@@ -65,46 +86,65 @@ impl Marks {
             let text = String::from_utf8_lossy(&bytes);
             // git reads past a byte-order mark.
             let text = text.strip_prefix('\u{feff}').unwrap_or(&text);
+            let mut generated = Vec::new();
+            let mut lfs = Vec::new();
             for line in text.lines() {
-                if let Some(rule) = rule(dir, line) {
-                    rules.push(rule);
+                let Some(rule) = rule(line) else {
+                    continue;
+                };
+                for (lines, set) in [(&mut generated, rule.generated), (&mut lfs, rule.lfs)] {
+                    if let Some(set) = set {
+                        let not = if set { "" } else { "!" };
+                        lines.push(format!("{not}{}", rule.pattern));
+                    }
                 }
             }
+            if !generated.is_empty() || !lfs.is_empty() {
+                levels.push(Level {
+                    dir: dir.to_owned(),
+                    generated: sets(&generated),
+                    lfs: sets(&lfs),
+                });
+            }
         }
-        Self { rules }
+        Self { levels }
     }
 
     /// Whether the root-relative file `path` is generated: the last
     /// line that sets or unsets `linguist-generated` for it decides, a
     /// deeper file after a shallower.
     pub(crate) fn generated(&self, path: &str) -> bool {
-        self.last(path, |rule| rule.generated)
+        self.last(path, |level| &level.generated)
     }
 
     /// Whether git-lfs stores the root-relative file `path`: the last
     /// line that names `filter` for it says `filter=lfs`.
     pub(crate) fn lfs(&self, path: &str) -> bool {
-        self.last(path, |rule| rule.lfs)
+        self.last(path, |level| &level.lfs)
     }
 
-    fn last(&self, path: &str, says: impl Fn(&Rule) -> Option<bool>) -> bool {
-        self.rules
+    fn last(&self, path: &str, lines: impl Fn(&Level) -> &[Gitignore]) -> bool {
+        self.levels
             .iter()
-            .rev()
-            .filter(|rule| {
-                glob::below(path, &rule.dir).is_some_and(|inside| {
-                    matches!(rule.pattern.matched(inside, false), Match::Ignore(_))
-                })
-            })
-            .find_map(says)
-            .unwrap_or(false)
+            .filter_map(|level| Some((glob::below(path, &level.dir)?, lines(level))))
+            .flat_map(|(inside, sets)| sets.iter().map(move |set| set.matched(inside, false)))
+            .find(|found| !found.is_none())
+            .is_some_and(|found| found.is_ignore())
     }
+}
+
+/// A line that sets or unsets either attribute, `None` for one it
+/// leaves as it was, with its pattern as an ignore pattern.
+struct Rule {
+    pattern: String,
+    generated: Option<bool>,
+    lfs: Option<bool>,
 }
 
 /// The rule a line makes when it sets or unsets `linguist-generated`
 /// or `filter`. Patterns match as ignore patterns do, from the file's
 /// directory; attributes have no negated pattern.
-fn rule(dir: &str, line: &str) -> Option<Rule> {
+fn rule(line: &str) -> Option<Rule> {
     let line = line.trim();
     // A macro definition (`[attr]NAME …`) marks no file.
     if line.is_empty()
@@ -115,6 +155,10 @@ fn rule(dir: &str, line: &str) -> Option<Rule> {
         return None;
     }
     let (pattern, rest) = file_model::git::attribute_pattern(line)?;
+    // Quoted, it may be blank or begin as an ignore file's comment.
+    if pattern.trim().is_empty() || pattern.starts_with(['!', '#']) {
+        return None;
+    }
     let mut generated = None;
     let mut lfs = None;
     for word in rest.split_whitespace() {
@@ -130,15 +174,8 @@ fn rule(dir: &str, line: &str) -> Option<Rule> {
     if generated.is_none() && lfs.is_none() {
         return None;
     }
-    // Matched against the path from the file's own directory.
-    let mut builder = GitignoreBuilder::new("");
-    builder
-        .add_line(None, &file_model::git::literal_braces(&pattern))
-        .ok()?;
-    let pattern = builder.build().ok()?;
     Some(Rule {
-        dir: dir.to_owned(),
-        pattern,
+        pattern: file_model::git::literal_braces(&pattern).into_owned(),
         generated,
         lfs,
     })

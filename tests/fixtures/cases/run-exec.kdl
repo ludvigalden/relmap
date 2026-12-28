@@ -174,6 +174,34 @@ case env-tools-exec-answers-gc kind=relmap {
 }
 
 // ==== tools shims ====
+// Starting a tool costs the same in a repository of any size: with no
+// answer kept, the map's documents are read and no directory of the
+// repository, but where several tools declare the name asked for.
+case env-tools-exec-files kind=program {
+    run "sh" "exec-files.sh"
+    exit 0
+    stdout "a check: 40"
+    stdout "the first call: 0"
+    stdout "rt 3.1.4"
+    stdout "the second call: 0"
+    stdout "after a pin changed: 0"
+    stdout "rt 3.2.0"
+    stdout "the shims: 0"
+    stdout "a shim, its name unknown: 0"
+    stdout "a name two tools declare: 40"
+    stdout "another such name: 40"
+    stdout "rt 3.2.0"
+}
+
+// Two tools of one name: the files of the moment say which it is.
+case env-tools-exec-in-use kind=program {
+    run "sh" "exec-in-use.sh"
+    exit 0
+    stdout "neither in use: exit 3"
+    stdout "one alone: rt 1.0.0"
+    stdout "two alone, by the other name: rt 2.0.0"
+}
+
 // The answer file: an untouched checkout resolves nothing the second
 // time, and an edited pin file voids what was kept.
 case env-tools-exec-answers kind=program {

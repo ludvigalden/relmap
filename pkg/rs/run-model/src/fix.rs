@@ -68,7 +68,7 @@ impl<'a> WriteScope<'a> {
                 .task
                 .members
                 .iter()
-                .chain(&self.task.extent)
+                .chain(self.task.extent.iter())
                 .any(|member| member == path),
             On::Dirs => self
                 .task

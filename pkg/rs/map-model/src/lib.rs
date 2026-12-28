@@ -58,7 +58,7 @@ pub use index::{
 pub use link::{areas, channels, link};
 pub use repository::{Repository, checkout_path, origin_key};
 pub use rules::rules;
-pub use tree::Tree;
+pub use tree::{Selected, Tree};
 
 /// A resolved map. Every collection is keyed and ordered by its
 /// declared name or path, so iteration never depends on the order the

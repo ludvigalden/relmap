@@ -1,0 +1,19 @@
+change tools-exec-without-the-files {
+    summary "tools exec and the shims no longer read the repository's files"
+    category fixed
+    impact public
+    touches "@repo" "context" "pkg/rs/map-model" "pkg/rs/tool-store" "tools/relmap"
+    commit "0c7fb659407a2530ea0324d0f7afe08f6af2138d"
+    commit "c3ac115b5ccef86718981c9eb0bab534f23a2693"
+    commit "412c39b132d6be3c5ef0b0f94492d4f7730d01e4"
+    detail """
+        Where no answer was kept, as when the map pins another relmap, each start of a \
+        shim listed, classified and planned the whole repository: minutes and \
+        gigabytes with 280,000 files. It now reads the map's documents, and the \
+        directories a tool's inputs globs name. A name several tools declare, and a \
+        tool keyed by a unit's inputs, still need the files. A map whose documents \
+        read but whose files fail its checks no longer sends a shim to the host's \
+        tool, and a shim no longer prints the map's classification warnings. A \
+        directory under a tool's declared inputs that cannot be read fails the resolve.
+        """
+}

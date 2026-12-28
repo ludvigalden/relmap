@@ -405,7 +405,7 @@ pub(super) fn path(args: ToolsPathArgs) -> Exit {
         no_install: args.no_install,
         ..run_exec::Options::default()
     };
-    let mut options = super::tools::options(&run, &repo, Some(Vec::new()));
+    let mut options = super::tools::options(&run, &repo, Some(super::tools::no_files()));
     options.served = true;
     options.refresh = args.refresh;
     options.verify_full = args.verify.is_some();

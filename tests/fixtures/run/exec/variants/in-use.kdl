@@ -1,0 +1,40 @@
+// Two tools declare the same names; which is in use, the files say: the
+// first runs on .one files, the second on .two files.
+repo demo {
+    area "."
+
+    class ones {
+        glob "*.one"
+    }
+    class twos {
+        glob "*.two"
+    }
+    tool one {
+        version "rt" "--version" match=#"rt (?<version>\S+)"#
+        provide recipe {
+            run "sh" "{repo}/tools/install.sh" "{prefix}" "1.0.0"
+            bin rt "bin/rt"
+            bin rt-extra "bin/rt-extra"
+        }
+    }
+    tool two {
+        version "rt" "--version" match=#"rt (?<version>\S+)"#
+        provide recipe {
+            run "sh" "{repo}/tools/install.sh" "{prefix}" "2.0.0"
+            bin rt "bin/rt"
+            bin rt-extra "bin/rt-extra"
+        }
+    }
+    action texts kind=lint tool=demo.one {
+        on files {
+            classes ones
+        }
+        check "rt" "{files}"
+    }
+    action scripts kind=lint tool=demo.two {
+        on files {
+            classes twos
+        }
+        check "rt" "{files}"
+    }
+}

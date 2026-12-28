@@ -1279,9 +1279,13 @@ impl Store {
         let inputs = if recipe.inputs.is_empty() {
             None
         } else {
+            let listing = match &self.opts.files {
+                Some(list) => Some(list(&recipe.inputs).map_err(declaration)?),
+                None => None,
+            };
+            let listed = listing.as_ref().map(|listing| listing.files.as_slice());
             let (digest, files) =
-                hash::inputs_hash(&self.repo, &recipe.inputs, self.opts.files.as_deref())
-                    .map_err(declaration)?;
+                hash::inputs_hash(&self.repo, &recipe.inputs, listed).map_err(declaration)?;
             notes.push(format!(
                 "{} input file(s) hashed, digest {digest}",
                 files.len()
@@ -2258,11 +2262,6 @@ impl Store {
             ))
         })?;
         let repo = fs::canonicalize(&self.repo).unwrap_or_else(|_| self.repo.clone());
-        let listed: Option<std::collections::BTreeSet<&str>> = self
-            .opts
-            .files
-            .as_ref()
-            .map(|files| files.iter().map(String::as_str).collect());
         let base = Path::new(&path).parent().unwrap_or(work).to_path_buf();
         let mut undeclared = std::collections::BTreeSet::new();
         for dep in depfile_deps(&text) {
@@ -2276,16 +2275,24 @@ impl Store {
                 continue;
             };
             let relative = relative.to_string_lossy().replace('\\', "/");
-            if relative.is_empty()
-                || listed
-                    .as_ref()
-                    .is_some_and(|listed| !listed.contains(relative.as_str()))
-            {
-                continue;
-            }
-            if !plan.input_files.contains(&relative) {
+            if !relative.is_empty() && !plan.input_files.contains(&relative) {
                 undeclared.insert(relative);
             }
+        }
+        if let Some(list) = &self.opts.files
+            && !undeclared.is_empty()
+        {
+            // `?` for the `*` a name may hold, which a glob would read.
+            let named: Vec<String> = undeclared
+                .iter()
+                .map(|path| path.replace('*', "?"))
+                .collect();
+            let listed: std::collections::BTreeSet<String> = list(&named)
+                .map_err(|cause| Fail::hard(Failure::Declaration, cause))?
+                .files
+                .into_iter()
+                .collect();
+            undeclared.retain(|path| listed.contains(path));
         }
         if undeclared.is_empty() {
             return Ok(());

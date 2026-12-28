@@ -1151,7 +1151,7 @@ fn untouched(task: &Task, written: &BTreeSet<String>) -> bool {
         return false;
     }
     let read = |path: &str| written.contains(path);
-    !(task.members.iter().chain(&task.extent).any(|member| {
+    !(task.members.iter().chain(task.extent.iter()).any(|member| {
         written
             .iter()
             .any(|path| exec::holds(task.on, member, path))

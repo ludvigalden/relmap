@@ -23,8 +23,13 @@ struct Use {
 
 /// One line, or one object of the JSON document, per name, sorted.
 pub(crate) fn run(session: &Session<'_>, json: bool) -> Exit {
-    let (declared, catalog, local) = match vet::declarations_of(session) {
-        Ok(found) => found,
+    let vet::Documents {
+        catalog,
+        declared,
+        local,
+        ..
+    } = match vet::documents_of(session) {
+        Ok(documents) => documents,
         Err(failure) => return failure.into(),
     };
     let decls = run_model::convert::decls(&declared, &catalog);

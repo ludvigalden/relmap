@@ -105,6 +105,22 @@ pub type Progress = Arc<dyn Fn(&str) + Send + Sync>;
 /// the executable it built out, or why it built none.
 pub type Builder = Arc<dyn Fn(&Store, &str, &str) -> Result<PathBuf, String> + Send + Sync>;
 
+/// The files of the repository a recipe's `inputs` globs can select,
+/// and what a stat tells that they are the same still.
+#[derive(Clone, Debug, Default)]
+pub struct InputFiles {
+    /// The files, relative and `/`-separated; more than the globs
+    /// select, never fewer.
+    pub files: Vec<String>,
+    /// The directories looked in and the ignore files read: while none
+    /// changes, no file came or went.
+    pub looked: Vec<String>,
+}
+
+/// Lists the repository's files for globs, looking only where they
+/// name; why it cannot be listed otherwise.
+pub type Lister = Arc<dyn Fn(&[String]) -> Result<InputFiles, String> + Send + Sync>;
+
 /// How a store is opened and how it behaves.
 #[derive(Clone)]
 pub struct Options {
@@ -148,10 +164,9 @@ pub struct Options {
     /// The download command, with `{url}` and `{out}`. `None`: `curl`,
     /// following redirects, `https` and `file` URLs only.
     pub fetcher: Option<Vec<String>>,
-    /// The repository's files (relative, `/`-separated). When given,
-    /// recipe `inputs` globs select among them instead of walking the
-    /// tree.
-    pub files: Option<Vec<String>>,
+    /// What lists the repository's files. When given, recipe `inputs`
+    /// globs select among them instead of walking the tree.
+    pub files: Option<Lister>,
     /// Told when something slow happens.
     pub progress: Option<Progress>,
     /// The tools whose licence the repository accepts.

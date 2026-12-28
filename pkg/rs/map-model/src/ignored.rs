@@ -10,7 +10,7 @@ use ignore::gitignore::{Gitignore, GitignoreBuilder};
 use crate::gitconfig::{self, Repository};
 
 /// The file git reads ignore rules from in every directory.
-const IGNORE_FILE: &str = ".gitignore";
+pub(crate) const IGNORE_FILE: &str = ".gitignore";
 
 /// The repository-wide rules: `info/exclude`, then the global excludes
 /// file, both below every `.gitignore` in precedence.

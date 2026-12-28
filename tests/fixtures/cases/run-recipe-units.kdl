@@ -100,6 +100,19 @@ case run-recipe-inputs-unit-exec-answers kind=program {
     stdout #""inputs":{"files":8"#
 }
 
+// `inputs` globs look only where they name, whatever else there is.
+case run-recipe-inputs-exec-files kind=program {
+    run "sh" "exec-inputs.sh"
+    exit 0
+    stdout "a check: 40"
+    stdout "the first call: 0"
+    stdout #""inputs":{"files":2"#
+    stdout "after an input was added: 0"
+    stdout #""inputs":{"files":3"#
+    stdout "after a file was added elsewhere: 0"
+    stdout #"with fixture repositories: "inputs":{"files":5"#
+}
+
 // A file outside the closure keeps the key: nothing is built again.
 case run-recipe-inputs-unit-outside-edited {
     step "stub" "cp" "variants/unit.kdl" "map/repo.kdl"
