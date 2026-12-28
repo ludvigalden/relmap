@@ -405,3 +405,16 @@ impl Index for MemIndex {
         self.texts.get(path).cloned()
     }
 }
+
+/// The indexed files at or below the directory `dir`, which lie
+/// together in an index sorted by path.
+pub fn files_under<'a>(index: &'a dyn Index, dir: &str) -> &'a [FileEntry] {
+    let files = index.files();
+    if dir == "." || dir.is_empty() {
+        return files;
+    }
+    let below = format!("{dir}/");
+    let from = files.partition_point(|file| file.path.as_str() < below.as_str());
+    let rest = &files[from..];
+    &rest[..rest.partition_point(|file| file.path.starts_with(&below))]
+}

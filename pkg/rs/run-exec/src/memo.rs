@@ -127,7 +127,7 @@ pub(crate) fn key(cx: &Cx<'_>, task: &Task) -> Option<String> {
     // Every file it was given or could format: for a member directory,
     // the files directly in it.
     let mut files: BTreeSet<String> = BTreeSet::new();
-    for member in task.members.iter().chain(&task.extent) {
+    for member in task.members.iter().chain(task.extent.iter()) {
         match task.on {
             On::Dirs => files.extend(files_in(&cx.repo, member)),
             _ => {

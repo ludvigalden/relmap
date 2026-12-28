@@ -3,6 +3,7 @@
 //! and gates added, covered tasks removed, skips given a reason.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
 
 use crate::choice::{self, Decision, Reader};
 use crate::expand::{self, Arg, ExpandError, Late, Lookup};
@@ -294,7 +295,7 @@ pub struct Task {
     /// For an action on files: every file the action selects in the
     /// group, whatever the request asked for. A fixer may write these;
     /// those outside the request are put back.
-    pub extent: Vec<String>,
+    pub extent: Arc<Vec<String>>,
     /// For a repository-level action: the attached units and everything
     /// they are built from.
     pub cover: Vec<String>,
@@ -681,7 +682,7 @@ impl Cx<'_> {
             part: None,
             cwd: cwd.to_string(),
             members,
-            extent: Vec::new(),
+            extent: Arc::default(),
             cover: Vec::new(),
             widened: false,
             restore_outside_request: false,
@@ -1446,21 +1447,18 @@ impl Cx<'_> {
         }
         let reach = self.reach(scope);
         let mut out = Vec::new();
-        let extents = selection.extents;
+        let mut extents = selection.extents;
         for (group, mut members) in selection.groups {
             members.sort();
             members.dedup();
+            // Shared by the group's tasks: it may be every file there is.
+            let extent = Arc::new(extents.remove(&group).unwrap_or_default());
             let id = format!("{}@{group}", action.name);
             let mut notes = Vec::new();
             if form == FormName::Fix && action.on == On::Units && !self.generated.is_empty() {
                 // A unit a generator owns entirely is the generator's to write.
                 let owned = |unit: &String| {
-                    let mut files = self
-                        .index
-                        .files()
-                        .iter()
-                        .filter(|file| under(&file.path, unit))
-                        .peekable();
+                    let mut files = index::files_under(self.index, unit).iter().peekable();
                     files.peek().is_some() && files.all(|file| self.generated.matches(&file.path))
                 };
                 let left_out: Vec<String> =
@@ -1517,10 +1515,11 @@ impl Cx<'_> {
             // the group is a member, and what was asked for is kept.
             if action.on == On::Files
                 && action.narrow_widen
-                && let Some(extent) = extents.get(&group)
-                && extent.iter().any(|file| !members.contains(file))
+                && extent
+                    .iter()
+                    .any(|file| members.binary_search(file).is_err())
             {
-                members = extent.clone();
+                members = extent.to_vec();
                 members.sort();
                 members.dedup();
                 widened = true;
@@ -1586,7 +1585,7 @@ impl Cx<'_> {
                     part: None,
                     cwd: cwd.clone(),
                     members,
-                    extent: extents.get(&group).cloned().unwrap_or_default(),
+                    extent: extent.clone(),
                     cover: selection.cover.clone(),
                     widened,
                     restore_outside_request: form == FormName::Fix && widened && !self.req.widen,
@@ -2221,6 +2220,7 @@ pub fn plan(decls: &Decls, index: &dyn Index, req: &PlanRequest) -> Plan {
         })
         .collect();
     for (by, group, members, form) in &covering {
+        let covered: BTreeSet<&String> = members.iter().collect();
         for target in &cx.action(by).subsumes {
             // An action given an option the one that subsumes it is not
             // given alike does something else than that one reports (a
@@ -2248,7 +2248,7 @@ pub fn plan(decls: &Decls, index: &dyn Index, req: &PlanRequest) -> Plan {
                     }
                     continue;
                 }
-                task.members.retain(|member| !members.contains(member));
+                task.members.retain(|member| !covered.contains(member));
                 if task.members.is_empty() {
                     subsumed.push((task.action.clone(), task.group.clone(), by.clone()));
                     task.group.clear();
@@ -2370,12 +2370,16 @@ type Conflict = (usize, String, Vec<(String, Vec<String>)>);
 /// in the group; by directories, those directly in them; by units,
 /// workspaces or the repository, those of the classes it `covers`.
 fn served_files(cx: &Cx<'_>, action: &Action, task: &Task) -> Vec<String> {
+    let members: BTreeSet<&str> = match task.on {
+        On::Files => BTreeSet::new(),
+        _ => task.members.iter().map(String::as_str).collect(),
+    };
     match task.on {
         On::Files => {
             if task.extent.is_empty() {
                 task.members.clone()
             } else {
-                task.extent.clone()
+                task.extent.to_vec()
             }
         }
         On::Dirs => {
@@ -2384,7 +2388,7 @@ fn served_files(cx: &Cx<'_>, action: &Action, task: &Task) -> Vec<String> {
             cx.index
                 .files()
                 .iter()
-                .filter(|file| task.members.iter().any(|dir| parent(&file.path) == dir))
+                .filter(|file| members.contains(parent(&file.path)))
                 .filter(|file| {
                     cx.selects_file(action, &globs, &except, &file.path)
                         && cx.claimed(action, &file.path)
@@ -2405,9 +2409,12 @@ fn served_files(cx: &Cx<'_>, action: &Action, task: &Task) -> Vec<String> {
                         .is_some_and(|class| action.covers.contains(class))
                 })
                 .filter(|file| match task.on {
-                    On::Units => task.members.iter().any(|unit| file.units.contains(unit)),
+                    On::Units => file
+                        .units
+                        .iter()
+                        .any(|unit| members.contains(unit.as_str())),
                     On::Workspaces => index::workspace_of(cx.index, &file.path, None)
-                        .is_some_and(|ws| task.members.contains(&ws.root)),
+                        .is_some_and(|ws| members.contains(ws.root.as_str())),
                     _ => true,
                 })
                 .map(|file| file.path.clone())
@@ -2668,7 +2675,7 @@ fn choose_tools(cx: &Cx<'_>, drafts: &mut Vec<Task>, plan: &mut Plan) {
             On::Files => {
                 task.members
                     .retain(|member| !gone_files.contains_key(member));
-                task.extent.retain(|file| !gone_files.contains_key(file));
+                Arc::make_mut(&mut task.extent).retain(|file| !gone_files.contains_key(file));
             }
             _ => {
                 // A member leaves when every file it was served for left.
