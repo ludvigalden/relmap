@@ -207,7 +207,11 @@ impl Store {
             Some(Checked {
                 at,
                 newest: Ok(newest),
-            }) if sys::now().saturating_sub(at) < interval.as_secs() => newest,
+            }) if sys::now().saturating_sub(at) < interval.as_secs()
+                && !self.twin_moved(decl, &pin.value, at, newest.as_ref()) =>
+            {
+                newest
+            }
             _ => {
                 let listed = self.newest_listed(decl, pin);
                 self.keep_checked(
@@ -238,6 +242,41 @@ impl Store {
             }
         };
         Ok(newest.filter(|(version, _)| precedence(version, locked) == Ordering::Greater))
+    }
+
+    /// Whether a tool with the same pin over the same versions as `decl`
+    /// was listed since `at` and found more than `newest`: two tools that
+    /// provide one program would else part over a release.
+    fn twin_moved(
+        &self,
+        decl: &ToolDecl,
+        pin: &str,
+        at: u64,
+        newest: Option<&(String, String)>,
+    ) -> bool {
+        let Some(source) = &decl.versions else {
+            return false;
+        };
+        self.tools
+            .values()
+            .filter(|twin| {
+                twin.name != decl.name
+                    && twin.versions.as_ref().is_some_and(|other| {
+                        other.location == source.location && other.tag == source.tag
+                    })
+                    && matches!(self.pin(&twin.name), Ok(Some((other, _))) if other == pin)
+            })
+            .filter_map(|twin| self.last_checked(twin, pin))
+            .any(|twin| {
+                let found_more = match (twin.newest, newest) {
+                    (Ok(Some((theirs, _))), Some((ours, _))) => {
+                        precedence(&theirs, ours) == Ordering::Greater
+                    }
+                    (Ok(Some(_)), None) => true,
+                    _ => false,
+                };
+                twin.at >= at && found_more
+            })
     }
 
     /// What a moving pin resolves to among the tool's listed versions,

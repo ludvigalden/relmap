@@ -28,7 +28,9 @@ For a name, in order: the one tool a whole-repository `check`, `fix`,
 provides it; else the one declared tool that provides it. Two
 candidates at the same step is a new request error,
 `RELMAP-REQ019` (`ambiguous-executable`), naming both; `NS.TOOL` in
-place of the name always settles it. (`RELMAP-REQ007`,
+place of the name always settles it. (Amended 2026-12-28: candidates that
+all resolve to the same version are no error, the first by name runs; the
+error names each one's version.) (`RELMAP-REQ007`,
 `ambiguous-tool`, is something else: a tool several `run` actions
 run.)
 
@@ -177,7 +179,7 @@ mise keeps the personal toolbox.
   directory;
 - `tools exec cargo -- build` and a `check` task use the same
   `CARGO_TARGET_DIR`; `--plain` does not set it;
-- a name two used tools provide: `RELMAP-REQ019`;
+- a name two used tools provide at different versions: `RELMAP-REQ019`;
 - editing a pin file invalidates the answer file; an untouched
   checkout does not resolve again (count the probes);
 - the latency target.

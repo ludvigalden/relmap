@@ -50,4 +50,9 @@ export PATH
 echo "d alone: $(cd d && hrt-extra --version)"
 echo "c's hrt, in d: $(cd c && hrt exec sh -c 'cd ../d && hrt-extra --version')"
 echo "c's hrt, hrt in d: $(cd c && hrt exec sh -c 'cd ../d && hrt --version')"
+# A second tool of the same version provides the names: they are still
+# c's, asked for the first time from d.
+sed '/area/d; s/tool hrt {/tool hrt-too {/' c/map/root.kdl > c/map/too.kdl
+echo "c's hrt of two tools, in d: $(cd c && hrt exec sh -c 'cd ../d && hrt-extra --version')"
+rm c/map/too.kdl
 echo "c's hrt, another tool at the top: $(cd c && hrt exec sh -c 'cd .. && stub --version')"
