@@ -20,11 +20,15 @@ here="$(cd "$(dirname "$0")" && pwd)"
 . "$here/../release-lib/test-lib.sh"
 export RETRY_WAIT=0
 
-# Commit N of main, oldest first; f is on a branch main was rewritten from.
+# Commit N of main, oldest first; f is on a branch main was rewritten
+# from. history N [M [GONE]]: main ends at N; the commits up to M follow
+# it, where main was put back to N; GONE is one GitHub no longer knows.
 c() { printf '%040d' "$1"; }
 stray="$(printf 'f%.0s' $(seq 40))"
 history() {
-  jq -n --argjson n "$1" '{main: [range(1; $n + 1) | tostring | ("0" * (40 - length)) + .]}' >"$FAKE_GH_STATE/history.json"
+  jq -n --argjson n "$1" --argjson m "${2:-$1}" --arg gone "${3:-}" '
+    def commits($a; $b): [range($a; $b + 1) | tostring | ("0" * (40 - length)) + .];
+    {main: commits(1; $n), past: commits($n + 1; $m), gone: [$gone | select(. != "")]}' >"$FAKE_GH_STATE/history.json"
 }
 start() {
   fresh
@@ -93,9 +97,29 @@ run "the same commit again" 0 "nothing to do" publish "$(c 4)" again
 check "changes nothing" eval '! grep -qE "^(POST|PATCH|DELETE)" "$work/log"'
 
 run "a commit that is not on main, after main was rewritten" 0 "nothing to do" publish "$stray"
-history 3
-run "main rewritten to end before the published commit" 0 "published" publish "$(c 3)"
+history 3 9
+run "main put back to before the published commit" 0 "published" publish "$(c 3)" again
 check "the commit on main counts" settled "$(c 3)"
+check "and is not one to go back to besides" eval '[ "$(content main.json | jq -r "[.previous[].commit] | join(\" \")")" = "$(c 4) $(c 2)" ]'
+start
+quiet publish "$(c 4)"
+history 3 9
+run "a build that fails there" 0 "has no build" pub "$(c 3)" failed build
+check "is recorded" eval '[ "$(content main-failed.json | jq -r .commit)" = "$(c 3)" ]'
+start
+quiet publish "$stray"
+history 9 9 "$stray"
+run "a published commit GitHub no longer knows" 0 "published" publish "$(c 2)"
+check "gives way to the one on main" settled "$(c 2)"
+start
+quiet publish "$(c 1)"
+quiet publish "$(c 2)"
+jq --arg f "$(archive "$(c 1)")" '.[0].assets |= map(select(.name != $f))' "$releases" >"$work/r" && mv "$work/r" "$releases"
+run "an older build somebody deleted" 0 "published" publish "$(c 3)"
+check "is not named" eval '[ "$(content main.json | jq -r "[.previous[].commit] | join(\" \")")" = "$(c 2)" ]'
+jq --arg f "$(archive "$(c 3)")" '.[0].assets |= map(select(.name != $f))' "$releases" >"$work/r" && mv "$work/r" "$releases"
+run "the current build deleted, and its run again" 0 "is gone; it is replaced" publish "$(c 3)"
+check "is published again" settled "$(c 3)"
 
 start
 quiet publish "$(c 1)"
@@ -194,6 +218,40 @@ start
 FAKE_GH_NO_DIGEST=1 run "a GitHub that answers no digest" 0 "published" publish "$(c 1)"
 check "is asked for the bytes" settled "$(c 1)"
 
+# --- a GitHub that answers late, wrongly or not at all
+
+start
+FAKE_GH_LOST='^POST .*/releases$' run "the prerelease made, its answer lost" 0 "published" publish "$(c 1)"
+check "is found" settled "$(c 1)"
+for call in '^GET .*/releases/tags/' '^GET .*/assets\?per_page' '^GET .*/releases/assets/' '^GET .*/compare/' \
+  '^POST .*tar.gz$' '^POST .*main.next.json$' '^PATCH ' '^DELETE '; do
+  for mode in ONCE LOST; do
+    start
+    for n in 1 2 3; do quiet publish "$(c "$n")"; done
+    run "one server error, $mode, at $call" 0 "published" env "FAKE_GH_$mode=$call" "$BASH" -c "$(declare -f publish built pub); here='$here' work='$work'; publish $(c 4)"
+    check "changes nothing" eval 'settled "$(c 4)" && [ "$(names | wc -w)" = 4 ]'
+  done
+done
+start
+quiet publish "$(c 1)"
+FAKE_GH_CORRUPT='^POST .*tar.gz$' run "an archive that arrives with other bytes" 1 "could not be uploaded" publish "$(c 2)"
+check "is not switched to" eval '[ "$(current)" = "$(c 1)" ] && readable'
+for call in '^PATCH ' '^POST .*main.next.json$' '^DELETE '; do
+  start
+  for n in 1 2 3; do quiet publish "$(c "$n")"; done
+  FAKE_GH_STALE="$call" FAKE_GH_STALE_COUNT=9 run "a list that lags behind $call" 0 "published" publish "$(c 4)"
+  check "costs no manifest" settled "$(c 4)"
+  rm -f "$FAKE_GH_STATE/stale"
+  quiet publish "$(c 5)"
+  check "and the next run clears up" eval 'settled "$(c 5)" && [ "$(names | wc -w)" = 4 ]'
+done
+
+start
+quiet pub "$(c 2)" failed build
+FAKE_GH_FAIL='^DELETE ' run "an earlier failure that cannot be deleted" 1 "main-failed.json could not be deleted" publish "$(c 3)"
+run "is, when the run tells of it" 0 "is not recorded" pub "$(c 3)" failed publish
+check "gone" settled "$(c 3)"
+
 start
 FAKE_GH_FAIL='^PATCH .*/releases/assets/' run "the rename refused" 1 "the next run does it" publish "$(c 1)"
 run "its failure recorded" 0 "finished the publishing" pub "$(c 1)" failed publish
@@ -260,6 +318,7 @@ run "a build that writes nothing" 1 "wrote nothing" build "true"
 run "one without the tool's program" 1 "no program tern" build 'echo x >"$OUT/other"'
 run "one that leaves a directory" 1 "not a plain file" build "$prog; mkdir \"\$OUT/target\""
 run "a program that does not run" 1 "failed" build "$prog; echo 'exit 3' >\"\$OUT/tern\""
+run "the programs run" 0 "" build "$prog" "" 'case "$(command -v tern)" in */smoke/tern) ;; *) exit 1 ;; esac'
 run "a program of another commit" 1 "of another commit" build 'printf "#!/bin/sh\necho tern 1.4.0+gaaaaaaaaaaaa\n" >"$OUT/tern"; chmod +x "$OUT/tern"'
 run "a check that fails" 1 "the check of tern failed" build "$prog" "" "false"
 check "leaves nothing to publish" eval '[ ! -e "$work/dist/build.json" ]'

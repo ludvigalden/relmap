@@ -65,7 +65,9 @@ release_open() {
       name: "Builds of main", prerelease: true, make_latest: "false",
       body: "Not a release. The newest checked builds of the default branch, which sessions install; `main.json` names the current one. Replaced by a workflow at each merge that changes what is built."}' \
       >"$work/new.json"
+    # Made, though the answer was lost, it is there to read.
     api -X POST "repos/$repo/releases" --input "$work/new.json" >"$work/release.json" ||
+      api "repos/$repo/releases/tags/$TAG" >"$work/release.json" ||
       fail "the prerelease $TAG could not be made"
     say "made the prerelease $TAG"
   elif [ "$status" != 0 ]; then
@@ -97,7 +99,8 @@ asset_delete() {
   [ "$status" = 0 ] || [ "$status" = 4 ]
 }
 # asset_put FILE NAME: uploads under a name nothing complete has, and
-# holds what GitHub says it received to the file.
+# holds what GitHub says it received to the file. The asset's id is in
+# $put: a listing may lag behind.
 asset_put() {
   local old sum have try
   sum="$(sha256sum "$1" | cut -d' ' -f1)"
@@ -114,6 +117,7 @@ asset_put() {
         have="sha256:$(sha256sum "$work/served" | cut -d' ' -f1)"
       fi
       if [ "$have" = "sha256:$sum" ]; then
+        put="$(jq -r .id "$work/put.json")"
         assets_read
         return 0
       fi
@@ -183,14 +187,19 @@ relation() {
   esac
 }
 
-# newer COMMIT: whether this run's commit is newer than COMMIT. After a
-# rewritten main the two have no order; then the one on main counts.
+# newer COMMIT: whether this run's commit takes COMMIT's place: a later
+# one does. Where main was rewritten and COMMIT is no longer on it, the
+# one on main does, an earlier one included.
 newer() {
   local how
   how="$(relation "$1" "$sha")" || fail "$1 and $sha could not be compared"
   case "$how" in
     ahead) return 0 ;;
-    identical | behind) return 1 ;;
+    identical) return 1 ;;
+    behind)
+      how="$(relation "$1" "$branch")" || fail "$1 and $branch could not be compared"
+      case "$how" in ahead | identical) return 1 ;; esac
+      ;;
   esac
   how="$(relation "$sha" "$branch")" || fail "$sha and $branch could not be compared"
   [ "$how" = ahead ] || [ "$how" = identical ]
@@ -219,10 +228,14 @@ failure_clear() {
 }
 
 # Everything the manifest does not name goes: builds past the kept
-# ones, and what runs that were cut off left.
+# ones, and what runs that were cut off left. Only by a listing that
+# shows the switch: an older one still calls the manifest $NEXT.
 prune() {
   local asset name
-  assets_read
+  if [ "$(asset_id "$CURRENT")" != "$1" ]; then
+    say "GitHub's list of files lags behind; the next run clears the old ones"
+    return 0
+  fi
   while IFS=$'\t' read -r asset name; do
     if asset_delete "$asset"; then say "deleted $name"; else
       echo "::warning title=main-build::$name could not be deleted; the next run tries again" >&2
@@ -233,7 +246,7 @@ prune() {
 }
 
 publish() {
-  local dir="${INPUT_DIR:?}" file current
+  local dir="${INPUT_DIR:?}" file current next
   is_manifest "$dir/build.json" || fail "$dir/build.json describes no build"
   [ "$(jq -r .commit "$dir/build.json")" = "$sha" ] || fail "the build is of $(jq -r .commit "$dir/build.json"), not of this run's $sha"
   file="$(jq -r .file "$dir/build.json")"
@@ -247,22 +260,24 @@ publish() {
     failure_clear
     return 0
   fi
-  # The older builds a reader can go back to, those still there.
-  jq --arg now "$now" --arg run "$run" --argjson keep "$((KEEP - 1))" \
+  # The older builds a reader can go back to, those still there; not one
+  # of this commit, whose archive is replaced.
+  jq --arg now "$now" --arg run "$run" --arg new "$file" --argjson keep "$((KEEP - 1))" \
     --slurpfile cur "$work/current.json" --slurpfile assets "$work/assets.json" '
     [$assets[0][] | select(.state == "uploaded") | .name] as $there
     | . + {time: $now, run: $run,
         previous: ([$cur[0] | select(.commit) | del(.previous, .schema, .tool)] + ($cur[0].previous // [])
-          | map(select(.file as $f | $there | index($f))) | .[:$keep])}' "$dir/build.json" >"$work/manifest.json"
+          | map(select(.file as $f | $there | index($f))) | map(select(.file != $new)) | .[:$keep])}' "$dir/build.json" >"$work/manifest.json"
   asset_put "$dir/$file" "$file" || fail "$file could not be uploaded"
   asset_put "$work/manifest.json" "$NEXT" || fail "$NEXT could not be uploaded"
+  next="$put"
   # The switch: main.json is missing between these two calls.
   next_clear
-  rename_next "$(asset_id "$NEXT" uploaded)" || fail "$NEXT could not be renamed to $CURRENT; the next run does it"
+  rename_next "$next" || fail "$NEXT could not be renamed to $CURRENT; the next run does it"
   say "published $file: $tool $(jq -r .version "$work/manifest.json")"
   assets_read
   failure_clear
-  prune
+  prune "$next"
 }
 
 failed() {
@@ -272,6 +287,9 @@ failed() {
   current="$(jq -r '.commit // empty' "$work/current.json")"
   if [ -n "$current" ] && ! newer "$current"; then
     say "$current is published, which is this commit or a later one: the failure is not recorded"
+    # One of an earlier commit may stand, where the run that published
+    # was cut off.
+    failure_clear
     return 0
   fi
   recorded="$(failure_commit)"

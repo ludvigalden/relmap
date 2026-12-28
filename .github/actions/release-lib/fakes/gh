@@ -26,6 +26,17 @@
 #   FAKE_GH_LAG      an extended regex over `METHOD PATH`: a matching
 #                    call answers 404 its first FAKE_GH_LAG_COUNT times
 #                    (default 1), as GitHub may just after a write
+#   FAKE_GH_ONCE     an extended regex over `METHOD PATH`: the first
+#                    matching call fails as a server error, changing
+#                    nothing
+#   FAKE_GH_LOST     the same, but the call takes effect and only its
+#                    answer is lost
+#   FAKE_GH_CORRUPT  an extended regex over `METHOD PATH`: a matching
+#                    upload arrives with other bytes than were sent
+#   FAKE_GH_STALE    an extended regex over `METHOD PATH`: after a
+#                    matching call, a release's assets are listed as
+#                    they were before it, FAKE_GH_STALE_COUNT times
+#                    (default 1)
 #
 # Like GitHub, publishing a release whose tag does not exist creates a
 # lightweight tag at the release's target commit.
@@ -36,6 +47,7 @@ set -euo pipefail
 
 state="${FAKE_GH_STATE:?}"
 [ "${1:-}" = api ] || { echo "fake-gh: only api is served, not: $*" >&2; exit 64; }
+args=("$@")
 shift
 
 method=GET
@@ -54,6 +66,18 @@ while [ "$#" -gt 0 ]; do
   esac
 done
 path="${path#https://uploads.github.com/}"
+matches() { [ -n "$1" ] && echo "$method $path" | grep -Eq -- "$1"; }
+
+for mode in ONCE LOST; do
+  name="FAKE_GH_$mode"
+  if matches "${!name:-}" && [ ! -e "$state/$mode" ]; then
+    : >"$state/$mode"
+    [ "$mode" = ONCE ] || "$0" "${args[@]}" >/dev/null
+    echo '{"message":"Server Error"}'
+    echo "gh: Server Error (HTTP 502)" >&2
+    exit 1
+  fi
+done
 echo "$method $path" >>"${FAKE_GH_LOG:-/dev/null}"
 echo "$method $path token=${GH_TOKEN:-}" >>"${FAKE_GH_TOKENS:-/dev/null}"
 
@@ -86,6 +110,10 @@ for file in releases.json refs.json tags.json contents.json environments.json; d
   esac
 done
 mkdir -p "$state/assets"
+if matches "${FAKE_GH_STALE:-}"; then
+  cp "$state/releases.json" "$state/stale.json"
+  echo "${FAKE_GH_STALE_COUNT:-1}" >"$state/stale"
+fi
 
 next_id() {
   local n
@@ -128,6 +156,8 @@ repo='repos/[^/]+/[^/]+'
 if [[ "$method $path" =~ ^GET\ $repo/releases(\?.*)?$ ]]; then
   respond <"$state/releases.json"
 elif [[ "$method $path" =~ ^POST\ $repo/releases$ ]]; then
+  jq -e --slurpfile r "$input" 'any(.[]; .tag_name == $r[0].tag_name and (.draft or $r[0].draft | not)) | not' \
+    "$state/releases.json" >/dev/null || invalid "Validation Failed: already_exists"
   id="$(next_id)"
   update releases.json --argjson id "$id" --slurpfile r "$input" \
     '. + [$r[0] + {id: $id, assets: [], html_url: "https://github.test/releases/\($id)"}]'
@@ -155,7 +185,14 @@ elif [[ "$method $path" =~ ^GET\ $repo/releases/tags/(.+)$ ]]; then
   jq -e --arg t "$tag" 'any(.[]; .tag_name == $t and (.draft | not))' "$state/releases.json" >/dev/null || missing
   jq --arg t "$tag" '[.[] | select(.tag_name == $t and (.draft | not))][0]' "$state/releases.json" | respond
 elif [[ "$method $path" =~ ^GET\ $repo/releases/([0-9]+)/assets(\?.*)?$ ]]; then
-  jq --argjson id "${BASH_REMATCH[1]}" '[.[] | select(.id == $id)][0].assets' "$state/releases.json" | respond
+  id="${BASH_REMATCH[1]}"
+  list="$state/releases.json"
+  left="$(cat "$state/stale" 2>/dev/null || echo 0)"
+  if [ "$left" -gt 0 ]; then
+    echo $((left - 1)) >"$state/stale"
+    list="$state/stale.json"
+  fi
+  jq --argjson id "$id" '[.[] | select(.id == $id)][0].assets' "$list" | respond
 elif [[ "$method $path" =~ ^PATCH\ $repo/releases/assets/([0-9]+)$ ]]; then
   id="${BASH_REMATCH[1]}"
   jq -e --argjson id "$id" --slurpfile r "$input" \
@@ -165,17 +202,20 @@ elif [[ "$method $path" =~ ^PATCH\ $repo/releases/assets/([0-9]+)$ ]]; then
     'map(.assets |= map(if .id == $id then . + $r[0] else . end))'
   jq --argjson id "$id" '.[].assets[] | select(.id == $id)' "$state/releases.json" | respond
 elif [[ "$method $path" =~ ^GET\ $repo/compare/([^.]+)\.\.\.([^?]+)(\?.*)?$ ]]; then
-  # history.json: {"main": [commits, oldest first], "gone": [...]}; a
-  # commit in neither has diverged from main.
+  # history.json: {"main": [commits, oldest first], "past": [commits
+  # that followed main's last, until main was put back to it], "gone":
+  # [commits GitHub no longer knows]}; a commit in none has diverged.
   jq -ne --arg a "${BASH_REMATCH[1]}" --arg b "${BASH_REMATCH[2]}" --slurpfile h "$state/history.json" '
     ($h[0].gone // []) as $gone | [$a, $b] | any(.[]; . as $c | $gone | index($c) != null) | not' >/dev/null || missing
   jq -n --arg a "${BASH_REMATCH[1]}" --arg b "${BASH_REMATCH[2]}" --slurpfile h "$state/history.json" '
-    def at: if . == "main" then ($h[0].main | length) - 1 else . as $c | $h[0].main | index($c) end;
+    def at: if . == "main" then ($h[0].main | length) - 1
+      else . as $c | $h[0].main + ($h[0].past // []) | index($c) end;
     ($a | at) as $x | ($b | at) as $y
     | {status: (if $x == null or $y == null then "diverged" elif $x == $y then "identical"
         elif $x < $y then "ahead" else "behind" end)}' | respond
 elif [[ "$method $path" =~ ^DELETE\ $repo/releases/assets/([0-9]+)$ ]]; then
   id="${BASH_REMATCH[1]}"
+  jq -e --argjson id "$id" 'any(.[].assets[]; .id == $id)' "$state/releases.json" >/dev/null || missing
   update releases.json --argjson id "$id" 'map(.assets |= map(select(.id != $id)))'
   rm -f "$state/assets/$id"
 elif [[ "$method $path" =~ ^POST\ $repo/releases/([0-9]+)/assets\?name=(.+)$ ]]; then
@@ -186,7 +226,8 @@ elif [[ "$method $path" =~ ^POST\ $repo/releases/([0-9]+)/assets\?name=(.+)$ ]];
     invalid "Validation Failed: already_exists"
   id="$(next_id)"
   cp "$input" "$state/assets/$id"
-  digest="sha256:$(sha256sum "$input" | cut -d' ' -f1)"
+  if matches "${FAKE_GH_CORRUPT:-}"; then echo corrupt >>"$state/assets/$id"; fi
+  digest="sha256:$(sha256sum "$state/assets/$id" | cut -d' ' -f1)"
   update releases.json --argjson rid "$rid" --argjson id "$id" --arg n "$name" --arg d "$digest" \
     'map(if .id == $rid then .assets += [{id: $id, name: $n, state: "uploaded", digest: $d}] else . end)'
   jq -n --argjson id "$id" --arg n "$name" --arg d "$digest" '{id: $id, name: $n, state: "uploaded", digest: $d}' | respond
