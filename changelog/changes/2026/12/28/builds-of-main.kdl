@@ -1,0 +1,26 @@
+change builds-of-main {
+    summary "A workflow repositories call to publish builds of their main"
+    category added
+    impact public
+    touches "@repo" "context"
+    commit "6527962f4fc787dbbb15352d8b7a0fb0b4cba0d1"
+    commit "c59ac038dc863317f1e7a651166aa7caee812cc4"
+    commit "d7adbddd95914e95d5e17aef3f5a68403355adb1"
+    commit "f4b22663d9c35987559d55a00be3335108484157"
+    commit "9f8adc501bd9f752b8280ebf590d6fc5741b5e5d"
+    commit "89442444c68c84bb47acab2efd54335abaddd9fb"
+    commit "889a1450ba073f9cfeedeee238c5531bf1226408"
+    commit "586c9d76738d894eade21ddead7720d04e52b4cd"
+    commit "b3cc4e0db22110c28a02bbc78b29061cc5f68049"
+    commit "abb53caab2a9dc8e2053d9828e6bde780a3f7177"
+    commit "88ae4260bd6cee3a348a2d0caaed374d02c7c03c"
+    detail """
+        main-build.yml builds a tool's main on each push and keeps the last three \
+        builds on the rolling prerelease main-build, never marked latest, with a \
+        manifest that names the commit, the newest release it contains and the \
+        archive's sha256. A repository calls it in some thirty lines, by a full \
+        commit. Only the publishing job may write contents, a build that fails changes \
+        nothing that is published, and a repository that is not public sets the runner \
+        minutes it may use in any 30 days.
+        """
+}
