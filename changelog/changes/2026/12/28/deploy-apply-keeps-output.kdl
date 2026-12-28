@@ -5,14 +5,16 @@ change deploy-apply-keeps-output {
     touches "@repo" "context" "pkg/rs/run-exec" "tests/tools/relmap-fixtures" \
             "tools/relmap"
     commit "70605d72622b0dd37df305685d5bf34b03420394"
+    commit "2f687c803a8d37f551b563ac333062927a6d7473"
     detail """
-        A deployment's forms printed into nothing unless they failed, and then only \
-        their stderr was shown. Their stdout and stderr, secrets masked, are now kept \
-        in the store as a run's are, also when a form times out or is interrupted; a \
-        note names the run for relmap store log, and the result document \
-        (relmap.deploy-result/1.2) names each form's files as log. A plan or apply \
-        form that fails has its stdout shown too. The deploy-apply action prints what \
-        the plan and apply forms of a success printed, since a hosted runner's store \
-        ends with its job.
+        What a deployment's forms printed was lost, but for the stderr of one that \
+        failed. Their stdout and stderr, secrets masked, are now kept in the store as \
+        a run's are, also when a form times out or is interrupted; a note names the \
+        run for relmap store log, and the result document (relmap.deploy-result/1.2) \
+        names each form's files as log. A plan or apply form that fails, is stopped, \
+        or whose output could not be kept has all of it shown. The deploy-apply action \
+        prints what the plan and apply forms of a success printed, since a hosted \
+        runner's store ends with its job, and no line a form prints is a command to \
+        the runner.
         """
 }
