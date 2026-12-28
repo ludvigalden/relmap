@@ -1,0 +1,5 @@
+#!/bin/sh
+# A build of kdlith's main branch past every release: it answers the
+# version probe and finds every document formatted.
+[ "$1" = --version ] && echo "kdlith 99.1.0+gabcdef012345"
+exit 0

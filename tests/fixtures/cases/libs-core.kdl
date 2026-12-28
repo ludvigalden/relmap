@@ -7,7 +7,7 @@ defaults kind=relmap fixture="run/libs/core"
 case kdl-format-names-each-file-schema {
     layer "valid/kdl-format-schemas"
     env "KDLITH_BIN" "%tree%/tools/kdlith"
-    run "plan" "check" "--only" "core.kdl-format" "orders/pears.kdl" "schemas/shop.kdl" "notes.kdl" "map/kdl.kdl"
+    run "plan" "check" "--offline" "--only" "core.kdl-format" "orders/pears.kdl" "schemas/shop.kdl" "notes.kdl" "map/kdl.kdl"
     exit 0
     stdout "kdlith fmt auto --check --schema="
     stdout "/schemas/map/root.kdl map/kdl.kdl --schema= notes.kdl --schema="
@@ -15,16 +15,37 @@ case kdl-format-names-each-file-schema {
     stdout "plan: tasks=1 skipped=0 files=4 unchecked=0"
 }
 
-// A kdlith below the core library's pin, which cannot bind the schemas
-// relmap carries, is not run: the action is a prominent skip that says
-// which version the pin wants, never a schema error in every map.
-case kdl-format-refuses-kdlith-below-pin {
+// A kdlith below what the core library accepts, which cannot bind the
+// schemas relmap carries, is not run: the action is a prominent skip
+// that says what is accepted, never a schema error in every map.
+case kdl-format-refuses-kdlith-below-accepted {
     layer "valid/kdl-format-schemas"
     env "KDLITH_BIN" "%tree%/tools/kdlith-0.5"
-    run "check" "--only" "core.kdl-format"
+    run "check" "--offline" "--only" "core.kdl-format"
     exit 3
     stderr "tool-pin-mismatch: core.kdlith"
-    stderr "error[RELMAP-TOOL002]: core.kdl-format@.: core.kdlith: env: KDLITH_BIN: it is 0.5.0, the pin wants 0.7.0"
+    stderr "error[RELMAP-TOOL002]: core.kdl-format@.: core.kdlith: env: KDLITH_BIN: it is 0.5.0, the declaration accepts >=0.7.0 (its pin latest was not looked up (offline))"
+}
+
+// The core library pins no version of its own: a kdlith newer than any
+// release relmap knows is used, and where the newest release cannot be
+// looked up, the run says which kdlith it used and why.
+case kdl-format-takes-newer-kdlith {
+    layer "valid/kdl-format-schemas"
+    env "KDLITH_BIN" "%tree%/tools/kdlith-99"
+    run "check" "--offline" "--only" "core.kdl-format"
+    exit 0
+    stderr "note: core.kdlith: the pin latest was not looked up (offline): using 99.1.0 from KDLITH_BIN, which may not be the newest"
+}
+
+// Offline with an empty store, an accepted kdlith older than the
+// library's default is better than none.
+case kdl-format-offline-takes-accepted-kdlith {
+    layer "valid/kdl-format-schemas"
+    env "KDLITH_BIN" "%tree%/tools/kdlith"
+    run "check" "--offline" "--only" "core.kdl-format"
+    exit 0
+    stderr "(offline): using 0.7.0 from KDLITH_BIN"
 }
 
 // A kdlith too old for `fmt auto` (one before `fmt`), which a map must

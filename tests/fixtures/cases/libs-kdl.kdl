@@ -6,7 +6,7 @@ case libs-kdl-gen-drift {
     env "STUB_TOOLS" "%tree%/rec/gen-drift:%tree%/rec/versions"
     env "STUB_ROOT" "%tree%"
     step "stub" "link" "%case%/bin" "kdlith"
-    run "check" "--only" "kdl.kdlith-gen" "--json"
+    run "check" "--offline" "--only" "kdl.kdlith-gen" "--json"
     exit 1
     stdout "\"rule\":\"KDLITH-GEN002\",\"severity\":\"error\",\"message\":\"changed\",\"detail\":null,\"path\":\"gen/demo-kdl/src/lib.rs\""
     stdout "\"rule\":\"KDLITH-GEN002\",\"severity\":\"error\",\"message\":\"missing\",\"detail\":null,\"path\":\"gen/demo-kdl/Cargo.toml\""
@@ -18,9 +18,21 @@ case libs-kdl-gen-schema-error {
     env "STUB_TOOLS" "%tree%/rec/gen-schema-error:%tree%/rec/versions"
     env "STUB_ROOT" "%tree%"
     step "stub" "link" "%case%/bin" "kdlith"
-    run "check" "--only" "kdl.kdlith-gen" "--json"
+    run "check" "--offline" "--only" "kdl.kdlith-gen" "--json"
     exit 1
     stdout "\"rule\":\"KDLITH-BND001\",\"severity\":\"error\",\"message\":\"unknown node bogus under schema\",\"detail\":null,\"path\":\"schemas/demo/demo.kdl\",\"line\":2"
+}
+
+// A repository that pins no kdlith has the newest: offline with an
+// empty store and no host, what is missing is the default release's
+// archive, whatever revision its Cargo.lock holds.
+case libs-kdl-unpinned-offline {
+    unset "KDLITH_BIN"
+    path-without "kdlith"
+    run "tools" "install" "--offline" "kdl.kdlith"
+    exit 3
+    errors "RELMAP-TOOL004"
+    stderr "/kdlith-0.14.0-"
 }
 
 // A repository that pins a kdlith version has kdlith from that release:
