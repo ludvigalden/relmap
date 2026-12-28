@@ -75,11 +75,18 @@ build is replaced by the next commit.
 `minutes-a-month` is the limit: the runner minutes the workflow may use
 in any 30 days, whatever used them. A push that finds them used builds
 nothing, with a warning on its run, until older runs have left the 30
-days; a run by hand and a second attempt build all the same. A
-repository that is not public must give one. A run ends within half an
-hour, so the limit is passed by one run at most, and by a minute for each
-push after it. `budget.sh` reads the minutes from the list of runs, to
-within a minute a run. Exactly, from a checkout of relmap:
+days. A repository that is not public must give one.
+
+- The run that reaches the limit still ends, in 35 minutes at most, and
+  each push after it costs a minute.
+- A run by hand and a second attempt are a person's decision: they count
+  and are not held back.
+- Another file, or the same one renamed, is another workflow to GitHub
+  and starts at nothing.
+- A second attempt counts from the day of the first.
+
+`budget.sh` reads the minutes from the list of runs, to within some two
+minutes a run. By the jobs of every run, from a checkout of relmap:
 
 ```sh
 .github/actions/main-build/minutes.sh 7 OWNER/REPO...   # the last 7 days
@@ -121,8 +128,9 @@ Rules for a reader:
   some seconds, then keep what is installed, or with nothing installed
   take the release.
 - **Main ahead of `main.json` is no fault by itself**: some merges build
-  nothing. `main-failed.json` says when there is one. A runner that dies,
-  or a run cancelled by hand, leaves none.
+  nothing, and nor does a repository whose minutes are used up.
+  `main-failed.json` says when a build failed. A runner that dies, or a
+  run cancelled by hand, leaves none.
 - Any other file is what a run that was cut off left; the next that
   publishes clears it.
 

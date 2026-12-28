@@ -329,13 +329,14 @@ check "leaves what was published" eval '[ "$(current)" = "$(c 4)" ] && readable'
 
 # used JSON: the runs of the workflow, as [MINUTES, ATTEMPT, CONCLUSION, JOB MINUTES...].
 used() {
-  jq -n --argjson runs "$1" '
+  jq -n --argjson runs "$1" --argjson total "${2:-null}" '
     def at($m): 1798000000 + $m * 60 | todate;
-    def job($m): {runner_name: "r", started_at: at(0), completed_at: at($m), conclusion: "success"};
+    def job($m): {name: "build \($m)", runner_name: "r", started_at: at(0), completed_at: at($m), conclusion: "success"};
+    ($runs | length) as $n |
     {"runs/9": {workflow_id: 7}, "workflows/main-build.yml": {id: 7}}
     + ([$runs | to_entries[] | {id: (100 + .key), status: (if .value[2] == "" then "in_progress" else "completed" end),
           conclusion: .value[2], run_attempt: .value[1], run_started_at: at(0), updated_at: at(.value[0])}] as $all
-      | reduce ("7", "main-build.yml") as $w ({}; .["workflows/\($w)/runs?per_page=100&page=1"] = {workflow_runs: $all[:2]}
+      | reduce ("7", "main-build.yml") as $w ({}; .["workflows/\($w)/runs?per_page=100&page=1"] = {total_count: ($total // $n), workflow_runs: $all[:2]}
           | .["workflows/\($w)/runs?per_page=100&page=2"] = {workflow_runs: $all[2:]}
           | .["workflows/\($w)/runs?per_page=100&page=3"] = {workflow_runs: []}))
     + ([$runs | to_entries[] | {key: "runs/\(100 + .key)/jobs?filter=all&per_page=100", value: {jobs: (.key as $k | [.value[3:][] | job(.) | .run_id = 100 + $k]
@@ -349,27 +350,35 @@ budget() {
 }
 skips() { [ "$(cat "$work/output")" = "skip=$1" ]; }
 start
-# 5.2 minutes count 6; one started again counts its jobs, 4 and 3; one
-# cancelled while it waited an hour counts none; one that runs, none.
-used '[[5.2,1,"success",5,1],[60,1,"cancelled"],[1,2,"success",3.5,2.1],[9,1,"",9]]'
-run "a month with minutes left" 0 "" budget 14
+# 5.2 minutes count 6; one started again counts its jobs, 4 and 3, the
+# one it kept once; one cancelled while it waited counts none;
+# one that waited an hour and ran two minutes, those; one that runs, none.
+used '[[5.2,1,"success",5,1],[5,1,"cancelled"],[1,2,"success",3.5,2.1,3.5],[61,1,"success",2],[9,1,"",9]]'
+run "a month with minutes left" 0 "" budget 16
 check "builds" skips false
-run "a month used up" 0 "about 13 minutes used" budget 13
+run "a month used up" 0 "about 15 minutes used" budget 15
 check "does not" skips true
-run "used up, by hand" 0 "" budget 13 workflow_dispatch
+run "used up, by hand" 0 "" budget 15 workflow_dispatch
 check "builds" skips false
-run "used up, a second attempt" 0 "" budget 13 push 2
+run "used up, a second attempt" 0 "" budget 15 push 2
 check "builds" skips false
 run "a private repository without a limit" 1 "is missing" budget ""
 check "says nothing of a build" eval '[ ! -s "$work/output" ]'
 run "a public one without a limit" 0 "" budget "" push 1 public
 check "builds" skips false
 run "a limit that is no number" 1 "whole number" budget 1e9
-FAKE_GH_FAIL='^GET .*/workflows/' run "runs that cannot be read" 1 "could not be read" budget 14
+RETRY_WAIT=0 FAKE_GH_ONCE='^GET .*/workflows/' run "a read that fails once" 0 "" budget 16
+check "builds" skips false
+export RETRY_WAIT=0
+FAKE_GH_FAIL='^GET .*/workflows/' run "runs that cannot be read" 1 "could not be read" budget 16
 check "say nothing of a build" eval '[ ! -s "$work/output" ]'
-FAKE_GH_FAIL='^GET .*/runs/102/jobs' run "jobs that cannot be read" 1 "could not be read" budget 14
+FAKE_GH_FAIL='^GET .*/runs/102/jobs' run "jobs that cannot be read" 1 "could not be read" budget 16
+used '[]' 1001
+run "more runs than GitHub lists" 0 "more than can be counted" budget 16
+check "does not" skips true
+used '[[5.2,1,"success",5,1],[5,1,"cancelled"],[1,2,"success",3.5,2.1,3.5],[61,1,"success",2],[9,1,"",9]]'
 run "the sum" 0 "" "$here/minutes.sh" 7 "$GITHUB_REPOSITORY" "$GITHUB_REPOSITORY:other.yml"
-check "is of the jobs that ran, in whole minutes" eval 'PATH="$work/bin:$PATH" "$here/minutes.sh" 7 "$GITHUB_REPOSITORY" "$GITHUB_REPOSITORY:other.yml" 2>/dev/null | tail -1 | grep -q " 22  *0.04$"'
+check "is of the jobs that ran, in whole minutes" eval 'PATH="$work/bin:$PATH" "$here/minutes.sh" 7 "$GITHUB_REPOSITORY" "$GITHUB_REPOSITORY:other.yml" 2>/dev/null | tail -1 | grep -q " 24  *0.05$"'
 FAKE_GH_FAIL='^GET .*/runs/102/jobs' run "a sum that cannot read a run" 1 "" "$here/minutes.sh" 7 "$GITHUB_REPOSITORY"
 
 # --- the build

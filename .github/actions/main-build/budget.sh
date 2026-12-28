@@ -8,8 +8,9 @@
 #
 # A run's minutes are read from the list of runs, a hundred at a time:
 # from its start to its end, and half a minute for the rounding of its
-# two jobs. Where that says too little or too much (started again,
-# cancelled while it waited) its jobs are asked. minutes.sh sums exactly.
+# two jobs. Where that can say too little or too much (started again,
+# cancelled, or so long that it may have waited for a runner) its jobs
+# are asked. minutes.sh asks the jobs of every run.
 #
 # Inputs (environment): INPUT_MINUTES (empty for no limit, in a public
 # repository alone), INPUT_VISIBILITY, GITHUB_REPOSITORY, GITHUB_RUN_ID,
@@ -26,6 +27,16 @@ fail() {
   exit 1
 }
 
+# get PATH JQ: one read of GitHub, tried three times.
+get() {
+  local try
+  for try in 1 2 3; do
+    if gh api "$1" --jq "$2"; then return 0; fi
+    [ "$try" = 3 ] || sleep "${RETRY_WAIT:-$((try * 5))}"
+  done
+  return 1
+}
+
 limit="${INPUT_MINUTES:-}"
 if [ -z "$limit" ]; then
   [ "${INPUT_VISIBILITY:-}" = public ] || fail "minutes-a-month is missing: a repository that is not public pays for its minutes"
@@ -36,20 +47,31 @@ fi
 if [ "${GITHUB_EVENT_NAME:?}" != push ] || [ "${GITHUB_RUN_ATTEMPT:?}" != 1 ]; then answer false; fi
 
 api="repos/${GITHUB_REPOSITORY:?}/actions"
-workflow="$(gh api "$api/runs/${GITHUB_RUN_ID:?}" --jq .workflow_id)" || fail "the runs so far could not be read"
+workflow="$(get "$api/runs/${GITHUB_RUN_ID:?}" .workflow_id)" || fail "the runs so far could not be read"
 since="$(date -u -d '30 days ago' +%Y-%m-%dT%H:%M:%SZ)"
+list="$api/workflows/$workflow/runs?created=%3E%3D$since&per_page=100"
+# GitHub lists the first thousand and says nothing of the rest.
+total="$(get "$list&page=1" .total_count)" || fail "the runs so far could not be read"
+if [ "$total" -gt 1000 ]; then
+  echo "::warning title=main-build::$total runs in the last 30 days are more than can be counted: this commit is not built" >&2
+  answer true
+fi
 used=0 page=1
 while :; do
-  runs="$(gh api "$api/workflows/$workflow/runs?created=%3E%3D$since&per_page=100&page=$page" --jq '.workflow_runs[]
+  # shellcheck disable=SC2016 # $took is jq's
+  runs="$(get "$list&page=$page" '.workflow_runs[]
     | select(.status == "completed")
-    | if .run_attempt > 1 or .conclusion == "cancelled" then "ask \(.id)"
-      else "took \(((.updated_at | fromdate) - (.run_started_at | fromdate)) / 60 + 0.5 | ceil)" end')" ||
+    | (((.updated_at | fromdate) - (.run_started_at | fromdate)) / 60) as $took
+    | if .run_attempt > 1 or .conclusion == "cancelled" or $took > 8 then "ask \(.id)"
+      else "took \($took + 0.5 | ceil)" end')" ||
     fail "the runs so far could not be read"
   [ -n "$runs" ] || break
   while read -r what value; do
     if [ "$what" = ask ]; then
-      value="$(gh api "$api/runs/$value/jobs?filter=all&per_page=100" --jq '[.jobs[]
-        | select((.runner_name // "") != "" and .started_at and .completed_at)
+      # A second attempt lists the jobs it kept from the first again.
+      value="$(get "$api/runs/$value/jobs?filter=all&per_page=100" '[.jobs[]
+        | select((.runner_name // "") != "" and .started_at and .completed_at)]
+        | unique_by([.name, .runner_name, .started_at]) | [.[]
         | ((.completed_at | fromdate) - (.started_at | fromdate)) / 60 | ceil] | add // 0')" ||
         fail "the jobs of an earlier run could not be read"
     fi

@@ -73,7 +73,7 @@ jobs:
     # The oldest Ubuntu of the release builds, so the programs ask for no
     # newer glibc than a release's.
     runs-on: ${{ startsWith(inputs.runner-label, 'ubicloud-') && format('{0}-ubuntu-2204', inputs.runner-label) || 'ubuntu-22.04' }}
-    timeout-minutes: 20
+    timeout-minutes: 25
     permissions:
       contents: read
       actions: read # the minutes its runs have used
@@ -129,18 +129,18 @@ jobs:
           tag="$(gh api "repos/$RELMAP/releases/latest" --jq .tag_name)"
           echo "relmap=${tag#v}" >>"$GITHUB_OUTPUT"
           echo "files=main-build-files-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" >>"$GITHUB_OUTPUT"
-      # What the dependencies compiled to. The key is what decides them
-      # (relmap's release brings the default toolchains, the map its own
-      # pins), so a merge that
-      # leaves these alone saves nothing. A cache starts from the last one
-      # and only grows, so each month starts an empty one. To drop what is
-      # cached sooner, raise the number.
       - id: budget
         env:
           GH_TOKEN: ${{ github.token }}
           INPUT_MINUTES: ${{ inputs.minutes-a-month }}
           INPUT_VISIBILITY: ${{ github.event.repository.visibility }}
         run: .relmap-workflow/.github/actions/main-build/budget.sh
+      # What the dependencies compiled to. The key is what decides them
+      # (relmap's release brings the default toolchains, the map its own
+      # pins), so a merge that
+      # leaves these alone saves nothing. A cache starts from the last one
+      # and only grows, so each month starts an empty one. To drop what is
+      # cached sooner, raise the number.
       - if: steps.budget.outputs.skip == 'false'
         id: cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0

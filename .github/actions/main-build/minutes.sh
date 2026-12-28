@@ -32,8 +32,10 @@ for arg; do
   done
   # A job that got no runner (skipped, or dropped while it waited) is free.
   jobs="$(for id in $runs; do
-    gh api "repos/$repo/actions/runs/$id/jobs?filter=all&per_page=100" --jq '.jobs[]
-      | select((.runner_name // "") != "" and .started_at and .completed_at and .conclusion != "skipped")
+    gh api "repos/$repo/actions/runs/$id/jobs?filter=all&per_page=100" --jq '[.jobs[]
+      | select((.runner_name // "") != "" and .started_at and .completed_at and .conclusion != "skipped")]
+      # A second attempt lists the jobs it kept from the first again.
+      | unique_by([.name, .runner_name, .started_at])[]
       | [.run_id, ((.completed_at | fromdate) - (.started_at | fromdate) | if . < 1 then 1 else . / 60 | ceil end)] | @tsv' || exit 1
   done)"
   read -r builds count minutes < <(awk 'NF {if (!seen[$1]++) b++; j++; m += $2} END {print b + 0, j + 0, m + 0}' <<<"$jobs")
