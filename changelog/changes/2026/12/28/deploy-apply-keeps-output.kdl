@@ -6,6 +6,7 @@ change deploy-apply-keeps-output {
             "tools/relmap"
     commit "70605d72622b0dd37df305685d5bf34b03420394"
     commit "2f687c803a8d37f551b563ac333062927a6d7473"
+    commit "7438f5a868b94fe8de6ec0a8131df6aa6e260f6b"
     detail """
         What a deployment's forms printed was lost, but for the stderr of one that \
         failed. Their stdout and stderr, secrets masked, are now kept in the store as \
