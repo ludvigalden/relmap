@@ -227,7 +227,7 @@ fn store_alone(options: &Options, json: bool) -> Result<Store, Exit> {
         Exit::Usage
     })?;
     Store::open(
-        super::tools::options(options, &here, Some(Vec::new())),
+        super::tools::options(options, &here, Some(super::tools::no_files())),
         Vec::new(),
     )
     .map_err(|error| super::store_refusal(json, &error))

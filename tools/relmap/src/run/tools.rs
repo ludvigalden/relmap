@@ -3,25 +3,62 @@
 
 use std::collections::BTreeMap;
 use std::path::Path;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
 
 use map_kdl::types as read;
 use run_model::Declarations;
 use run_model::expand::substitute;
 use tool_store::{
-    Bin, CacheDecl, CacheHandover, CacheScope, DigestFormat, DigestFrom, Fetch, Hint, Licence,
-    PinSelect, PinSource, PinnedBytes, PinnedDigest, Provide, Recipe, Require, Resolve,
-    ResolveMethod, Run, Signature, SignatureKind, Step, Store, StoreError, ToolDecl, Unpack,
-    UnpackKind, ValueWhere, VersionMethod, VersionProbe, VersionSource,
+    Bin, CacheDecl, CacheHandover, CacheScope, DigestFormat, DigestFrom, Fetch, Hint, InputFiles,
+    Licence, Lister, PinSelect, PinSource, PinnedBytes, PinnedDigest, Provide, Recipe, Require,
+    Resolve, ResolveMethod, Run, Signature, SignatureKind, Step, Store, StoreError, ToolDecl,
+    Unpack, UnpackKind, ValueWhere, VersionMethod, VersionProbe, VersionSource,
 };
 
 use map_model::{Catalog, Direction, EdgeKind, Finding, INPUT_PREFIX, Index, Model, Tree};
 
-use crate::vet::{self, Mapped};
+use crate::vet::{self, Documents, Mapped};
 
 /// The variable that names a fault for the store to inject; a way to
 /// show what a damaged entry does, never set in ordinary use.
 const FAULT: &str = "RELMAP_STORE_FAULT";
+
+/// What a map says of its tools, whether or not the tree was classified
+/// against it.
+#[derive(Clone, Copy)]
+pub(crate) struct MapView<'a> {
+    pub(crate) model: &'a Model,
+    pub(crate) catalog: &'a Catalog,
+    pub(crate) declared: &'a Declarations,
+    pub(crate) local: &'a [String],
+    /// The classified tree; without it a recipe with `inputs unit=` is
+    /// refused.
+    pub(crate) index: Option<&'a Index>,
+}
+
+impl<'a> From<&'a Mapped> for MapView<'a> {
+    fn from(mapped: &'a Mapped) -> Self {
+        Self {
+            model: &mapped.model,
+            catalog: &mapped.catalog,
+            declared: &mapped.declared,
+            local: &mapped.local,
+            index: Some(&mapped.index),
+        }
+    }
+}
+
+impl<'a> From<&'a Documents> for MapView<'a> {
+    fn from(documents: &'a Documents) -> Self {
+        Self {
+            model: &documents.model,
+            catalog: &documents.catalog,
+            declared: &documents.declared,
+            local: &documents.local,
+            index: None,
+        }
+    }
+}
 
 /// The units of a map, for a recipe's `inputs unit=`.
 #[derive(Clone, Copy)]
@@ -77,12 +114,12 @@ impl Units<'_> {
             let Some(unit) = self.index.unit(node) else {
                 continue;
             };
-            for file in self.index.files() {
-                if file.units.values().any(|held| held == node) {
-                    files.insert(file.path.clone());
-                }
-            }
             workspaces.extend(unit.workspaces.iter());
+        }
+        for file in self.index.files() {
+            if file.units.values().any(|held| reached.contains_key(held)) {
+                files.insert(file.path.clone());
+            }
         }
         for (kind, root) in workspaces {
             let manifests = self.catalog.kind_manifests(kind);
@@ -690,7 +727,7 @@ pub(crate) fn parse_size(text: &str) -> Option<u64> {
 pub(crate) fn options(
     run: &run_exec::Options,
     root: &Path,
-    files: Option<Vec<String>>,
+    files: Option<Lister>,
 ) -> tool_store::Options {
     let mut options = run.store_options(root, Arc::new(vet::tool_lock));
     options.files = files;
@@ -703,13 +740,13 @@ pub(crate) fn options(
 }
 
 /// The store of the repository at `root`, opened over the map's tools.
-pub(crate) fn open(
-    mapped: &Mapped,
+pub(crate) fn open<'m>(
+    map: impl Into<MapView<'m>>,
     run: &run_exec::Options,
     root: &Path,
     refresh: bool,
 ) -> Result<Store, StoreError> {
-    open_with(mapped, run, root, refresh, Vec::new())
+    open_with(map.into(), run, root, refresh, Vec::new())
 }
 
 /// What reaching the carried libraries the map's tools carry came to.
@@ -765,7 +802,7 @@ pub(crate) fn open_carrying(
         }
     }
     drop(store);
-    let store = open_with(mapped, run, root, refresh, extra)?;
+    let store = open_with(mapped.into(), run, root, refresh, extra)?;
     Ok((store, carrying))
 }
 
@@ -882,21 +919,20 @@ pub(crate) fn narrowed_at(tool: &str, site: &map_model::Site, root: &Path) -> St
 /// The store of the repository at `root`, opened over the map's tools
 /// and `extra`.
 fn open_with(
-    mapped: &Mapped,
+    map: MapView<'_>,
     run: &run_exec::Options,
     root: &Path,
     refresh: bool,
     extra: Vec<ToolDecl>,
 ) -> Result<Store, StoreError> {
-    let units = Units {
-        index: &mapped.index,
-        catalog: &mapped.catalog,
-    };
-    let mut tools = decls(&mapped.declared, root, Some(units));
+    let units = map.index.map(|index| Units {
+        index,
+        catalog: map.catalog,
+    });
+    let mut tools = decls(map.declared, root, units);
     tools.extend(extra);
-    let files = input_files(&mapped.model, &mapped.index, root, &tools);
-    let mut options = options(run, root, Some(files));
-    options.accepted_licences = accepted(&mapped.declared);
+    let mut options = options(run, root, Some(lister(map.model, root)));
+    options.accepted_licences = accepted(map.declared);
     let mut building = run.clone();
     for name in tool_store::CALLERS_REPOSITORY {
         building.env.remove(name);
@@ -906,24 +942,32 @@ fn open_with(
     Store::open(options, tools)
 }
 
-/// The files a recipe's `inputs` select among: every file of the
+/// The lister of a store no repository stands behind: no file.
+pub(crate) fn no_files() -> Lister {
+    Arc::new(|_| Ok(InputFiles::default()))
+}
+
+/// Lists the files a recipe's `inputs` select among: those of the
 /// repository that git's ignore rules and the map's exclusions leave in,
-/// wherever the areas are, so the key covers an input outside them. Empty
-/// when no recipe declares inputs, and the tree is not walked.
-pub(crate) fn input_files(
-    model: &Model,
-    index: &Index,
-    root: &Path,
-    tools: &[ToolDecl],
-) -> Vec<String> {
-    if !tools.iter().any(|tool| !recipe_inputs(tool).is_empty()) {
-        return Vec::new();
-    }
-    match Tree::whole(root, model) {
-        Ok(tree) => tree.files().map(str::to_owned).collect(),
-        // Unreadable, the index's own files are the best listing there is.
-        Err(_) => index.files().map(|file| file.path.clone()).collect(),
-    }
+/// wherever the areas are, so the key covers an input outside them. Only
+/// where the globs name is looked, once for the life of the store.
+fn lister(model: &Model, root: &Path) -> Lister {
+    let (model, root) = (model.clone(), root.to_path_buf());
+    let known: Mutex<BTreeMap<Vec<String>, InputFiles>> = Mutex::default();
+    Arc::new(move |globs| {
+        let mut known = known.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(listing) = known.get(globs) {
+            return Ok(listing.clone());
+        }
+        let selected = Tree::selected(&root, &model, globs)
+            .map_err(|error| format!("inputs cannot be listed: {error}"))?;
+        let listing = InputFiles {
+            files: selected.files,
+            looked: selected.looked,
+        };
+        known.insert(globs.to_vec(), listing.clone());
+        Ok(listing)
+    })
 }
 
 /// Whether every `file PATH` condition of a recipe's `when` holds in the
@@ -965,7 +1009,12 @@ pub(crate) fn input_findings(
     root: &Path,
 ) -> Vec<Finding> {
     let tools = decls(declared, root, Some(Units { index, catalog }));
-    let files = input_files(model, index, root, &tools);
+    let globs: Vec<String> = tools.iter().flat_map(recipe_inputs).cloned().collect();
+    let files = match Tree::selected(root, model, &globs) {
+        Ok(selected) => selected.files,
+        // Unreadable, the index's own files are the best listing there is.
+        Err(_) => index.files().map(|file| file.path.clone()).collect(),
+    };
     let mut findings = Vec::new();
     for tool in &tools {
         // A recipe whose `file` condition the repository does not meet is

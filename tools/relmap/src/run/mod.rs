@@ -45,6 +45,7 @@ use tool_store::Store;
 
 use crate::Exit;
 use crate::vet::{self, Mapped};
+use tools::MapView;
 
 pub(crate) use commits::{
     Bounds, git_ok, identity_problems, judged, message_problems, pending_ident, window_of,
@@ -296,20 +297,21 @@ pub(crate) struct World {
 
 /// The declarations in effect of a map read at `root`, each site shown
 /// from the root.
-pub(crate) fn decls_of(mapped: &Mapped, root: &Path) -> Decls {
-    let mut decls = run_model::convert::decls(&mapped.declared, &mapped.catalog);
-    for kind in mapped.catalog.kind_names() {
+pub(crate) fn decls_of<'m>(map: impl Into<MapView<'m>>, root: &Path) -> Decls {
+    let map = map.into();
+    let mut decls = run_model::convert::decls(map.declared, map.catalog);
+    for kind in map.catalog.kind_names() {
         decls.kind_markers.insert(
             kind.to_owned(),
-            mapped.catalog.kind_markers(kind).into_iter().collect(),
+            map.catalog.kind_markers(kind).into_iter().collect(),
         );
     }
-    decls.map_local = mapped.local.clone();
+    decls.map_local = map.local.to_vec();
     decls.map_local.sort();
     // The files the map's version-file declarations name stand in for
     // the input that names them; with none declared it is kept, and
     // matches nothing.
-    let version_files = crate::versions::inputs(&mapped.model);
+    let version_files = crate::versions::inputs(map.model);
     if !version_files.is_empty() {
         for resolved in decls.actions.values_mut() {
             let inputs = &mut resolved.action.inputs;
@@ -342,8 +344,8 @@ pub(crate) fn decls_of(mapped: &Mapped, root: &Path) -> Decls {
 }
 
 /// The store over a map's tools for `decls`, opened as a run opens it.
-pub(crate) fn store_of(
-    mapped: &Mapped,
+pub(crate) fn store_of<'m>(
+    map: impl Into<MapView<'m>>,
     decls: &Decls,
     options: &Options,
     root: &Path,
@@ -354,7 +356,7 @@ pub(crate) fn store_of(
     options
         .env
         .retain(|name, _| allowed.contains(name) || !withholding.withholds(name));
-    tools::open(mapped, &options, root, false).map_err(|error| store_refusal(options.json, &error))
+    tools::open(map, &options, root, false).map_err(|error| store_refusal(options.json, &error))
 }
 
 /// The nearest directory at or above `start` that holds `map/`.

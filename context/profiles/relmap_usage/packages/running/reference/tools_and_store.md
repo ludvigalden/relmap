@@ -531,6 +531,10 @@ none:
 
     relmap: cargo: no map at or above /home/me/notes provides it, and no other cargo is on PATH
 
+Whether a map reads is decided by its documents: one that reads but
+is refused over the repository's files (an identifier a manifest does
+not hold) still says what it pins, and the shim runs that.
+
 A map that does not read cannot say what it pins, so the shim prints
 its diagnostics and a line saying it runs the next one: the tools that
 would fix the map (`git`, an editor's formatter, `cargo` itself) still
@@ -604,13 +608,19 @@ and modification time: a host binary replaced or relinked since is
 probed and checked against the pin again), and the completion marker
 of each store entry it uses and its caches to be there still. Anything else, or no
 file: the tool is resolved as a run resolves it, the file rewritten,
-and the tool run. The answer of a tool built from the repository's
+and the tool run. That reads the documents of the map and not the
+repository's files, so it costs the same in a repository of any size,
+with three exceptions, each paid once until the stamp changes: a name
+several tools declare, where the files say which of them is in use; a
+recipe with `inputs`, which looks only in the directories its globs
+name (`Cargo.lock` in one, `tools/gen/**` below that one, `**/*.go`
+in all); and a recipe with `inputs unit=`, whose units the files make.
+The answer of a tool built from the repository's
 own files by a recipe with `inputs` also holds the size and
 modification time, taken before the inputs were hashed, of each file
-its inputs select, of every directory that holds a file of the
-repository (a file added or removed there changes it) and of the
-`.gitignore` and `.ignore` files and `.git/info/exclude`: while none
-of them changed, the entry keyed by those inputs is the one run, and
+its inputs select, of every directory looked in for them (a file added
+or removed there changes it) and of the `.gitignore` files there and
+`.git/info/exclude`: while none of them changed, the entry keyed by those inputs is the one run, and
 an edit makes the next call key the recipe anew. A tool a
 `provide build` builds is resolved every time: its build action runs.
 `store gc` removes the answer files of a checkout that is gone.

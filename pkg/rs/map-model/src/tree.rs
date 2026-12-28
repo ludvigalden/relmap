@@ -2,6 +2,7 @@
 //! only. Excluded, untracked and git-ignored paths, tool output
 //! directories, nested work trees and `.git` are never walked.
 
+use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::{self, Read};
 use std::path::{Path, PathBuf};
@@ -34,6 +35,18 @@ pub struct Tree {
     matched: Vec<(String, bool)>,
 }
 
+/// What the globs of a build's inputs select, and what tells that they
+/// select the same still.
+#[derive(Clone, Debug, Default)]
+pub struct Selected {
+    /// The files, by root-relative path; a glob with `**` lists every
+    /// file below its fixed directories.
+    pub files: Vec<String>,
+    /// Every directory looked in, and each ignore file there: while
+    /// none changes size or modification time, no file came or went.
+    pub looked: Vec<String>,
+}
+
 impl Tree {
     /// Walk the areas of the repository at `root`, leaving out what
     /// `model` excludes, prunes or declares untracked and what git
@@ -61,6 +74,39 @@ impl Tree {
                 .map(|(pattern, fixture)| (pattern.to_owned(), fixture)),
         );
         Self::walk_areas(root, model, &areas, &BTreeSet::new(), &[])
+    }
+
+    /// The files of the repository at `root` that `globs` can select,
+    /// wherever the areas are, and the exclusions [`Self::whole`] applies
+    /// applied: only the directories a glob names are looked in, so the
+    /// cost follows the globs and not the size of the tree. `*` and `?`
+    /// stay in one segment, `**` crosses them.
+    pub fn selected(root: &Path, model: &Model, globs: &[String]) -> io::Result<Selected> {
+        let areas: BTreeSet<(Vec<String>, bool)> =
+            globs.iter().filter_map(|glob| named(glob)).collect();
+        let patterns: Vec<Pattern> = areas
+            .into_iter()
+            .enumerate()
+            .map(|(index, (segments, file))| Pattern {
+                index,
+                segments,
+                fixture: false,
+                file,
+            })
+            .collect();
+        let (tree, looked) =
+            Self::walk_patterns(root, model, &patterns, &BTreeSet::new(), &[], true, true)?;
+        let mut ignores = Vec::new();
+        for dir in &looked {
+            let file = glob::join(dir, ignored::IGNORE_FILE);
+            if root.join(&file).is_file() {
+                ignores.push(file);
+            }
+        }
+        Ok(Selected {
+            files: tree.files.into_iter().collect(),
+            looked: looked.into_iter().chain(ignores).collect(),
+        })
     }
 
     /// Walk the directories `roots` of the repository at `root` as
@@ -103,16 +149,33 @@ impl Tree {
                     path.split('/').map(str::to_owned).collect()
                 },
                 fixture: *fixture,
+                file: false,
             })
             .collect();
+        Self::walk_patterns(root, model, &patterns, anchors, skipped, excludes, false)
+            .map(|(tree, _)| tree)
+    }
+
+    /// Walk what `patterns` match; with `selecting`, not into another
+    /// repository's work tree even where one names it, and every
+    /// directory entered is said.
+    fn walk_patterns(
+        root: &Path,
+        model: &Model,
+        patterns: &[Pattern],
+        anchors: &BTreeSet<String>,
+        skipped: &[String],
+        excludes: bool,
+        selecting: bool,
+    ) -> io::Result<(Self, Vec<String>)> {
         let mut tree = Self {
             root: root.to_path_buf(),
             files: BTreeSet::new(),
             roots: BTreeMap::new(),
             anchors: BTreeSet::new(),
-            matched: areas
+            matched: patterns
                 .iter()
-                .map(|(path, _)| (path.clone(), false))
+                .map(|pattern| (pattern.path(), false))
                 .collect(),
         };
         let walker = Walker {
@@ -122,6 +185,7 @@ impl Tree {
             anchors,
             skipped,
             excludes,
+            entered: selecting.then(RefCell::default),
         };
         let mut whole = false;
         for pattern in patterns.iter().filter(|p| p.segments.is_empty()) {
@@ -135,8 +199,11 @@ impl Tree {
             .filter(|pattern| !pattern.segments.is_empty())
             .map(|pattern| (pattern, 0))
             .collect();
-        walker.walk(".", whole, &pending, &mut Vec::new(), &mut tree)?;
-        Ok(tree)
+        if whole || !pending.is_empty() {
+            walker.walk(".", whole, &pending, &mut Vec::new(), &mut tree)?;
+        }
+        let entered = walker.entered.map(RefCell::into_inner);
+        Ok((tree, entered.unwrap_or_default()))
     }
 
     /// A tree of exactly `files`, root-relative, as one area rooted at
@@ -242,6 +309,36 @@ struct Pattern {
     index: usize,
     segments: Vec<String>,
     fixture: bool,
+    /// It names files only: a directory it ends at is not walked.
+    file: bool,
+}
+
+impl Pattern {
+    fn path(&self) -> String {
+        if self.segments.is_empty() {
+            ".".to_owned()
+        } else {
+            self.segments.join("/")
+        }
+    }
+}
+
+/// The segments to walk for a glob, and whether they name files alone:
+/// up to the first that crosses directories, below which every file is
+/// a candidate. `None` for a glob no root-relative path can match.
+fn named(glob: &str) -> Option<(Vec<String>, bool)> {
+    let mut segments = Vec::new();
+    for segment in glob.split('/') {
+        if segment.contains("**") {
+            return Some((segments, false));
+        }
+        if matches!(segment, "" | "." | "..") {
+            return None;
+        }
+        // The walk knows `*` alone, which admits what `?` does.
+        segments.push(segment.replace('?', "*"));
+    }
+    Some((segments, true))
 }
 
 struct Walker<'a> {
@@ -253,6 +350,9 @@ struct Walker<'a> {
     skipped: &'a [String],
     /// Whether the model's `exclude` declarations keep the walk out.
     excludes: bool,
+    /// The directories entered, where the walk selects the files of
+    /// globs: it then stays out of every nested work tree.
+    entered: Option<RefCell<Vec<String>>>,
 }
 
 impl Walker<'_> {
@@ -272,6 +372,9 @@ impl Walker<'_> {
         } else {
             self.root.join(dir)
         };
+        if let Some(entered) = &self.entered {
+            entered.borrow_mut().push(dir.to_owned());
+        }
         let own = ignored::level(self.root, dir)?;
         let pushed = own.is_some();
         levels.extend(own);
@@ -310,20 +413,33 @@ impl Walker<'_> {
             }
         }
         entries.sort_by(|a, b| a.0.cmp(&b.0));
+        // The patterns that spell the next name, by it: a build's inputs
+        // may be thousands of paths.
+        let mut spelled: BTreeMap<&str, Vec<(&Pattern, usize)>> = BTreeMap::new();
+        let mut wild: Vec<(&Pattern, usize)> = Vec::new();
+        for (pattern, at) in pending {
+            let segment = pattern.segments[*at].as_str();
+            if segment.contains('*') {
+                wild.push((pattern, at + 1));
+            } else {
+                spelled.entry(segment).or_default().push((pattern, at + 1));
+            }
+        }
         let mut found = whole;
         for (name, is_dir, is_file) in entries {
             let path = glob::join(dir, &name);
             if name == VCS_STORE {
                 continue;
             }
-            let advanced: Vec<(&Pattern, usize)> = pending
-                .iter()
-                .filter(|(pattern, at)| glob::segment(&pattern.segments[*at], &name))
-                .map(|(pattern, at)| (*pattern, at + 1))
-                .collect();
+            let mut advanced: Vec<(&Pattern, usize)> =
+                spelled.remove(name.as_str()).unwrap_or_default();
+            advanced.extend(
+                wild.iter()
+                    .filter(|(pattern, at)| glob::segment(&pattern.segments[*at - 1], &name)),
+            );
             let named: Vec<&Pattern> = advanced
                 .iter()
-                .filter(|(pattern, at)| pattern.segments.len() == *at)
+                .filter(|(pattern, at)| pattern.segments.len() == *at && !(is_dir && pattern.file))
                 .map(|(pattern, _)| *pattern)
                 .collect();
             // A pattern matches what it names even where an exclusion
@@ -345,9 +461,12 @@ impl Walker<'_> {
                 }
                 // Another repository's work tree is walked only where
                 // an area names it.
-                let inside = !named.is_empty()
-                    || (whole
-                        && std::fs::symlink_metadata(on_disk.join(&name).join(VCS_STORE)).is_err());
+                let nested =
+                    || std::fs::symlink_metadata(on_disk.join(&name).join(VCS_STORE)).is_ok();
+                if self.entered.is_some() && nested() {
+                    continue;
+                }
+                let inside = !named.is_empty() || (whole && (self.entered.is_some() || !nested()));
                 let deeper: Vec<(&Pattern, usize)> = advanced
                     .into_iter()
                     .filter(|(pattern, at)| pattern.segments.len() > *at)

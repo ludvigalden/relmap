@@ -9,6 +9,7 @@ use std::process::Command;
 use std::sync::Arc;
 use std::time::UNIX_EPOCH;
 
+use changelog_model::Families;
 use diagnostics::Level;
 use run_exec::Options;
 use serde_json::{Value, json};
@@ -16,7 +17,9 @@ use tool_store::{Provenance, Resolved, SHIM_ROOT, SHIM_TOOL, Store, TaskEnv};
 
 use super::World;
 use super::store::{InUse, Record, header, unresolved, write_lock};
-use crate::Exit;
+use crate::session::Session;
+use crate::vet::Documents;
+use crate::{Exit, Indexing};
 
 #[derive(Debug, clap::Args)]
 pub(crate) struct ToolsPathArgs {
@@ -126,19 +129,24 @@ enum Provided {
     One { tool: String, exe: Option<String> },
     /// Several tools provide it at the step that decides.
     Ambiguous(Vec<String>),
+    /// Several declared tools provide it, and which of them are in use
+    /// decides: that takes the files of the repository, so it is asked
+    /// only for a name that needs it.
+    Unsettled(Vec<String>),
 }
 
 /// Every name `tools path` and `tools exec` take: each tool by its
 /// `NS.TOOL`, and each executable name by the one tool in use that
 /// provides it, else the one declared tool that does; two candidates at
-/// one step make it ambiguous.
-fn provided(store: &Store, used: &[String]) -> BTreeMap<String, Provided> {
+/// one step make it ambiguous. Without `used`, the tools in use, a name
+/// several tools declare is left unsettled.
+fn provided(store: &Store, used: Option<&[String]>) -> BTreeMap<String, Provided> {
     let mut by_name: BTreeMap<String, (Vec<String>, Vec<String>)> = BTreeMap::new();
     let tools: Vec<String> = store.tool_names().map(str::to_owned).collect();
     for tool in &tools {
         for name in store.executables(tool) {
             let (in_use, declared) = by_name.entry(name).or_default();
-            if used.contains(tool) {
+            if used.is_some_and(|used| used.contains(tool)) {
                 in_use.push(tool.clone());
             }
             declared.push(tool.clone());
@@ -153,6 +161,7 @@ fn provided(store: &Store, used: &[String]) -> BTreeMap<String, Provided> {
                     tool: tool.clone(),
                     exe: Some(name.clone()),
                 },
+                _ if used.is_none() => Provided::Unsettled(candidates),
                 _ => Provided::Ambiguous(candidates),
             };
             (name, meaning)
@@ -251,11 +260,11 @@ pub(super) fn path(args: ToolsPathArgs) -> Exit {
     if args.names.is_empty() {
         wanted.extend(in_use.all().into_iter().map(|tool| (tool, None)));
     } else {
-        let names = provided(&store, &in_use.all());
+        let names = provided(&store, Some(&in_use.all()));
         for name in &args.names {
             match names.get(name) {
                 Some(Provided::One { tool, exe }) => wanted.push((tool.clone(), exe.clone())),
-                Some(Provided::Ambiguous(tools)) => {
+                Some(Provided::Ambiguous(tools) | Provided::Unsettled(tools)) => {
                     ambiguous(name, tools);
                     return Exit::Usage;
                 }
@@ -319,7 +328,7 @@ pub(super) fn path(args: ToolsPathArgs) -> Exit {
 }
 
 /// The schema of the answer file.
-const ANSWERS_SCHEMA: &str = "relmap-exec/3";
+const ANSWERS_SCHEMA: &str = "relmap-exec/4";
 
 /// The variables besides those a `provide env` names that decide what a
 /// tool resolves to.
@@ -493,16 +502,6 @@ impl Answers {
     /// A new answer file for the checkout at `root`: the stamp, what
     /// each name means, and no answer yet.
     fn fresh(file: &Path, root: &Path, stamp: Stamp, names: &BTreeMap<String, Provided>) -> Self {
-        let provided: serde_json::Map<String, Value> = names
-            .iter()
-            .map(|(name, meaning)| {
-                let value = match meaning {
-                    Provided::One { tool, exe } => json!({"tool": tool, "exe": exe}),
-                    Provided::Ambiguous(tools) => json!({"ambiguous": tools}),
-                };
-                (name.clone(), value)
-            })
-            .collect();
         Self {
             file: file.to_path_buf(),
             document: json!({
@@ -512,9 +511,31 @@ impl Answers {
                 "path": stamp.path,
                 "env": stamp.env,
                 "files": stamp.files,
-                "provided": provided,
+                "provided": Self::meanings(names),
                 "answers": {},
             }),
+        }
+    }
+
+    fn meanings(names: &BTreeMap<String, Provided>) -> Value {
+        names
+            .iter()
+            .map(|(name, meaning)| {
+                let value = match meaning {
+                    Provided::One { tool, exe } => json!({"tool": tool, "exe": exe}),
+                    Provided::Ambiguous(tools) => json!({"ambiguous": tools}),
+                    Provided::Unsettled(tools) => json!({"unsettled": tools}),
+                };
+                (name.clone(), value)
+            })
+            .collect::<serde_json::Map<String, Value>>()
+            .into()
+    }
+
+    /// Records what each name means now that the tools in use are known.
+    fn settle(&mut self, names: &BTreeMap<String, Provided>) {
+        if let Some(document) = self.document.as_object_mut() {
+            document.insert("provided".to_owned(), Self::meanings(names));
         }
     }
 
@@ -522,13 +543,19 @@ impl Answers {
     /// provides no such executable.
     fn meaning(&self, name: &str) -> Option<Provided> {
         let entry = self.document.get("provided")?.get(name)?;
-        if let Some(tools) = entry.get("ambiguous").and_then(Value::as_array) {
-            return Some(Provided::Ambiguous(
+        let several = |key: &str| -> Option<Vec<String>> {
+            let tools = entry.get(key)?.as_array()?.iter();
+            Some(
                 tools
-                    .iter()
                     .filter_map(|tool| tool.as_str().map(str::to_owned))
                     .collect(),
-            ));
+            )
+        };
+        if let Some(tools) = several("ambiguous") {
+            return Some(Provided::Ambiguous(tools));
+        }
+        if let Some(tools) = several("unsettled") {
+            return Some(Provided::Unsettled(tools));
         }
         Some(Provided::One {
             tool: entry.get("tool")?.as_str()?.to_owned(),
@@ -958,7 +985,7 @@ pub(super) fn exec(args: ToolsExecArgs) -> Exit {
             }
             // Said below, where the map is read: the errors are rare
             // and need not be fast.
-            None | Some(Provided::Ambiguous(_)) => {}
+            None | Some(Provided::Ambiguous(_) | Provided::Unsettled(_)) => {}
         }
     }
     resolve_and_exec(&args, &here, &root, &file, &path, &options, plain)
@@ -977,11 +1004,54 @@ fn quiet_shim(options: &Options) -> bool {
         })
 }
 
-/// `World::open`, which writes the map's diagnostics to stderr; in a
-/// shim that is [`quiet_shim`], to `shim-diagnostics.log` in relmap's
-/// state directory instead, replaced at each reading.
-fn open_world(root: &Path, options: &Options) -> Result<World, Exit> {
-    let open = || World::open(Some(root.to_path_buf()), false);
+/// The map of a root as its documents say it, and its files only once
+/// something asks for them: starting a tool costs the same in a
+/// repository of any size.
+struct Reading<'a> {
+    root: &'a Path,
+    options: &'a Options,
+    session: Session<'static>,
+    documents: Documents,
+}
+
+impl<'a> Reading<'a> {
+    fn open(root: &'a Path, options: &'a Options) -> Result<Self, Exit> {
+        let session = Session::new(Some(root.to_path_buf()), &UNTRACED, Families::All);
+        let documents = saying(options, || Ok(crate::vet::documents_of(&session)?))?;
+        Ok(Self {
+            root,
+            options,
+            session,
+            documents,
+        })
+    }
+
+    /// The store over the map's tools. A recipe keyed by the files of a
+    /// unit is refused by it: [`Self::world`] knows the units.
+    fn store(&self) -> Result<Store, Exit> {
+        let decls = super::decls_of(&self.documents, self.root);
+        super::store_of(&self.documents, &decls, self.options, self.root)
+    }
+
+    /// The map classified against every file of the repository.
+    fn world(self) -> Result<World, Exit> {
+        let (root, session) = (self.root.to_path_buf(), self.session);
+        saying(self.options, || {
+            World::over(Some(root), false, Some(session.into_mapped()?))
+        })
+    }
+}
+
+/// How the changelog configuration is read beside the map.
+static UNTRACED: Indexing = Indexing {
+    jobs: 1,
+    trace: false,
+};
+
+/// `open`, which writes the map's diagnostics to stderr; in a shim that
+/// is [`quiet_shim`], to `shim-diagnostics.log` in relmap's state
+/// directory instead, replaced at each reading.
+fn saying<T>(options: &Options, open: impl FnOnce() -> Result<T, Exit>) -> Result<T, Exit> {
     if !quiet_shim(options) {
         return open();
     }
@@ -1028,10 +1098,17 @@ fn inherited(name: &str, options: &Options) -> Option<PathBuf> {
     {
         Some(answers) => answers.meaning(name),
         None => {
-            let world = open_world(&root, options).ok()?;
-            let store = world.store(options).ok()?;
-            provided(&store, &InUse::of(&world).all()).remove(name)
+            let store = Reading::open(&root, options).ok()?.store().ok()?;
+            provided(&store, None).remove(name)
         }
+    };
+    let meaning = match meaning {
+        Some(Provided::Unsettled(of)) if of.iter().any(|tool| tools.contains(&tool.as_str())) => {
+            let world = Reading::open(&root, options).ok()?.world().ok()?;
+            let store = world.store(options).ok()?;
+            provided(&store, Some(&InUse::of(&world).all())).remove(name)
+        }
+        meaning => meaning,
     };
     matches!(meaning, Some(Provided::One { tool: of, .. }) if tools.contains(&of.as_str()))
         .then_some(root)
@@ -1074,7 +1151,7 @@ fn resolve_and_exec(
     plain: bool,
 ) -> Exit {
     let name = args.exe.as_str();
-    let Ok(world) = open_world(root, options) else {
+    let unread = || {
         // A shim stands for every name the roots it was written for
         // provide, so with the map unread it cannot tell whether this
         // root pins the name: it runs the next one on PATH, saying so,
@@ -1092,22 +1169,48 @@ fn resolve_and_exec(
             "relmap: {name}: the map at {} does not read",
             root.display()
         );
+        Exit::Withheld
+    };
+    let Ok(reading) = Reading::open(root, options) else {
+        return unread();
+    };
+    let Ok(mut store) = reading.store() else {
         return Exit::Withheld;
     };
-    let Ok(store) = world.store(options) else {
-        return Exit::Withheld;
-    };
-    let names = provided(&store, &InUse::of(&world).all());
     // What was kept for other names stays while the stamp holds; a void
     // file starts again.
     let stamp = Stamp::taken(root, &store);
     let mut answers = Answers::valid(file, root, path)
-        .unwrap_or_else(|| Answers::fresh(file, root, stamp, &names));
-    let (tool, exe) = match names.get(name) {
-        Some(Provided::One { tool, exe }) => (tool.clone(), exe.clone()),
-        Some(Provided::Ambiguous(tools)) => {
+        .unwrap_or_else(|| Answers::fresh(file, root, stamp, &provided(&store, None)));
+    let mut meaning = answers.meaning(name);
+    // The files are read only where the name or its tool asks for them:
+    // one several tools declare, or one a unit's files key.
+    let by_files = match &meaning {
+        Some(Provided::Unsettled(_)) => true,
+        Some(Provided::One { tool, .. }) => store
+            .closure_names(tool)
+            .iter()
+            .any(|tool| store.keyed_by_units(tool)),
+        _ => false,
+    };
+    if by_files {
+        let Ok(world) = reading.world() else {
+            return unread();
+        };
+        store = match world.store(options) {
+            Ok(store) => store,
+            Err(_) => return Exit::Withheld,
+        };
+        if matches!(meaning, Some(Provided::Unsettled(_))) {
+            answers.settle(&provided(&store, Some(&InUse::of(&world).all())));
+            meaning = answers.meaning(name);
+        }
+    }
+    let (tool, exe) = match meaning {
+        Some(Provided::One { tool, exe }) => (tool, exe),
+        Some(Provided::Ambiguous(tools) | Provided::Unsettled(tools)) => {
             answers.write();
-            ambiguous(name, tools);
+            ambiguous(name, &tools);
             return Exit::Withheld;
         }
         None => {
@@ -1344,6 +1447,22 @@ fn write_executable(path: &Path, text: &str) -> std::io::Result<()> {
     std::fs::rename(&staged, path)
 }
 
+/// The root to read the tools of: the one given, else the nearest that
+/// holds `map/`.
+fn shims_root(root: Option<PathBuf>) -> Result<PathBuf, Exit> {
+    let root = match root {
+        Some(root) => root,
+        None => {
+            let here = std::env::current_dir().map_err(|error| {
+                eprintln!("relmap: cannot read the current directory: {error}");
+                Exit::Usage
+            })?;
+            super::nearest_root(&here).unwrap_or(here)
+        }
+    };
+    crate::paths::canonical_root(&root)
+}
+
 /// `relmap tools shims --out DIR`: one shim per executable name a tool
 /// of the named roots provides that relmap can deliver (a tool with a
 /// recipe or an environment provider; a name only host tools provide
@@ -1370,11 +1489,11 @@ pub(super) fn shims(args: ToolsShimsArgs) -> Exit {
         ..Options::default()
     };
     for root in roots {
-        let world = match World::open(root, false) {
-            Ok(world) => world,
+        let root = match shims_root(root) {
+            Ok(root) => root,
             Err(exit) => return exit,
         };
-        let store = match world.store(&options) {
+        let store = match Reading::open(&root, &options).and_then(|reading| reading.store()) {
             Ok(store) => store,
             Err(exit) => return exit,
         };
