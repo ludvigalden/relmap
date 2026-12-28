@@ -12,6 +12,7 @@
 #   FAKE_RELMAP_SCENARIO  what the call answers; `ok` when unset
 #   FAKE_RELMAP_SCHEMA    set: the document printed carries this schema
 #   FAKE_RELMAP_KEPT      a directory: a result's kept output is there
+#   FAKE_RELMAP_SAYS      a file: what an apply also says on stderr
 #   FAKE_RELMAP_PLAN_TEXT a file: each saved plan's plan.txt holds it
 #
 # As relmap does, it refuses (exit 2) a --to without exactly one --env,
@@ -278,6 +279,7 @@ case "$verb" in
     ;;
   apply)
     [ -n "$plan_file" ] && [ -f "$plan_file" ] || usage "apply needs --plan FILE of an existing file"
+    [ -z "${FAKE_RELMAP_SAYS:-}" ] || cat "$FAKE_RELMAP_SAYS" >&2
     case "$env" in staging | production) ;; *) usage "apply takes one --env of staging or production, not '$env'" ;; esac
     # The plan is current only while its head is its branch's tip on the
     # remote, which relmap asks without fetching.

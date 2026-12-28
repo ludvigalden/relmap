@@ -1,7 +1,7 @@
 //! The `json FILE` expectation: stdout and the expected file each hold
-//! one JSON document, compared structurally, key order aside. A
-//! `seconds` member matches any number, and each member of a `log`
-//! object, which names files under a run's own id, any text.
+//! one JSON document, compared by structure. A `seconds` member matches
+//! any number, and each member of a `log` object, files under a run's
+//! own id, any text.
 
 use std::path::Path;
 

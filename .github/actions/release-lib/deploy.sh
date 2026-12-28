@@ -59,17 +59,37 @@ relmap_first_error() {
 # logged TITLE PREFIX FILE...: the files' lines in a group of the log.
 # None of them is a command to the runner, whatever a form printed: it
 # takes none until it is given the token. But a value a form asked it to
-# mask is masked first, and that line, which holds it, not shown.
+# mask is masked first, and the line that holds it is not shown.
 logged() {
   local title="$1" prefix="$2" token
   shift 2
   token="relmap-$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')"
-  sed -n -E 's/^(  \| )?(::add-mask::)/\2/p' "$@" >&2
+  lines masks "" "$@" >&2
   echo "::group::$title" >&2
   echo "::stop-commands::$token" >&2
-  awk -v prefix="$prefix" '!/^(  \| )?::add-mask::/ { print prefix $0 }' "$@" >&2
+  lines shown "$prefix" "$@" >&2
   echo "::$token::" >&2
   echo "::endgroup::" >&2
+}
+
+# lines masks|shown PREFIX FILE...: the add-mask commands in the files,
+# each alone on its line, or every line that holds none. A carriage
+# return ends a line to the runner, and it passes over the spaces before
+# a command; relmap puts `  | ` before what it shows of a form.
+lines() {
+  local what="$1" prefix="$2"
+  shift 2
+  LC_ALL=C awk -v what="$what" -v prefix="$prefix" '{
+    held = 0
+    count = split($0, part, "\r")
+    for (i = 1; i <= count; i++) {
+      sub(/^[ \t]*(\| )?[ \t]*/, "", part[i])
+      if (tolower(substr(part[i], 1, 12)) != "::add-mask::") continue
+      held = 1
+      if (what == "masks") print "::add-mask::" substr(part[i], 13)
+    }
+    if (what == "shown" && !held) print prefix $0
+  }' "$@"
 }
 
 # Shows what relmap said on stderr, in a group of the log.
