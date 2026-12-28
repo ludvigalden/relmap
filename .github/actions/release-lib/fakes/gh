@@ -33,6 +33,9 @@
 #                    answer is lost
 #   FAKE_GH_CORRUPT  an extended regex over `METHOD PATH`: a matching
 #                    upload arrives with other bytes than were sent
+#   FAKE_GH_HELD     how many renames of an asset are refused as
+#                    already_exists, as while GitHub still holds the
+#                    name of a deleted one
 #   FAKE_GH_STALE    an extended regex over `METHOD PATH`: after a
 #                    matching call, a release's assets are listed as
 #                    they were before it, FAKE_GH_STALE_COUNT times
@@ -195,6 +198,11 @@ elif [[ "$method $path" =~ ^GET\ $repo/releases/([0-9]+)/assets(\?.*)?$ ]]; then
   jq --argjson id "$id" '[.[] | select(.id == $id)][0].assets' "$list" | respond
 elif [[ "$method $path" =~ ^PATCH\ $repo/releases/assets/([0-9]+)$ ]]; then
   id="${BASH_REMATCH[1]}"
+  held="$(cat "$state/held" 2>/dev/null || echo 0)"
+  if [ "$held" -lt "${FAKE_GH_HELD:-0}" ]; then
+    echo $((held + 1)) >"$state/held"
+    invalid "Validation Failed: already_exists"
+  fi
   jq -e --argjson id "$id" --slurpfile r "$input" \
     '.[] | select(any(.assets[]; .id == $id)) | any(.assets[]; .name == $r[0].name and .id != $id) | not' \
     "$state/releases.json" >/dev/null || invalid "Validation Failed: already_exists"

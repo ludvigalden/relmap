@@ -107,6 +107,11 @@ history 3 9
 run "a build that fails there" 0 "has no build" pub "$(c 3)" failed build
 check "is recorded" eval '[ "$(content main-failed.json | jq -r .commit)" = "$(c 3)" ]'
 start
+quiet publish "$(c 3)"
+history 3 9
+run "a run of a commit main was put back from, started again" 0 "nothing to do" publish "$(c 5)"
+check "does not bring it back" settled "$(c 3)"
+start
 quiet publish "$stray"
 history 9 9 "$stray"
 run "a published commit GitHub no longer knows" 0 "published" publish "$(c 2)"
@@ -245,6 +250,30 @@ for call in '^PATCH ' '^POST .*main.next.json$' '^DELETE '; do
   quiet publish "$(c 5)"
   check "and the next run clears up" eval 'settled "$(c 5)" && [ "$(names | wc -w)" = 4 ]'
 done
+
+# cut_between: main.json deleted, the manifest of commit 4 not renamed.
+cut_between() {
+  start
+  for n in 1 2 3; do quiet publish "$(c "$n")"; done
+  sever 3 after "$(c 4)" || true
+}
+cut_between
+FAKE_GH_STALE='^PATCH ' FAKE_GH_STALE_COUNT=9 FAKE_GH_FAIL='^POST .*main.next.json$' \
+  run "a run cut off, then a list that lags and an upload that fails" 1 "main.next.json could not be uploaded" publish "$(c 5)"
+check "leaves the finished manifest" eval '[ "$(current)" = "$(c 4)" ] && readable'
+cut_between
+FAKE_GH_STALE='^PATCH ' FAKE_GH_STALE_COUNT=9 run "the same, the upload done" 0 "published" publish "$(c 5)"
+check "is published" settled "$(c 5)"
+start
+quiet publish "$(c 1)"
+FAKE_GH_HELD=2 run "a name GitHub holds after the deletion" 0 "published" publish "$(c 2)"
+check "is waited for" settled "$(c 2)"
+start
+quiet pub "$(c 3)" failed build
+FAKE_GH_FAIL='^DELETE ' quiet publish "$(c 4)" || true
+check "a failure that a cut-off run left" eval 'content main-failed.json >/dev/null'
+run "goes with a late run of an older commit" 0 "nothing to do" publish "$(c 2)"
+check "and only the later build stands" settled "$(c 4)"
 
 start
 quiet pub "$(c 2)" failed build

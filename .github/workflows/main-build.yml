@@ -62,7 +62,7 @@ jobs:
   build:
     if: >-
       github.event_name != 'pull_request' && github.event_name != 'pull_request_target'
-      && (github.event.repository.private == false || startsWith(inputs.runner-label, 'ubicloud-'))
+      && (github.event.repository.visibility == 'public' || startsWith(inputs.runner-label, 'ubicloud-'))
     # The oldest Ubuntu of the release builds, so the programs ask for no
     # newer glibc than a release's.
     runs-on: ${{ startsWith(inputs.runner-label, 'ubicloud-') && format('{0}-ubuntu-2204', inputs.runner-label) || 'ubuntu-22.04' }}
@@ -116,21 +116,23 @@ jobs:
           } >>"$GITHUB_ENV"
           # relmap's newest release, as the release builds use: built from
           # this workflow's own commit it would cost more than the tool.
+          echo "month=$(date -u +%Y%m)" >>"$GITHUB_OUTPUT"
           tag="$(gh api "repos/$RELMAP/releases/latest" --jq .tag_name)"
           echo "relmap=${tag#v}" >>"$GITHUB_OUTPUT"
           echo "files=main-build-files-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" >>"$GITHUB_OUTPUT"
       # What the dependencies compiled to. The key is what decides them
       # (relmap's release brings the default toolchains), so a merge that
-      # leaves these alone saves nothing. To drop what is cached, raise
-      # the number.
+      # leaves these alone saves nothing. A cache starts from the last one
+      # and only grows, so each month starts an empty one. To drop what is
+      # cached sooner, raise the number.
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             ${{ env.KEPT }}
             ~/.cargo/registry
             ~/.cargo/git
-          key: main-build-1-${{ inputs.tool }}-${{ steps.key.outputs.relmap }}-${{ hashFiles('Cargo.toml', '*/Cargo.toml', 'Cargo.lock', '*/Cargo.lock', 'go.mod', 'go.sum', 'rust-toolchain.toml', '!.relmap-workflow/**') }}
-          restore-keys: main-build-1-${{ inputs.tool }}-
+          key: main-build-1-${{ inputs.tool }}-${{ steps.key.outputs.month }}-${{ steps.key.outputs.relmap }}-${{ hashFiles('**/Cargo.toml', '**/Cargo.lock', '**/go.mod', '**/go.sum', 'rust-toolchain.toml', '!.relmap-workflow/**') }}
+          restore-keys: main-build-1-${{ inputs.tool }}-${{ steps.key.outputs.month }}-
       - uses: ./.relmap-workflow/.github/actions/setup-relmap
         with:
           repository: ${{ job.workflow_repository }}
@@ -174,10 +176,26 @@ jobs:
       INPUT_BRANCH: ${{ github.event.repository.default_branch }}
       INPUT_RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
     steps:
-      # First of all, before anything this job runs is on disk: the entry
-      # is unpacked as the build job wrote it, and its sums are read only
-      # afterwards. Code that got into the build must not reach a script
-      # that is handed the token. The path and key are release-files'.
+      # Code that got into the build must not reach what this job runs
+      # with the token. The entry is unpacked as the build job wrote it,
+      # its sums are read only afterwards, and actions/cache has tar
+      # follow absolute paths (-P), which would let an entry replace the
+      # actions the runner has fetched. So tar does without, which keeps
+      # the entry in the workspace, and the scripts come there after it.
+      - name: Keep the build's files in the workspace
+        run: |
+          mkdir "$RUNNER_TEMP/tar"
+          cat >"$RUNNER_TEMP/tar/tar" <<'TAR'
+          #!/bin/bash
+          for arg; do
+            shift
+            case "$arg" in -P | --absolute-names) ;; *) set -- "$@" "$arg" ;; esac
+          done
+          exec /usr/bin/tar "$@"
+          TAR
+          chmod +x "$RUNNER_TEMP/tar/tar"
+          echo "$RUNNER_TEMP/tar" >>"$GITHUB_PATH"
+      # The path and key are release-files'.
       - if: needs.build.result == 'success'
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:

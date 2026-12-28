@@ -107,6 +107,8 @@ asset_put() {
   for try in 1 2 3; do
     assets_read
     old="$(asset_id "$2")"
+    # The manifest in use, by a list that still has its former name.
+    [ "$old" != "$live" ] || old=""
     if [ -n "$old" ]; then asset_delete "$old" || fail "an old $2 could not be deleted"; fi
     if gh api -X POST "https://uploads.github.com/repos/$repo/releases/$id/assets?name=$2" \
       -H "Content-Type: application/octet-stream" --input "$1" >"$work/put.json" 2>"$work/refusal"; then
@@ -130,9 +132,20 @@ asset_put() {
   return 1
 }
 
+# rename_next ID: tried for longer than other calls, refusals included:
+# there is no $CURRENT until it is done, and GitHub may hold the deleted
+# one's name for a moment.
 rename_next() {
+  local try
   jq -n --arg name "$CURRENT" '{name: $name}' >"$work/name.json"
-  api -X PATCH "repos/$repo/releases/assets/$1" --input "$work/name.json" >/dev/null
+  for try in 1 2 3 4; do
+    if api -X PATCH "repos/$repo/releases/assets/$1" --input "$work/name.json" >/dev/null; then
+      live="$1"
+      return 0
+    fi
+    [ "$try" = 4 ] || sleep "${RETRY_WAIT:-$((try * 10))}"
+  done
+  return 1
 }
 
 # A manifest is one only with a commit, an archive and its sum.
@@ -142,7 +155,8 @@ is_manifest() {
 
 # The build published now, in $work/current.json ({} for none). A run
 # cut off between deleting main.json and renaming the new one left a
-# complete main.next.json, which is finished here.
+# complete main.next.json, which is finished here. Its asset is $live.
+live=""
 current_read() {
   local asset next
   echo '{}' >"$work/current.json"
@@ -158,6 +172,7 @@ current_read() {
     assets_read
     asset="$next"
   fi
+  live="$asset"
   asset_get "$asset" >"$work/read.json" || fail "$CURRENT could not be read"
   if ! is_manifest "$work/read.json"; then
     echo "::warning title=main-build::$CURRENT is no manifest; it is replaced" >&2
@@ -167,11 +182,14 @@ current_read() {
     mv "$work/read.json" "$work/current.json"
   fi
 }
-# An incomplete main.json (an upload cut off) holds the name.
+# Frees the name $CURRENT: from the manifest in use, whatever a list
+# that lags behind calls it, and from an incomplete one (an upload cut
+# off).
 next_clear() {
   local old
-  old="$(asset_id "$CURRENT")"
-  [ -z "$old" ] || asset_delete "$old" || fail "the old $CURRENT could not be deleted"
+  for old in $(printf '%s\n' "$live" "$(asset_id "$CURRENT")" | sort -u); do
+    asset_delete "$old" || fail "the old $CURRENT could not be deleted"
+  done
 }
 
 # relation A B: how B stands to A: identical, ahead, behind, diverged,
@@ -187,22 +205,21 @@ relation() {
   esac
 }
 
-# newer COMMIT: whether this run's commit takes COMMIT's place: a later
-# one does. Where main was rewritten and COMMIT is no longer on it, the
-# one on main does, an earlier one included.
-newer() {
+on_main() {
   local how
-  how="$(relation "$1" "$sha")" || fail "$1 and $sha could not be compared"
-  case "$how" in
-    ahead) return 0 ;;
-    identical) return 1 ;;
-    behind)
-      how="$(relation "$1" "$branch")" || fail "$1 and $branch could not be compared"
-      case "$how" in ahead | identical) return 1 ;; esac
-      ;;
-  esac
-  how="$(relation "$sha" "$branch")" || fail "$sha and $branch could not be compared"
+  how="$(relation "$1" "$branch")" || fail "$1 and $branch could not be compared"
   [ "$how" = ahead ] || [ "$how" = identical ]
+}
+
+# newer A [B]: whether B, this run's commit by default, takes A's place:
+# a later one on main does. Where main was rewritten and A is no longer
+# on it, one on main does, an earlier one included.
+newer() {
+  local how b="${2:-$sha}"
+  how="$(relation "$1" "$b")" || fail "$1 and $b could not be compared"
+  [ "$how" != identical ] || return 1
+  if [ "$how" = behind ] && on_main "$1"; then return 1; fi
+  on_main "$b"
 }
 
 failure_commit() {
@@ -213,14 +230,14 @@ failure_commit() {
   jq -r '.commit // empty' "$work/failure.json" 2>/dev/null || true
 }
 
-# A failure of this commit or an earlier one is answered by the build
-# published now; one of a later commit stays.
+# failure_clear PUBLISHED: a failure of that commit or an earlier one is
+# answered by its build; one of a later commit stays.
 failure_clear() {
   local commit asset
   asset="$(asset_id "$FAILED")"
   [ -n "$asset" ] || return 0
   commit="$(failure_commit)"
-  if [ -n "$commit" ] && [ "$commit" != "$sha" ] && ! newer "$commit"; then
+  if [ -n "$commit" ] && [ "$commit" != "$1" ] && ! newer "$commit" "$1"; then
     say "the failure of $commit, a later commit, stays"
     return 0
   fi
@@ -256,8 +273,8 @@ publish() {
   current_read
   current="$(jq -r '.commit // empty' "$work/current.json")"
   if [ -n "$current" ] && ! newer "$current"; then
-    say "$current is published, which is this commit or a later one: nothing to do"
-    failure_clear
+    say "$current is published, and this commit does not take its place: nothing to do"
+    failure_clear "$current"
     return 0
   fi
   # The older builds a reader can go back to, those still there; not one
@@ -276,7 +293,7 @@ publish() {
   rename_next "$next" || fail "$NEXT could not be renamed to $CURRENT; the next run does it"
   say "published $file: $tool $(jq -r .version "$work/manifest.json")"
   assets_read
-  failure_clear
+  failure_clear "$sha"
   prune "$next"
 }
 
@@ -286,10 +303,10 @@ failed() {
   current_read
   current="$(jq -r '.commit // empty' "$work/current.json")"
   if [ -n "$current" ] && ! newer "$current"; then
-    say "$current is published, which is this commit or a later one: the failure is not recorded"
+    say "$current is published, and this commit does not take its place: the failure is not recorded"
     # One of an earlier commit may stand, where the run that published
     # was cut off.
-    failure_clear
+    failure_clear "$current"
     return 0
   fi
   recorded="$(failure_commit)"

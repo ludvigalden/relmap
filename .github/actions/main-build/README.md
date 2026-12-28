@@ -48,7 +48,8 @@ jobs:
 - **`paths`** must keep every file the program embeds, a `.md` included
   (`tools/tern/help/**` above): a file left out by mistake leaves the
   build stale with nothing said. A program that embeds its changelog
-  keeps `changelog/**` and `map/**` too.
+  keeps `changelog/**` and `map/**` too. Without `map/**`, a new
+  toolchain pin alone builds nothing: the next merge takes it up.
 - The caller sets no `concurrency`: the workflow has its own, and
   `cancel-in-progress` would cut off the publishing.
 - **`build`** gets the tools the map pins (`cargo`, `go`) first on
@@ -100,13 +101,18 @@ Rules for a reader:
 - **Read the commit from `main.json`, never from the tag.** The tag is
   made with the prerelease and never moves: a tag that moves makes
   `git fetch --tags` fail in every clone that has it.
-- **`main.json` can be missing for a moment.** GitHub replaces no asset
-  in one call, so the old one is deleted and the new one renamed. On a
-  404 try again after some seconds, then keep what is installed.
+- **Check `sha256`** before unpacking, and keep what is installed when it
+  differs.
+- **`main.json` can be missing.** GitHub replaces no asset in one call,
+  so the old one is deleted and the new one renamed; a run cut off
+  between the two leaves none until the next. On a 404 try again after
+  some seconds, then keep what is installed, or with nothing installed
+  take the release.
 - **Main ahead of `main.json` is no fault by itself**: some merges build
   nothing. `main-failed.json` says when there is one. A runner that dies,
   or a run cancelled by hand, leaves none.
-- Any other file is what a run that was cut off left; the next clears it.
+- Any other file is what a run that was cut off left; the next that
+  publishes clears it.
 
 ## What it does
 
@@ -117,11 +123,12 @@ Rules for a reader:
   go to the publish job through [release-files](../release-files/README.md).
 - **`publish.sh`** runs in a job that may write contents and runs none of
   the repository's scripts. The build's files are unpacked there before
-  the scripts are fetched, and only the steps that run `publish.sh` get
-  the token. It uploads the archive, then the manifest as
+  the scripts are fetched, by a `tar` that writes nothing outside the
+  workspace, so that code which got into the build reaches nothing that
+  holds the token. It uploads the archive, then the manifest as
   `main.next.json`, holds both to the digest GitHub received, switches
   the manifest, and deletes the builds past three. It never goes back to
-  an older commit, and it finishes what a run that was cut off left.
+  an older commit, unless main itself was put back, and it finishes what a run that was cut off left.
 
 What a build trusts is what its lock files name: a dependency that turns
 bad can put what it likes into the published program, and into the cache
