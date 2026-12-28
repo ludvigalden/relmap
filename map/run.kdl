@@ -70,9 +70,23 @@ repo relmap {
         about "The oldest kdlith the library accepts"
         version "kdlith-oldest" "--version" match=#"^kdlith (?<version>[^\s+]+)"#
         pin "0.7.0"
-        provide recipe from=core.kdlith-release {
+        provide recipe when="os macos" from=core.kdlith-release {
             run "mv" "{prefix}/kdlith" "{prefix}/kdlith-oldest"
             bin kdlith-oldest "kdlith-oldest"
+        }
+        provide recipe when="os linux and libc gnu >= 2.34" from=core.kdlith-release {
+            run "mv" "{prefix}/kdlith" "{prefix}/kdlith-oldest"
+            bin kdlith-oldest "kdlith-oldest"
+        }
+        provide recipe {
+            run "cargo" "install" "--quiet" "--locked" "--git" \
+                    "https://github.com/ludvigalden/kdlith" "--tag" "v{version}" "--root" "{prefix}" \
+                    "kdlith-bin" {
+                env CARGO_TARGET_DIR "{prefix}/build"
+            }
+            run "rm" "-rf" "{prefix}/build"
+            run "mv" "{prefix}/bin/kdlith" "{prefix}/bin/kdlith-oldest"
+            bin kdlith-oldest "bin/kdlith-oldest"
         }
     }
 
