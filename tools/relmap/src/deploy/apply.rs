@@ -180,7 +180,7 @@ pub(super) fn run(session: &Session<'_>, args: &ApplyArgs) -> Exit {
     };
     world.keep_output = true;
     let exit = apply(&world, args, &plan, to.as_deref(), started);
-    world.output_kept(exit);
+    world.output_ended(exit);
     exit
 }
 

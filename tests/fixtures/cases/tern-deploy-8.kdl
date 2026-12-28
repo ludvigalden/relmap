@@ -16,7 +16,7 @@ case deploy-apply-says-where-output-is {
     run "deploy" "apply" "--plan" "fixtures/plan.json" "--env" "staging" "--now" "2026-11-22T12:03:10Z"
     exit 0
     errors
-    stderr "note: each form's output is kept in %case%/cache/relmap/store/v1/log/runs/"
+    stderr "note: what each form prints is kept in %case%/cache/relmap/store/v1/log/runs/"
     stderr-lacks "Apply complete!"
 }
 
@@ -78,7 +78,7 @@ case deploy-apply-failed-output {
     stderr "  | Restore point: serial 41"
     stderr "  | Error: the apply stopped half way"
     stderr "the apply form exited 1"
-    stderr "note: each form's output is kept in"
+    stderr "note: what each form prints is kept in"
 }
 
 // An interrupted apply still says where the output of its forms is.
@@ -94,7 +94,7 @@ case deploy-apply-interrupted-output {
     run "deploy" "apply" "--plan" "fixtures/plan.json" "--env" "staging" "--now" "2026-11-22T12:03:10Z"
     exit 3
     stderr "the apply form did not run: interrupted"
-    stderr "note: each form's output is kept in"
+    stderr "note: what each form prints is kept in"
 }
 
 // A form stopped at its timeout has what it printed until then kept.
@@ -160,5 +160,5 @@ case deploy-apply-output-lost {
     stderr "could not be kept"
     stderr "  | Apply complete! Resources: 1 changed."
     stderr "  | warning: serial 42 written"
-    stderr-lacks "each form's output is kept in"
+    stderr-lacks "what each form prints is kept in"
 }

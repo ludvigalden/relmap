@@ -200,6 +200,12 @@ pub(super) fn run(
     if world.keep_output && ran.printed {
         let name = facts.kept_as.unwrap_or(form.as_str());
         let stdout = ran.redactor.bytes(&ran.stdout);
+        for missing in &ran.missing {
+            eprintln!(
+                "note: {}: the output of its {name} form was not all read: {missing}",
+                deployment.id
+            );
+        }
         let kept = world.keep(store, deployment, name, &stdout, &ran.stderr);
         // Shown where a success could not be kept, and where the form was
         // stopped; the caller shows what one that failed printed.

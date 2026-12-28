@@ -20,7 +20,7 @@ pub struct FormRun {
     /// The process's exit code; `None` when it did not start or was
     /// ended by a signal.
     pub exit: Option<i32>,
-    /// Everything it printed on stdout, as it printed it.
+    /// What it printed on stdout, as it printed it.
     pub stdout: Vec<u8>,
     /// What it printed on stderr, every known secret value masked.
     pub stderr: Vec<u8>,
@@ -32,6 +32,8 @@ pub struct FormRun {
     pub refused: Option<String>,
     /// The process ran, to its end or until it was stopped.
     pub printed: bool,
+    /// What of its output was not read: past the limit, or left open.
+    pub missing: Vec<String>,
     /// The secret values the run knows, to mask what is shown of it.
     pub redactor: Redactor,
 }
@@ -159,14 +161,18 @@ pub fn run_after(
     let redactor = vault.redactor();
     if signals::interrupted() {
         // What it did before it was stopped is told by what it printed.
-        let (stdout, stderr, printed) = match ran {
-            Ok(output) => (output.stdout, redactor.bytes(&output.stderr), true),
+        let (stdout, stderr, missing, printed) = match ran {
+            Ok(output) => {
+                let stderr = redactor.bytes(&output.stderr);
+                (output.stdout, stderr, output.missing, true)
+            }
             Err(_) => Default::default(),
         };
         return FormRun {
             stdout,
             stderr,
             printed,
+            missing,
             refused: Some(format!(
                 "interrupted: the {} form's processes were ended and its secrets released",
                 task.form.as_str()
@@ -184,6 +190,7 @@ pub fn run_after(
             timed_out: output.timed_out,
             refused: None,
             printed: true,
+            missing: output.missing,
             redactor,
         },
         Err(why) => FormRun {

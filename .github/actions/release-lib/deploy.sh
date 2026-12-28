@@ -58,14 +58,16 @@ relmap_first_error() {
 
 # logged TITLE PREFIX FILE...: the files' lines in a group of the log.
 # None of them is a command to the runner, whatever a form printed: it
-# takes none until it is given the token.
+# takes none until it is given the token. But a value a form asked it to
+# mask is masked first, and that line, which holds it, not shown.
 logged() {
   local title="$1" prefix="$2" token
   shift 2
   token="relmap-$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')"
+  sed -n -E 's/^(  \| )?(::add-mask::)/\2/p' "$@" >&2
   echo "::group::$title" >&2
   echo "::stop-commands::$token" >&2
-  awk -v prefix="$prefix" '{ print prefix $0 }' "$@" >&2
+  awk -v prefix="$prefix" '!/^(  \| )?::add-mask::/ { print prefix $0 }' "$@" >&2
   echo "::$token::" >&2
   echo "::endgroup::" >&2
 }
@@ -77,9 +79,9 @@ relmap_said() {
 }
 
 # relmap_printed FILE: what the plan and apply forms of a result document
-# that succeeded printed, each in a group of the log; what any other
-# printed relmap has shown itself. relmap keeps it in its store, which
-# ends with a hosted runner's job.
+# that succeeded printed, each in a group of the log; relmap itself has
+# shown it of one that failed. relmap keeps it in its store, which ends
+# with a hosted runner's job.
 relmap_printed() {
   local id form stdout stderr
   while IFS=$'\t' read -r id form stdout stderr <&8; do

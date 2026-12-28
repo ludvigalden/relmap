@@ -72,13 +72,23 @@ check "everything is checked before relmap runs" eval \
 check "the summary tables the result" eval 'grep -q "^| \`api-image@api-run/staging\` | deployed (forward) | 3.0.0 | 3.0.0 |" "$work/summary"'
 INPUT_ENVIRONMENT=staging run "apply staging again" 0 "" apply
 mkdir -p "$work/kept"
-printf 'restore point 1234\n::error::not a command\n' >"$work/kept/apply.stdout"
+printf 'restore point 1234\n::add-mask::minted-1\n50%%\r::error::not a command\n' >"$work/kept/apply.stdout"
 echo "a warning" >"$work/kept/apply.stderr"
 echo "an answer" >"$work/kept/probe.stdout"
 FAKE_RELMAP_KEPT="$work/kept" INPUT_ENVIRONMENT=staging run "a success whose forms printed something" 0 "restore point 1234" apply
 check "shows what the apply form printed in a group, and not the probe's answer" eval \
   'said "::group::what the apply form of api-image@api-run/staging printed" && said "  | a warning" && ! said "an answer"'
-check "and lets it give the runner no command" eval '! grep -q "^::error" "$work/stderr"'
+# What the runner would do with the log, a carriage return ending a line
+# too: the commands it takes, and the lines it shows, those between
+# stop-commands and the token as they are.
+runner() {
+  tr '\r' '\n' <"$work/stderr" | awk 'stop != "" { if ($0 == "::" stop "::") stop = ""; else print "shown " $0; next }
+    /^::stop-commands::/ { stop = substr($0, 18); next }
+    /^::/ { print "command " $0; next } { print "shown " $0 }'
+}
+check "and lets it give the runner no command but a mask" eval \
+  'runner | grep -qx "shown ::error::not a command" && runner | grep -qx "command ::add-mask::minted-1" && ! runner | grep "^shown" | grep -q "minted-1\|::group::\|::endgroup::"'
+check "the group is closed" eval '[ "$(runner | grep -c "^command ::group::")" -eq "$(runner | grep -c "^command ::endgroup::")" ]'
 
 INPUT_ENVIRONMENT=production run "apply production, which requires a reviewer" 0 "requires a reviewer, as approval=environment asks" apply
 check "asks GitHub for the environment's protection" eval 'count_is "^GET repos/tern-dev/tern/environments/production$" 1'
