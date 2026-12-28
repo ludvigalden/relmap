@@ -1,0 +1,14 @@
+change plan-linear-in-files {
+    summary "Plan a check that selects every file without comparing all with all"
+    category fixed
+    impact public
+    touches "pkg/rs/map-model" "pkg/rs/run-exec" "pkg/rs/run-model"
+    commit "5bb716bde6fcdaafdab37ddd9e7320ddca2eaf41"
+    detail """
+        Planning compared each file an action's group holds with each file asked for, \
+        so an action that selects every file and widens took time with the square of \
+        the repository's files. It is now looked up, the group's list is shared by its \
+        tasks instead of copied, and class globs and .gitattributes are matched with \
+        less work a file.
+        """
+}
