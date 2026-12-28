@@ -14,8 +14,7 @@
 - `main-build.yml` is a second reusable workflow, for a tool whose
   sessions follow its default branch: it builds each merge once and
   publishes the build on a rolling prerelease
-  ([main-build](../actions/main-build/README.md)). `main-build-relmap.yml` calls it for
-  relmap itself.
+  ([main-build](../actions/main-build/README.md)).
 
 ## The caller file
 
