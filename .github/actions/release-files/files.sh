@@ -4,10 +4,13 @@
 # file.
 #
 #   files.sh stage   INPUT_DIR (the built files), INPUT_SLOT
+#   files.sh confine RUNNER_TEMP, GITHUB_PATH
 #   files.sh take    INPUT_DIR (where the files go), INPUT_COUNT
 #
 # stage copies the files into .relmap-files/<slot> under the working
-# directory with a SHA256SUMS of them, for actions/cache/save. take
+# directory with a SHA256SUMS of them, for actions/cache/save.
+# confine puts a tar first on PATH that, where RELMAP_FILES_SLOT names a
+# slot, unpacks that slot's directory of an entry and nothing else. take
 # checks each of the INPUT_COUNT slots actions/cache/restore brought
 # back against its SHA256SUMS and moves the files into INPUT_DIR: a
 # missing slot, a file that does not match its sum, or two slots
@@ -46,12 +49,43 @@ stage() {
   echo >&2 "staged $n file(s) of build slot $slot"
 }
 
+# actions/cache unpacks with the first tar on PATH (gtar on macOS, where
+# there is one).
+confine() {
+  local dir="${RUNNER_TEMP:?}/relmap-files-tar" name real
+  mkdir -p "$dir"
+  for name in tar gtar; do
+    real="$(PATH="${PATH//"$dir:"/}" command -v "$name")" || continue
+    cat >"$dir/$name" <<TAR
+#!/usr/bin/env bash
+real=$(printf %q "$real")
+TAR
+    cat >>"$dir/$name" <<'TAR'
+[ -n "${RELMAP_FILES_SLOT:-}" ] || exec "$real" "$@"
+unpack=""
+for arg; do
+  shift
+  case "$arg" in
+    -P | --absolute-names) continue ;;
+    -x* | --extract) unpack=1 ;;
+  esac
+  set -- "$@" "$arg"
+done
+[ -z "$unpack" ] || set -- "$@" ".relmap-files/$RELMAP_FILES_SLOT"
+exec "$real" "$@"
+TAR
+    chmod +x "$dir/$name"
+  done
+  echo "$dir" >>"${GITHUB_PATH:?}"
+}
+
 take() {
   local dir="${INPUT_DIR:?}" count="${INPUT_COUNT:?}" slot in name sum have n=0
   is_count "$count" || fail "count '$count' is not a number"
   mkdir -p "$dir"
   for ((slot = 0; slot < count; slot++)); do
     in="$root/$slot"
+    [ ! -L "$root" ] && [ ! -L "$in" ] && [ ! -L "$in/SHA256SUMS" ] || fail "build slot $slot is a link"
     [ -f "$in/SHA256SUMS" ] || fail "the files of build slot $slot are not in the cache: was it built on a runner of another cache (a GitHub-hosted runner beside Ubicloud's), or evicted? Re-run the build job"
     (cd "$in" && sha -c SHA256SUMS >/dev/null 2>&1) ||
       fail "the files of build slot $slot do not match their SHA256SUMS"
@@ -59,6 +93,8 @@ take() {
     while read -r sum name; do
       name="${name#\*}"
       case "$name" in */* | . | .. | "") fail "slot $slot names a file '$name' outside its directory" ;; esac
+      [[ "$sum" =~ ^[0-9a-f]{64}$ ]] || fail "slot $slot has no sum of $name"
+      [ -f "$in/$name" ] && [ -z "$(find "$in/$name" -prune \( -type l -o -links +1 \))" ] || fail "$name of slot $slot is not a plain file"
       if [ -e "$dir/$name" ]; then
         have="$(sha -- "$dir/$name" | cut -d' ' -f1)"
         [ "$have" = "$sum" ] || fail "$name was built twice with different bytes (slot $slot and an earlier one)"
@@ -74,6 +110,7 @@ take() {
 
 case "${1:-}" in
   stage) stage ;;
+  confine) confine ;;
   take) take ;;
-  *) fail "usage: files.sh stage|take" ;;
+  *) fail "usage: files.sh stage|confine|take" ;;
 esac
