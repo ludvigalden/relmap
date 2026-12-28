@@ -53,48 +53,68 @@ runs:
       with:
         path: .relmap-files/${{ inputs.slot }}
         key: ${{ inputs.key }}-${{ inputs.slot }}
-    # One step a slot: a composite action has no loop. A missing entry
-    # is take's to report, with what it means.
+    - if: inputs.mode == 'restore'
+      shell: bash
+      run: '"$GITHUB_ACTION_PATH/files.sh" confine'
+    # One step a slot: a composite action has no loop. RELMAP_FILES_SLOT
+    # names the slot to unpack (files.sh confine). A missing entry is
+    # take's to report, with what it means.
     - if: inputs.mode == 'restore' && fromJSON(inputs.count) > 0
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: .relmap-files/0
         key: ${{ inputs.key }}-0
+      env:
+        RELMAP_FILES_SLOT: "0"
     - if: inputs.mode == 'restore' && fromJSON(inputs.count) > 1
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: .relmap-files/1
         key: ${{ inputs.key }}-1
+      env:
+        RELMAP_FILES_SLOT: "1"
     - if: inputs.mode == 'restore' && fromJSON(inputs.count) > 2
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: .relmap-files/2
         key: ${{ inputs.key }}-2
+      env:
+        RELMAP_FILES_SLOT: "2"
     - if: inputs.mode == 'restore' && fromJSON(inputs.count) > 3
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: .relmap-files/3
         key: ${{ inputs.key }}-3
+      env:
+        RELMAP_FILES_SLOT: "3"
     - if: inputs.mode == 'restore' && fromJSON(inputs.count) > 4
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: .relmap-files/4
         key: ${{ inputs.key }}-4
+      env:
+        RELMAP_FILES_SLOT: "4"
     - if: inputs.mode == 'restore' && fromJSON(inputs.count) > 5
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: .relmap-files/5
         key: ${{ inputs.key }}-5
+      env:
+        RELMAP_FILES_SLOT: "5"
     - if: inputs.mode == 'restore' && fromJSON(inputs.count) > 6
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: .relmap-files/6
         key: ${{ inputs.key }}-6
+      env:
+        RELMAP_FILES_SLOT: "6"
     - if: inputs.mode == 'restore' && fromJSON(inputs.count) > 7
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: .relmap-files/7
         key: ${{ inputs.key }}-7
+      env:
+        RELMAP_FILES_SLOT: "7"
     - if: inputs.mode == 'restore'
       shell: bash
       run: '"$GITHUB_ACTION_PATH/files.sh" take'

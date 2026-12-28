@@ -38,6 +38,8 @@ Ubicloud's own cache, which its runners use in place of GitHub's.
   step a slot (up to eight: a composite action has no loop), checks
   each against its `SHA256SUMS`, and moves the files it names into
   `dir`. A file two slots both built must be byte for byte the same.
+  Of an entry only its own slot's directory is unpacked (`files.sh
+confine`), and only plain files are taken.
 
 restore fails when a slot's entry is missing: the build job did not
 run, its entry was evicted, or it saved to another cache than the one

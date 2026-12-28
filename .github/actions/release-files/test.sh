@@ -79,4 +79,66 @@ run "a slot that is not a number" 1 "is not a number" stage "$work/linux" x
 run "a count that is not a number" 1 "is not a number" take "$work/out" two
 run "no mode" 1 "usage" files "$work/out" "" "" ""
 
+# --- unpacking, with the calls actions/cache makes
+
+fresh_ws
+stage "$work/linux" 0 >/dev/null 2>&1
+mkdir -p "$work/temp" "$work/away" "$ws/.relmap-workflow"
+echo ours >"$ws/.relmap-workflow/script"
+echo ours >"$work/away/file"
+export GITHUB_PATH="$work/path"
+: >"$GITHUB_PATH"
+run "a tar that keeps to one slot" 0 "" env RUNNER_TEMP="$work/temp" "$here/files.sh" confine
+guard="$(cat "$GITHUB_PATH")"
+check "is put on PATH" eval '[ -x "$guard/tar" ]'
+# Only the slot is unpacked.
+printf theirs >"$work/theirs"
+python3 - "$work/entry.tar" "$ws/.relmap-files/0" "$work" <<'ENTRY'
+import os, sys, tarfile
+entry, slot, work = sys.argv[1:]
+with tarfile.open(entry, "w") as tar:
+    tar.add(slot, ".relmap-files/0")
+    for name in (work + "/away/file", ".relmap-workflow/script", ".relmap-files/1/file"):
+        tar.add(work + "/theirs", name, filter=lambda i, n=name: (setattr(i, "name", n), i)[1])
+    for name, to in ((".relmap-files/0/out", work + "/away"), (".relmap-files/0/up", "../../.relmap-workflow")):
+        link = tarfile.TarInfo(name)
+        link.type, link.linkname = tarfile.SYMTYPE, to
+        tar.addfile(link)
+        tar.add(work + "/theirs", name + ("/file" if to.startswith("/") else "/script"))
+ENTRY
+# unpack SLOT: actions/cache/restore's call.
+unpack() { (cd "$ws" && env PATH="$guard:$PATH" ${1:+RELMAP_FILES_SLOT="$1"} tar -xf "$work/entry.tar" -P -C "$ws"); }
+rm -rf "$ws/.relmap-files"
+unpack 0 >/dev/null 2>&1 || true
+check "unpacks the slot alone" eval '[ "$(cat "$work/away/file")" = ours ]'
+check "nothing beside it" eval '[ "$(cat "$ws/.relmap-workflow/script")" = ours ]'
+check "no other slot" eval '[ ! -e "$ws/.relmap-files/1" ]'
+run "the slot's files are taken" 0 "took 4 file(s)" take "$work/out" 1
+rm -rf "$work/out"
+run "an entry without the slot" 2 "" unpack 3
+run "a tar of another step" 0 "" unpack
+check "is the runner's own" eval '[ "$(cat "$ws/.relmap-workflow/script")" = theirs ]'
+
+fresh_ws
+stage "$work/linux" 0 >/dev/null 2>&1
+mv "$ws/.relmap-files/0/tern-docs-1.4.0.zip" "$work/docs.zip"
+ln -s "$work/docs.zip" "$ws/.relmap-files/0/tern-docs-1.4.0.zip"
+run "a link in place of a file" 1 "is not a plain file" take "$work/out" 1
+fresh_ws
+stage "$work/linux" 0 >/dev/null 2>&1
+mv "$ws/.relmap-files/0" "$work/moved"
+ln -s "$work/moved" "$ws/.relmap-files/0"
+run "a link in place of a slot" 1 "is a link" take "$work/out" 1
+rm -rf "$work/moved"
+fresh_ws
+stage "$work/linux" 0 >/dev/null 2>&1
+ln "$ws/.relmap-files/0/tern-docs-1.4.0.zip" "$work/linked"
+run "a file with another name elsewhere" 1 "is not a plain file" take "$work/out" 1
+rm "$work/linked"
+fresh_ws
+stage "$work/linux" 0 >/dev/null 2>&1
+echo more >"$ws/.relmap-files/0/more"
+echo "x  more" >>"$ws/.relmap-files/0/SHA256SUMS"
+run "a line that is no sum" 1 "has no sum of more" take "$work/out" 1
+
 finish
