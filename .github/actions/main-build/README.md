@@ -16,7 +16,16 @@ on:
     branches: [main]
     # What the program is built from. Each later line takes out of, or
     # puts back into, what the lines before it matched.
-    paths: ["**", "!**.md", "!changelog/**", "!map/**", "!tests/**"]
+    # Search for include_str!, include_dir!, go:embed and build.rs first.
+    paths:
+      [
+        "**",
+        "!**.md",
+        "!changelog/**",
+        "!map/**",
+        "!tests/**",
+        "tools/tern/help/**",
+      ]
   workflow_dispatch:
 
 permissions: {}
@@ -36,24 +45,33 @@ jobs:
       check: tern --help >/dev/null
 ```
 
-- **`paths`** must keep every file the program embeds, a `.md` included:
-  a file left out by mistake leaves the build stale with nothing said.
+- **`paths`** must keep every file the program embeds, a `.md` included
+  (`tools/tern/help/**` above): a file left out by mistake leaves the
+  build stale with nothing said. A program that embeds its changelog
+  keeps `changelog/**` and `map/**` too.
+- The caller sets no `concurrency`: the workflow has its own, and
+  `cancel-in-progress` would cut off the publishing.
 - **`build`** gets the tools the map pins (`cargo`, `go`) first on
   `PATH`, `RELMAP_BIN`, and `PRESENTED`: the version relmap presents,
-  with the commit as build metadata, for a program that takes its
-  version at link time. It writes plain files into `$OUT`, one of them
+  with the commit as build metadata and no leading `v`, for a program
+  that takes its version at link time
+  (`go build -ldflags "-X main.version=v$PRESENTED"`). It writes plain files into `$OUT`, one of them
   the program `tool` names.
 - **`version`** is the command that prints the version
   (`<tool> --version`), **`check`** the tool's own cheap check. Both run
   the programs unpacked from the archive.
 - No secret is passed, and none is needed.
-- A private repository runs nothing unless `runner-label` is a Ubicloud
-  label.
+- A private repository runs nothing unless `runner-label` is
+  `ubicloud-standard-<cores>`. Empty, the runners are GitHub's; any other
+  label fails the build.
 
 A push builds and publishes. A run by hand, of any branch, builds and
 publishes nothing. While one run builds, the newest push waits and those
 between are dropped (GitHub shows them as cancelled): the one that waits
-holds their changes. To build a commit again, re-run its run.
+holds their changes. To build a commit again after a failure, re-run its
+run, the newest push's only: re-running an older one takes the place of a
+push that waits. A commit that is published is not published again; a bad
+build is replaced by the next commit.
 
 ## What a reader finds
 
@@ -66,7 +84,7 @@ The prerelease `main-build` holds:
 | `main-failed.json`                                | the newest commit that has no build, only while there is one                    |
 
 `main.json`: `schema` (1), `tool`, `commit`, `version` (as the tool
-prints it), `release`, `file`, `sha256`, `time`, `run`, and `previous`,
+prints it, for people: do not parse it), `release`, `file`, `sha256`, `time`, `run`, and `previous`,
 the older builds that are kept, newest first, each with the same fields
 but `schema`, `tool` and `previous`.
 
@@ -97,10 +115,17 @@ Rules for a reader:
   on the programs unpacked from the archive, refuses a program that names
   another commit, and writes `build.json` beside the archive. The files
   go to the publish job through [release-files](../release-files/README.md).
-- **`publish.sh`** runs in a job that may write contents and runs nothing
-  of the repository's. It uploads the archive, then the manifest as
+- **`publish.sh`** runs in a job that may write contents and runs none of
+  the repository's scripts. The build's files are unpacked there before
+  the scripts are fetched, and only the steps that run `publish.sh` get
+  the token. It uploads the archive, then the manifest as
   `main.next.json`, holds both to the digest GitHub received, switches
   the manifest, and deletes the builds past three. It never goes back to
   an older commit, and it finishes what a run that was cut off left.
+
+What a build trusts is what its lock files name: a dependency that turns
+bad can put what it likes into the published program, and into the cache
+of compiled dependencies, which outlives its removal. Then raise the
+number in the cache key, or delete the repository's caches.
 
 `test.sh` runs both without GitHub: `.github/actions/main-build/test.sh`.

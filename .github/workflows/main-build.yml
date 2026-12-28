@@ -5,14 +5,15 @@
 #
 # `build` runs the caller's build script on the oldest Ubuntu the
 # releases are built on, runs the packed programs, and may only read the
-# repository. `publish` runs nothing of the repository's; it alone may
-# write contents, and it runs on a push to the default branch only. A
+# repository. `publish` runs none of the repository's scripts; it alone
+# may write contents, and it runs on a push to the default branch only. A
 # run by hand, on any branch, builds and publishes nothing.
 #
 # One run at a time per repository and branch: while one builds, the
 # newest push waits and those between are dropped, so merges that arrive
-# during a build are built together. The group is this workflow's own;
-# the caller sets none.
+# during a build are built together. A run by hand has a group of its own:
+# it publishes nothing, so it must not take the waiting push's place. The
+# group is this workflow's own; the caller sets none.
 name: main-build
 
 on:
@@ -45,22 +46,23 @@ on:
         default: ""
       runner-label:
         description: >-
-          The caller's variable RUNNER_LABEL. A private repository runs
-          nothing without it: its jobs go to Ubicloud alone.
+          The caller's variable RUNNER_LABEL: empty, or
+          ubicloud-standard-<cores>. A private repository runs nothing
+          without the latter: its jobs go to Ubicloud alone.
         type: string
         default: ""
 
 permissions: {}
 
 concurrency:
-  group: main-build-rolling-${{ github.repository }}-${{ github.ref }}
+  group: main-build-rolling-${{ github.repository }}-${{ github.ref }}-${{ github.event_name }}
   cancel-in-progress: false
 
 jobs:
   build:
     if: >-
       github.event_name != 'pull_request' && github.event_name != 'pull_request_target'
-      && (!github.event.repository.private || startsWith(inputs.runner-label, 'ubicloud-'))
+      && (github.event.repository.private == false || startsWith(inputs.runner-label, 'ubicloud-'))
     # The oldest Ubuntu of the release builds, so the programs ask for no
     # newer glibc than a release's.
     runs-on: ${{ startsWith(inputs.runner-label, 'ubicloud-') && format('{0}-ubuntu-2204', inputs.runner-label) || 'ubuntu-22.04' }}
@@ -92,7 +94,14 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           RELMAP: ${{ job.workflow_repository }}
+          LABEL: ${{ inputs.runner-label }}
         run: |
+          # Another label could build for another platform, or publish
+          # from a runner that does not see the build's cache.
+          [[ "$LABEL" =~ ^(ubicloud-standard-[0-9]+)?$ ]] || {
+            echo "::error title=main-build::runner-label is '$LABEL'; give nothing or ubicloud-standard-<cores>"
+            exit 1
+          }
           echo /.relmap-workflow/ >>"$(git rev-parse --git-path info/exclude)"
           kept="$RUNNER_TEMP/main-build"
           mkdir -p "$kept"
@@ -110,15 +119,17 @@ jobs:
           tag="$(gh api "repos/$RELMAP/releases/latest" --jq .tag_name)"
           echo "relmap=${tag#v}" >>"$GITHUB_OUTPUT"
           echo "files=main-build-files-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" >>"$GITHUB_OUTPUT"
-      # What the dependencies compiled to. The key is what decides them,
-      # so a merge that leaves the locks alone saves nothing.
+      # What the dependencies compiled to. The key is what decides them
+      # (relmap's release brings the default toolchains), so a merge that
+      # leaves these alone saves nothing. To drop what is cached, raise
+      # the number.
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             ${{ env.KEPT }}
             ~/.cargo/registry
             ~/.cargo/git
-          key: main-build-1-${{ inputs.tool }}-${{ hashFiles('Cargo.lock', '*/Cargo.lock', 'go.sum', 'rust-toolchain.toml') }}
+          key: main-build-1-${{ inputs.tool }}-${{ steps.key.outputs.relmap }}-${{ hashFiles('Cargo.toml', '*/Cargo.toml', 'Cargo.lock', '*/Cargo.lock', 'go.mod', 'go.sum', 'rust-toolchain.toml', '!.relmap-workflow/**') }}
           restore-keys: main-build-1-${{ inputs.tool }}-
       - uses: ./.relmap-workflow/.github/actions/setup-relmap
         with:
@@ -159,11 +170,20 @@ jobs:
     permissions:
       contents: write
     env:
-      GH_TOKEN: ${{ github.token }}
       INPUT_TOOL: ${{ inputs.tool }}
       INPUT_BRANCH: ${{ github.event.repository.default_branch }}
       INPUT_RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
     steps:
+      # First of all, before anything this job runs is on disk: the entry
+      # is unpacked as the build job wrote it, and its sums are read only
+      # afterwards. Code that got into the build must not reach a script
+      # that is handed the token. The path and key are release-files'.
+      - if: needs.build.result == 'success'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .relmap-files/0
+          key: ${{ needs.build.outputs.files }}-0
+      - run: rm -rf .relmap-workflow
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: ${{ job.workflow_repository }}
@@ -171,20 +191,23 @@ jobs:
           path: .relmap-workflow
           sparse-checkout: .github/actions
           persist-credentials: false
-      - if: needs.build.result == 'success'
-        uses: ./.relmap-workflow/.github/actions/release-files
-        with:
-          mode: restore
-          key: ${{ needs.build.outputs.files }}
-          dir: ${{ runner.temp }}/main-build-files
-          count: 1
+      - name: Check the build's files against their sums
+        if: needs.build.result == 'success'
+        env:
+          INPUT_DIR: ${{ runner.temp }}/main-build-files
+          INPUT_COUNT: "1"
+        run: |
+          rm -rf "$INPUT_DIR"
+          .relmap-workflow/.github/actions/release-files/files.sh take
       - name: Publish the build
         if: needs.build.result == 'success'
         env:
+          GH_TOKEN: ${{ github.token }}
           INPUT_DIR: ${{ runner.temp }}/main-build-files
         run: .relmap-workflow/.github/actions/main-build/publish.sh publish
       - name: Record that the commit has no build
         if: failure() || needs.build.result == 'failure'
         env:
+          GH_TOKEN: ${{ github.token }}
           STEP: ${{ needs.build.result == 'failure' && 'build' || 'publish' }}
         run: .relmap-workflow/.github/actions/main-build/publish.sh failed "$STEP"
