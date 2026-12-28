@@ -1,0 +1,263 @@
+#!/usr/bin/env bash
+# Runs publish.sh against release-lib's fake GitHub: a first build,
+# merges in a row, runs that end out of order, a run cut off after each
+# of its calls, what a reader sees between any two calls, failed builds,
+# and the clean-up. Then build.sh over a small repository with a fake
+# relmap: what it packs, and what it refuses.
+#
+#   .github/actions/main-build/test.sh
+#
+# Prints one line per case and exits nonzero when one fails.
+#
+# The conditions handed to check are single-quoted, expanded when it
+# evals them.
+# shellcheck disable=SC2016
+# shellcheck source-path=SCRIPTDIR
+set -euo pipefail
+
+here="$(cd "$(dirname "$0")" && pwd)"
+# shellcheck source=../release-lib/test-lib.sh
+. "$here/../release-lib/test-lib.sh"
+export RETRY_WAIT=0
+
+# Commit N of main, oldest first; f is on a branch main was rewritten from.
+c() { printf '%040d' "$1"; }
+stray="$(printf 'f%.0s' $(seq 40))"
+history() {
+  jq -n --argjson n "$1" '{main: [range(1; $n + 1) | tostring | ("0" * (40 - length)) + .]}' >"$FAKE_GH_STATE/history.json"
+}
+start() {
+  fresh
+  history 9
+}
+
+# built COMMIT [SALT]: the files of the build job, in $work/built.
+built() {
+  local file="tern-main-${1:28:12}-x86_64-unknown-linux-gnu.tar.gz"
+  rm -rf "$work/built"
+  mkdir -p "$work/built"
+  echo "tern at $1 ${2:-}" >"$work/built/$file"
+  jq -n --arg c "$1" --arg f "$file" --arg s "$(sha256sum "$work/built/$file" | cut -d' ' -f1)" \
+    '{schema: 1, tool: "tern", commit: $c, version: "1.4.0+g\($c[28:])", release: "1.4.0", file: $f, sha256: $s}' >"$work/built/build.json"
+}
+pub() {
+  local commit="$1"
+  shift
+  GITHUB_SHA="$commit" INPUT_TOOL=tern INPUT_BRANCH=main INPUT_RUN="https://github.test/runs/${commit:36}" \
+    INPUT_DIR="$work/built" GH_TOKEN=x "$here/publish.sh" "$@"
+}
+publish() { built "$1" "${2:-}" && pub "$1" publish; }
+quiet() { PATH="$work/bin:$PATH" "$@" >/dev/null 2>&1; }
+
+releases="$FAKE_GH_STATE/releases.json"
+names() { jq -r '[.[0].assets[].name] | sort | join(" ")' "$releases"; }
+# content NAME: an asset's bytes, or a 404 (exit 1).
+content() {
+  local asset
+  asset="$(jq -r --arg n "$1" '[.[0].assets[] | select(.name == $n and .state == "uploaded") | .id][0] // empty' "$releases")"
+  [ -n "$asset" ] && cat "$FAKE_GH_STATE/assets/$asset"
+}
+current() { content main.json | jq -r .commit; }
+archive() { echo "tern-main-${1:28:12}-x86_64-unknown-linux-gnu.tar.gz"; }
+# readable: what a reader does: main.json, if there, names an archive
+# that is there and matches its sum.
+readable() {
+  local file sum
+  content main.json >"$work/read" || return 0
+  file="$(jq -r .file "$work/read")" sum="$(jq -r .sha256 "$work/read")"
+  [ "$(content "$file" | sha256sum | cut -d' ' -f1)" = "$sum" ]
+}
+settled() { readable && [ "$(current)" = "$1" ] && [ -z "$(content main-failed.json || true)" ]; }
+
+# --- publishing
+
+start
+run "the first build" 0 "made the prerelease main-build" publish "$(c 1)"
+check "is published" settled "$(c 1)"
+check "with its archive and nothing else" eval '[ "$(names)" = "main.json $(archive "$(c 1)")" ]'
+check "on a prerelease that is never the latest" eval 'jq -e ".[0] | .prerelease == true and .make_latest == \"false\" and (.draft | not)" "$releases" >/dev/null'
+check "main.json says what the contract does" eval 'content main.json | jq -e "(keys == [\"commit\",\"file\",\"previous\",\"release\",\"run\",\"schema\",\"sha256\",\"time\",\"tool\",\"version\"]) and .previous == [] and .release == \"1.4.0\"" >/dev/null'
+
+run "the second, a merge later" 0 "published" publish "$(c 2)"
+check "is published" settled "$(c 2)"
+check "the tag has not moved" eval '[ "$(jq -r ".[\"refs/tags/main-build\"].sha" "$FAKE_GH_STATE/refs.json")" = main ] && ! grep -q "git/refs" "$work/log"'
+check "the first is one to go back to" eval '[ "$(content main.json | jq -r ".previous[0].commit")" = "$(c 1)" ]'
+quiet publish "$(c 3)"
+run "the fourth" 0 "deleted $(archive "$(c 1)")" publish "$(c 4)"
+check "three builds are kept" eval '[ "$(names)" = "main.json $(archive "$(c 2)") $(archive "$(c 3)") $(archive "$(c 4)")" ]'
+check "each named, newest first" eval '[ "$(content main.json | jq -r "[.commit, .previous[].commit] | join(\" \")")" = "$(c 4) $(c 3) $(c 2)" ]'
+run "a run of an older commit that ends last" 0 "nothing to do" publish "$(c 3)" again
+check "changes nothing" settled "$(c 4)"
+check "not a file" eval '! grep -qE "^(POST|PATCH|DELETE)" "$work/log"'
+run "the same commit again" 0 "nothing to do" publish "$(c 4)" again
+check "changes nothing" eval '! grep -qE "^(POST|PATCH|DELETE)" "$work/log"'
+
+run "a commit that is not on main, after main was rewritten" 0 "nothing to do" publish "$stray"
+history 3
+run "main rewritten to end before the published commit" 0 "published" publish "$(c 3)"
+check "the commit on main counts" settled "$(c 3)"
+
+start
+quiet publish "$(c 1)"
+jq '.[0].prerelease = false' "$releases" >"$work/r" && mv "$work/r" "$releases"
+run "a prerelease somebody marked a release" 0 "marked main-build a prerelease again" publish "$(c 2)"
+check "is one again" eval '[ "$(jq -r ".[0].prerelease" "$releases")" = true ]'
+
+start
+built "$(c 1)"
+echo tampered >>"$work/built/$(archive "$(c 1)")"
+run "an archive changed after its sum" 1 "is not the archive build.json describes" pub "$(c 1)" publish
+built "$(c 1)"
+run "a build of another commit" 1 "not of this run" pub "$(c 2)" publish
+
+# --- cut off, and read meanwhile
+
+# A gh that stops the run at its Nth writing call, before or after the
+# call took effect, and looks at the prerelease as a reader does before
+# every call.
+cat >"$work/cut-gh" <<'CUT'
+#!/usr/bin/env bash
+set -euo pipefail
+"$READER" || echo "torn at call: $*" >>"$TORN"
+case " $* " in *" -X "*) ;; *) exec "$REAL_GH" "$@" ;; esac
+n=$(($(cat "$COUNT") + 1))
+echo "$n" >"$COUNT"
+if [ "$n" = "$CUT_AT" ] && [ "$CUT_WHEN" = before ]; then kill -9 "$PPID"; exit 137; fi
+status=0
+"$REAL_GH" "$@" || status=$?
+if [ "$n" = "$CUT_AT" ]; then kill -9 "$PPID"; exit 137; fi
+exit "$status"
+CUT
+cat >"$work/reader" <<'READER'
+#!/usr/bin/env bash
+set -euo pipefail
+[ -f "$FAKE_GH_STATE/releases.json" ] || exit 0
+get() { jq -r --arg n "$1" '[(.[0].assets // [])[] | select(.name == $n) | .id][0] // empty' "$FAKE_GH_STATE/releases.json"; }
+main="$(get main.json)"
+[ -n "$main" ] || { echo missing >>"$MISSING"; exit 0; }
+file="$(jq -r .file "$FAKE_GH_STATE/assets/$main")"
+asset="$(get "$file")"
+[ -n "$asset" ] && [ "$(sha256sum "$FAKE_GH_STATE/assets/$asset" | cut -d' ' -f1)" = "$(jq -r .sha256 "$FAKE_GH_STATE/assets/$main")" ]
+READER
+chmod +x "$work/cut-gh" "$work/reader"
+mkdir -p "$work/cutbin"
+cp -P "$work/bin"/* "$work/cutbin/"
+rm "$work/cutbin/gh"
+ln -s "$work/cut-gh" "$work/cutbin/gh"
+export READER="$work/reader" TORN="$work/torn" MISSING="$work/missing" COUNT="$work/count" REAL_GH="$fakes/gh"
+
+# sever AT WHEN COMMIT: publishes COMMIT, cut off at writing call AT.
+sever() {
+  echo 0 >"$COUNT"
+  built "$3"
+  (CUT_AT="$1" CUT_WHEN="$2" PATH="$work/cutbin:$PATH" pub "$3" publish) >/dev/null 2>&1
+}
+: >"$TORN"
+broken="" calls=0
+for when in before after; do
+  for at in $(seq 1 12); do
+    start
+    for n in 1 2 3; do quiet publish "$(c "$n")"; done
+    : >"$MISSING"
+    sever "$at" "$when" "$(c 4)" && { calls="$at"; break; }
+    readable || broken="$broken $when-$at:torn"
+    # The next run, of a later merge, leaves nothing of the broken one.
+    quiet publish "$(c 5)" || broken="$broken $when-$at:next-run-fails"
+    settled "$(c 5)" || broken="$broken $when-$at:not-published"
+    [ "$(names | wc -w)" = 4 ] || broken="$broken $when-$at:$(names | tr ' ' ,)"
+  done
+done
+verdict=ok
+[ -z "$broken" ] && [ "$calls" -gt 4 ] || verdict="FAIL ($calls calls;$broken)"
+report "a run cut off before and after each of its writing calls, then the next merge"
+verdict=ok
+[ ! -s "$TORN" ] || verdict="FAIL ($(sort -u "$TORN" | head -n 3 | tr '\n' ';'))"
+report "a reader between any two calls finds a whole build or no main.json"
+verdict=ok
+[ "$(wc -l <"$MISSING")" -le 1 ] || verdict="FAIL ($(wc -l <"$MISSING") calls)"
+report "main.json is missing for one call of a whole run"
+
+start
+quiet publish "$(c 1)"
+sever 3 after "$(c 2)" || true
+check "a run cut off between deleting and renaming leaves no main.json" eval '! content main.json >/dev/null && content main.next.json >/dev/null'
+run "the same run again" 0 "finished the publishing of $(c 2), which was cut off" publish "$(c 2)"
+check "finishes it" settled "$(c 2)"
+
+start
+quiet publish "$(c 1)"
+jq --arg f "$(archive "$(c 2)")" '.[0].assets += [{id: 999, name: $f, state: "starter", digest: null}]' "$releases" >"$work/r" && mv "$work/r" "$releases"
+run "an upload cut off, holding the archive's name" 0 "published" publish "$(c 2)"
+check "is replaced" settled "$(c 2)"
+
+start
+FAKE_GH_FAIL='^PATCH .*/releases/assets/' run "the rename refused" 1 "the next run does it" publish "$(c 1)"
+run "its failure recorded" 0 "finished the publishing" pub "$(c 1)" failed publish
+check "the build stands after all, and no failure" settled "$(c 1)"
+
+# --- failures
+
+start
+run "a first build that fails" 0 "has no build (build)" pub "$(c 1)" failed build
+check "is recorded alone" eval '[ "$(names)" = main-failed.json ] && content main-failed.json | jq -e ".commit == \"$(c 1)\" and .step == \"build\" and .run == \"https://github.test/runs/0001\"" >/dev/null'
+run "the next, which builds" 0 "published" publish "$(c 2)"
+check "clears it" settled "$(c 2)"
+run "one that fails after it" 0 "has no build" pub "$(c 3)" failed build
+check "leaves the build published" eval '[ "$(current)" = "$(c 2)" ] && readable && content main-failed.json >/dev/null'
+run "another" 0 "has no build" pub "$(c 5)" failed build
+check "the newest failure is told" eval '[ "$(content main-failed.json | jq -r .commit)" = "$(c 5)" ]'
+run "an earlier one, told late" 0 "a later commit, is recorded" pub "$(c 4)" failed build
+run "an earlier commit built after it" 0 "a later commit, stays" publish "$(c 4)"
+check "both stand" eval '[ "$(current)" = "$(c 4)" ] && [ "$(content main-failed.json | jq -r .commit)" = "$(c 5)" ]'
+run "a failure of a commit already passed" 0 "is not recorded" pub "$(c 3)" failed build
+run "a failed upload" 1 "could not be uploaded" env FAKE_GH_FAIL='^POST .*tar.gz$' "$BASH" -c "$(declare -f publish built pub); here='$here' work='$work'; publish $(c 6)"
+check "leaves what was published" eval '[ "$(current)" = "$(c 4)" ] && readable'
+
+# --- the build
+
+repo="$work/repo"
+mkdir -p "$repo" "$work/buildbin"
+git -C "$repo" init -q -b main
+git -C "$repo" -c user.name=t -c user.email=t@example.com commit -q --allow-empty -m one
+head="$(git -C "$repo" rev-parse HEAD)"
+export head
+# relmap, as far as build.sh asks it: tern 1.4.0 with changes, sealed
+# unless UNSEALED.
+cat >"$work/buildbin/relmap" <<'RELMAP'
+#!/usr/bin/env bash
+case "$1" in
+  tools) mkdir -p "$4" && printf '#!/bin/sh\necho pinned\n' >"$4/cc-pinned" && chmod +x "$4/cc-pinned" ;;
+  version) echo '{"presented": "1.4.0+unknown.abc", "line": "tern"}' ;;
+  latest) jq -n --arg u "${UNSEALED:-}" '{results: [{version: "1.4.0", sealed: ($u == "")}]}' ;;
+esac
+RELMAP
+chmod +x "$work/buildbin/relmap"
+# The real git, before the fake one run puts on PATH.
+ln -s "$(command -v git)" "$work/buildbin/git"
+prog='printf "#!/bin/sh\necho tern %s\n" "$PRESENTED" >"$OUT/tern"; chmod +x "$OUT/tern"'
+build() {
+  rm -rf "$work/dist"
+  (cd "$repo" && PATH="$work/buildbin:$PATH" INPUT_TOOL=tern INPUT_COMPONENT=tools/tern INPUT_DIR="$work/dist" \
+    INPUT_TRIPLE=x86_64-unknown-linux-gnu INPUT_BUILD="$1" INPUT_VERSION="${2:-}" INPUT_CHECK="${3:-}" "$here/build.sh")
+}
+run "a build" 0 "" build "$prog; cc-pinned; echo lib >\"\$OUT/libtern.so\"" "" 'test "$(tern)" != ""'
+check "is an archive named with the commit" eval '[ "$(ls "$work/dist")" = "$(printf "build.json\ntern-main-${head:0:12}-x86_64-unknown-linux-gnu.tar.gz")" ]'
+check "described" eval 'jq -e --arg c "$head" ".commit == \$c and .version == \"1.4.0+unknown.abc.g\(\$c[0:12])\" and .release == \"1.4.0\"" "$work/dist/build.json" >/dev/null'
+check "with the programs at the top level" eval '[ "$(tar -tzf "$work/dist"/tern-main-*.tar.gz | tr "\n" " ")" = "libtern.so tern " ]'
+UNSEALED=1 run "a release not sealed yet, and no tag" 0 "" build "$prog"
+check "is not contained" eval 'jq -e ".release == null" "$work/dist/build.json" >/dev/null'
+git -C "$repo" tag v1.3.0
+git -C "$repo" tag main-build
+UNSEALED=1 run "but the release tagged before it" 0 "" build "$prog"
+check "is" eval '[ "$(jq -r .release "$work/dist/build.json")" = 1.3.0 ]'
+run "a build script that fails" 1 "" build "false; $prog"
+check "leaves nothing to publish" eval '[ ! -e "$work/dist/build.json" ]'
+run "a build that writes nothing" 1 "wrote nothing" build "true"
+run "one without the tool's program" 1 "no program tern" build 'echo x >"$OUT/other"'
+run "one that leaves a directory" 1 "not a plain file" build "$prog; mkdir \"\$OUT/target\""
+run "a program that does not run" 1 "failed" build "$prog; echo 'exit 3' >\"\$OUT/tern\""
+run "a program of another commit" 1 "of another commit" build 'printf "#!/bin/sh\necho tern 1.4.0+gaaaaaaaaaaaa\n" >"$OUT/tern"; chmod +x "$OUT/tern"'
+run "a check that fails" 1 "the check of tern failed" build "$prog" "" "false"
+check "leaves nothing to publish" eval '[ ! -e "$work/dist/build.json" ]'
+
+finish
