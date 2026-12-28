@@ -1,0 +1,40 @@
+release relmap version="0.40.0" channel=stable {
+    summary "Tools start at once in a large checkout"
+    paragraph """
+        Starting a tool in a large checkout took minutes when no answer was kept; most \
+        now start in about a second. Only a name several tools declare, or a tool \
+        keyed by a unit, still reads every file. deploy apply keeps what forms print. \
+        See Changed first.
+        """
+    includes deploy-apply-keeps-output plan-linear-in-files \
+            tools-exec-without-the-files
+    section changed {
+        item """
+            Where the repository's files fail the map's checks, a shim now runs the tool \
+            the map pins, not the host's. Only for a name several tools declare, or a tool \
+            keyed by a unit, does it still run the host's then
+            """
+        item """
+            A tool built from the repository's files does not start (exit 3) when a \
+            directory its inputs name cannot be read
+            """
+        item """
+            The deploy-apply action logs what plan and apply forms print on success too. \
+            Declared secrets are masked, other sensitive output is not; in a public \
+            repository anyone can read it
+            """
+        item """
+            In the logs of deploy-plan, deploy-probe and deploy-apply, ::add-mask:: is the \
+            only workflow command taken from what relmap runs; ::warning:: and the like \
+            are shown as text
+            """
+        item """
+            deploy apply's result document is relmap.deploy-result/1.2: each task has log, \
+            the files its output is kept in, or null
+            """
+        item """
+            The actions that relmap's own actions and its reusable workflow use are pinned \
+            to commits; nothing updates the pins automatically
+            """
+    }
+}
