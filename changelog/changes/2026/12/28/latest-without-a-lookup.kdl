@@ -1,0 +1,17 @@
+change latest-without-a-lookup {
+    summary "Have a tool pinned to latest where the newest cannot be looked up"
+    category fixed
+    impact public
+    touches "context" "pkg/rs/run-exec" "pkg/rs/tool-store" "tools/relmap"
+    commit "06caa74647d7c0ad3fa7a4391d30173cc9b7aae0"
+    detail """
+        Offline with no lock, where the listing fails, and where the newest release \
+        cannot be downloaded, a tool pinned to latest is now what the lock, the store \
+        or an accepted host has, or the default version, and the run says which and \
+        why; the lookup is made again after five minutes and gives up on a silent \
+        network after 15 seconds. A release whose address refuses HEAD, as GitHub's \
+        does in some networks, is no longer taken for one without a download, and one \
+        that cannot be asked for never makes an older release the newest. tools \
+        install --refresh still fails where the lookup does.
+        """
+}
