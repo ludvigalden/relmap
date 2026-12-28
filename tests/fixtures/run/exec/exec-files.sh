@@ -28,7 +28,7 @@ cat out.log
 read_by "the shims" relmap tools shims --out shims
 read_by "a shim, its name unknown" relmap tools exec --shim nothing-has-it -- x
 # Two tools declare the name and only one is in use: which one, the
-# files say, once for every such name while the map stands.
+# files say, once for each such name while its answer stands.
 read_by "a name two tools declare" relmap tools exec stub -- --version
 read_by "another such name" relmap tools exec rt -- --version
 cat out.log

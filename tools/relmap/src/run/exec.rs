@@ -520,22 +520,32 @@ impl Answers {
     fn meanings(names: &BTreeMap<String, Provided>) -> Value {
         names
             .iter()
-            .map(|(name, meaning)| {
-                let value = match meaning {
-                    Provided::One { tool, exe } => json!({"tool": tool, "exe": exe}),
-                    Provided::Ambiguous(tools) => json!({"ambiguous": tools}),
-                    Provided::Unsettled(tools) => json!({"unsettled": tools}),
-                };
-                (name.clone(), value)
-            })
+            .map(|(name, meaning)| (name.clone(), Self::meant(meaning)))
             .collect::<serde_json::Map<String, Value>>()
             .into()
     }
 
-    /// Records what each name means now that the tools in use are known.
-    fn settle(&mut self, names: &BTreeMap<String, Provided>) {
-        if let Some(document) = self.document.as_object_mut() {
-            document.insert("provided".to_owned(), Self::meanings(names));
+    /// Records what `name` means now; the others keep what they were
+    /// answered by.
+    fn mean(&mut self, name: &str, meaning: Option<&Provided>) {
+        let Some(names) = self
+            .document
+            .get_mut("provided")
+            .and_then(Value::as_object_mut)
+        else {
+            return;
+        };
+        match meaning {
+            Some(meaning) => names.insert(name.to_owned(), Self::meant(meaning)),
+            None => names.remove(name),
+        };
+    }
+
+    fn meant(meaning: &Provided) -> Value {
+        match meaning {
+            Provided::One { tool, exe } => json!({"tool": tool, "exe": exe}),
+            Provided::Ambiguous(tools) => json!({"ambiguous": tools}),
+            Provided::Unsettled(tools) => json!({"unsettled": tools}),
         }
     }
 
@@ -1178,11 +1188,13 @@ fn resolve_and_exec(
         return Exit::Withheld;
     };
     // What was kept for other names stays while the stamp holds; a void
-    // file starts again.
+    // file starts again. What the name means is asked anew: the files
+    // that settled it before are not in the stamp.
     let stamp = Stamp::taken(root, &store);
+    let mut names = provided(&store, None);
     let mut answers = Answers::valid(file, root, path)
-        .unwrap_or_else(|| Answers::fresh(file, root, stamp, &provided(&store, None)));
-    let mut meaning = answers.meaning(name);
+        .unwrap_or_else(|| Answers::fresh(file, root, stamp, &names));
+    let mut meaning = names.remove(name);
     // The files are read only where the name or its tool asks for them:
     // one several tools declare, or one a unit's files key.
     let by_files = match &meaning {
@@ -1202,10 +1214,10 @@ fn resolve_and_exec(
             Err(_) => return Exit::Withheld,
         };
         if matches!(meaning, Some(Provided::Unsettled(_))) {
-            answers.settle(&provided(&store, Some(&InUse::of(&world).all())));
-            meaning = answers.meaning(name);
+            meaning = provided(&store, Some(&InUse::of(&world).all())).remove(name);
         }
     }
+    answers.mean(name, meaning.as_ref());
     let (tool, exe) = match meaning {
         Some(Provided::One { tool, exe }) => (tool, exe),
         Some(Provided::Ambiguous(tools) | Provided::Unsettled(tools)) => {

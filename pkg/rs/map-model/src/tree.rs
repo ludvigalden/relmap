@@ -351,7 +351,8 @@ struct Walker<'a> {
     /// Whether the model's `exclude` declarations keep the walk out.
     excludes: bool,
     /// The directories entered, where the walk selects the files of
-    /// globs: it then stays out of every nested work tree.
+    /// globs: it then enters a nested work tree only where a fixture
+    /// area names it, as [`Tree::whole`] does.
     entered: Option<RefCell<Vec<String>>>,
 }
 
@@ -463,7 +464,11 @@ impl Walker<'_> {
                 // an area names it.
                 let nested =
                     || std::fs::symlink_metadata(on_disk.join(&name).join(VCS_STORE)).is_ok();
-                if self.entered.is_some() && nested() {
+                let fixture = || {
+                    let mut areas = self.model.areas();
+                    areas.any(|(area, fixture)| fixture && glob::file(area, ".", &path))
+                };
+                if self.entered.is_some() && nested() && !fixture() {
                     continue;
                 }
                 let inside = !named.is_empty() || (whole && (self.entered.is_some() || !nested()));

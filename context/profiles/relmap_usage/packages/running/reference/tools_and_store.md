@@ -533,7 +533,9 @@ none:
 
 Whether a map reads is decided by its documents: one that reads but
 is refused over the repository's files (an identifier a manifest does
-not hold) still says what it pins, and the shim runs that.
+not hold) still says what it pins, and the shim runs that. Only where
+the files have to say which tool the name is, or key the tool by a
+unit, does such a map count as one that does not read.
 
 A map that does not read cannot say what it pins, so the shim prints
 its diagnostics and a line saying it runs the next one: the tools that
@@ -610,11 +612,12 @@ of each store entry it uses and its caches to be there still. Anything else, or 
 file: the tool is resolved as a run resolves it, the file rewritten,
 and the tool run. That reads the documents of the map and not the
 repository's files, so it costs the same in a repository of any size,
-with three exceptions, each paid once until the stamp changes: a name
-several tools declare, where the files say which of them is in use; a
-recipe with `inputs`, which looks only in the directories its globs
-name (`Cargo.lock` in one, `tools/gen/**` below that one, `**/*.go`
-in all); and a recipe with `inputs unit=`, whose units the files make.
+with three exceptions, each paid when such a tool has no answer that
+holds: a name several tools declare, where the files say which of them
+is in use; a recipe with `inputs`, which looks only in the directories
+its globs name (`Cargo.lock` in one, `tools/gen/**` below that one,
+`**/*.go` in all), after an edit of its inputs too; and a recipe with
+`inputs unit=`, whose units the files make, likewise.
 The answer of a tool built from the repository's
 own files by a recipe with `inputs` also holds the size and
 modification time, taken before the inputs were hashed, of each file

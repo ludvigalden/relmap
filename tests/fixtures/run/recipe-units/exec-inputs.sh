@@ -28,3 +28,12 @@ files
 echo "elsewhere" > many/d0/more.txt
 read_by "after a file was added elsewhere" relmap tools exec app
 files
+# A repository within this one is another's, but for one that a fixture
+# area names.
+sed 's|area "."|area "."; area "app/sm" role=fixture|' map/repo.kdl > repo.new
+mv repo.new map/repo.kdl
+mkdir -p app/sm/.git app/other/.git
+echo "its own" > app/sm/s.txt
+echo "its own" > app/other/s.txt
+relmap tools exec app > /dev/null
+echo "with a fixture repository: $(files)"

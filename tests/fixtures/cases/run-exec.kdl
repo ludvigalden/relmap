@@ -189,8 +189,17 @@ case env-tools-exec-files kind=program {
     stdout "the shims: 0"
     stdout "a shim, its name unknown: 0"
     stdout "a name two tools declare: 40"
-    stdout "another such name: 0"
+    stdout "another such name: 40"
     stdout "rt 3.2.0"
+}
+
+// Two tools of one name: the files of the moment say which it is.
+case env-tools-exec-in-use kind=program {
+    run "sh" "exec-in-use.sh"
+    exit 0
+    stdout "neither in use: exit 3"
+    stdout "one alone: rt 1.0.0"
+    stdout "two alone, by the other name: rt 2.0.0"
 }
 
 // The answer file: an untouched checkout resolves nothing the second
