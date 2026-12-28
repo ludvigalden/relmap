@@ -49,49 +49,49 @@ runs:
         INPUT_DIR: ${{ inputs.dir }}
         INPUT_SLOT: ${{ inputs.slot }}
     - if: inputs.mode == 'save'
-      uses: actions/cache/save@v6
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: .relmap-files/${{ inputs.slot }}
         key: ${{ inputs.key }}-${{ inputs.slot }}
     # One step a slot: a composite action has no loop. A missing entry
     # is take's to report, with what it means.
     - if: inputs.mode == 'restore' && fromJSON(inputs.count) > 0
-      uses: actions/cache/restore@v6
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: .relmap-files/0
         key: ${{ inputs.key }}-0
     - if: inputs.mode == 'restore' && fromJSON(inputs.count) > 1
-      uses: actions/cache/restore@v6
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: .relmap-files/1
         key: ${{ inputs.key }}-1
     - if: inputs.mode == 'restore' && fromJSON(inputs.count) > 2
-      uses: actions/cache/restore@v6
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: .relmap-files/2
         key: ${{ inputs.key }}-2
     - if: inputs.mode == 'restore' && fromJSON(inputs.count) > 3
-      uses: actions/cache/restore@v6
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: .relmap-files/3
         key: ${{ inputs.key }}-3
     - if: inputs.mode == 'restore' && fromJSON(inputs.count) > 4
-      uses: actions/cache/restore@v6
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: .relmap-files/4
         key: ${{ inputs.key }}-4
     - if: inputs.mode == 'restore' && fromJSON(inputs.count) > 5
-      uses: actions/cache/restore@v6
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: .relmap-files/5
         key: ${{ inputs.key }}-5
     - if: inputs.mode == 'restore' && fromJSON(inputs.count) > 6
-      uses: actions/cache/restore@v6
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: .relmap-files/6
         key: ${{ inputs.key }}-6
     - if: inputs.mode == 'restore' && fromJSON(inputs.count) > 7
-      uses: actions/cache/restore@v6
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: .relmap-files/7
         key: ${{ inputs.key }}-7

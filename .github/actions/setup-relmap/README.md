@@ -21,8 +21,16 @@ action is named by in `uses:` is the relmap the job gets.
 - Used as a local action (`uses: ./.github/actions/setup-relmap`), as
   relmap's own gate uses it, it is the relmap of the checkout it sits
   in: a pull request gets the relmap of its own tree. It reads nothing
-  remote, so it needs no token; a `token` given anyway must read
-  `repository`, or the step fails rather than ignore a broken secret.
+  remote unless that checkout is a release, so it needs no token; a
+  `token` given anyway must read `repository`, or the step fails
+  rather than ignore a broken secret.
+
+  A workflow that checks relmap out at a release's commit and uses the
+  action from there needs `fetch-tags: true` on that `actions/checkout`
+  step: it fetches no tags by default, and without `vX.Y.Z` the action
+  cannot tell that the commit is a release and builds it from source.
+  `fetch-depth: 0` fetches the tags too, and the history without which
+  the release is presented as `X.Y.Z+unknown`.
 
 A revision is a release when its workspace version is `X.Y.Z` and the
 tag `vX.Y.Z` is that commit. The version the job's relmap presents is
@@ -181,6 +189,10 @@ choose: `@main` follows relmap as it lands (built, and presenting
 release's archive. A full commit hash keeps the job on one relmap and
 lets the cached relmap be used without resolving the ref. Renovate
 and Dependabot bump a tag or a hash in `uses:`.
+
+A hash also fixes the actions of others that relmap's run: this
+repository's `action.yml` files and the reusable workflow name each by
+a full commit, with its version in a comment.
 
 The tags up to `v0.2.0` predate the action; with one of them, give
 the action a later ref and that release as `version`.
@@ -535,7 +547,9 @@ its own: the local action taking a working token and refusing a broken
 one, a ref resolved, and a revision cloned and built by a stub `cargo`.
 It also builds a checkout in a directory restored from a build cache,
 last used 29 and 32 days ago, one whose directory is gone when the
-build should move, and one whose move breaks off.
+build should move, and one whose move breaks off; checks out a
+release's commit with its tag and without; and holds every action
+relmap's own actions and reusable workflow use to a full commit.
 
 ```sh
 .github/actions/setup-relmap/test.sh

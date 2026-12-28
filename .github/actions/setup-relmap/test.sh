@@ -5,8 +5,10 @@
 # header for the server the way actions/checkout does, so a token given
 # must win over it: the local action probing a token, a ref resolved, and
 # a revision cloned and installed (with a fake cargo). Then runs its
-# build of a checkout in a directory a build cache brought back. Needs
-# git and python3; talks to nothing but 127.0.0.1.
+# build of a checkout in a directory a build cache brought back, and of
+# a release's commit checked out with its tag and without. Last, holds
+# the actions other repositories use to pinned commits. Needs git and
+# python3; talks to nothing but 127.0.0.1.
 #
 #   .github/actions/setup-relmap/test.sh
 #
@@ -223,6 +225,42 @@ check "a build that cannot move installs too" install_checkout 1
 check "and leaves no half of it where relmap builds" eval "$installed"' && [ ! -e "$caches/new" ]'
 check "and says so" grep -q "::warning title=setup-relmap::the build could not move from $caches/old" "$work/log"
 rm "$work/bin/mv"
+
+# A release's commit checked out: its tag is what says it is a release.
+# The archive is asked of an API that has none, so both end in a build.
+printf '[workspace.package]\nversion = "1.2.3"\n' >>"$work/src/Cargo.toml"
+git -C "$work/src" -c user.name=t -c user.email=t@t commit -q -a -m release
+main="$(git -C "$work/src" rev-parse HEAD)"
+export GITHUB_API_URL="http://127.0.0.1:$port"
+check "a release's commit checked out without its tag installs" install_checkout 1
+check "as a build, no release looked for" eval '! grep -q "v1\.2\.3" "$work/log"'
+git -C "$work/src" tag v1.2.3
+check "with its tag it installs" install_checkout 1
+check "after asking for the release's archive" \
+  grep -q "::warning title=setup-relmap::the archive of v1.2.3 for" "$work/log"
+unset GITHUB_API_URL
+
+# What a caller pins by naming relmap's commit: the actions of others
+# that relmap's actions and reusable workflow use, each at a commit.
+pinned() {
+  python3 -I - "$here/../.." <<'EOF'
+import pathlib, re, sys
+root = pathlib.Path(sys.argv[1]).resolve()
+files = [*root.glob("actions/*/action.yml"), root / "workflows" / "relmap.yml"]
+used = loose = 0
+for path in files:
+    for number, line in enumerate(path.read_text().splitlines(), 1):
+        named = re.match(r"\s*(?:-\s+)?uses:\s*(\S.*)", line)
+        if not named or named[1].startswith("./"):
+            continue
+        used += 1
+        if not re.fullmatch(r"[\w.-]+(?:/[\w.-]+)+@[0-9a-f]{40} # v\d+(\.\d+)*", named[1]):
+            loose += 1
+            print(f"{path.relative_to(root)}:{number}: {named[1]} is not a full commit with its version in a comment")
+sys.exit(1 if loose or not used else 0)
+EOF
+}
+check "the actions others use name every action at a full commit" pinned
 
 if [ "$failed" -ne 0 ]; then
   echo "--- the last case's output:" >&2
