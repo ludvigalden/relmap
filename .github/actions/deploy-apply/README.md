@@ -68,6 +68,14 @@ a release minted between the plan and the approval makes another
 target, which it refuses (`RELMAP-DEP013`, `target-changed`), so what
 deploys is what the reviewer and the source check saw.
 
+relmap keeps what each form printed, secrets masked, in its store, and
+the result names the files (`log` of each task). A hosted runner's
+store ends with the job, so the step also prints what the plan and
+apply forms printed, a group of the log each (relmap itself shows it of
+one that fails). Masked are the secrets the map declares and those
+GitHub knows; anything else a form prints, a sensitive output of the
+stack included, is in the log for whoever can read it.
+
 | relmap exits | The step                                                                                                                                                                                    |
 | ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 0            | succeeds: every item `deployed`, `live` or `waiting`                                                                                                                                        |

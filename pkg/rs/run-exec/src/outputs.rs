@@ -81,15 +81,21 @@ impl Outputs {
     }
 
     /// Keeps what one process of a task printed, as `<form>.stdout` and
-    /// `<form>.stderr` in the task's directory.
+    /// `<form>.stderr` in the task's directory: both whole, or neither.
     pub fn keep(&self, task: &str, form: &str, stdout: &[u8], stderr: &[u8]) -> Result<(), String> {
         self.make()?;
         let dir = self.root().join(evidence::segment(task));
         let form = evidence::segment(form);
+        let [out, err] = ["stdout", "stderr"].map(|stream| dir.join(format!("{form}.{stream}")));
         fs::create_dir_all(&dir)
-            .and_then(|()| fs::write(dir.join(format!("{form}.stdout")), stdout))
-            .and_then(|()| fs::write(dir.join(format!("{form}.stderr")), stderr))
-            .map_err(|error| error.to_string())
+            .and_then(|()| fs::write(&out, stdout))
+            .and_then(|()| fs::write(&err, stderr))
+            .map_err(|error| {
+                // A part of it would read as all of it.
+                let _ = fs::remove_file(&out);
+                let _ = fs::remove_file(&err);
+                error.to_string()
+            })
     }
 
     fn write_run(&self, summary: Option<(&str, &[serde_json::Value])>) -> io::Result<()> {

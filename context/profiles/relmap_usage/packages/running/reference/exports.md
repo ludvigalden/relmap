@@ -206,7 +206,7 @@ relmap's repository. Keys are sorted at every level.
 | ------------------- | -------------------------- | -------------------------------------------------------------------- |
 | the plan            | `relmap.deploy-plan/1.1`   | `deploy plan --json`; read by `deploy apply --plan`                  |
 | `live-<env>.json`   | `relmap.deploy-probe/1.0`  | `deploy probe --json`; read by `deploy plan --live` and `--evidence` |
-| `result-<env>.json` | `relmap.deploy-result/1.1` | `deploy apply --json`; read by `--evidence`                          |
+| `result-<env>.json` | `relmap.deploy-result/1.2` | `deploy apply --json`; read by `--evidence`                          |
 | the input document  | `relmap.deploy-input/1.1`  | relmap, for a deploy task (`$RELMAP_DEPLOY_FILE`)                    |
 | a probe's answer    | `relmap.deploy-live/1.1`   | a deploy action's probe; relmap reads every 1.x                      |
 
@@ -256,7 +256,9 @@ A result document holds `head`, `environment`, `started_at`,
 each deployment's `id`, `outcome` (`deployed`, `live`, `pending`,
 `waiting`, `refused`, `failed`, `unverified`), `direction`, `version`, `build`,
 `previous`, `live`, `reason`, `code` and the `tasks` it ran (`form`,
-`exit`, `seconds`). Besides the plan's reasons, `reason` is one of
+`exit`, `seconds` and, since 1.2, `log`: the `run_id` and the
+`stdout` and `stderr` files what it printed is kept in, null where
+nothing is). Besides the plan's reasons, `reason` is one of
 `file-digest-differs`, `environment-refused` (another deployment's
 file differs, so nothing is applied), `live-changed`, `target-changed`,
 `prepared-mismatch`, `plan-failed`, `apply-failed`, `probe-failed`,

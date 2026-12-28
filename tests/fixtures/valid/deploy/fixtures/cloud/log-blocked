@@ -1,0 +1,7 @@
+#!/bin/sh
+# Nothing can be kept in the store's log: a file is where it belongs.
+set -eu
+log=${RELMAP_STORE:-${XDG_CACHE_HOME:-$HOME/.cache}/relmap/store}/v1/log
+rm -rf "$log"
+mkdir -p "$(dirname "$log")"
+: > "$log"

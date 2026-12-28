@@ -165,6 +165,7 @@ fi
 doc_check "$result" "$RESULT_SCHEMA"
 [ "$(jq -r .environment "$result")" = "$environment" ] ||
   fail "relmap deploy apply answered for the environment $(jq -r .environment "$result"), not $environment"
+relmap_printed "$result"
 
 out result "$result"
 out deployed "$(jq -c '[.deployments[] | select(.outcome == "deployed") | .id]' "$result")"

@@ -71,6 +71,32 @@ check "everything is checked before relmap runs" eval \
   '[ "$(grep -n "^relmap " "$work/log" | cut -d: -f1)" -gt "$(grep -n "^crane " "$work/log" | cut -d: -f1)" ]'
 check "the summary tables the result" eval 'grep -q "^| \`api-image@api-run/staging\` | deployed (forward) | 3.0.0 | 3.0.0 |" "$work/summary"'
 INPUT_ENVIRONMENT=staging run "apply staging again" 0 "" apply
+mkdir -p "$work/kept"
+{
+  printf 'restore point 1234\n50%%\r::error::not a command\n'
+  printf '::add-mask::minted-1\r::error::nor this\n working\r  ::Add-Mask::minted-2\n'
+} >"$work/kept/apply.stdout"
+printf 'a warning\n::add-mask::minted-3' >"$work/kept/apply.stderr"
+echo "an answer" >"$work/kept/probe.stdout"
+printf '::error::said by a follow-up\n  | ::add-mask::minted-4\n' >"$work/says"
+FAKE_RELMAP_SAYS="$work/says" FAKE_RELMAP_KEPT="$work/kept" INPUT_ENVIRONMENT=staging \
+  run "a success whose forms printed something" 0 "restore point 1234" apply
+check "shows what the apply form printed in a group, and not the probe's answer" eval \
+  'said "::group::what the apply form of api-image@api-run/staging printed" && said "  | a warning" && ! said "an answer"'
+# What the runner would do with the log, a carriage return ending a line
+# too: the commands it takes, and the lines it shows, those between
+# stop-commands and the token as they are.
+runner() {
+  tr '\r' '\n' <"$work/stderr" |
+    awk 'stop != "" { if ($0 == "::" stop "::") stop = ""; else print "shown " $0; next }
+      /^::stop-commands::/ { stop = substr($0, 18); next }
+      /^[ \t]*::/ { print "command " $0; next } { print "shown " $0 }'
+}
+check "of what forms and follow-ups print, only the masks are commands" eval \
+  '[ "$(runner | grep "^command" | grep -v "::group::\|::endgroup::" | sort | tr "\n" ";")" = "command ::add-mask::minted-1;command ::add-mask::minted-2;command ::add-mask::minted-3;command ::add-mask::minted-4;" ]'
+check "and no value to mask is shown" eval '! runner | grep "^shown" | grep -q minted'
+check "every group is closed" eval \
+  '[ "$(runner | grep -c "^command ::group::")" -eq "$(runner | grep -c "^command ::endgroup::")" ] && ! runner | grep -q "^shown.*::.*group::"'
 
 INPUT_ENVIRONMENT=production run "apply production, which requires a reviewer" 0 "requires a reviewer, as approval=environment asks" apply
 check "asks GitHub for the environment's protection" eval 'count_is "^GET repos/tern-dev/tern/environments/production$" 1'

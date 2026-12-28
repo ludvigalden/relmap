@@ -25,7 +25,7 @@ use crate::vet::Mapped;
 pub(crate) const PLAN_SCHEMA: &str = "relmap.deploy-plan/1.1";
 pub(crate) const PROBE_SCHEMA: &str = "relmap.deploy-probe/1.0";
 pub(crate) const INPUT_SCHEMA: &str = "relmap.deploy-input/1.1";
-pub(crate) const RESULT_SCHEMA: &str = "relmap.deploy-result/1.1";
+pub(crate) const RESULT_SCHEMA: &str = "relmap.deploy-result/1.2";
 pub(crate) const LIVE_SCHEMA: &str = "relmap.deploy-live/1.1";
 
 /// `relmap deploy` and its verbs.
@@ -277,6 +277,11 @@ pub(crate) struct World<'s> {
     pub(crate) decls: run_model::model::Decls,
     pub(crate) options: run_exec::Options,
     store: std::cell::OnceCell<Result<tool_store::Store, String>>,
+    /// Whether what each form prints is kept in the store.
+    pub(crate) keep_output: bool,
+    outputs: std::cell::OnceCell<run_exec::outputs::Outputs>,
+    /// Where the output of the forms is kept has been said.
+    output_said: std::cell::Cell<bool>,
 }
 
 impl World<'_> {
@@ -289,6 +294,74 @@ impl World<'_> {
             })
             .as_ref()
             .map_err(Clone::clone)
+    }
+
+    /// Keep what a form of `deployment` printed as `name`, in this run's
+    /// directory of the store's log, as a run's tasks are kept; whether
+    /// it could be.
+    fn keep(
+        &self,
+        store: &tool_store::Store,
+        deployment: &Deployment,
+        name: &str,
+        stdout: &[u8],
+        stderr: &[u8],
+    ) -> bool {
+        let outputs = self.outputs.get_or_init(|| {
+            let head = [
+                ("verb", "deploy".to_owned()),
+                ("repository", self.root.to_string_lossy().into_owned()),
+                ("relmap", env!("CARGO_PKG_VERSION").to_owned()),
+            ];
+            run_exec::outputs::Outputs::new(
+                run_exec::outputs::parent(store.root()),
+                head.into_iter()
+                    .map(|(name, value)| (name.to_owned(), value.into()))
+                    .collect(),
+            )
+        });
+        let kept = outputs.keep(&deployment.id, name, stdout, stderr);
+        if let Err(error) = &kept {
+            eprintln!(
+                "note: {}: the output of its {name} form could not be kept in {}: {error}",
+                deployment.id,
+                outputs.root().display()
+            );
+        }
+        // Said at the first one, so that a run stopped later has said it.
+        if kept.is_ok() && !self.output_said.replace(true) {
+            eprintln!(
+                "note: what each form prints is kept in {}; `relmap store log {}` lists it",
+                outputs.root().display(),
+                outputs.id()
+            );
+        }
+        kept.is_ok()
+    }
+
+    /// Where the output kept as `name` of `deployment` is: the run's id
+    /// and both files; null when none was kept.
+    fn log_of(&self, deployment: &Deployment, name: &str) -> Value {
+        let Some(outputs) = self.outputs.get() else {
+            return Value::Null;
+        };
+        let dir = outputs
+            .root()
+            .join(run_exec::outputs::task_dir(&deployment.id));
+        let [stdout, stderr] =
+            ["stdout", "stderr"].map(|stream| dir.join(format!("{name}.{stream}")));
+        if !stdout.is_file() || !stderr.is_file() {
+            return Value::Null;
+        }
+        json!({ "run_id": outputs.id(), "stdout": stdout, "stderr": stderr })
+    }
+
+    /// End the kept run with `exit`, if any form's output was kept.
+    fn output_ended(&self, exit: Exit) {
+        let Some(outputs) = self.outputs.get().filter(|outputs| outputs.kept()) else {
+            return;
+        };
+        outputs.finish(&json!({ "exit": exit.code() }).to_string(), &[]);
     }
 
     pub(crate) fn deployment(&self, id: &str) -> Option<&Deployment> {
@@ -669,6 +742,9 @@ pub(crate) fn world<'s>(
         decls,
         options: run_exec::Options::default(),
         store: std::cell::OnceCell::new(),
+        keep_output: false,
+        outputs: std::cell::OnceCell::new(),
+        output_said: std::cell::Cell::new(false),
     })
 }
 
@@ -1297,7 +1373,7 @@ fn plan(session: &Session<'_>, args: &PlanArgs) -> Exit {
                     .get(at)
                     .and_then(|verdict| verdict.target)
                     .map(|target| &deployment.candidates[target]);
-                match form::probe_one(&world, deployment, candidate) {
+                match form::probe_one(&world, deployment, candidate, form::PROBE) {
                     Ok((live, _)) => {
                         probed.insert(deployment.id.clone(), (live, stamp.clone(), None));
                     }
@@ -1836,7 +1912,7 @@ fn probe(session: &Session<'_>, args: &ProbeArgs) -> Exit {
     let mut failed = false;
     for (deployment, verdict) in deployments.iter().zip(&targets) {
         let candidate = verdict.target.map(|at| &deployment.candidates[at]);
-        let (mut live, task) = match form::probe_one(&world, deployment, candidate) {
+        let (mut live, task) = match form::probe_one(&world, deployment, candidate, form::PROBE) {
             Ok(found) => found,
             Err(()) => {
                 failed = true;

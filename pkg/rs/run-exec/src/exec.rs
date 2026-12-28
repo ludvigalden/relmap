@@ -1736,6 +1736,8 @@ pub(crate) struct DeployOutput {
     pub stderr: Vec<u8>,
     pub seconds: f64,
     pub timed_out: bool,
+    /// What of its output was not read.
+    pub missing: Vec<String>,
 }
 
 /// Runs a deploy form's task in the repository: its late arguments
@@ -1761,11 +1763,17 @@ pub(crate) fn run_deploy(
             (None, None) => "the task did not start".to_owned(),
         }
     })?;
+    let mut missing = launched.output.truncated;
+    if launched.output.abandoned {
+        missing
+            .push("a process outside its group kept its output open; reading stopped".to_owned());
+    }
     Ok(DeployOutput {
         exit: launched.output.exit,
         stdout: launched.output.stdout,
         stderr: launched.output.stderr,
         seconds: launched.output.seconds,
         timed_out: launched.kill.is_some(),
+        missing,
     })
 }

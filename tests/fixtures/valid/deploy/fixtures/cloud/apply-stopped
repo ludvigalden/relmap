@@ -1,0 +1,7 @@
+#!/bin/sh
+# Applies staging and holds that the apply form ran past its timeout, so
+# that the case can read what is kept of it.
+set -u
+relmap deploy apply --plan fixtures/plan.json --env staging \
+    --now 2026-11-22T12:03:10Z 2> fixtures/apply.err
+[ $? = 3 ] && grep -q "the apply form timed out after 3s" fixtures/apply.err

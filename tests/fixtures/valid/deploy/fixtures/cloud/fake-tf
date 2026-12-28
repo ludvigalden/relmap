@@ -8,6 +8,8 @@
 #   seed KEY VERSION BUILD SINCE SERIAL NAME   a deployment live
 #   drift KEY                                  its live state drifted
 #   partial KEY                                its next apply stops half way
+#   blind KEY                                  its state cannot be read once applied
+#   slow KEY                                   its applies hang once begun
 #   noop KEY                                   its next apply or deploy changes nothing
 #   pend KEY                                   its build is handed over, pending
 #   output -json                               the relmap output, or {}
@@ -91,6 +93,14 @@ pend)
     key=$1
     printf 'yes' > "$cloud/$key/pending"
     ;;
+blind)
+    key=$1
+    printf 'next' > "$cloud/$key/blind"
+    ;;
+slow)
+    key=$1
+    printf 'yes' > "$cloud/$key/slow"
+    ;;
 noop)
     key=$1
     mkdir -p "$cloud/$key"
@@ -100,6 +110,7 @@ output)
     key=$FAKE_TF_KEY
     echo "fake-tf: AWS_SECRET_ACCESS_KEY=${AWS_SECRET_ACCESS_KEY:-withheld}" >&2
     if [ -n "${FAKE_CLOUD_EXIT:-}" ]; then exit "$FAKE_CLOUD_EXIT"; fi
+    if [ "$(state blind no)" = yes ]; then exit 7; fi
     if [ -f "$cloud/$key/build" ]; then
         printf '{"relmap":{"sensitive":false,"type":"object","value":%s}}\n' "$(live_doc)"
     else
@@ -162,6 +173,11 @@ apply)
     version=$(sed -n 's/^version=//p' "$1")
     build=$(sed -n 's/^build=//p' "$1")
     keep_files
+    if [ "$(state slow no)" = yes ]; then
+        echo "Restore point: serial $(state serial 0)"
+        : > "$cloud/begun"
+        sleep 60
+    fi
     if [ "$(state noop no)" = yes ]; then
         printf 'no' > "$cloud/$key/noop"
         echo "Apply complete! Resources: 0 changed."
@@ -171,11 +187,15 @@ apply)
     if [ "$(state partial no)" = yes ]; then
         printf 'no' > "$cloud/$key/partial"
         write "$version" "$(state build)" "$now" "$serial" "$RELMAP_DEPLOY_NAME"
+        echo "Restore point: serial $(( serial - 1 ))"
         echo "Error: the apply stopped half way" >&2
         exit 1
     fi
     write "$version" "$build" "$now" "$serial" "$RELMAP_DEPLOY_NAME"
     printf '%s' "$(( $(state applied 0) + 1 ))" > "$cloud/$key/applied"
+    if [ "$(state blind no)" = next ]; then printf 'yes' > "$cloud/$key/blind"; fi
+    echo "warning: serial $serial written" >&2
+    if [ "${FAKE_CLOUD_LEAK:-}" = 1 ]; then echo "used key ${AWS_SECRET_ACCESS_KEY:-}"; fi
     echo "Apply complete! Resources: 1 changed."
     ;;
 deploy)
