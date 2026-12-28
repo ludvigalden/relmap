@@ -4,6 +4,7 @@ change actions-pinned-to-commits {
     impact public
     touches "@repo"
     commit "cea91dde369fc4a89e21912d7c76b59ab9a81505"
+    commit "e4015ce5bedac39c9fabccf37eee8d974f2cce04"
     detail """
         setup-relmap, release-files, dependency-access and the reusable workflow named \
         actions/cache and others by a moving tag, so a caller that pinned relmap to a \
