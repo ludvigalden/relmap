@@ -1,5 +1,41 @@
 # Changelog
 
+## 0.40.0 (2026-12-28)
+
+Tools start at once in a large checkout
+
+Starting a tool in a large checkout took minutes when no answer was kept; most
+now start in about a second. Only a name several tools declare, or a tool keyed
+by a unit, still reads every file. deploy apply keeps what forms print. See
+Changed first.
+
+### Added
+
+- deploy apply keeps what each form printed and says where
+
+### Changed
+
+- Where the repository's files fail the map's checks, a shim now runs the tool
+  the map pins, not the host's. Only for a name several tools declare, or a tool
+  keyed by a unit, does it still run the host's then
+- A tool built from the repository's files does not start (exit 3) when a
+  directory its inputs name cannot be read
+- The deploy-apply action logs what plan and apply forms print on success too.
+  Declared secrets are masked, other sensitive output is not; in a public
+  repository anyone can read it
+- In the logs of deploy-plan, deploy-probe and deploy-apply, ::add-mask:: is the
+  only workflow command taken from what relmap runs; ::warning:: and the like
+  are shown as text
+- deploy apply's result document is relmap.deploy-result/1.2: each task has log,
+  the files its output is kept in, or null
+- The actions that relmap's own actions and its reusable workflow use are pinned
+  to commits; nothing updates the pins automatically
+
+### Fixed
+
+- Plan a check that selects every file without comparing all with all
+- tools exec and the shims no longer read the repository's files
+
 ## 0.39.5 (2026-12-27)
 
 Ledgers of any length; lightpanda 1.0.7
@@ -32,12 +68,6 @@ is now read as a pin, so tasks may run another toolchain than before.
 ## 0.39.3 (2026-12-27)
 
 Checks leave main's commits out; Rust pins hold
-
-A task on a rustup host runs the toolchain a file pins, outside the repository
-too; a nested rust-toolchain.toml no longer changes it. An action on commits
-whose written range git cannot list now withholds the verdict (exit 3).
-
-### Fixed
 
 - a cargo task runs the pinned toolchain outside the repository too
 - check judges no commit the default branch already has
@@ -89,14 +119,9 @@ Release runs delete their files once published
 
 - The release workflow deletes a run's release files once published
 
-## 0.37.2 (2026-12-15)
-
-Release jobs run on the caller's runner-label
-
-- The release workflow runs its Linux jobs on the caller's runner-label
-
 ## Older releases
 
+- 0.37.2 (2026-12-15): Release jobs run on the caller's runner-label
 - 0.37.1 (2026-12-14): core.kdlith pins kdlith 0.7.0 for the schemas
 - 0.37.0 (2026-12-14): list secrets names each secret's sources
 - 0.36.4 (2026-12-13): a run by hand can vouch for a named commit
