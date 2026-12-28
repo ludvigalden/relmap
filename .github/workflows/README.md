@@ -11,6 +11,10 @@
   calls: it runs the checks and tests that repository's map declares,
   and on its default branch publishes what `relmap decide` releases.
   The rest of this page is about it.
+- `main-build.yml` is a second reusable workflow, for a tool whose
+  sessions follow its default branch: it builds each merge once and
+  publishes the build on a rolling prerelease
+  ([main-build](../actions/main-build/README.md)).
 
 ## The caller file
 

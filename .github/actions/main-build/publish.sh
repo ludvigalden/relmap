@@ -108,6 +108,11 @@ asset_put() {
     if gh api -X POST "https://uploads.github.com/repos/$repo/releases/$id/assets?name=$2" \
       -H "Content-Type: application/octet-stream" --input "$1" >"$work/put.json" 2>"$work/refusal"; then
       have="$(jq -r 'select(.state == "uploaded") | .digest // empty' "$work/put.json")"
+      # An answer without a digest: hash what GitHub serves instead.
+      if [ -z "$have" ] && jq -e '.state == "uploaded"' "$work/put.json" >/dev/null &&
+        asset_get "$(jq -r .id "$work/put.json")" >"$work/served"; then
+        have="sha256:$(sha256sum "$work/served" | cut -d' ' -f1)"
+      fi
       if [ "$have" = "sha256:$sum" ]; then
         assets_read
         return 0

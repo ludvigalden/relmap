@@ -1,0 +1,106 @@
+# main-build
+
+The scripts of the reusable workflow
+[`main-build.yml`](../../workflows/main-build.yml), which builds a
+tool's default branch once and publishes the build for the sessions that
+follow it, so that none of them compiles it.
+
+A repository calls it from a file of its own:
+
+```yaml
+# .github/workflows/main-build.yml
+name: main-build
+
+on:
+  push:
+    branches: [main]
+    # What the program is built from. Each later line takes out of, or
+    # puts back into, what the lines before it matched.
+    paths: ["**", "!**.md", "!changelog/**", "!map/**", "!tests/**"]
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  main:
+    uses: ludvigalden/relmap/.github/workflows/main-build.yml@<full commit>
+    permissions:
+      contents: write # the prerelease main-build, by the publish job alone
+    with:
+      runner-label: ${{ vars.RUNNER_LABEL }}
+      tool: tern
+      component: tools/tern
+      build: |
+        cargo build --release --locked -p tern
+        cp "$CARGO_TARGET_DIR/release/tern" "$OUT/"
+      check: tern --help >/dev/null
+```
+
+- **`paths`** must keep every file the program embeds, a `.md` included:
+  a file left out by mistake leaves the build stale with nothing said.
+- **`build`** gets the tools the map pins (`cargo`, `go`) first on
+  `PATH`, `RELMAP_BIN`, and `PRESENTED`: the version relmap presents,
+  with the commit as build metadata, for a program that takes its
+  version at link time. It writes plain files into `$OUT`, one of them
+  the program `tool` names.
+- **`version`** is the command that prints the version
+  (`<tool> --version`), **`check`** the tool's own cheap check. Both run
+  the programs unpacked from the archive.
+- No secret is passed, and none is needed.
+- A private repository runs nothing unless `runner-label` is a Ubicloud
+  label.
+
+A push builds and publishes. A run by hand, of any branch, builds and
+publishes nothing. While one run builds, the newest push waits and those
+between are dropped (GitHub shows them as cancelled): the one that waits
+holds their changes. To build a commit again, re-run its run.
+
+## What a reader finds
+
+The prerelease `main-build` holds:
+
+| File                                              | What it is                                                                      |
+| ------------------------------------------------- | ------------------------------------------------------------------------------- |
+| `main.json`                                       | the current build                                                               |
+| `<tool>-main-<commit, 12 digits>-<triple>.tar.gz` | the current build's programs, at the archive's top level, and the two before it |
+| `main-failed.json`                                | the newest commit that has no build, only while there is one                    |
+
+`main.json`: `schema` (1), `tool`, `commit`, `version` (as the tool
+prints it), `release`, `file`, `sha256`, `time`, `run`, and `previous`,
+the older builds that are kept, newest first, each with the same fields
+but `schema`, `tool` and `previous`.
+
+`main-failed.json`: `schema` (1), `tool`, `commit`, `time`, `run` and
+`step` (`build` or `publish`).
+
+Rules for a reader:
+
+- **Take the build only when `release` is at least the latest release**;
+  else take the release. `release` is the newest release the commit
+  contains, `null` for none. A build that failed, or merges that build
+  nothing, can leave the build older than a release.
+- **Read the commit from `main.json`, never from the tag.** The tag is
+  made with the prerelease and never moves: a tag that moves makes
+  `git fetch --tags` fail in every clone that has it.
+- **`main.json` can be missing for a moment.** GitHub replaces no asset
+  in one call, so the old one is deleted and the new one renamed. On a
+  404 try again after some seconds, then keep what is installed.
+- **Main ahead of `main.json` is no fault by itself**: some merges build
+  nothing. `main-failed.json` says when there is one. A runner that dies,
+  or a run cancelled by hand, leaves none.
+- Any other file is what a run that was cut off left; the next clears it.
+
+## What it does
+
+- **`build.sh`** runs in a job that may only read the repository. It runs
+  the build script, packs `$OUT`, runs the version command and the check
+  on the programs unpacked from the archive, refuses a program that names
+  another commit, and writes `build.json` beside the archive. The files
+  go to the publish job through [release-files](../release-files/README.md).
+- **`publish.sh`** runs in a job that may write contents and runs nothing
+  of the repository's. It uploads the archive, then the manifest as
+  `main.next.json`, holds both to the digest GitHub received, switches
+  the manifest, and deletes the builds past three. It never goes back to
+  an older commit, and it finishes what a run that was cut off left.
+
+`test.sh` runs both without GitHub: `.github/actions/main-build/test.sh`.

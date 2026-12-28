@@ -191,6 +191,10 @@ run "an upload cut off, holding the archive's name" 0 "published" publish "$(c 2
 check "is replaced" settled "$(c 2)"
 
 start
+FAKE_GH_NO_DIGEST=1 run "a GitHub that answers no digest" 0 "published" publish "$(c 1)"
+check "is asked for the bytes" settled "$(c 1)"
+
+start
 FAKE_GH_FAIL='^PATCH .*/releases/assets/' run "the rename refused" 1 "the next run does it" publish "$(c 1)"
 run "its failure recorded" 0 "finished the publishing" pub "$(c 1)" failed publish
 check "the build stands after all, and no failure" settled "$(c 1)"
