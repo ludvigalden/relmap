@@ -71,6 +71,14 @@ check "everything is checked before relmap runs" eval \
   '[ "$(grep -n "^relmap " "$work/log" | cut -d: -f1)" -gt "$(grep -n "^crane " "$work/log" | cut -d: -f1)" ]'
 check "the summary tables the result" eval 'grep -q "^| \`api-image@api-run/staging\` | deployed (forward) | 3.0.0 | 3.0.0 |" "$work/summary"'
 INPUT_ENVIRONMENT=staging run "apply staging again" 0 "" apply
+mkdir -p "$work/kept"
+printf 'restore point 1234\n::error::not a command\n' >"$work/kept/apply.stdout"
+echo "a warning" >"$work/kept/apply.stderr"
+echo "an answer" >"$work/kept/probe.stdout"
+FAKE_RELMAP_KEPT="$work/kept" INPUT_ENVIRONMENT=staging run "a success whose forms printed something" 0 "restore point 1234" apply
+check "shows what the apply form printed in a group, and not the probe's answer" eval \
+  'said "::group::what the apply form of api-image@api-run/staging printed" && said "  | a warning" && ! said "an answer"'
+check "and lets it give the runner no command" eval '! grep -q "^::error" "$work/stderr"'
 
 INPUT_ENVIRONMENT=production run "apply production, which requires a reviewer" 0 "requires a reviewer, as approval=environment asks" apply
 check "asks GitHub for the environment's protection" eval 'count_is "^GET repos/tern-dev/tern/environments/production$" 1'

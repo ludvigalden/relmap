@@ -68,6 +68,12 @@ a release minted between the plan and the approval makes another
 target, which it refuses (`RELMAP-DEP013`, `target-changed`), so what
 deploys is what the reviewer and the source check saw.
 
+relmap keeps what each form printed, secrets masked, in its store, and
+the result names the files (`log` of each task). A hosted runner's
+store ends with the job, so the step also prints what the plan and
+apply forms printed, a group of the log each (relmap has shown it
+already of one that exits nonzero).
+
 | relmap exits | The step                                                                                                                                                                                    |
 | ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 0            | succeeds: every item `deployed`, `live` or `waiting`                                                                                                                                        |

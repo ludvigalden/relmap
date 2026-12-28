@@ -30,6 +30,8 @@ pub struct FormRun {
     /// Why the task did not start: its tool, a secret or the program
     /// could not be had.
     pub refused: Option<String>,
+    /// The process ran, to its end or until it was stopped.
+    pub printed: bool,
     /// The secret values the run knows, to mask what is shown of it.
     pub redactor: Redactor,
 }
@@ -156,7 +158,15 @@ pub fn run_after(
     let _ = vault.release();
     let redactor = vault.redactor();
     if signals::interrupted() {
+        // What it did before it was stopped is told by what it printed.
+        let (stdout, stderr, printed) = match ran {
+            Ok(output) => (output.stdout, redactor.bytes(&output.stderr), true),
+            Err(_) => Default::default(),
+        };
         return FormRun {
+            stdout,
+            stderr,
+            printed,
             refused: Some(format!(
                 "interrupted: the {} form's processes were ended and its secrets released",
                 task.form.as_str()
@@ -173,6 +183,7 @@ pub fn run_after(
             seconds: output.seconds,
             timed_out: output.timed_out,
             refused: None,
+            printed: true,
             redactor,
         },
         Err(why) => FormRun {

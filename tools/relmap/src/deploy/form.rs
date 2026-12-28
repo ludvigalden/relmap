@@ -12,6 +12,11 @@ use serde_json::{Value, json};
 
 use super::{Deployment, INPUT_SCHEMA, LIVE_SCHEMA, World, artifact_json, report};
 
+/// The name the probe's output is kept under, and that of the probe
+/// after an apply.
+pub(super) const PROBE: &str = "probe";
+pub(super) const PROBE_AFTER: &str = "probe-after";
+
 /// What a form is run for: the version it is handed, and for an apply
 /// what is live and where the plan is.
 #[derive(Clone, Default)]
@@ -26,6 +31,8 @@ pub(super) struct Facts<'a> {
     pub(super) plan: Option<PathBuf>,
     /// Each file's local path under `--files`, by name.
     pub(super) files: Option<&'a BTreeMap<String, String>>,
+    /// The name its output is kept under, where not the form's own.
+    pub(super) kept_as: Option<&'a str>,
 }
 
 /// What one form came to.
@@ -190,6 +197,11 @@ pub(super) fn run(
         .collect();
     let ran = run_exec::deploy::run_after(&session, &needs, task, &env);
     drop(dir);
+    if world.keep_output && ran.printed {
+        let name = facts.kept_as.unwrap_or(form.as_str());
+        let stdout = ran.redactor.bytes(&ran.stdout);
+        world.keep(store, deployment, name, &stdout, &ran.stderr);
+    }
     if let Some(why) = ran.refused {
         return Err(refused(why));
     }
@@ -484,9 +496,11 @@ pub(super) fn probe_one(
     world: &World<'_>,
     deployment: &Deployment,
     candidate: Option<&Candidate>,
+    kept_as: &str,
 ) -> Result<(Live, (Option<i32>, u64)), ()> {
     let facts = Facts {
         candidate,
+        kept_as: Some(kept_as),
         ..Facts::default()
     };
     let unreadable = |reason: String| {
@@ -804,6 +818,7 @@ pub(super) fn prepare(
         direction,
         plan: Some(plan.clone()),
         files: None,
+        kept_as: None,
     };
     let ran = match run(world, deployment, DeployForm::Plan, &facts) {
         Ok(ran) => ran,

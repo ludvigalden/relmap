@@ -174,10 +174,24 @@ pub(super) fn run(session: &Session<'_>, args: &ApplyArgs) -> Exit {
     let remote = plan["remote"].as_str().unwrap_or("origin").to_owned();
     // A break-glass plan rolls to its version; apply judges as it did.
     let to = plan["to"].as_str().map(str::to_owned);
-    let world = match super::world(session, branch.as_deref(), &remote) {
+    let mut world = match super::world(session, branch.as_deref(), &remote) {
         Ok(world) => world,
         Err(exit) => return exit,
     };
+    world.keep_output = true;
+    let exit = apply(&world, args, &plan, to.as_deref(), started);
+    world.output_kept(exit);
+    exit
+}
+
+/// Apply `plan`'s environment `--env` in `world`, judged with `to`.
+fn apply(
+    world: &super::World<'_>,
+    args: &ApplyArgs,
+    plan: &Value,
+    to: Option<&str>,
+    started: i64,
+) -> Exit {
     let planned: BTreeMap<String, &Value> = plan["deployments"]
         .as_array()
         .into_iter()
@@ -228,7 +242,7 @@ pub(super) fn run(session: &Session<'_>, args: &ApplyArgs) -> Exit {
         );
         return Exit::Findings;
     }
-    if let Err(exit) = current(&world, args) {
+    if let Err(exit) = current(world, args) {
         return exit;
     }
     let deployments: Vec<&Deployment> = world
@@ -236,7 +250,7 @@ pub(super) fn run(session: &Session<'_>, args: &ApplyArgs) -> Exit {
         .into_iter()
         .filter(|deployment| planned.contains_key(&deployment.id))
         .collect();
-    let evidence = match evidence(&world, &args.evidence, &args.env) {
+    let evidence = match evidence(world, &args.evidence, &args.env) {
         Ok(evidence) => evidence,
         Err(exit) => return exit,
     };
@@ -281,7 +295,7 @@ pub(super) fn run(session: &Session<'_>, args: &ApplyArgs) -> Exit {
                 tasks: Vec::new(),
             });
         }
-        return finish(&world, args, started, outcomes, Vec::new(), false);
+        return finish(world, args, started, outcomes, Vec::new(), false);
     }
     // Probe again: the plan's view of what is live is advice only. Each
     // probe is handed the version the plan deploys.
@@ -289,23 +303,24 @@ pub(super) fn run(session: &Session<'_>, args: &ApplyArgs) -> Exit {
     let mut tasks: BTreeMap<String, Vec<Value>> = BTreeMap::new();
     for deployment in &deployments {
         let candidate = planned_candidate(deployment, planned.get(&deployment.id));
-        match form::probe_one(&world, deployment, candidate) {
+        match form::probe_one(world, deployment, candidate, form::PROBE) {
             Ok((live, (exit, seconds))) => {
+                let log = world.log_of(deployment, form::PROBE);
                 tasks
                     .entry(deployment.id.clone())
                     .or_default()
-                    .push(json!({ "form": "probe", "exit": exit, "seconds": seconds }));
+                    .push(task("probe", exit, seconds, log));
                 lives.push(live);
             }
             Err(()) => return Exit::Withheld,
         }
     }
     let judged = match judged(
-        &world,
+        world,
         &deployments,
         &mut lives,
         &Judging {
-            to: to.as_deref(),
+            to,
             now: started,
             evidence: &evidence,
         },
@@ -360,7 +375,7 @@ pub(super) fn run(session: &Session<'_>, args: &ApplyArgs) -> Exit {
             }
             State::Deploy => {
                 let applied = deploy(
-                    &world,
+                    world,
                     args,
                     &Applying {
                         deployment,
@@ -382,8 +397,8 @@ pub(super) fn run(session: &Session<'_>, args: &ApplyArgs) -> Exit {
         finished.insert(deployment.id.clone(), outcome.outcome);
         outcomes.push(outcome);
     }
-    let follow_ups = follow_ups(&world, &args.env, &asked, &outcomes, &mut failed);
-    finish(&world, args, started, outcomes, follow_ups, failed)
+    let follow_ups = follow_ups(world, &args.env, &asked, &outcomes, &mut failed);
+    finish(world, args, started, outcomes, follow_ups, failed)
 }
 
 /// What became of one follow-up action of the environment.
@@ -528,10 +543,11 @@ fn judged(
             Ok(Some((found, (exit, seconds)))) => {
                 live.drift = Some(found);
                 drifted |= found;
+                let log = world.log_of(deployment, DeployForm::Drift.as_str());
                 tasks
                     .entry(deployment.id.clone())
                     .or_default()
-                    .push(json!({ "form": "drift", "exit": exit, "seconds": seconds }));
+                    .push(task("drift", exit, seconds, log));
             }
             Ok(None) => {}
             Err(()) => return Err(Exit::Withheld),
@@ -745,10 +761,12 @@ fn deploy(
                 direction: verdict.direction,
                 plan: Some(file.clone()),
                 files,
+                kept_as: None,
             };
             let ran = form::run(world, deployment, DeployForm::Plan, &facts);
             scratch = Some(dir);
-            if !record(outcome, "plan", &ran) {
+            let log = world.log_of(deployment, DeployForm::Plan.as_str());
+            if !record(outcome, "plan", &ran, log) {
                 outcome.outcome = Done::Failed;
                 outcome.reason = Some(PLAN_FAILED);
                 return Err(());
@@ -763,20 +781,21 @@ fn deploy(
         direction: verdict.direction,
         plan: plan_file,
         files,
+        kept_as: None,
     };
     let ran = form::run(world, deployment, DeployForm::Apply, &facts);
-    let ok = record(outcome, "apply", &ran);
+    let log = world.log_of(deployment, DeployForm::Apply.as_str());
+    let ok = record(outcome, "apply", &ran, log);
     drop(scratch);
     if !ok {
         outcome.outcome = Done::Failed;
         outcome.reason = Some(APPLY_FAILED);
         return Err(());
     }
-    let after = match form::probe_one(world, deployment, Some(candidate)) {
+    let after = match form::probe_one(world, deployment, Some(candidate), form::PROBE_AFTER) {
         Ok((after, (exit, seconds))) => {
-            outcome
-                .tasks
-                .push(json!({ "form": "probe", "exit": exit, "seconds": seconds }));
+            let log = world.log_of(deployment, form::PROBE_AFTER);
+            outcome.tasks.push(task("probe", exit, seconds, log));
             after
         }
         Err(()) => {
@@ -853,14 +872,24 @@ fn prepared_plan(
     Ok(absolute(&file))
 }
 
-/// Add a form's task to the outcome; whether it exited 0.
-fn record(outcome: &mut Outcome, name: &str, ran: &Result<form::Ran, form::NotRun>) -> bool {
+/// One form's task in the result document, with where its output is kept.
+fn task(form: &str, exit: Option<i32>, seconds: u64, log: Value) -> Value {
+    json!({ "form": form, "exit": exit, "seconds": seconds, "log": log })
+}
+
+/// Add a form's task to the outcome, what it printed shown where it did
+/// not exit 0; whether it did.
+fn record(
+    outcome: &mut Outcome,
+    name: &str,
+    ran: &Result<form::Ran, form::NotRun>,
+    log: Value,
+) -> bool {
     match ran {
         Ok(ran) => {
-            outcome
-                .tasks
-                .push(json!({ "form": name, "exit": ran.exit, "seconds": ran.seconds }));
+            outcome.tasks.push(task(name, ran.exit, ran.seconds, log));
             if ran.exit != Some(0) {
+                form::echo(&ran.redactor.bytes(&ran.stdout));
                 form::echo(&ran.stderr);
                 eprintln!(
                     "relmap: {}: the {name} form exited {}",
@@ -873,9 +902,7 @@ fn record(outcome: &mut Outcome, name: &str, ran: &Result<form::Ran, form::NotRu
         }
         Err(why) => {
             eprintln!("relmap: {}: the {name} form {why}", outcome.id);
-            outcome
-                .tasks
-                .push(json!({ "form": name, "exit": null, "seconds": 0 }));
+            outcome.tasks.push(task(name, None, 0, log));
             false
         }
     }

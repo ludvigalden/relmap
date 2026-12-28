@@ -11,6 +11,7 @@
 #   FAKE_RELMAP_LOG       a file each call is appended to, as `relmap ARGS`
 #   FAKE_RELMAP_SCENARIO  what the call answers; `ok` when unset
 #   FAKE_RELMAP_SCHEMA    set: the document printed carries this schema
+#   FAKE_RELMAP_KEPT      a directory: a result's kept output is there
 #   FAKE_RELMAP_PLAN_TEXT a file: each saved plan's plan.txt holds it
 #
 # As relmap does, it refuses (exit 2) a --to without exactly one --env,
@@ -158,7 +159,9 @@ read_envs="$(jq -c --argjson shown "$shown" --arg to "$to" '.environments as $al
 # as it is), with FAKE_RELMAP_SCHEMA's schema where it is set.
 print() {
   jq -S --arg schema "${FAKE_RELMAP_SCHEMA:-}" --argjson shown "$shown" --argjson read "$read_envs" \
-    "${2:-.}"' | if $schema != "" then .schema = $schema else . end' "$contract/$1"
+    "${2:-.}"' | (.deployments[].tasks[]?.log // empty | .stdout, .stderr)
+        |= (if $ENV.FAKE_RELMAP_KEPT then $ENV.FAKE_RELMAP_KEPT + "/" + (split("/") | last) else . end)
+      | if $schema != "" then .schema = $schema else . end' "$contract/$1"
 }
 
 # A plan limited to the environments asked for: their deployments, and

@@ -64,6 +64,24 @@ relmap_said() {
   echo "::endgroup::" >&2
 }
 
+# relmap_printed FILE: what the plan and apply forms of a result document
+# printed, each in a group of the log. relmap keeps it in its store,
+# which ends with a hosted runner's job; what a form that exited nonzero
+# printed it has shown already. The prefix keeps a form's own
+# `::` lines from being read as commands to the runner.
+relmap_printed() {
+  local id form stdout stderr
+  while IFS=$'\t' read -r id form stdout stderr <&8; do
+    [ -s "$stdout" ] || [ -s "$stderr" ] || continue
+    echo "::group::what the $form form of $id printed" >&2
+    sed 's/^/  | /' "$stdout" "$stderr" >&2
+    echo "::endgroup::" >&2
+  done 8< <(jq -r '.deployments[] | .id as $id | .tasks[]
+    | select((.form == "plan" or .form == "apply") and .log
+      and (.exit == 0 or .exit == null))
+    | [$id, .form, .log.stdout, .log.stderr] | @tsv' "$1")
+}
+
 # doc_check FILE SCHEMA: the document must be JSON of that schema's
 # name and major, of any minor.
 doc_check() {

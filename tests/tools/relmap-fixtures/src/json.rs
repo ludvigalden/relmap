@@ -1,6 +1,8 @@
 //! The `json FILE` expectation: stdout and the expected file each hold
 //! one JSON document, compared structurally, key order aside. A
-//! `seconds` member is wall-clock time: any number matches any other.
+//! `seconds` member is wall-clock time: any number matches any other. A
+//! `log` object names files a run kept under an id of its own: any text
+//! matches any other in it, member by member.
 
 use std::path::Path;
 
@@ -70,6 +72,9 @@ fn first_difference(got: &Value, want: &Value, at: String) -> Option<(String, St
                 let here = format!("{at}/{}", key.replace('~', "~0").replace('/', "~1"));
                 match (got.get(key), want.get(key)) {
                     (Some(Value::Number(_)), Some(Value::Number(_))) if key == "seconds" => None,
+                    (Some(Value::String(_)), Some(Value::String(_))) if at.ends_with("/log") => {
+                        None
+                    }
                     (Some(got), Some(want)) => first_difference(got, want, here),
                     (got, want) => Some((here, shown(got), shown(want))),
                 }

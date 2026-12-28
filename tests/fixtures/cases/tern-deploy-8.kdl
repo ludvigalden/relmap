@@ -1,0 +1,115 @@
+defaults kind=relmap fixture="tern" {
+    layer "valid/deploy"
+}
+
+// ---- what the forms of an apply printed --------------------------------
+// An apply that succeeds says where the output of its forms is kept,
+// and prints none of it.
+case deploy-apply-says-where-output-is {
+    overlay "sealed-releases"
+    layer "contract/deploy" at="expected/contract"
+    in-history
+    remote-tags "fixtures/deploy-tags.txt"
+    step "sh" "fixtures/cloud/seed-plan"
+    step "sh" "fixtures/cloud/relmap-into" "fixtures/plan.json" "deploy" "plan" "--branch" "main" "--env" "staging" "--now" "2026-11-22T12:00:00Z" "--json"
+    env "FAKE_CLOUD_NOW" "2026-11-22T12:07:40Z"
+    run "deploy" "apply" "--plan" "fixtures/plan.json" "--env" "staging" "--now" "2026-11-22T12:03:10Z"
+    exit 0
+    errors
+    stderr "note: each form's output is kept in %case%/cache/relmap/store/v1/log/runs/"
+    stderr-lacks "Apply complete!"
+}
+
+// Kept is every form of the deployment, stdout and stderr, the probe
+// after the apply beside the one before, and no secret.
+case deploy-apply-output-kept {
+    overlay "sealed-releases"
+    layer "contract/deploy" at="expected/contract"
+    in-history
+    remote-tags "fixtures/deploy-tags.txt"
+    env "AWS_SECRET_ACCESS_KEY" "fixture-aws-secret-value-0451"
+    env "FAKE_CLOUD_LEAK" "1"
+    step "sh" "fixtures/cloud/seed-plan"
+    step "sh" "fixtures/cloud/relmap-into" "fixtures/plan.json" "deploy" "plan" "--branch" "main" "--env" "staging" "--now" "2026-11-22T12:00:00Z" "--json"
+    env "FAKE_CLOUD_NOW" "2026-11-22T12:07:40Z"
+    step "sh" "fixtures/cloud/relmap-into" "fixtures/result.json" "deploy" "apply" "--plan" "fixtures/plan.json" "--env" "staging" "--now" "2026-11-22T12:03:10Z" "--json"
+    run "store" "log" "last" "api-image@api-run/staging"
+    exit 0
+    stdout "==> probe.stdout <=="
+    stdout "==> plan.stdout <=="
+    stdout "Plan: terraform_data.relmap 2.7.0 -> 3.0.0"
+    stdout "==> apply.stdout <=="
+    stdout "Apply complete! Resources: 1 changed."
+    stdout "used key ***"
+    stdout "==> apply.stderr <=="
+    stdout "warning: serial 42 written"
+    stdout "==> probe-after.stdout <=="
+    stdout-lacks "fixture-aws-secret-value-0451"
+    file-holds "fixtures/result.json" "/apply.stdout\""
+    file-holds "fixtures/result.json" "/probe-after.stderr\""
+}
+
+// The kept run is listed as any other, with its exit.
+case deploy-apply-output-listed {
+    overlay "sealed-releases"
+    layer "contract/deploy" at="expected/contract"
+    in-history
+    remote-tags "fixtures/deploy-tags.txt"
+    step "sh" "fixtures/cloud/seed-plan"
+    step "sh" "fixtures/cloud/relmap-into" "fixtures/plan.json" "deploy" "plan" "--branch" "main" "--env" "staging" "--now" "2026-11-22T12:00:00Z" "--json"
+    step "sh" "fixtures/cloud/relmap-into" "fixtures/result.json" "deploy" "apply" "--plan" "fixtures/plan.json" "--env" "staging" "--now" "2026-11-22T12:03:10Z" "--json"
+    run "store" "log"
+    exit 0
+    stdout "verb=deploy exit=0 tasks=2"
+}
+
+// A form that fails has its stdout shown beside its stderr, as the way
+// back may be on either.
+case deploy-apply-failed-output {
+    overlay "sealed-releases"
+    layer "contract/deploy" at="expected/contract"
+    in-history
+    remote-tags "fixtures/deploy-tags.txt"
+    step "sh" "fixtures/cloud/seed-plan"
+    step "sh" "fixtures/cloud/relmap-into" "fixtures/plan.json" "deploy" "plan" "--branch" "main" "--env" "staging" "--now" "2026-11-22T12:00:00Z" "--json"
+    step "sh" "fixtures/cloud/fake-tf" "partial" "run/staging"
+    run "deploy" "apply" "--plan" "fixtures/plan.json" "--env" "staging" "--now" "2026-11-22T12:03:10Z"
+    exit 3
+    stderr "  | Restore point: serial 41"
+    stderr "  | Error: the apply stopped half way"
+    stderr "the apply form exited 1"
+    stderr "note: each form's output is kept in"
+}
+
+// An interrupted apply still says where the output of its forms is.
+case deploy-apply-interrupted-output {
+    overlay "sealed-releases"
+    layer "contract/deploy" at="expected/contract"
+    in-history
+    remote-tags "fixtures/deploy-tags.txt"
+    step "sh" "fixtures/cloud/seed-plan"
+    step "sh" "fixtures/cloud/relmap-into" "fixtures/plan.json" "deploy" "plan" "--branch" "main" "--env" "staging" "--now" "2026-11-22T12:00:00Z" "--json"
+    step "sh" "fixtures/cloud/fake-tf" "slow" "run/staging"
+    signal "INT" "fixtures/cloud/state/begun"
+    run "deploy" "apply" "--plan" "fixtures/plan.json" "--env" "staging" "--now" "2026-11-22T12:03:10Z"
+    exit 3
+    stderr "the apply form did not run: interrupted"
+    stderr "note: each form's output is kept in"
+}
+
+// A form stopped at its timeout has what it printed until then kept.
+case deploy-apply-timeout-output {
+    overlay "sealed-releases"
+    layer "contract/deploy" at="expected/contract"
+    in-history
+    remote-tags "fixtures/deploy-tags.txt"
+    step "sh" "fixtures/cloud/seed-plan"
+    step "sh" "fixtures/cloud/relmap-into" "fixtures/plan.json" "deploy" "plan" "--branch" "main" "--env" "staging" "--now" "2026-11-22T12:00:00Z" "--json"
+    step "sh" "fixtures/cloud/fake-tf" "slow" "run/staging"
+    step "stub" "subst" "map/deploy.kdl" "exclusive \"fake-tf:{deploy.id}\"" "exclusive \"fake-tf:{deploy.id}\"; timeout \"3s\""
+    step "sh" "fixtures/cloud/apply-stopped"
+    run "store" "log" "last" "api-image@api-run/staging"
+    exit 0
+    stdout "==> apply.stdout <=="
+    stdout "Restore point: serial 41"
+}
