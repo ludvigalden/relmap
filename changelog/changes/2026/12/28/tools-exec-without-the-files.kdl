@@ -5,6 +5,7 @@ change tools-exec-without-the-files {
     touches "@repo" "context" "pkg/rs/map-model" "pkg/rs/tool-store" "tools/relmap"
     commit "0c7fb659407a2530ea0324d0f7afe08f6af2138d"
     commit "c3ac115b5ccef86718981c9eb0bab534f23a2693"
+    commit "412c39b132d6be3c5ef0b0f94492d4f7730d01e4"
     detail """
         Where no answer was kept, as when the map pins another relmap, each start of a \
         shim listed, classified and planned the whole repository: minutes and \
