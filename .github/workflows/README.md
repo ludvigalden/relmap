@@ -15,6 +15,7 @@
   sessions follow its default branch: it builds each merge once and
   publishes the build on a rolling prerelease
   ([main-build](../actions/main-build/README.md)).
+  `main-build-self.yml` calls it for relmap itself.
 
 ## The caller file
 
