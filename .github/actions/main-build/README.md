@@ -74,11 +74,11 @@ build is replaced by the next commit.
 
 `minutes-a-month` is the limit: the runner minutes the workflow may use
 in any 30 days, whatever used them. A push that finds them used builds
-nothing, with a warning on its run, until older runs have left the 30
-days. A repository that is not public must give one.
+nothing, with a warning on its run and a note in `main-failed.json`,
+until older runs have left the 30 days. A repository that is not public must give one.
 
 - The run that reaches the limit still ends, in 35 minutes at most, and
-  each push after it costs a minute.
+  each push after it costs a minute, the first of them two.
 - A run by hand and a second attempt are a person's decision: they count
   and are not held back.
 - Another file, or the same one renamed, is another workflow to GitHub
@@ -100,7 +100,7 @@ The prerelease `main-build` holds:
 | ------------------------------------------------- | ------------------------------------------------------------------------------- |
 | `main.json`                                       | the current build                                                               |
 | `<tool>-main-<commit, 12 digits>-<triple>.tar.gz` | the current build's programs, at the archive's top level, and the two before it |
-| `main-failed.json`                                | the newest commit that has no build, only while there is one                    |
+| `main-failed.json`                                | why a commit has no build, only while the newest has none                       |
 
 `main.json`: `schema` (1), `tool`, `commit`, `version` (as the tool
 prints it, for people: do not parse it), `release`, `file`, `sha256`, `time`, `run`, and `previous`,
@@ -108,7 +108,10 @@ the older builds that are kept, newest first, each with the same fields
 but `schema`, `tool` and `previous`.
 
 `main-failed.json`: `schema` (1), `tool`, `commit`, `time`, `run` and
-`step` (`build` or `publish`).
+`step`: `build` or `publish`, which failed, or `limit`: the minutes are
+used up, and no push from `commit` on is built until older runs have left
+the 30 days. That is written once, not at every push, and goes with the
+next build published: the pause itself may have ended before.
 
 Rules for a reader:
 
@@ -128,8 +131,8 @@ Rules for a reader:
   some seconds, then keep what is installed, or with nothing installed
   take the release.
 - **Main ahead of `main.json` is no fault by itself**: some merges build
-  nothing, and nor does a repository whose minutes are used up.
-  `main-failed.json` says when a build failed. A runner that dies, or a
+  nothing. `main-failed.json` says when a build failed or the minutes are
+  used up. A runner that dies, or a
   run cancelled by hand, leaves none.
 - Any other file is what a run that was cut off left; the next that
   publishes clears it.

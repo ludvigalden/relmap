@@ -5,7 +5,8 @@
 # the readers.
 #
 #   publish.sh publish       INPUT_DIR holds build.json and its archive
-#   publish.sh failed STEP   STEP (build or publish) failed
+#   publish.sh failed STEP   STEP (build or publish) failed, or the
+#                            minutes are used up (limit)
 #
 # Inputs (environment): GITHUB_REPOSITORY, GITHUB_SHA, INPUT_TOOL,
 # INPUT_RUN (the run's URL), INPUT_BRANCH (the default branch) and
@@ -364,7 +365,7 @@ failed() {
 case "${1:-}" in
   publish) publish ;;
   failed)
-    case "${2:-}" in build | publish) failed "$2" ;; *) fail "usage: publish.sh failed build|publish" ;; esac
+    case "${2:-}" in build | publish | limit) failed "$2" ;; *) fail "usage: publish.sh failed build|publish|limit" ;; esac
     ;;
-  *) fail "usage: publish.sh publish | failed build|publish" ;;
+  *) fail "usage: publish.sh publish | failed build|publish|limit" ;;
 esac
