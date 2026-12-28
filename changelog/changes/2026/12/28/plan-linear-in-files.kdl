@@ -4,6 +4,7 @@ change plan-linear-in-files {
     impact public
     touches "pkg/rs/map-model" "pkg/rs/run-exec" "pkg/rs/run-model"
     commit "5bb716bde6fcdaafdab37ddd9e7320ddca2eaf41"
+    commit "76fd2ed9b46b9de53564f9753d59b042a9938387"
     detail """
         Planning compared each file an action's group holds with each file asked for, \
         so an action that selects every file and widens took time with the square of \
