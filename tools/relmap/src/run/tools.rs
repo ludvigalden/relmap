@@ -947,9 +947,8 @@ pub(crate) fn no_files() -> Lister {
     Arc::new(|_| Ok(InputFiles::default()))
 }
 
-/// Lists the files a recipe's `inputs` select among: those of the
-/// repository that git's ignore rules and the map's exclusions leave in,
-/// wherever the areas are, so the key covers an input outside them. Only
+/// Lists the files a recipe's `inputs` select among: those git's ignore
+/// rules and the map's exclusions leave in, outside the areas too. Only
 /// where the globs name is looked, once for the life of the store.
 fn lister(model: &Model, root: &Path) -> Lister {
     let (model, root) = (model.clone(), root.to_path_buf());

@@ -135,11 +135,10 @@ enum Provided {
     Unsettled(Vec<String>),
 }
 
-/// Every name `tools path` and `tools exec` take: each tool by its
-/// `NS.TOOL`, and each executable name by the one tool in use that
-/// provides it, else the one declared tool that does; two candidates at
-/// one step make it ambiguous. Without `used`, the tools in use, a name
-/// several tools declare is left unsettled.
+/// Every name `tools path` and `tools exec` take: a tool's `NS.TOOL`,
+/// and an executable's by the one tool in use that provides it, else
+/// the one that declares it. Without `used`, a name several tools
+/// declare is left unsettled.
 fn provided(store: &Store, used: Option<&[String]>) -> BTreeMap<String, Provided> {
     let mut by_name: BTreeMap<String, (Vec<String>, Vec<String>)> = BTreeMap::new();
     let tools: Vec<String> = store.tool_names().map(str::to_owned).collect();
