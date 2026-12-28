@@ -37,4 +37,5 @@ release relmap version="0.40.0" channel=stable {
             to commits; nothing updates the pins automatically
             """
     }
+    sealed at="ed0c2503f6d9b0d8e6844b6e543bd2d0ff7776fa"
 }
