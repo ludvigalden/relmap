@@ -71,8 +71,10 @@ deploys is what the reviewer and the source check saw.
 relmap keeps what each form printed, secrets masked, in its store, and
 the result names the files (`log` of each task). A hosted runner's
 store ends with the job, so the step also prints what the plan and
-apply forms printed, a group of the log each (relmap has shown it
-already of one that exits nonzero).
+apply forms printed, a group of the log each (relmap itself shows it of
+one that fails). Masked are the secrets the map declares and those
+GitHub knows; anything else a form prints, a sensitive output of the
+stack included, is in the log for whoever can read it.
 
 | relmap exits | The step                                                                                                                                                                                    |
 | ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

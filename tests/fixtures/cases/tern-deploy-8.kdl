@@ -113,3 +113,52 @@ case deploy-apply-timeout-output {
     stdout "==> apply.stdout <=="
     stdout "Restore point: serial 41"
 }
+
+// ... and shown, as its stopping is a failure.
+case deploy-apply-timeout-shown {
+    overlay "sealed-releases"
+    layer "contract/deploy" at="expected/contract"
+    in-history
+    remote-tags "fixtures/deploy-tags.txt"
+    step "sh" "fixtures/cloud/seed-plan"
+    step "sh" "fixtures/cloud/relmap-into" "fixtures/plan.json" "deploy" "plan" "--branch" "main" "--env" "staging" "--now" "2026-11-22T12:00:00Z" "--json"
+    step "sh" "fixtures/cloud/fake-tf" "slow" "run/staging"
+    step "stub" "subst" "map/deploy.kdl" "exclusive \"fake-tf:{deploy.id}\"" "exclusive \"fake-tf:{deploy.id}\"; timeout \"3s\""
+    run "deploy" "apply" "--plan" "fixtures/plan.json" "--env" "staging" "--now" "2026-11-22T12:03:10Z"
+    exit 3
+    stderr "  | Restore point: serial 41"
+}
+
+// The result names the output of the probe that failed after an apply.
+case deploy-apply-blind-output {
+    overlay "sealed-releases"
+    layer "contract/deploy" at="expected/contract"
+    in-history
+    remote-tags "fixtures/deploy-tags.txt"
+    step "sh" "fixtures/cloud/seed-plan"
+    step "sh" "fixtures/cloud/relmap-into" "fixtures/plan.json" "deploy" "plan" "--branch" "main" "--env" "staging" "--now" "2026-11-22T12:00:00Z" "--json"
+    step "sh" "fixtures/cloud/fake-tf" "blind" "run/staging"
+    run "deploy" "apply" "--plan" "fixtures/plan.json" "--env" "staging" "--now" "2026-11-22T12:03:10Z" "--json"
+    exit 3
+    stdout "\"probe-failed\""
+    stdout "/apply.stdout\""
+    stdout "/probe-after.stderr\""
+}
+
+// What a form printed that could not be kept is shown, whatever its
+// exit, and nothing claims to hold it.
+case deploy-apply-output-lost {
+    overlay "sealed-releases"
+    layer "contract/deploy" at="expected/contract"
+    in-history
+    remote-tags "fixtures/deploy-tags.txt"
+    step "sh" "fixtures/cloud/seed-plan"
+    step "sh" "fixtures/cloud/relmap-into" "fixtures/plan.json" "deploy" "plan" "--branch" "main" "--env" "staging" "--now" "2026-11-22T12:00:00Z" "--json"
+    step "sh" "fixtures/cloud/log-blocked"
+    run "deploy" "apply" "--plan" "fixtures/plan.json" "--env" "staging" "--now" "2026-11-22T12:03:10Z"
+    exit 0
+    stderr "could not be kept"
+    stderr "  | Apply complete! Resources: 1 changed."
+    stderr "  | warning: serial 42 written"
+    stderr-lacks "each form's output is kept in"
+}

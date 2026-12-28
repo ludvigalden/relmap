@@ -8,6 +8,7 @@
 #   seed KEY VERSION BUILD SINCE SERIAL NAME   a deployment live
 #   drift KEY                                  its live state drifted
 #   partial KEY                                its next apply stops half way
+#   blind KEY                                  its state cannot be read once applied
 #   slow KEY                                   its applies hang once begun
 #   noop KEY                                   its next apply or deploy changes nothing
 #   pend KEY                                   its build is handed over, pending
@@ -92,6 +93,10 @@ pend)
     key=$1
     printf 'yes' > "$cloud/$key/pending"
     ;;
+blind)
+    key=$1
+    printf 'next' > "$cloud/$key/blind"
+    ;;
 slow)
     key=$1
     printf 'yes' > "$cloud/$key/slow"
@@ -105,6 +110,7 @@ output)
     key=$FAKE_TF_KEY
     echo "fake-tf: AWS_SECRET_ACCESS_KEY=${AWS_SECRET_ACCESS_KEY:-withheld}" >&2
     if [ -n "${FAKE_CLOUD_EXIT:-}" ]; then exit "$FAKE_CLOUD_EXIT"; fi
+    if [ "$(state blind no)" = yes ]; then exit 7; fi
     if [ -f "$cloud/$key/build" ]; then
         printf '{"relmap":{"sensitive":false,"type":"object","value":%s}}\n' "$(live_doc)"
     else
@@ -187,6 +193,7 @@ apply)
     fi
     write "$version" "$build" "$now" "$serial" "$RELMAP_DEPLOY_NAME"
     printf '%s' "$(( $(state applied 0) + 1 ))" > "$cloud/$key/applied"
+    if [ "$(state blind no)" = next ]; then printf 'yes' > "$cloud/$key/blind"; fi
     echo "warning: serial $serial written" >&2
     if [ "${FAKE_CLOUD_LEAK:-}" = 1 ]; then echo "used key ${AWS_SECRET_ACCESS_KEY:-}"; fi
     echo "Apply complete! Resources: 1 changed."

@@ -799,6 +799,8 @@ fn deploy(
             after
         }
         Err(()) => {
+            let log = world.log_of(deployment, form::PROBE_AFTER);
+            outcome.tasks.push(task("probe", None, 0, log));
             outcome.outcome = Done::Failed;
             outcome.reason = Some(PROBE_FAILED);
             return Err(());

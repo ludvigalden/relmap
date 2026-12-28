@@ -200,7 +200,16 @@ pub(super) fn run(
     if world.keep_output && ran.printed {
         let name = facts.kept_as.unwrap_or(form.as_str());
         let stdout = ran.redactor.bytes(&ran.stdout);
-        world.keep(store, deployment, name, &stdout, &ran.stderr);
+        let kept = world.keep(store, deployment, name, &stdout, &ran.stderr);
+        // Shown where a success could not be kept, and where the form was
+        // stopped; the caller shows what one that failed printed.
+        let stopped = ran.refused.is_some() || ran.timed_out;
+        if matches!(form, DeployForm::Plan | DeployForm::Apply)
+            && (stopped || (!kept && ran.exit == Some(0)))
+        {
+            echo(&stdout);
+            echo(&ran.stderr);
+        }
     }
     if let Some(why) = ran.refused {
         return Err(refused(why));

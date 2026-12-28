@@ -280,6 +280,8 @@ pub(crate) struct World<'s> {
     /// Whether what each form prints is kept in the store.
     pub(crate) keep_output: bool,
     outputs: std::cell::OnceCell<run_exec::outputs::Outputs>,
+    /// The output of a form could not be kept.
+    output_lost: std::cell::Cell<bool>,
 }
 
 impl World<'_> {
@@ -295,7 +297,8 @@ impl World<'_> {
     }
 
     /// Keep what a form of `deployment` printed as `name`, in this run's
-    /// directory of the store's log, as a run's tasks are kept.
+    /// directory of the store's log, as a run's tasks are kept; whether
+    /// it could be.
     fn keep(
         &self,
         store: &tool_store::Store,
@@ -303,7 +306,7 @@ impl World<'_> {
         name: &str,
         stdout: &[u8],
         stderr: &[u8],
-    ) {
+    ) -> bool {
         let outputs = self.outputs.get_or_init(|| {
             let head = [
                 ("verb", "deploy".to_owned()),
@@ -317,13 +320,16 @@ impl World<'_> {
                     .collect(),
             )
         });
-        if let Err(error) = outputs.keep(&deployment.id, name, stdout, stderr) {
+        let kept = outputs.keep(&deployment.id, name, stdout, stderr);
+        if let Err(error) = &kept {
+            self.output_lost.set(true);
             eprintln!(
                 "note: {}: the output of its {name} form could not be kept in {}: {error}",
                 deployment.id,
                 outputs.root().display()
             );
         }
+        kept.is_ok()
     }
 
     /// Where the output kept as `name` of `deployment` is: the run's id
@@ -351,7 +357,12 @@ impl World<'_> {
         };
         outputs.finish(&json!({ "exit": exit.code() }).to_string(), &[]);
         eprintln!(
-            "note: each form's output is kept in {}; `relmap store log {}` lists it",
+            "note: {} output is kept in {}; `relmap store log {}` lists it",
+            if self.output_lost.get() {
+                "the other forms'"
+            } else {
+                "each form's"
+            },
             outputs.root().display(),
             outputs.id()
         );
@@ -737,6 +748,7 @@ pub(crate) fn world<'s>(
         store: std::cell::OnceCell::new(),
         keep_output: false,
         outputs: std::cell::OnceCell::new(),
+        output_lost: std::cell::Cell::new(false),
     })
 }
 

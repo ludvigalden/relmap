@@ -56,29 +56,37 @@ relmap_first_error() {
     echo "see its output above"
 }
 
-# Shows what relmap said on stderr, in a group of the log.
-relmap_said() {
-  [ -s "$work/relmap.err" ] || return 0
-  echo "::group::relmap deploy $1 said" >&2
-  cat "$work/relmap.err" >&2
+# logged TITLE PREFIX FILE...: the files' lines in a group of the log.
+# None of them is a command to the runner, whatever a form printed: it
+# takes none until it is given the token.
+logged() {
+  local title="$1" prefix="$2" token
+  shift 2
+  token="relmap-$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')"
+  echo "::group::$title" >&2
+  echo "::stop-commands::$token" >&2
+  awk -v prefix="$prefix" '{ print prefix $0 }' "$@" >&2
+  echo "::$token::" >&2
   echo "::endgroup::" >&2
 }
 
+# Shows what relmap said on stderr, in a group of the log.
+relmap_said() {
+  [ -s "$work/relmap.err" ] || return 0
+  logged "relmap deploy $1 said" "" "$work/relmap.err"
+}
+
 # relmap_printed FILE: what the plan and apply forms of a result document
-# printed, each in a group of the log. relmap keeps it in its store,
-# which ends with a hosted runner's job; what a form that exited nonzero
-# printed it has shown already. The prefix keeps a form's own
-# `::` lines from being read as commands to the runner.
+# that succeeded printed, each in a group of the log; what any other
+# printed relmap has shown itself. relmap keeps it in its store, which
+# ends with a hosted runner's job.
 relmap_printed() {
   local id form stdout stderr
   while IFS=$'\t' read -r id form stdout stderr <&8; do
     [ -s "$stdout" ] || [ -s "$stderr" ] || continue
-    echo "::group::what the $form form of $id printed" >&2
-    sed 's/^/  | /' "$stdout" "$stderr" >&2
-    echo "::endgroup::" >&2
+    logged "what the $form form of $id printed" "  | " "$stdout" "$stderr"
   done 8< <(jq -r '.deployments[] | .id as $id | .tasks[]
-    | select((.form == "plan" or .form == "apply") and .log
-      and (.exit == 0 or .exit == null))
+    | select((.form == "plan" or .form == "apply") and .log and .exit == 0)
     | [$id, .form, .log.stdout, .log.stderr] | @tsv' "$1")
 }
 

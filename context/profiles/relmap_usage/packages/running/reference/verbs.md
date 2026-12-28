@@ -1109,8 +1109,9 @@ VERSION` probes and prepares for that version, as a plan with
   prints a deployment's back (`probe`, `drift`, `plan`, `apply` and
   `probe-after`), and the result document names each form's files. A
   form stopped at its timeout or by a signal has what it printed until
-  then kept. On a success nothing of it is shown; a plan or apply form
-  that fails has its stdout and stderr shown too. The log holds the
+  then kept. On a success nothing of it is shown; what a plan or apply
+  form printed that fails, is stopped, or could not be kept is shown on
+  stderr too. The log holds the
   last 20 runs of the store, checks and hooks among them: copy out what
   must last, such as a way back a form prints.
 - `--with ACTION` (`NS.ACTION`, or the name after the namespace) asks
