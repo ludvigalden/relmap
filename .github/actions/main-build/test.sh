@@ -348,7 +348,7 @@ budget() {
   GITHUB_OUTPUT="$work/output" GITHUB_REPOSITORY="$GITHUB_REPOSITORY" GITHUB_RUN_ID=9 GH_TOKEN=x INPUT_MINUTES="$1" \
     GITHUB_EVENT_NAME="${2:-push}" GITHUB_RUN_ATTEMPT="${3:-1}" INPUT_VISIBILITY="${4:-private}" "$here/budget.sh"
 }
-skips() { [ "$(cat "$work/output")" = "skip=$1" ]; }
+skips() { grep -qx "skip=$1" "$work/output"; }
 start
 # 5.2 minutes count 6; one started again counts its jobs, 4 and 3, the
 # one it kept once; one cancelled while it waited counts none;
@@ -373,6 +373,26 @@ export RETRY_WAIT=0
 FAKE_GH_FAIL='^GET .*/workflows/' run "runs that cannot be read" 1 "could not be read" budget 16
 check "say nothing of a build" eval '[ ! -s "$work/output" ]'
 FAKE_GH_FAIL='^GET .*/runs/102/jobs' run "jobs that cannot be read" 1 "could not be read" budget 16
+# What a session reads once the minutes are used up.
+tells() { grep -qx tell=true "$work/output"; }
+start
+used '[[61,1,"success",20]]'
+run "used up, with nothing said yet" 0 "minutes used" budget 15
+check "asks to have it told" tells
+quiet publish "$(c 1)"
+run "told" 0 "has no build (limit)" pub "$(c 2)" failed limit
+check "in main-failed.json, beside the build" eval '[ "$(content main-failed.json | jq -r .commit,.step | tr "\n" " ")" = "$(c 2) limit " ] && [ "$(current)" = "$(c 1)" ] && readable'
+run "the next push" 0 "minutes used" budget 15
+check "does not tell it again" eval 'skips true && ! tells'
+FAKE_GH_FAIL='^GET .*/releases/' run "what was told cannot be read" 0 "minutes used" budget 15
+check "tells it" tells
+quiet pub "$(c 3)" failed build
+run "used up after a failure" 0 "minutes used" budget 15
+check "tells it" tells
+quiet pub "$(c 4)" failed limit
+run "minutes again" 0 "published" publish "$(c 5)"
+check "clear it" settled "$(c 5)"
+start
 used '[]' 1001
 run "more runs than GitHub lists" 0 "more than can be counted" budget 16
 check "does not" skips true

@@ -54,7 +54,8 @@ on:
       minutes-a-month:
         description: >-
           The runner minutes this workflow may use in any 30 days; after
-          that a push builds nothing until older runs leave them. Required
+          that a push builds nothing until older runs leave them, and
+          main-failed.json says so. Required
           where the repository is not public.
         type: string
         default: ""
@@ -80,6 +81,7 @@ jobs:
     outputs:
       files: ${{ steps.key.outputs.files }}
       skip: ${{ steps.budget.outputs.skip }}
+      tell: ${{ steps.budget.outputs.tell }}
     env:
       TRIPLE: x86_64-unknown-linux-gnu
     steps:
@@ -199,7 +201,7 @@ jobs:
       !cancelled() && github.event_name == 'push'
       && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
       && (needs.build.result == 'success' || needs.build.result == 'failure')
-      && needs.build.outputs.skip != 'true'
+      && (needs.build.outputs.skip != 'true' || needs.build.outputs.tell == 'true')
     runs-on: ${{ startsWith(inputs.runner-label, 'ubicloud-') && inputs.runner-label || 'ubuntu-latest' }}
     timeout-minutes: 10
     permissions:
@@ -229,7 +231,7 @@ jobs:
           chmod +x "$RUNNER_TEMP/tar/tar"
           echo "$RUNNER_TEMP/tar" >>"$GITHUB_PATH"
       # The path and key are release-files'.
-      - if: needs.build.result == 'success'
+      - if: needs.build.result == 'success' && needs.build.outputs.skip != 'true'
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .relmap-files/0
@@ -243,7 +245,7 @@ jobs:
           sparse-checkout: .github/actions
           persist-credentials: false
       - name: Check the build's files against their sums
-        if: needs.build.result == 'success'
+        if: needs.build.result == 'success' && needs.build.outputs.skip != 'true'
         env:
           INPUT_DIR: ${{ runner.temp }}/main-build-files
           INPUT_COUNT: "1"
@@ -251,14 +253,14 @@ jobs:
           rm -rf "$INPUT_DIR"
           .relmap-workflow/.github/actions/release-files/files.sh take
       - name: Publish the build
-        if: needs.build.result == 'success'
+        if: needs.build.result == 'success' && needs.build.outputs.skip != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           INPUT_DIR: ${{ runner.temp }}/main-build-files
         run: .relmap-workflow/.github/actions/main-build/publish.sh publish
       - name: Record that the commit has no build
-        if: failure() || needs.build.result == 'failure'
+        if: failure() || needs.build.result == 'failure' || needs.build.outputs.tell == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
-          STEP: ${{ needs.build.result == 'failure' && 'build' || 'publish' }}
+          STEP: ${{ needs.build.result == 'failure' && 'build' || needs.build.outputs.tell == 'true' && 'limit' || 'publish' }}
         run: .relmap-workflow/.github/actions/main-build/publish.sh failed "$STEP"

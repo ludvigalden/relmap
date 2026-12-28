@@ -1,0 +1,12 @@
+change builds-of-main-limit {
+    summary "main-failed.json says when a month's minutes are used up"
+    category added
+    impact public
+    touches "@repo"
+    commit "8e639c72d7fccb943e9e787ac8dc4fe54880a2bc"
+    detail """
+        A repository whose main-build runs have used their minutes builds nothing more \
+        until older runs have left the 30 days. main-failed.json now says so, with \
+        limit as its step, until a later commit is published.
+        """
+}
