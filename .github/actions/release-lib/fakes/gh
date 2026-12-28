@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # A stand-in for `gh api` that keeps a tiny GitHub in a directory, for
 # the release and deploy actions' test.sh: the releases of a repository
-# with their assets, its tag refs and tag objects, files of any
+# with their assets, its tag refs and tag objects, how two commits stand
+# to each other (history.json, at the compare route), files of any
 # repository through the contents API, and its deployment environments
 # with their protection rules, served on the paths the scripts call.
 #
@@ -130,6 +131,10 @@ elif [[ "$method $path" =~ ^POST\ $repo/releases$ ]]; then
   id="$(next_id)"
   update releases.json --argjson id "$id" --slurpfile r "$input" \
     '. + [$r[0] + {id: $id, assets: [], html_url: "https://github.test/releases/\($id)"}]'
+  if [ "$(jq -r .draft "$input")" != true ]; then
+    update refs.json --slurpfile r "$input" \
+      '.["refs/tags/\($r[0].tag_name)"] //= {type: "commit", sha: $r[0].target_commitish}'
+  fi
   jq --argjson id "$id" '.[] | select(.id == $id)' "$state/releases.json" | respond
 elif [[ "$method $path" =~ ^PATCH\ $repo/releases/([0-9]+)$ ]]; then
   id="${BASH_REMATCH[1]}"
@@ -145,6 +150,30 @@ elif [[ "$method $path" =~ ^PATCH\ $repo/releases/([0-9]+)$ ]]; then
     fi
   fi
   respond <<<"$rel"
+elif [[ "$method $path" =~ ^GET\ $repo/releases/tags/(.+)$ ]]; then
+  tag="${BASH_REMATCH[1]}"
+  jq -e --arg t "$tag" 'any(.[]; .tag_name == $t and (.draft | not))' "$state/releases.json" >/dev/null || missing
+  jq --arg t "$tag" '[.[] | select(.tag_name == $t and (.draft | not))][0]' "$state/releases.json" | respond
+elif [[ "$method $path" =~ ^GET\ $repo/releases/([0-9]+)/assets(\?.*)?$ ]]; then
+  jq --argjson id "${BASH_REMATCH[1]}" '[.[] | select(.id == $id)][0].assets' "$state/releases.json" | respond
+elif [[ "$method $path" =~ ^PATCH\ $repo/releases/assets/([0-9]+)$ ]]; then
+  id="${BASH_REMATCH[1]}"
+  jq -e --argjson id "$id" --slurpfile r "$input" \
+    '.[] | select(any(.assets[]; .id == $id)) | any(.assets[]; .name == $r[0].name and .id != $id) | not' \
+    "$state/releases.json" >/dev/null || invalid "Validation Failed: already_exists"
+  update releases.json --argjson id "$id" --slurpfile r "$input" \
+    'map(.assets |= map(if .id == $id then . + $r[0] else . end))'
+  jq --argjson id "$id" '.[].assets[] | select(.id == $id)' "$state/releases.json" | respond
+elif [[ "$method $path" =~ ^GET\ $repo/compare/([^.]+)\.\.\.([^?]+)(\?.*)?$ ]]; then
+  # history.json: {"main": [commits, oldest first], "gone": [...]}; a
+  # commit in neither has diverged from main.
+  jq -ne --arg a "${BASH_REMATCH[1]}" --arg b "${BASH_REMATCH[2]}" --slurpfile h "$state/history.json" '
+    ($h[0].gone // []) as $gone | [$a, $b] | any(.[]; . as $c | $gone | index($c) != null) | not' >/dev/null || missing
+  jq -n --arg a "${BASH_REMATCH[1]}" --arg b "${BASH_REMATCH[2]}" --slurpfile h "$state/history.json" '
+    def at: if . == "main" then ($h[0].main | length) - 1 else . as $c | $h[0].main | index($c) end;
+    ($a | at) as $x | ($b | at) as $y
+    | {status: (if $x == null or $y == null then "diverged" elif $x == $y then "identical"
+        elif $x < $y then "ahead" else "behind" end)}' | respond
 elif [[ "$method $path" =~ ^DELETE\ $repo/releases/assets/([0-9]+)$ ]]; then
   id="${BASH_REMATCH[1]}"
   update releases.json --argjson id "$id" 'map(.assets |= map(select(.id != $id)))'
