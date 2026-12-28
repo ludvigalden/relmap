@@ -1,0 +1,15 @@
+change actions-pinned-to-commits {
+    summary "relmap's actions name the actions they use by full commit"
+    category changed
+    impact public
+    touches "@repo"
+    commit "cea91dde369fc4a89e21912d7c76b59ab9a81505"
+    commit "e4015ce5bedac39c9fabccf37eee8d974f2cce04"
+    detail """
+        setup-relmap, release-files, dependency-access and the reusable workflow named \
+        actions/cache and others by a moving tag, so a caller that pinned relmap to a \
+        commit still followed those tags. Each is now a full commit with its version \
+        in a comment. A checkout of relmap at a release's commit needs fetch-tags: \
+        true for setup-relmap to take the release instead of building it.
+        """
+}
