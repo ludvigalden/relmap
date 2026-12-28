@@ -64,7 +64,8 @@ jobs:
 - No secret is passed, and none is needed.
 - A private repository runs nothing unless `runner-label` is
   `ubicloud-standard-<cores>`. Empty, the runners are GitHub's; any other
-  label fails the build.
+  label fails the build of a public repository.
+- One tool a repository: there is one `main.json`.
 
 A push builds and publishes. A run by hand, of any branch, builds and
 publishes nothing. While one run builds, the newest push waits and those
@@ -73,6 +74,18 @@ holds their changes. To build a commit again after a failure, re-run its
 run, the newest push's only: re-running an older one takes the place of a
 push that waits. A commit that is published is not published again; a bad
 build is replaced by the next commit.
+
+## What it costs
+
+A build has 15 minutes, and each job is billed in whole minutes. A build
+that finds no cache takes up to three times as long as one that does, so
+on a push there is one of those every 6 hours at most (`cold.sh`): a
+merge in between is passed over, with a warning on its run, and is built
+with the next. What it really cost, from a checkout of relmap:
+
+```sh
+.github/actions/main-build/minutes.sh 7 OWNER/REPO...   # the last 7 days
+```
 
 ## What a reader finds
 
@@ -99,7 +112,8 @@ Rules for a reader:
   contains, `null` for none. A build that failed, or merges that build
   nothing, can leave the build older than a release.
 - **Read the commit from `main.json`, never from the tag.** The tag is
-  made with the prerelease and never moves: a tag that moves makes
+  made once, on a commit beside main that no release can share, and never
+  moves: a tag that moves makes
   `git fetch --tags` fail in every clone that has it.
 - **Check `sha256`** before unpacking, and keep what is installed when it
   differs.
@@ -118,8 +132,8 @@ Rules for a reader:
 
 - **`build.sh`** runs in a job that may only read the repository. It runs
   the build script, packs `$OUT`, runs the version command and the check
-  on the programs unpacked from the archive, refuses a program that names
-  another commit, and writes `build.json` beside the archive. The files
+  on the programs unpacked from the archive, refuses a program whose
+  version names another commit (`+g` and 12 digits), and writes `build.json` beside the archive. The files
   go to the publish job through [release-files](../release-files/README.md).
 - **`publish.sh`** runs in a job that may write contents and runs none of
   the repository's scripts. The build's files are unpacked there before

@@ -242,6 +242,10 @@ elif [[ "$method $path" =~ ^POST\ $repo/releases/([0-9]+)/assets\?name=(.+)$ ]];
 elif [[ "$method $path" =~ ^GET\ $repo/releases/assets/([0-9]+)$ ]]; then
   [ -f "$state/assets/${BASH_REMATCH[1]}" ] || missing
   cat "$state/assets/${BASH_REMATCH[1]}"
+elif [[ "$method $path" =~ ^GET\ $repo/commits/main$ ]]; then
+  jq '{sha: .main[-1], commit: {tree: {sha: "7ree"}}}' "$state/history.json" | respond
+elif [[ "$method $path" =~ ^POST\ $repo/git/commits$ ]]; then
+  jq --arg sha "$(sha1sum "$input" | cut -d' ' -f1)" '{sha: $sha, parents}' "$input" | respond
 elif [[ "$method $path" =~ ^GET\ $repo/git/ref/(tags/.+)$ ]]; then
   ref="refs/${BASH_REMATCH[1]}"
   jq -e --arg ref "$ref" 'has($ref)' "$state/refs.json" >/dev/null || missing

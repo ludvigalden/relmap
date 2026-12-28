@@ -73,18 +73,23 @@ readable() {
 }
 settled() { readable && [ "$(current)" = "$1" ] && [ -z "$(content main-failed.json || true)" ]; }
 
+tagged() { jq -r '.["refs/tags/main-build"].sha' "$FAKE_GH_STATE/refs.json"; }
+
 # --- publishing
 
 start
 run "the first build" 0 "made the prerelease main-build" publish "$(c 1)"
 check "is published" settled "$(c 1)"
+first="$(tagged)"
+export first
+check "tagged at a commit that is not on main" eval '[ "${#first}" = 40 ] && ! grep -q "$first" "$FAKE_GH_STATE/history.json"'
 check "with its archive and nothing else" eval '[ "$(names)" = "main.json $(archive "$(c 1)")" ]'
 check "on a prerelease that is never the latest" eval 'jq -e ".[0] | .prerelease == true and .make_latest == \"false\" and (.draft | not)" "$releases" >/dev/null'
 check "main.json says what the contract does" eval 'content main.json | jq -e "(keys == [\"commit\",\"file\",\"previous\",\"release\",\"run\",\"schema\",\"sha256\",\"time\",\"tool\",\"version\"]) and .previous == [] and .release == \"1.4.0\"" >/dev/null'
 
 run "the second, a merge later" 0 "published" publish "$(c 2)"
 check "is published" settled "$(c 2)"
-check "the tag has not moved" eval '[ "$(jq -r ".[\"refs/tags/main-build\"].sha" "$FAKE_GH_STATE/refs.json")" = main ] && ! grep -q "git/refs" "$work/log"'
+check "the tag has not moved" eval '[ "$(tagged)" = "$first" ] && ! grep -q "git/refs" "$work/log"'
 check "the first is one to go back to" eval '[ "$(content main.json | jq -r ".previous[0].commit")" = "$(c 1)" ]'
 quiet publish "$(c 3)"
 run "the fourth" 0 "deleted $(archive "$(c 1)")" publish "$(c 4)"
@@ -112,6 +117,7 @@ history 3 9
 run "a run of a commit main was put back from, started again" 0 "nothing to do" publish "$(c 5)"
 check "does not bring it back" settled "$(c 3)"
 start
+jq --arg s "$stray" '.main = [$s]' "$FAKE_GH_STATE/history.json" >"$work/h" && mv "$work/h" "$FAKE_GH_STATE/history.json"
 quiet publish "$stray"
 history 9 9 "$stray"
 run "a published commit GitHub no longer knows" 0 "published" publish "$(c 2)"
@@ -123,8 +129,16 @@ jq --arg f "$(archive "$(c 1)")" '.[0].assets |= map(select(.name != $f))' "$rel
 run "an older build somebody deleted" 0 "published" publish "$(c 3)"
 check "is not named" eval '[ "$(content main.json | jq -r "[.previous[].commit] | join(\" \")")" = "$(c 2)" ]'
 jq --arg f "$(archive "$(c 3)")" '.[0].assets |= map(select(.name != $f))' "$releases" >"$work/r" && mv "$work/r" "$releases"
-run "the current build deleted, and its run again" 0 "is gone; it is replaced" publish "$(c 3)"
+run "the current build deleted, and an older run again" 0 "nothing to do" publish "$(c 1)"
+check "does not go back" eval '[ "$(current)" = "$(c 3)" ]'
+run "the current build's run again" 0 "is gone or changed" publish "$(c 3)" again
 check "is published again" settled "$(c 3)"
+check "with the older one still named" eval '[ "$(content main.json | jq -r "[.previous[].commit] | join(\" \")")" = "$(c 2)" ]'
+jq --arg f "$(archive "$(c 2)")" '.[0].assets |= map(if .name == $f then .digest = "sha256:0" else . end)' "$releases" >"$work/r" && mv "$work/r" "$releases"
+quiet publish "$(c 4)"
+check "an older build whose bytes changed is not named" eval '[ "$(content main.json | jq -r "[.previous[].commit] | join(\" \")")" = "$(c 3)" ]'
+start
+run "a first build of a commit that is not on main" 0 "nothing to do" publish "$stray"
 
 start
 quiet publish "$(c 1)"
@@ -228,6 +242,13 @@ check "is asked for the bytes" settled "$(c 1)"
 start
 FAKE_GH_LOST='^POST .*/releases$' run "the prerelease made, its answer lost" 0 "published" publish "$(c 1)"
 check "is found" settled "$(c 1)"
+start
+FAKE_GH_LOST='^POST .*/git/refs$' run "the tag made, its answer lost" 0 "published" publish "$(c 1)"
+check "is found" settled "$(c 1)"
+start
+FAKE_GH_FAIL='^POST .*/releases$' quiet publish "$(c 1)" || true
+run "a tag without its prerelease" 0 "published" publish "$(c 1)"
+check "is used as it is" eval 'settled "$(c 1)" && ! grep -q "^POST .*git/" "$work/log"'
 for call in '^GET .*/releases/tags/' '^GET .*/assets\?per_page' '^GET .*/releases/assets/' '^GET .*/compare/' \
   '^POST .*tar.gz$' '^POST .*main.next.json$' '^PATCH ' '^DELETE '; do
   for mode in ONCE LOST; do
@@ -303,6 +324,44 @@ check "both stand" eval '[ "$(current)" = "$(c 4)" ] && [ "$(content main-failed
 run "a failure of a commit already passed" 0 "is not recorded" pub "$(c 3)" failed build
 run "a failed upload" 1 "could not be uploaded" env FAKE_GH_FAIL='^POST .*tar.gz$' "$BASH" -c "$(declare -f publish built pub); here='$here' work='$work'; publish $(c 6)"
 check "leaves what was published" eval '[ "$(current)" = "$(c 4)" ] && readable'
+
+# --- a build without a cache
+
+# cold MATCHED [EVENT]: what cold.sh tells the workflow.
+cold() {
+  : >"$work/output"
+  GITHUB_OUTPUT="$work/output" GITHUB_EVENT_NAME="${2:-push}" GITHUB_REPOSITORY="$GITHUB_REPOSITORY" GH_TOKEN=x \
+    INPUT_MATCHED="$1" INPUT_HOURS=6 "$here/cold.sh"
+}
+skips() { [ "$(cat "$work/output")" = "skip=$1" ]; }
+# aged NAME HOURS: as if the manifest NAME was written HOURS ago.
+aged() {
+  local asset
+  asset="$(jq -r --arg n "$1" '.[0].assets[] | select(.name == $n) | .id' "$releases")"
+  jq --arg t "$(date -u -d "$2 hours ago" +%Y-%m-%dT%H:%M:%SZ)" '.time = $t' "$FAKE_GH_STATE/assets/$asset" >"$work/a"
+  mv "$work/a" "$FAKE_GH_STATE/assets/$asset"
+}
+start
+run "no cache, and nothing published yet" 0 "" cold ""
+check "builds" skips false
+quiet publish "$(c 1)"
+run "no cache, just after a build" 0 "less than 6 hours" cold ""
+check "does not" skips true
+run "a cache" 0 "" cold main-build-1-tern
+check "builds" skips false
+run "a run by hand" 0 "" cold "" workflow_dispatch
+check "builds" skips false
+aged main.json 7
+run "no cache, the last build seven hours old" 0 "" cold ""
+check "builds" skips false
+quiet pub "$(c 2)" failed build
+run "no cache, just after a build that failed" 0 "less than 6 hours" cold ""
+check "does not" skips true
+aged main-failed.json 7
+run "no cache, both seven hours old" 0 "" cold ""
+check "builds" skips false
+FAKE_GH_FAIL='^GET .*/releases/tags/' run "no cache, and GitHub does not answer" 0 "less than 6 hours" cold ""
+check "does not" skips true
 
 # --- the build
 

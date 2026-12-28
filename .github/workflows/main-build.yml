@@ -66,11 +66,12 @@ jobs:
     # The oldest Ubuntu of the release builds, so the programs ask for no
     # newer glibc than a release's.
     runs-on: ${{ startsWith(inputs.runner-label, 'ubicloud-') && format('{0}-ubuntu-2204', inputs.runner-label) || 'ubuntu-22.04' }}
-    timeout-minutes: 60
+    timeout-minutes: 20
     permissions:
       contents: read
     outputs:
       files: ${{ steps.key.outputs.files }}
+      skip: ${{ steps.cold.outputs.skip }}
     env:
       TRIPLE: x86_64-unknown-linux-gnu
     steps:
@@ -121,19 +122,29 @@ jobs:
           echo "relmap=${tag#v}" >>"$GITHUB_OUTPUT"
           echo "files=main-build-files-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" >>"$GITHUB_OUTPUT"
       # What the dependencies compiled to. The key is what decides them
-      # (relmap's release brings the default toolchains), so a merge that
+      # (relmap's release brings the default toolchains, the map its own
+      # pins), so a merge that
       # leaves these alone saves nothing. A cache starts from the last one
       # and only grows, so each month starts an empty one. To drop what is
       # cached sooner, raise the number.
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - id: cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             ${{ env.KEPT }}
             ~/.cargo/registry
             ~/.cargo/git
-          key: main-build-1-${{ inputs.tool }}-${{ steps.key.outputs.month }}-${{ steps.key.outputs.relmap }}-${{ hashFiles('**/Cargo.toml', '**/Cargo.lock', '**/go.mod', '**/go.sum', 'rust-toolchain.toml', '!.relmap-workflow/**') }}
+          key: main-build-1-${{ inputs.tool }}-${{ steps.key.outputs.month }}-${{ steps.key.outputs.relmap }}-${{ hashFiles('**/Cargo.toml', '**/Cargo.lock', '**/go.mod', '**/go.sum', 'rust-toolchain*', '.cargo/config.toml', '.tool-versions', 'sources.kdl', 'map/**', '!.relmap-workflow/**') }}
           restore-keys: main-build-1-${{ inputs.tool }}-${{ steps.key.outputs.month }}-
-      - uses: ./.relmap-workflow/.github/actions/setup-relmap
+      # What keeps the cost bounded when the cache fails.
+      - id: cold
+        env:
+          GH_TOKEN: ${{ github.token }}
+          INPUT_MATCHED: ${{ steps.cache.outputs.cache-matched-key }}
+          INPUT_HOURS: "6"
+        run: .relmap-workflow/.github/actions/main-build/cold.sh
+      - if: steps.cold.outputs.skip == 'false'
+        uses: ./.relmap-workflow/.github/actions/setup-relmap
         with:
           repository: ${{ job.workflow_repository }}
           version: ${{ steps.key.outputs.relmap }}
@@ -142,7 +153,8 @@ jobs:
       # The step's own limit, so that a build that hangs fails, and is
       # recorded, rather than being cancelled with the job.
       - name: Build, pack and check ${{ inputs.tool }}
-        timeout-minutes: 45
+        if: steps.cold.outputs.skip == 'false'
+        timeout-minutes: 15
         env:
           INPUT_TOOL: ${{ inputs.tool }}
           INPUT_COMPONENT: ${{ inputs.component }}
@@ -154,12 +166,21 @@ jobs:
         run: .relmap-workflow/.github/actions/main-build/build.sh
       # To the publish job as a cache entry of the run, with sums: Actions
       # artifacts count against the account's storage.
-      - uses: ./.relmap-workflow/.github/actions/release-files
+      - if: steps.cold.outputs.skip == 'false'
+        uses: ./.relmap-workflow/.github/actions/release-files
         with:
           mode: save
           key: ${{ steps.key.outputs.files }}
           dir: ${{ runner.temp }}/main-build-files
           slot: 0
+      - if: steps.cold.outputs.skip == 'false' && steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ${{ env.KEPT }}
+            ~/.cargo/registry
+            ~/.cargo/git
+          key: ${{ steps.cache.outputs.cache-primary-key }}
 
   publish:
     needs: build
@@ -167,8 +188,9 @@ jobs:
       !cancelled() && github.event_name == 'push'
       && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
       && (needs.build.result == 'success' || needs.build.result == 'failure')
-    runs-on: ${{ inputs.runner-label || 'ubuntu-latest' }}
-    timeout-minutes: 15
+      && needs.build.outputs.skip != 'true'
+    runs-on: ${{ startsWith(inputs.runner-label, 'ubicloud-') && inputs.runner-label || 'ubuntu-latest' }}
+    timeout-minutes: 10
     permissions:
       contents: write
     env:

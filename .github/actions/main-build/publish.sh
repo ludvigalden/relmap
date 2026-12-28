@@ -54,13 +54,30 @@ api() {
   return 1
 }
 
-# The prerelease, made on first use. Its tag is made with it and never
-# moves: a tag that moves breaks `git fetch --tags` in every clone that
-# has it. main.json names the commit.
+# The tag, made once, on a commit of its own beside main: a program that
+# looks up the release of a commit by its tags must never find this one
+# there. It never moves: a tag that moves breaks `git fetch --tags` in
+# every clone that has it. main.json names the commit built.
+tag_made() {
+  local status=0
+  api "repos/$repo/git/ref/tags/$TAG" >/dev/null || status=$?
+  [ "$status" = 4 ] || return "$status"
+  api "repos/$repo/commits/$branch" >"$work/tip.json" || return 1
+  jq '{message: "Not a commit of main: it holds the tag of the builds of main", tree: .commit.tree.sha, parents: [.sha]}' \
+    "$work/tip.json" >"$work/commit.json"
+  api -X POST "repos/$repo/git/commits" --input "$work/commit.json" >"$work/made.json" || return 1
+  jq --arg ref "refs/tags/$TAG" '{ref: $ref, sha: .sha}' "$work/made.json" >"$work/ref.json"
+  # Made, though the answer was lost, it is there to read.
+  api -X POST "repos/$repo/git/refs" --input "$work/ref.json" >/dev/null ||
+    api "repos/$repo/git/ref/tags/$TAG" >/dev/null
+}
+
+# The prerelease, made on first use.
 release_open() {
   local status=0
   api "repos/$repo/releases/tags/$TAG" >"$work/release.json" || status=$?
   if [ "$status" = 4 ]; then
+    tag_made || fail "the tag $TAG could not be made"
     jq -n --arg tag "$TAG" --arg branch "$branch" '{tag_name: $tag, target_commitish: $branch,
       name: "Builds of main", prerelease: true, make_latest: "false",
       body: "Not a release. The newest checked builds of the default branch, which sessions install; `main.json` names the current one. Replaced by a workflow at each merge that changes what is built."}' \
@@ -91,6 +108,12 @@ assets_read() {
 }
 # asset_id NAME [STATE]: the asset's id, or nothing.
 asset_id() { jq -r --arg n "$1" --arg s "${2:-}" '[.[] | select(.name == $n and ($s == "" or .state == $s)) | .id][0] // empty' "$work/assets.json"; }
+# archive_there MANIFEST: whether the archive it names is there, with the
+# bytes it says as far as GitHub tells.
+archive_there() {
+  jq -e --slurpfile m "$1" 'any(.[]; .name == $m[0].file and .state == "uploaded"
+    and (.digest == null or .digest == "sha256:" + $m[0].sha256))' "$work/assets.json" >/dev/null
+}
 asset_get() { api -H "Accept: application/octet-stream" "repos/$repo/releases/assets/$1"; }
 # asset_delete ID: gone already is as good.
 asset_delete() {
@@ -155,8 +178,9 @@ is_manifest() {
 
 # The build published now, in $work/current.json ({} for none). A run
 # cut off between deleting main.json and renaming the new one left a
-# complete main.next.json, which is finished here. Its asset is $live.
-live=""
+# complete main.next.json, which is finished here. Its asset is $live;
+# $broken where its archive is gone.
+live="" broken=""
 current_read() {
   local asset next
   echo '{}' >"$work/current.json"
@@ -165,7 +189,7 @@ current_read() {
     next="$(asset_id "$NEXT" uploaded)"
     [ -n "$next" ] || return 0
     asset_get "$next" >"$work/next.json" || fail "$NEXT could not be read"
-    is_manifest "$work/next.json" && [ -n "$(asset_id "$(jq -r .file "$work/next.json")" uploaded)" ] || return 0
+    is_manifest "$work/next.json" && archive_there "$work/next.json" || return 0
     next_clear
     rename_next "$next" || fail "$NEXT of a run that was cut off could not be renamed"
     say "finished the publishing of $(jq -r .commit "$work/next.json"), which was cut off"
@@ -176,9 +200,11 @@ current_read() {
   asset_get "$asset" >"$work/read.json" || fail "$CURRENT could not be read"
   if ! is_manifest "$work/read.json"; then
     echo "::warning title=main-build::$CURRENT is no manifest; it is replaced" >&2
-  elif [ -z "$(asset_id "$(jq -r .file "$work/read.json")" uploaded)" ]; then
-    echo "::warning title=main-build::$(jq -r .file "$work/read.json"), which $CURRENT names, is gone; it is replaced" >&2
   else
+    if ! archive_there "$work/read.json"; then
+      echo "::warning title=main-build::$(jq -r .file "$work/read.json"), which $CURRENT names, is gone or changed" >&2
+      broken=1
+    fi
     mv "$work/read.json" "$work/current.json"
   fi
 }
@@ -220,6 +246,19 @@ newer() {
   [ "$how" != identical ] || return 1
   if [ "$how" = behind ] && on_main "$1"; then return 1; fi
   on_main "$b"
+}
+
+# superseded CURRENT: whether this run's commit has no place to take:
+# not that of the build published, unless that is this commit's own and
+# its archive is gone; and none at all when it is not on main.
+superseded() {
+  if [ -z "$1" ]; then
+    if on_main "$sha"; then return 1; fi
+  elif [ -n "$broken" ] && [ "$1" = "$sha" ]; then
+    return 1
+  elif newer "$1"; then
+    return 1
+  fi
 }
 
 failure_commit() {
@@ -272,19 +311,19 @@ publish() {
   release_open
   current_read
   current="$(jq -r '.commit // empty' "$work/current.json")"
-  if [ -n "$current" ] && ! newer "$current"; then
-    say "$current is published, and this commit does not take its place: nothing to do"
-    failure_clear "$current"
+  if superseded "$current"; then
+    say "${current:-nothing} is published, and this commit does not take its place: nothing to do"
+    [ -z "$current" ] || failure_clear "$current"
     return 0
   fi
   # The older builds a reader can go back to, those still there; not one
   # of this commit, whose archive is replaced.
   jq --arg now "$now" --arg run "$run" --arg new "$file" --argjson keep "$((KEEP - 1))" \
     --slurpfile cur "$work/current.json" --slurpfile assets "$work/assets.json" '
-    [$assets[0][] | select(.state == "uploaded") | .name] as $there
+    [$assets[0][] | select(.state == "uploaded")] as $there
     | . + {time: $now, run: $run,
         previous: ([$cur[0] | select(.commit) | del(.previous, .schema, .tool)] + ($cur[0].previous // [])
-          | map(select(.file as $f | $there | index($f))) | map(select(.file != $new)) | .[:$keep])}' "$dir/build.json" >"$work/manifest.json"
+          | map(select(. as $b | any($there[]; .name == $b.file and (.digest == null or .digest == "sha256:" + $b.sha256)))) | map(select(.file != $new)) | .[:$keep])}' "$dir/build.json" >"$work/manifest.json"
   asset_put "$dir/$file" "$file" || fail "$file could not be uploaded"
   asset_put "$work/manifest.json" "$NEXT" || fail "$NEXT could not be uploaded"
   next="$put"
@@ -302,11 +341,11 @@ failed() {
   release_open
   current_read
   current="$(jq -r '.commit // empty' "$work/current.json")"
-  if [ -n "$current" ] && ! newer "$current"; then
-    say "$current is published, and this commit does not take its place: the failure is not recorded"
+  if superseded "$current"; then
+    say "${current:-nothing} is published, and this commit does not take its place: the failure is not recorded"
     # One of an earlier commit may stand, where the run that published
     # was cut off.
-    failure_clear "$current"
+    [ -z "$current" ] || failure_clear "$current"
     return 0
   fi
   recorded="$(failure_commit)"
