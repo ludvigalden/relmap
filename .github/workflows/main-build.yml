@@ -51,6 +51,13 @@ on:
           without the latter: its jobs go to Ubicloud alone.
         type: string
         default: ""
+      minutes-a-month:
+        description: >-
+          The runner minutes this workflow may use in any 30 days; after
+          that a push builds nothing until older runs leave them. Required
+          where the repository is not public.
+        type: string
+        default: ""
 
 permissions: {}
 
@@ -69,9 +76,10 @@ jobs:
     timeout-minutes: 20
     permissions:
       contents: read
+      actions: read # the minutes its runs have used
     outputs:
       files: ${{ steps.key.outputs.files }}
-      skip: ${{ steps.cold.outputs.skip }}
+      skip: ${{ steps.budget.outputs.skip }}
     env:
       TRIPLE: x86_64-unknown-linux-gnu
     steps:
@@ -127,7 +135,14 @@ jobs:
       # leaves these alone saves nothing. A cache starts from the last one
       # and only grows, so each month starts an empty one. To drop what is
       # cached sooner, raise the number.
-      - id: cache
+      - id: budget
+        env:
+          GH_TOKEN: ${{ github.token }}
+          INPUT_MINUTES: ${{ inputs.minutes-a-month }}
+          INPUT_VISIBILITY: ${{ github.event.repository.visibility }}
+        run: .relmap-workflow/.github/actions/main-build/budget.sh
+      - if: steps.budget.outputs.skip == 'false'
+        id: cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
@@ -136,14 +151,7 @@ jobs:
             ~/.cargo/git
           key: main-build-1-${{ inputs.tool }}-${{ steps.key.outputs.month }}-${{ steps.key.outputs.relmap }}-${{ hashFiles('**/Cargo.toml', '**/Cargo.lock', '**/go.mod', '**/go.sum', 'rust-toolchain*', '.cargo/config.toml', '.tool-versions', 'sources.kdl', 'map/**', '!.relmap-workflow/**') }}
           restore-keys: main-build-1-${{ inputs.tool }}-${{ steps.key.outputs.month }}-
-      # What keeps the cost bounded when the cache fails.
-      - id: cold
-        env:
-          GH_TOKEN: ${{ github.token }}
-          INPUT_MATCHED: ${{ steps.cache.outputs.cache-matched-key }}
-          INPUT_HOURS: "6"
-        run: .relmap-workflow/.github/actions/main-build/cold.sh
-      - if: steps.cold.outputs.skip == 'false'
+      - if: steps.budget.outputs.skip == 'false'
         uses: ./.relmap-workflow/.github/actions/setup-relmap
         with:
           repository: ${{ job.workflow_repository }}
@@ -153,7 +161,7 @@ jobs:
       # The step's own limit, so that a build that hangs fails, and is
       # recorded, rather than being cancelled with the job.
       - name: Build, pack and check ${{ inputs.tool }}
-        if: steps.cold.outputs.skip == 'false'
+        if: steps.budget.outputs.skip == 'false'
         timeout-minutes: 15
         env:
           INPUT_TOOL: ${{ inputs.tool }}
@@ -166,14 +174,17 @@ jobs:
         run: .relmap-workflow/.github/actions/main-build/build.sh
       # To the publish job as a cache entry of the run, with sums: Actions
       # artifacts count against the account's storage.
-      - if: steps.cold.outputs.skip == 'false'
+      - if: steps.budget.outputs.skip == 'false'
         uses: ./.relmap-workflow/.github/actions/release-files
         with:
           mode: save
           key: ${{ steps.key.outputs.files }}
           dir: ${{ runner.temp }}/main-build-files
           slot: 0
-      - if: steps.cold.outputs.skip == 'false' && steps.cache.outputs.cache-hit != 'true'
+      - if: steps.budget.outputs.skip == 'false' && steps.cache.outputs.cache-hit != 'true'
+        # A save that hangs may not take the build down with it.
+        timeout-minutes: 3
+        continue-on-error: true
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |

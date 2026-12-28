@@ -54,17 +54,19 @@ api() {
   return 1
 }
 
-# The tag, made once, on a commit of its own beside main: a program that
-# looks up the release of a commit by its tags must never find this one
-# there. It never moves: a tag that moves breaks `git fetch --tags` in
-# every clone that has it. main.json names the commit built.
+# The tag, made once, on a commit that is no part of main's history: a
+# program that looks for the release of a commit by its tags must never
+# find this one. It never moves: a tag that moves breaks `git fetch
+# --tags` in every clone that has it. main.json names the commit built.
 tag_made() {
   local status=0
   api "repos/$repo/git/ref/tags/$TAG" >/dev/null || status=$?
   [ "$status" = 4 ] || return "$status"
-  api "repos/$repo/commits/$branch" >"$work/tip.json" || return 1
-  jq '{message: "Not a commit of main: it holds the tag of the builds of main", tree: .commit.tree.sha, parents: [.sha]}' \
-    "$work/tip.json" >"$work/commit.json"
+  jq -n --arg text "The tag $TAG holds the prerelease with the builds of main; its main.json names the commit built."$'\n' \
+    '{tree: [{path: "README.md", mode: "100644", type: "blob", content: $text}]}' >"$work/tree.json"
+  api -X POST "repos/$repo/git/trees" --input "$work/tree.json" >"$work/made.json" || return 1
+  jq '{message: "No commit of main: it holds the tag of the builds of main", tree: .sha, parents: []}' \
+    "$work/made.json" >"$work/commit.json"
   api -X POST "repos/$repo/git/commits" --input "$work/commit.json" >"$work/made.json" || return 1
   jq --arg ref "refs/tags/$TAG" '{ref: $ref, sha: .sha}' "$work/made.json" >"$work/ref.json"
   # Made, though the answer was lost, it is there to read.

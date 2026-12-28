@@ -12,7 +12,6 @@ on:
       - "**"
       - "!**.md"
       - "!changelog/**"
-      - "!map/**"
       - "!tests/**"
       - "!context/**"
   workflow_dispatch:
@@ -24,6 +23,7 @@ jobs:
     uses: ./.github/workflows/main-build.yml
     permissions:
       contents: write # the prerelease, by the publish job alone
+      actions: read # the minutes its runs have used
     with:
       runner-label: ${{ vars.RUNNER_LABEL }}
       tool: relmap

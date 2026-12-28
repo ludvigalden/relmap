@@ -82,7 +82,7 @@ run "the first build" 0 "made the prerelease main-build" publish "$(c 1)"
 check "is published" settled "$(c 1)"
 first="$(tagged)"
 export first
-check "tagged at a commit that is not on main" eval '[ "${#first}" = 40 ] && ! grep -q "$first" "$FAKE_GH_STATE/history.json"'
+check "tagged at a commit of no history" eval 'jq -e ".parents == []" "$FAKE_GH_STATE/commit-$first" >/dev/null && ! grep -q "$first" "$FAKE_GH_STATE/history.json"'
 check "with its archive and nothing else" eval '[ "$(names)" = "main.json $(archive "$(c 1)")" ]'
 check "on a prerelease that is never the latest" eval 'jq -e ".[0] | .prerelease == true and .make_latest == \"false\" and (.draft | not)" "$releases" >/dev/null'
 check "main.json says what the contract does" eval 'content main.json | jq -e "(keys == [\"commit\",\"file\",\"previous\",\"release\",\"run\",\"schema\",\"sha256\",\"time\",\"tool\",\"version\"]) and .previous == [] and .release == \"1.4.0\"" >/dev/null'
@@ -325,43 +325,52 @@ run "a failure of a commit already passed" 0 "is not recorded" pub "$(c 3)" fail
 run "a failed upload" 1 "could not be uploaded" env FAKE_GH_FAIL='^POST .*tar.gz$' "$BASH" -c "$(declare -f publish built pub); here='$here' work='$work'; publish $(c 6)"
 check "leaves what was published" eval '[ "$(current)" = "$(c 4)" ] && readable'
 
-# --- a build without a cache
+# --- the minutes a month
 
-# cold MATCHED [EVENT]: what cold.sh tells the workflow.
-cold() {
+# used JSON: the runs of the workflow, as [MINUTES, ATTEMPT, CONCLUSION, JOB MINUTES...].
+used() {
+  jq -n --argjson runs "$1" '
+    def at($m): 1798000000 + $m * 60 | todate;
+    def job($m): {runner_name: "r", started_at: at(0), completed_at: at($m), conclusion: "success"};
+    {"runs/9": {workflow_id: 7}, "workflows/main-build.yml": {id: 7}}
+    + ([$runs | to_entries[] | {id: (100 + .key), status: (if .value[2] == "" then "in_progress" else "completed" end),
+          conclusion: .value[2], run_attempt: .value[1], run_started_at: at(0), updated_at: at(.value[0])}] as $all
+      | reduce ("7", "main-build.yml") as $w ({}; .["workflows/\($w)/runs?per_page=100&page=1"] = {workflow_runs: $all[:2]}
+          | .["workflows/\($w)/runs?per_page=100&page=2"] = {workflow_runs: $all[2:]}
+          | .["workflows/\($w)/runs?per_page=100&page=3"] = {workflow_runs: []}))
+    + ([$runs | to_entries[] | {key: "runs/\(100 + .key)/jobs?filter=all&per_page=100", value: {jobs: (.key as $k | [.value[3:][] | job(.) | .run_id = 100 + $k]
+          + [{runner_name: "", started_at: at(0), completed_at: at(60), conclusion: "skipped"}])}}] | from_entries)' >"$FAKE_GH_STATE/actions.json"
+}
+# budget LIMIT [EVENT] [ATTEMPT] [VISIBILITY]
+budget() {
   : >"$work/output"
-  GITHUB_OUTPUT="$work/output" GITHUB_EVENT_NAME="${2:-push}" GITHUB_REPOSITORY="$GITHUB_REPOSITORY" GH_TOKEN=x \
-    INPUT_MATCHED="$1" INPUT_HOURS=6 "$here/cold.sh"
+  GITHUB_OUTPUT="$work/output" GITHUB_REPOSITORY="$GITHUB_REPOSITORY" GITHUB_RUN_ID=9 GH_TOKEN=x INPUT_MINUTES="$1" \
+    GITHUB_EVENT_NAME="${2:-push}" GITHUB_RUN_ATTEMPT="${3:-1}" INPUT_VISIBILITY="${4:-private}" "$here/budget.sh"
 }
 skips() { [ "$(cat "$work/output")" = "skip=$1" ]; }
-# aged NAME HOURS: as if the manifest NAME was written HOURS ago.
-aged() {
-  local asset
-  asset="$(jq -r --arg n "$1" '.[0].assets[] | select(.name == $n) | .id' "$releases")"
-  jq --arg t "$(date -u -d "$2 hours ago" +%Y-%m-%dT%H:%M:%SZ)" '.time = $t' "$FAKE_GH_STATE/assets/$asset" >"$work/a"
-  mv "$work/a" "$FAKE_GH_STATE/assets/$asset"
-}
 start
-run "no cache, and nothing published yet" 0 "" cold ""
+# 5.2 minutes count 6; one started again counts its jobs, 4 and 3; one
+# cancelled while it waited an hour counts none; one that runs, none.
+used '[[5.2,1,"success",5,1],[60,1,"cancelled"],[1,2,"success",3.5,2.1],[9,1,"",9]]'
+run "a month with minutes left" 0 "" budget 14
 check "builds" skips false
-quiet publish "$(c 1)"
-run "no cache, just after a build" 0 "less than 6 hours" cold ""
+run "a month used up" 0 "about 13 minutes used" budget 13
 check "does not" skips true
-run "a cache" 0 "" cold main-build-1-tern
+run "used up, by hand" 0 "" budget 13 workflow_dispatch
 check "builds" skips false
-run "a run by hand" 0 "" cold "" workflow_dispatch
+run "used up, a second attempt" 0 "" budget 13 push 2
 check "builds" skips false
-aged main.json 7
-run "no cache, the last build seven hours old" 0 "" cold ""
+run "a private repository without a limit" 1 "is missing" budget ""
+check "says nothing of a build" eval '[ ! -s "$work/output" ]'
+run "a public one without a limit" 0 "" budget "" push 1 public
 check "builds" skips false
-quiet pub "$(c 2)" failed build
-run "no cache, just after a build that failed" 0 "less than 6 hours" cold ""
-check "does not" skips true
-aged main-failed.json 7
-run "no cache, both seven hours old" 0 "" cold ""
-check "builds" skips false
-FAKE_GH_FAIL='^GET .*/releases/tags/' run "no cache, and GitHub does not answer" 0 "less than 6 hours" cold ""
-check "does not" skips true
+run "a limit that is no number" 1 "whole number" budget 1e9
+FAKE_GH_FAIL='^GET .*/workflows/' run "runs that cannot be read" 1 "could not be read" budget 14
+check "say nothing of a build" eval '[ ! -s "$work/output" ]'
+FAKE_GH_FAIL='^GET .*/runs/102/jobs' run "jobs that cannot be read" 1 "could not be read" budget 14
+run "the sum" 0 "" "$here/minutes.sh" 7 "$GITHUB_REPOSITORY" "$GITHUB_REPOSITORY:other.yml"
+check "is of the jobs that ran, in whole minutes" eval 'PATH="$work/bin:$PATH" "$here/minutes.sh" 7 "$GITHUB_REPOSITORY" "$GITHUB_REPOSITORY:other.yml" 2>/dev/null | tail -1 | grep -q " 22  *0.04$"'
+FAKE_GH_FAIL='^GET .*/runs/102/jobs' run "a sum that cannot read a run" 1 "" "$here/minutes.sh" 7 "$GITHUB_REPOSITORY"
 
 # --- the build
 

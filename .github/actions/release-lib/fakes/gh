@@ -242,10 +242,20 @@ elif [[ "$method $path" =~ ^POST\ $repo/releases/([0-9]+)/assets\?name=(.+)$ ]];
 elif [[ "$method $path" =~ ^GET\ $repo/releases/assets/([0-9]+)$ ]]; then
   [ -f "$state/assets/${BASH_REMATCH[1]}" ] || missing
   cat "$state/assets/${BASH_REMATCH[1]}"
-elif [[ "$method $path" =~ ^GET\ $repo/commits/main$ ]]; then
-  jq '{sha: .main[-1], commit: {tree: {sha: "7ree"}}}' "$state/history.json" | respond
+elif [[ "$method $path" =~ ^POST\ $repo/git/trees$ ]]; then
+  jq --arg sha "$(sha1sum "$input" | cut -d' ' -f1)" '{sha: $sha, tree}' "$input" | respond
+elif [[ "$method $path" =~ ^GET\ $repo/actions/(.+)$ && -e "$state/actions.json" ]]; then
+  key="${BASH_REMATCH[1]}"
+  key="${key/created=*&per_page/per_page}"
+  jq -e --arg k "$key" 'has($k)' "$state/actions.json" >/dev/null || {
+    echo "gh: Not Found (HTTP 404)" >&2
+    exit 1
+  }
+  jq --arg k "$key" '.[$k]' "$state/actions.json" | respond
 elif [[ "$method $path" =~ ^POST\ $repo/git/commits$ ]]; then
-  jq --arg sha "$(sha1sum "$input" | cut -d' ' -f1)" '{sha: $sha, parents}' "$input" | respond
+  sha="$(sha1sum "$input" | cut -d' ' -f1)"
+  cp "$input" "$state/commit-$sha"
+  jq --arg sha "$sha" '{sha: $sha, parents}' "$input" | respond
 elif [[ "$method $path" =~ ^GET\ $repo/git/ref/(tags/.+)$ ]]; then
   ref="refs/${BASH_REMATCH[1]}"
   jq -e --arg ref "$ref" 'has($ref)' "$state/refs.json" >/dev/null || missing

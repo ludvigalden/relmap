@@ -17,15 +17,7 @@ on:
     # What the program is built from. Each later line takes out of, or
     # puts back into, what the lines before it matched.
     # Search for include_str!, include_dir!, go:embed and build.rs first.
-    paths:
-      [
-        "**",
-        "!**.md",
-        "!changelog/**",
-        "!map/**",
-        "!tests/**",
-        "tools/tern/help/**",
-      ]
+    paths: ["**", "!**.md", "!changelog/**", "!tests/**", "tools/tern/help/**"]
   workflow_dispatch:
 
 permissions: {}
@@ -35,8 +27,10 @@ jobs:
     uses: ludvigalden/relmap/.github/workflows/main-build.yml@<full commit>
     permissions:
       contents: write # the prerelease main-build, by the publish job alone
+      actions: read # the minutes its runs have used
     with:
       runner-label: ${{ vars.RUNNER_LABEL }}
+      minutes-a-month: "500" # what a private repository may spend
       tool: tern
       component: tools/tern
       build: |
@@ -48,8 +42,9 @@ jobs:
 - **`paths`** must keep every file the program embeds, a `.md` included
   (`tools/tern/help/**` above): a file left out by mistake leaves the
   build stale with nothing said. A program that embeds its changelog
-  keeps `changelog/**` and `map/**` too. Without `map/**`, a new
-  toolchain pin alone builds nothing: the next merge takes it up.
+  or reads its version from it keeps `changelog/**` too; `map/**` stays
+  everywhere, since it pins the compiler. A reader that asks whether
+  main is ahead goes by the same list.
 - The caller sets no `concurrency`: the workflow has its own, and
   `cancel-in-progress` would cut off the publishing.
 - **`build`** gets the tools the map pins (`cargo`, `go`) first on
@@ -77,11 +72,14 @@ build is replaced by the next commit.
 
 ## What it costs
 
-A build has 15 minutes, and each job is billed in whole minutes. A build
-that finds no cache takes up to three times as long as one that does, so
-on a push there is one of those every 6 hours at most (`cold.sh`): a
-merge in between is passed over, with a warning on its run, and is built
-with the next. What it really cost, from a checkout of relmap:
+`minutes-a-month` is the limit: the runner minutes the workflow may use
+in any 30 days, whatever used them. A push that finds them used builds
+nothing, with a warning on its run, until older runs have left the 30
+days; a run by hand and a second attempt build all the same. A
+repository that is not public must give one. A run ends within half an
+hour, so the limit is passed by one run at most, and by a minute for each
+push after it. `budget.sh` reads the minutes from the list of runs, to
+within a minute a run. Exactly, from a checkout of relmap:
 
 ```sh
 .github/actions/main-build/minutes.sh 7 OWNER/REPO...   # the last 7 days
@@ -112,7 +110,7 @@ Rules for a reader:
   contains, `null` for none. A build that failed, or merges that build
   nothing, can leave the build older than a release.
 - **Read the commit from `main.json`, never from the tag.** The tag is
-  made once, on a commit beside main that no release can share, and never
+  made once, on a commit of its own outside main's history, and never
   moves: a tag that moves makes
   `git fetch --tags` fail in every clone that has it.
 - **Check `sha256`** before unpacking, and keep what is installed when it
