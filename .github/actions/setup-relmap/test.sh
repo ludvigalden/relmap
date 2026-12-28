@@ -246,11 +246,14 @@ pinned() {
   python3 -I - "$here/../.." <<'EOF'
 import pathlib, re, sys
 root = pathlib.Path(sys.argv[1]).resolve()
-files = [*root.glob("actions/*/action.yml"), root / "workflows" / "relmap.yml"]
+files = sorted(root.glob("actions/**/action.y*ml"))
+files += [path for path in sorted(root.glob("workflows/*.y*ml")) if "workflow_call:" in path.read_text()]
 used = loose = 0
 for path in files:
     for number, line in enumerate(path.read_text().splitlines(), 1):
-        named = re.match(r"\s*(?:-\s+)?uses:\s*(\S.*)", line)
+        # Any spelling of the key counts; one the pattern below does not
+        # know (a flow mapping, a value on the next line) is refused.
+        named = re.match(r"[^#]*?\buses[\"']?\s*:(?!\S)\s*(.*)", line)
         if not named or named[1].startswith("./"):
             continue
         used += 1

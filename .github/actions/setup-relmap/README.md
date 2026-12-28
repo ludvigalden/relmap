@@ -20,17 +20,19 @@ action is named by in `uses:` is the relmap the job gets.
   toolchain the revision pins.
 - Used as a local action (`uses: ./.github/actions/setup-relmap`), as
   relmap's own gate uses it, it is the relmap of the checkout it sits
-  in: a pull request gets the relmap of its own tree. It reads nothing
-  remote unless that checkout is a release, so it needs no token; a
-  `token` given anyway must read `repository`, or the step fails
-  rather than ignore a broken secret.
+  in: a pull request gets the relmap of its own tree. A build reads
+  nothing remote, so it needs no token; a `token` given anyway must
+  read `repository`, or the step fails rather than ignore a broken
+  secret. Only a checkout that is a release has its archive downloaded,
+  with `token`, and is built where that cannot be had.
 
   A workflow that checks relmap out at a release's commit and uses the
   action from there needs `fetch-tags: true` on that `actions/checkout`
   step: it fetches no tags by default, and without `vX.Y.Z` the action
   cannot tell that the commit is a release and builds it from source.
-  `fetch-depth: 0` fetches the tags too, and the history without which
-  the release is presented as `X.Y.Z+unknown`.
+  With `fetch-tags: true` alone the release is installed but presented
+  as `X.Y.Z+unknown` (`released` is `false`), for want of the history;
+  `fetch-depth: 0` fetches the tags and the history both.
 
 A revision is a release when its workspace version is `X.Y.Z` and the
 tag `vX.Y.Z` is that commit. The version the job's relmap presents is
