@@ -7,15 +7,16 @@ change deploy-apply-keeps-output {
     commit "70605d72622b0dd37df305685d5bf34b03420394"
     commit "2f687c803a8d37f551b563ac333062927a6d7473"
     commit "7438f5a868b94fe8de6ec0a8131df6aa6e260f6b"
+    commit "ff360ac585c8b0cb2a788d2e31fb40d41c521a88"
     detail """
         What a deployment's forms printed was lost, but for the stderr of one that \
         failed. Their stdout and stderr, secrets masked, are now kept in the store as \
         a run's are, also when a form times out or is interrupted; a note names the \
         run for relmap store log, and the result document (relmap.deploy-result/1.2) \
         names each form's files as log. A plan or apply form that fails, is stopped, \
-        or whose output could not be kept has all of it shown. The deploy-apply action \
-        prints what the plan and apply forms of a success printed, since a hosted \
-        runner's store ends with its job, and no line a form prints is a command to \
-        the runner.
+        or whose output could not be kept has all of it shown; output past the limit \
+        is said. The deploy-apply action prints what the plan and apply forms of a \
+        success printed, since a hosted runner's store ends with its job. Of what a \
+        form prints there, only ::add-mask:: is a command to the runner.
         """
 }
