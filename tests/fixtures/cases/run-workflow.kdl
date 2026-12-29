@@ -13,6 +13,7 @@ case dependency-access kind=program {
     stdout "no token: exit=0 dependency access: none asked for"
     stdout "no token, config: none"
     stdout "repositories, no token: exit=1 1 error(s)"
+    stdout "repositories of an owner, no token: exit=1 1 error(s)"
     stdout "a token with a space: exit=1"
     stdout "token: exit=0 dependency access: github.com reads through the dependency token (webprobe); cargo fetches with git"
     stdout "helpers: 2"

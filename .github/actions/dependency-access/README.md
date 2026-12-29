@@ -4,23 +4,21 @@ A composite action that lets git, and cargo through it, fetch the
 private GitHub repositories a build depends on: a crate a `Cargo.lock`
 takes by git URL, a `git+https` npm dependency, a Go module. The
 reusable [relmap workflow](../../workflows/README.md) runs it in every
-job that runs the repository's own actions (check, macos and build),
+job that runs the repository's own code (check, macos, plan and build),
 before `relmap install`.
 
 ```yaml
 - uses: ludvigalden/relmap/.github/actions/dependency-access@main
   with:
     token: ${{ secrets.RELMAP_DEPENDENCY_TOKEN }}
-    # or the relmap App's token, minted for these repositories:
+    # named in the error where the token is missing:
     repositories: webprobe,kdlith
-    app-id: ${{ vars.RELMAP_APP_ID }}
-    private-key: ${{ secrets.RELMAP_APP_KEY }}
 ```
 
-The token is `token`, else the relmap App's, minted read-only
-(Contents: read) for `repositories` under `owner`; the App must be
-installed on each of them. With neither it does nothing, and with
-`repositories` but no token it fails and says which to set up.
+Give a fine-grained token with Contents: read on the repositories the
+build fetches, and nothing else: the job runs the repository's own
+code. Without a token the action does nothing, and with `repositories`
+(under `owner`) but no token it fails and says what to set up.
 
 `access.sh` writes the token into a git credential store file (mode 0600) under `RUNNER_TEMP` and names that file as the credential helper
 of `https://github.com` in the global git configuration, so git sends

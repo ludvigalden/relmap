@@ -61,7 +61,8 @@ jobs:
     with:
       # The relmap App's ID, the Actions variable RELMAP_APP_ID; its key
       # is the Actions secret RELMAP_APP_KEY, the organization's or this
-      # repository's. Without them, give a RELMAP_READ_TOKEN secret.
+      # repository's. The jobs that publish take it; none that runs the
+      # repository's own code does.
       app-id: ${{ vars.RELMAP_APP_ID }}
       # The runner of every Linux job, the Actions variable RUNNER_LABEL
       # (a Ubicloud runner such as ubicloud-standard-2, whose minutes are
@@ -97,8 +98,8 @@ jobs:
       # repository may add "macos-15" for the macOS archives).
       # release-build: ""
       # release-build-runs-on: ""
-      # Private repositories the build fetches, read with the App's token
-      # (or give the secret RELMAP_DEPENDENCY_TOKEN instead).
+      # Private repositories the build fetches; the secret
+      # RELMAP_DEPENDENCY_TOKEN, a token that only reads them, is needed.
       # dependency-repositories: ""
       # dependency-owner: ""
       # homebrew-template: ""

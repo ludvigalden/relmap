@@ -120,6 +120,8 @@ jobs:
     needs: build
     runs-on: ${{ vars.RUNNER_LABEL || 'ubuntu-latest' }}
     timeout-minutes: 60
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@v7
         with:
@@ -157,7 +159,7 @@ jobs:
       - name: Run every action's test
         run: |
           status=0
-          for test in .github/actions/*/test.sh .github/gate/test.sh .github/app/test.sh .github/caller/test.sh; do
+          for test in .github/actions/*/test.sh .github/gate/test.sh .github/app/test.sh .github/caller/test.sh .github/workflows/test.sh; do
             echo "::group::$test"
             "$test" || { status=1; echo "::error title=actions::$test failed"; }
             echo "::endgroup::"
@@ -169,6 +171,8 @@ jobs:
     if: needs.build.outputs.fixtures == 'true'
     runs-on: ${{ vars.RUNNER_LABEL || 'ubuntu-latest' }}
     timeout-minutes: 60
+    permissions:
+      contents: read
     strategy:
       fail-fast: false
       matrix:

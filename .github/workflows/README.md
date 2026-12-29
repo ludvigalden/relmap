@@ -197,15 +197,24 @@ with:
 
 ## Tokens
 
-| Token                | Used for                                                             | Order                                                                                               |
-| -------------------- | -------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
-| relmap's own         | reading `ludvigalden/relmap` while it is private                     | the App's (`owner: ludvigalden`, `repositories: relmap`), `RELMAP_READ_TOKEN`, `github.token`       |
-| the release token    | the draft, the tag and the GitHub release                            | the App's (Contents and Workflows write), `RELMAP_RELEASE_TOKEN`, `github.token`                    |
-| the tap token        | the Homebrew formulas                                                | the App's (owner and repositories of the taps), `RELMAP_TAP_TOKEN`                                  |
-| the workflow's own   | the caller's checkout, decide's run query, reading tags, ghcr.io     | `github.token`                                                                                      |
-| the dependency token | git and cargo fetching the private repositories the build depends on | `RELMAP_DEPENDENCY_TOKEN`, the App's (`dependency-owner`, `dependency-repositories`, Contents read) |
+| Token                | Used for                                                             | Order                                                                                                                                  |
+| -------------------- | -------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| relmap's own         | reading `ludvigalden/relmap` while it is private                     | in the jobs that publish or verify, the App's (`owner: ludvigalden`, `repositories: relmap`); then `RELMAP_READ_TOKEN`, `github.token` |
+| the release token    | the draft, the tag and the GitHub release                            | the App's (Contents and Workflows write), `RELMAP_RELEASE_TOKEN`, `github.token`                                                       |
+| the tap token        | the Homebrew formulas                                                | the App's (owner and repositories of the taps), `RELMAP_TAP_TOKEN`                                                                     |
+| the workflow's own   | the caller's checkout, decide's run query, reading tags, ghcr.io     | `github.token`                                                                                                                         |
+| the dependency token | git and cargo fetching the private repositories the build depends on | `RELMAP_DEPENDENCY_TOKEN` (Contents read on those repositories, nothing else)                                                          |
 
-Each job mints its App tokens itself, with
+The jobs that run the repository's own code (check, macos, plan and
+build) get no token but those that read: `RELMAP_READ_TOKEN`,
+`RELMAP_DEPENDENCY_TOKEN` and the workflow's own, read-only there. The
+jobs that publish run none of that code. `test.sh` beside this file
+reads every workflow here and fails where a job names another secret or
+writes with the workflow's token without being listed as publishing,
+and where a listed one checks the repository out without need, takes
+an action of its own or runs a build.
+
+Each job that publishes or verifies mints its App tokens itself, with
 `actions/create-github-app-token@v3`, asking only for what the job
 uses, whenever `app-id` (or the variable `RELMAP_APP_ID`) is set; the
 key is the Actions secret `RELMAP_APP_KEY`, the organization's or the

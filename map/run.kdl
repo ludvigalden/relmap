@@ -9,6 +9,8 @@ repo relmap {
     import "$relmap/profiles/rust/tools.kdl" repeated=coalesce
     import "$relmap/profiles/github/tools.kdl"
     import "$relmap/profiles/security/tools.kdl"
+    // jq and yq, which the check of the workflows' secrets reads with.
+    import "$relmap/profiles/utilities/tools.kdl" repeated=coalesce
 
     // TOML formats as taplo.toml says; the markdown of the context
     // profiles as prettier leaves it. The pipeline's workflows are
@@ -396,6 +398,23 @@ repo relmap {
         }
         run "{capture.bins.relmap}" "map"
         needs relmap.bins
+    }
+
+    // ---- the pipeline's workflows -------------------------------------------
+
+    // Which jobs may name a secret that writes, or a token that does:
+    // the gate runs by hand alone, so the check runs here too.
+    action workflow-secrets kind=lint tool=utilities.yq {
+        about "Workflow jobs that run a repository's code only read"
+        on repo
+        attach "tools/relmap"
+        inputs ".github/workflows/*"
+        check "bash" ".github/workflows/test.sh" {
+            ok 0
+            findings 1
+            parse core.exit
+        }
+        needs-tool utilities.jq
     }
 
     // ---- the markdown the export writes ---------------------------------------
