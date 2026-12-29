@@ -97,7 +97,7 @@ found at or above a file, which is also what makes them its owner.
 | `core.large-files`                  | lint   | every file                                                                                                                | on      | -      | find; over 1 MiB, a warning; `args size "-size" "+500k"` sets another                                                                                                                                                                                                                                                                                                                                                                               |
 | `core.prettier-format`              | format | `markdown`, `yaml-config`, `json-config`, `github-workflow`, `stylesheet`, `graphql-source`, `html-markup`, not generated | off     | -      | prettier 3.8.1; one task per configuration, which is required: `.prettierrc*`, `prettier.config.*` (`.ts`, `.mts`, `.cts` too), or a `package.json` with a `prettier` key; claims what `.prettierignore` and `.gitignore` at the root and beside the configuration leave, and passes them with `--ignore-path`; probe `--file-info`; fix form                                                                                                       |
 | `core.taplo-format`                 | format | `*.toml`, not generated                                                                                                   | off     | -      | taplo 0.10.0; `taplo.toml` or `.taplo.toml` required; fix form                                                                                                                                                                                                                                                                                                                                                                                      |
-| `core.kdl-format`                   | format | `*.kdl`, not generated, not fixture                                                                                       | on      | -      | kdlith `fmt auto`, each file under the schema its class names (`schema` on a class; `relmap-map` and `relmap-changelog` name relmap's own); fix form; kdlith at the core pin; a kdlith a map pins without `fmt auto` skips it                                                                                                                                                                                                                       |
+| `core.kdl-format`                   | format | `*.kdl`, not generated, not fixture                                                                                       | on      | -      | kdlith `fmt auto`, each file under the schema its class names (`schema` on a class; `relmap-map` and `relmap-changelog` name relmap's own); fix form; the newest kdlith; a kdlith a map pins without `fmt auto` skips it                                                                                                                                                                                                                            |
 | `core.markdown-lint`                | lint   | `markdown`, not generated                                                                                                 | off     | -      | rumdl 0.3.4; `.rumdl.toml` or `rumdl.toml` required; its cache per checkout in the store; fix form                                                                                                                                                                                                                                                                                                                                                  |
 | `core.yaml-lint`                    | lint   | `yaml-config`, `yamllint-config` (`.yamllint`), not generated                                                             | off     | -      | yamllint 1.38.0; its default rules where the repository has no configuration, with 120-column lines, the document-start marker not required, and truthy keys not flagged                                                                                                                                                                                                                                                                            |
 | `core.shell-lint`                   | lint   | `shell-script`, `shell-executable`, not generated                                                                         | off     | -      | shellcheck 0.11.0                                                                                                                                                                                                                                                                                                                                                                                                                                   |
@@ -151,14 +151,19 @@ as `relmap-changelog` (`changelog/`), each under the schema relmap
 carries (`$relmap/schemas/…`, written out from the binary for the
 task). Fixture data is left as written, since a fixture may pin a
 position or a spelling; a map leaves out more with `configure
-core.kdl-format { except "PATTERN" }`. kdlith is pinned to the release
-that binds the schemas relmap carries (`pin "0.7.0"`, which relmap's own
-tests vet each of its schemas with); an older one refuses them
-(`KDLITH-BND005`). It is the one `KDLITH_BIN` names, else the host's,
-each only at the pin, else the release archive for the platform (Linux
+core.kdl-format { except "PATTERN" }`. kdlith is the newest release
+or newer (`pin "latest"`): the one `KDLITH_BIN` names, which must be at
+or above the newest release (an older one is `RELMAP-TOOL002`), else the
+host's where it is at or above it (a build of kdlith's main branch
+included), else the release archive for the platform (Linux
 with glibc 2.34 or later, macOS), else the release's tag built with
-the host's cargo. A map that pins another version (`configure
-core.kdlith { pin "…" }`) takes what that version binds.
+the host's cargo. Unless a map pins it, nothing older than 0.7.0 is
+taken (`accept ">=0.7.0"`), which would refuse the schemas relmap
+carries (`KDLITH-BND005`). A release of kdlith that lays documents out
+anew shows as findings here in every repository that pins none, and
+`relmap fix` applies it. A map that pins a version (`configure core.kdlith {
+pin "…" }`) takes what that version binds, and writes its reason
+beside the pin.
 It also classifies `archive` (`*.zip`, `*.tar`, `*.gz` and the like)
 and `ebook` (`*.epub`, `*.mobi`, `*.azw3`), both tagged `asset`,
 tab-separated data as `csv-data`, and `rc-config`, a tool's run-control
@@ -413,13 +418,11 @@ each crate's `kdlith-manifest` and the Rust sources whose first line
 says `// generated by kdlith; do not edit.`
 (`kdlith-generated-rust`, in place of `rust-source`), both tagged
 generated, so no formatter or linter rewrites them. `kdl.kdlith`
-comes from kdlith's release or from git, by whether the repository
-pins a version:
+is the newest release or newer, declared as `core.kdlith` is:
 
-- A repository that pins one, such as a Go or TypeScript repository
-  that loads kdlith's core library, has that release: the executable
-  `KDLITH_BIN` names or the host's, each only at the pin, else the
-  release's archive of the host's platform
+- A repository that pins none has the executable `KDLITH_BIN` names,
+  which must be at or above the newest release, else the host's where it
+  is, else the release's archive of the host's platform
   (`kdlith-VERSION-TRIPLE.tar.gz` under the tag `vVERSION`, checked
   against the release's `SHA256SUMS`), unpacked whole into one
   directory of the store, so what the archive holds beside `kdlith`
@@ -427,18 +430,25 @@ pins a version:
   Linux with glibc 2.34 or later the archive runs; elsewhere the store
   builds the tag with the host's cargo. The recipe template
   `kdl.kdlith-release` takes the releases' location as `arg base`.
-- A repository that pins none, such as a Rust repository whose
-  `Cargo.toml` takes kdlith's crates from git, has the executable
-  `KDLITH_BIN` names, else the host's, else the store builds it with
-  the host's cargo at the revision its `Cargo.lock` holds for those
-  crates, whether the manifest names a branch or a rev; the lock keys
-  the entry, so moving the revision builds it again.
+- A repository whose generated readers must match the kdlith crates or
+  the core library it links pins that version, and has the same
+  providers at that version alone, its reason beside it. The pin, the
+  crates and the readers move together:
 
 ```kdl
 configure kdl.kdlith {
-    pin "0.8.0"
+    // The readers must match the kdlith crates Cargo.toml links.
+    pin "0.14.0"
 }
 ```
+
+A repository that pins none and commits generated readers finds them
+changed (`KDLITH-GEN002`) once a newer kdlith generates them otherwise:
+`relmap fix` writes them anew, and the crates it links move with them.
+relmap reads no version out of `Cargo.lock`. A repository whose crates
+stand at a revision between two releases, and whose readers must match
+it, names a build of that revision in `KDLITH_BIN`, or gives the tool a
+recipe of its own that builds it.
 
 `relmap tools path kdl.kdlith` names the `kdlith` executable inside
 the entry, beside the archive's other files. `kdl.kdlith-run` runs it
@@ -481,10 +491,10 @@ does not read, or a tree that is not what it pins, fails the install
 install never passes `--repair`, so over a tampered store run
 `relmap sources place --repair`.
 
-| Action               | Kind     | Selects                                  | Default | Labels | Notes                                                                                                                                                                                                                                                                                                        |
-| -------------------- | -------- | ---------------------------------------- | ------- | ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `kdl.kdlith-gen`     | generate | directories holding a `kdlith-manifest`  | off     | -      | kdlith 0.3.1; `gen schema --check` from the root, the crate and definition read from the manifest; the schema `schemas/DEFINITION/DEFINITION.kdl` and `--kdlith-workspace` unless the map replaces the `schema` and `packaging` argument groups; each differing file a fixable finding; run form regenerates |
-| `kdl.kdlith-sources` | install  | each `kdlith.lock` (class `kdlith-lock`) | on      | -      | no tool; probe `relmap sources verify`, install `relmap sources place`: the trees each lock pins, in kdlith's store at `map.local/kdlith-store`, each checked against its pin; a vet action that passes that store `needs` it                                                                                |
+| Action               | Kind     | Selects                                  | Default | Labels | Notes                                                                                                                                                                                                                                                                                                             |
+| -------------------- | -------- | ---------------------------------------- | ------- | ------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `kdl.kdlith-gen`     | generate | directories holding a `kdlith-manifest`  | off     | -      | the newest kdlith; `gen schema --check` from the root, the crate and definition read from the manifest; the schema `schemas/DEFINITION/DEFINITION.kdl` and `--kdlith-workspace` unless the map replaces the `schema` and `packaging` argument groups; each differing file a fixable finding; run form regenerates |
+| `kdl.kdlith-sources` | install  | each `kdlith.lock` (class `kdlith-lock`) | on      | -      | no tool; probe `relmap sources verify`, install `relmap sources place`: the trees each lock pins, in kdlith's store at `map.local/kdlith-store`, each checked against its pin; a vet action that passes that store `needs` it                                                                                     |
 
 ## Runnable tools
 

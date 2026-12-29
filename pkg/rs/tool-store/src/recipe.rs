@@ -2540,7 +2540,7 @@ impl Store {
     /// repository's, which GitHub serves only through its API) is
     /// fetched again through the API with a token, when there is one.
     pub(crate) fn download(&self, tool: &str, url: &str, out: &Path) -> Result<(), Fail> {
-        let failed = match self.fetch_with(tool, None, url, out) {
+        let failed = match self.fetch_with(tool, None, url, out, proc::limit::FETCH) {
             Ok(()) => return Ok(()),
             Err(failed) => failed,
         };
@@ -2607,15 +2607,27 @@ impl Store {
             ];
             let mut extra: Vec<&str> = api.to_vec();
             extra.extend(["--header", "Accept: application/vnd.github+json"]);
-            self.fetch_with(tool, Some(&extra), &asset.release_url(), &release)
-                .map_err(|failed| failed.cause)?;
+            self.fetch_with(
+                tool,
+                Some(&extra),
+                &asset.release_url(),
+                &release,
+                proc::limit::FETCH,
+            )
+            .map_err(|failed| failed.cause)?;
             let text = fs::read_to_string(&release)
                 .map_err(|error| format!("the release of {}: {error}", asset.tag))?;
             let id = asset.id_in(&text)?;
             let mut extra: Vec<&str> = api.to_vec();
             extra.extend(["--header", "Accept: application/octet-stream"]);
-            self.fetch_with(tool, Some(&extra), &asset.asset_url(id), out)
-                .map_err(|failed| failed.cause)
+            self.fetch_with(
+                tool,
+                Some(&extra),
+                &asset.asset_url(id),
+                out,
+                proc::limit::FETCH,
+            )
+            .map_err(|failed| failed.cause)
         })();
         let _ = fs::remove_file(&header);
         let _ = fs::remove_file(&release);
@@ -2631,6 +2643,7 @@ impl Store {
         repo: &github::Repo,
         token: &str,
         out: &Path,
+        limit: std::time::Duration,
     ) -> Result<Vec<String>, String> {
         /// The pages read at most: 10,000 tags.
         const PAGES: u32 = 100;
@@ -2652,7 +2665,7 @@ impl Store {
             ];
             let mut names = Vec::new();
             for page in 1..=PAGES {
-                self.fetch_with(tool, Some(&extra), &repo.tags_url(page), out)
+                self.fetch_with(tool, Some(&extra), &repo.tags_url(page), out, limit)
                     .map_err(|failed| failed.cause)?;
                 let text = fs::read_to_string(out).map_err(|error| {
                     format!("the tags of {}/{}: {error}", repo.owner, repo.repo)
@@ -2685,6 +2698,7 @@ impl Store {
         extra: Option<&[&str]>,
         url: &str,
         out: &Path,
+        limit: std::time::Duration,
     ) -> Result<(), Fail> {
         let default: Vec<String> = FETCHER.iter().map(|&arg| arg.to_owned()).collect();
         let argv = match extra {
@@ -2717,7 +2731,7 @@ impl Store {
             .env_clear()
             .envs(&self.opts.env)
             .stdin(Stdio::null());
-        let done = proc::run(command, proc::limit::FETCH).map_err(|e| io_failed("fetcher", e))?;
+        let done = proc::run(command, limit).map_err(|e| io_failed("fetcher", e))?;
         if !done.ok() || !out.is_file() {
             // What the fetcher said is the cause (curl: `The requested
             // URL returned error: 404`); its exit status alone reads as

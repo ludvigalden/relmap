@@ -306,25 +306,28 @@ repo relmap {
         }
         needs relmap.bins
     }
-    // The schemas the library ships bind under the kdlith its core
-    // library pins, which formats every repository's map and changelog
-    // under them: a schema that takes up a feature of a newer kdlith
-    // fails here until the pin moves to a release that binds it. The
-    // relmap just built resolves that kdlith as it would for any
-    // repository (at the pin: the host's, else the release), and each
-    // schema is vetted with it: a test per schema, its diagnostics the
-    // findings.
-    action library-kdlith kind=test {
-        about "Vets the schemas relmap ships with the kdlith core.kdlith pins"
+    // The schemas the library ships bind under every kdlith that may
+    // format a repository's map and changelog under them: the one
+    // core.kdlith gives any repository (the newest, as the relmap just
+    // built resolves it) and the oldest it accepts, which is the one
+    // this map pins. A schema that takes up a feature of a newer kdlith
+    // fails here until this map's kdlith moves, and `accept` in the core
+    // and kdl libraries with it. A test per schema and kdlith, its
+    // diagnostics the findings.
+    action library-kdlith kind=test tool=relmap.kdlith {
+        about """
+            Vets the schemas relmap ships with the newest kdlith and the oldest accepted
+            """
         on repo
         attach "tools/relmap"
         inputs "pkg/kdl/schemas/**" "pkg/kdl/profiles/core/**"
         run "sh" "-c" """
             served=$("$1" tools path core.kdlith) || exit 3; kdlith=$(printf %s "$served" \
-            | sed -n "s/.* path //p"); for root in pkg/kdl/schemas/*/root.kdl; do if \
-            "$kdlith" vet schema "$root" 2>&1; then echo "ok $root"; else echo "FAILED \
-            $root"; fi; done
-            """ "sh" "{capture.bins.relmap}" {
+            | sed -n "s/.* path //p"); for root in pkg/kdl/schemas/*/root.kdl; do for one \
+            in newest oldest; do test $one = newest && exe=$kdlith || exe=$2; if "$exe" \
+            vet schema "$root" 2>&1; then echo "ok $root@$one"; else echo "FAILED \
+            $root@$one"; fi; done; done
+            """ "sh" "{capture.bins.relmap}" "{tool.kdlith}" {
             ok 0
             parse relmap.schema-results
             parse relmap.diagnostics

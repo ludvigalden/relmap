@@ -74,6 +74,18 @@ pub(crate) fn provision(
     out
 }
 
+/// One line per tool whose newest version was wanted and could not be
+/// looked up: what is used instead, and why.
+pub(crate) fn unlooked(tools: &BTreeMap<ToolKey, ToolState>) -> Vec<String> {
+    let mut lines: Vec<String> = tools
+        .values()
+        .flatten()
+        .filter_map(|tool| Some(format!("{}: {}", tool.tool, tool.unlooked.as_ref()?)))
+        .collect();
+    lines.dedup();
+    lines
+}
+
 /// What one pass over a plan's tasks produced.
 pub(crate) struct PassOutput {
     /// One record per task that was reported, in plan order.

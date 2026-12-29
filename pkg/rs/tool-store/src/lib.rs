@@ -289,6 +289,9 @@ pub struct Resolved {
     pub fetches: Vec<FetchRecord>,
     /// Remarks: what was waited for, rebuilt, or skipped.
     pub notes: Vec<String>,
+    /// What stands for the newest version the pin asks for, and why it
+    /// was not looked up: said by whatever uses the tool.
+    pub unlooked: Option<String>,
     /// What the download weighs, in bytes: declared, else downloaded.
     pub size: Option<u64>,
     /// How long resolving took.
