@@ -32,13 +32,16 @@ repo relmap {
     // KDLITH_BIN at a build of their own; otherwise the store builds it
     // from git at the revision Cargo.lock holds for the kdlith crates
     // (the manifest follows kdlith's main), keyed by that lock file, so
-    // moving the lock builds it again.
+    // moving the lock builds it again. Its executable has a name of its
+    // own: `kdlith` in this repository is core.kdlith's, the newest, as
+    // in any other, also when kdlith has a release this map has yet to
+    // follow.
     tool kdlith {
         about "The KDL schema tool, at the revision the workspace pins"
-        version "kdlith" "--version" match=#"^kdlith (?<version>[^\s+]+)"#
+        version "kdlith-pinned" "--version" match=#"^kdlith (?<version>[^\s+]+)"#
         pin line "pkg/rs/map-kdl/kdlith-manifest" \
                 #"generator kdlith version="(?<version>[^"]+)""#
-        provide env "KDLITH_BIN"
+        provide env "KDLITH_BIN" names=#false
         provide recipe {
             run "sh" "-c" \
                     #"rev=$(sed -n 's|^source = "git+https://github.com/ludvigalden/kdlith?[^#]*#\([0-9a-f]*\)".*|\1|p' "$1/Cargo.lock" | head -n 1) && test -n "$rev" && exec cargo install --quiet --locked --git https://github.com/ludvigalden/kdlith --rev "$rev" --root "$2" kdlith-bin"# \
@@ -54,9 +57,36 @@ repo relmap {
                 env RELMAP_BIN ""
             }
             run "rm" "-rf" "{prefix}/build"
-            bin kdlith "bin/kdlith"
+            run "mv" "{prefix}/bin/kdlith" "{prefix}/bin/kdlith-pinned"
+            bin kdlith-pinned "bin/kdlith-pinned"
             inputs "Cargo.lock"
             requires rust.cargo
+        }
+    }
+    // The oldest kdlith the library accepts (`accept` of core.kdlith and
+    // of the kdl library): what library-kdlith vets the schemas with
+    // beside the newest. The two rise together.
+    tool kdlith-oldest {
+        about "The oldest kdlith the library accepts"
+        version "kdlith-oldest" "--version" match=#"^kdlith (?<version>[^\s+]+)"#
+        pin "0.7.0"
+        provide recipe when="os macos" from=core.kdlith-release {
+            run "mv" "{prefix}/kdlith" "{prefix}/kdlith-oldest"
+            bin kdlith-oldest "kdlith-oldest"
+        }
+        provide recipe when="os linux and libc gnu >= 2.34" from=core.kdlith-release {
+            run "mv" "{prefix}/kdlith" "{prefix}/kdlith-oldest"
+            bin kdlith-oldest "kdlith-oldest"
+        }
+        provide recipe {
+            run "cargo" "install" "--quiet" "--locked" "--git" \
+                    "https://github.com/ludvigalden/kdlith" "--tag" "v{version}" "--root" "{prefix}" \
+                    "kdlith-bin" {
+                env CARGO_TARGET_DIR "{prefix}/build"
+            }
+            run "rm" "-rf" "{prefix}/build"
+            run "mv" "{prefix}/bin/kdlith" "{prefix}/bin/kdlith-oldest"
+            bin kdlith-oldest "bin/kdlith-oldest"
         }
     }
 
@@ -214,15 +244,15 @@ repo relmap {
         on repo
         inputs "pkg/kdl/schemas/map/**"
         outputs "pkg/rs/map-kdl/**"
-        check "kdlith" "gen" "schema" "--check" "--out" "pkg/rs/map-kdl" "--crate" \
-                "map-kdl" "--kdlith-workspace" "pkg/kdl/schemas/map/root.kdl" {
+        check "{tool.kdlith}" "gen" "schema" "--check" "--out" "pkg/rs/map-kdl" \
+                "--crate" "map-kdl" "--kdlith-workspace" "pkg/kdl/schemas/map/root.kdl" {
             ok 0
             findings 1
             stream stderr
             parse relmap.drift severity=error fixable=#true path="pkg/rs/map-kdl/{path}"
             parse relmap.diagnostics
         }
-        run "kdlith" "gen" "schema" "--out" "pkg/rs/map-kdl" "--crate" "map-kdl" \
+        run "{tool.kdlith}" "gen" "schema" "--out" "pkg/rs/map-kdl" "--crate" "map-kdl" \
                 "--kdlith-workspace" "pkg/kdl/schemas/map/root.kdl"
     }
     action readers-changelog kind=generate tool=relmap.kdlith {
@@ -230,8 +260,9 @@ repo relmap {
         on repo
         inputs "pkg/kdl/schemas/changelog/**"
         outputs "pkg/rs/changelog-kdl/**"
-        check "kdlith" "gen" "schema" "--check" "--out" "pkg/rs/changelog-kdl" "--crate" \
-                "changelog-kdl" "--kdlith-workspace" "pkg/kdl/schemas/changelog/root.kdl" {
+        check "{tool.kdlith}" "gen" "schema" "--check" "--out" "pkg/rs/changelog-kdl" \
+                "--crate" "changelog-kdl" "--kdlith-workspace" \
+                "pkg/kdl/schemas/changelog/root.kdl" {
             ok 0
             findings 1
             stream stderr
@@ -239,7 +270,7 @@ repo relmap {
                     path="pkg/rs/changelog-kdl/{path}"
             parse relmap.diagnostics
         }
-        run "kdlith" "gen" "schema" "--out" "pkg/rs/changelog-kdl" "--crate" \
+        run "{tool.kdlith}" "gen" "schema" "--out" "pkg/rs/changelog-kdl" "--crate" \
                 "changelog-kdl" "--kdlith-workspace" "pkg/kdl/schemas/changelog/root.kdl"
     }
     action readers-tools kind=generate tool=relmap.kdlith {
@@ -247,32 +278,32 @@ repo relmap {
         on repo
         inputs "pkg/kdl/schemas/tools/**"
         outputs "pkg/rs/tools-kdl/**"
-        check "kdlith" "gen" "schema" "--check" "--out" "pkg/rs/tools-kdl" "--crate" \
-                "tools-kdl" "--kdlith-workspace" "pkg/kdl/schemas/tools/root.kdl" {
+        check "{tool.kdlith}" "gen" "schema" "--check" "--out" "pkg/rs/tools-kdl" \
+                "--crate" "tools-kdl" "--kdlith-workspace" "pkg/kdl/schemas/tools/root.kdl" {
             ok 0
             findings 1
             stream stderr
             parse relmap.drift severity=error fixable=#true path="pkg/rs/tools-kdl/{path}"
             parse relmap.diagnostics
         }
-        run "kdlith" "gen" "schema" "--out" "pkg/rs/tools-kdl" "--crate" "tools-kdl" \
-                "--kdlith-workspace" "pkg/kdl/schemas/tools/root.kdl"
+        run "{tool.kdlith}" "gen" "schema" "--out" "pkg/rs/tools-kdl" "--crate" \
+                "tools-kdl" "--kdlith-workspace" "pkg/kdl/schemas/tools/root.kdl"
     }
     action readers-cases kind=generate tool=relmap.kdlith {
         about "Keeps the fixture case reader crate in step with the case schema"
         on repo
         inputs "pkg/kdl/schemas/cases/**"
         outputs "pkg/rs/cases-kdl/**"
-        check "kdlith" "gen" "schema" "--check" "--out" "pkg/rs/cases-kdl" "--crate" \
-                "cases-kdl" "--kdlith-workspace" "pkg/kdl/schemas/cases/root.kdl" {
+        check "{tool.kdlith}" "gen" "schema" "--check" "--out" "pkg/rs/cases-kdl" \
+                "--crate" "cases-kdl" "--kdlith-workspace" "pkg/kdl/schemas/cases/root.kdl" {
             ok 0
             findings 1
             stream stderr
             parse relmap.drift severity=error fixable=#true path="pkg/rs/cases-kdl/{path}"
             parse relmap.diagnostics
         }
-        run "kdlith" "gen" "schema" "--out" "pkg/rs/cases-kdl" "--crate" "cases-kdl" \
-                "--kdlith-workspace" "pkg/kdl/schemas/cases/root.kdl"
+        run "{tool.kdlith}" "gen" "schema" "--out" "pkg/rs/cases-kdl" "--crate" \
+                "cases-kdl" "--kdlith-workspace" "pkg/kdl/schemas/cases/root.kdl"
     }
 
     // ---- relmap on itself -----------------------------------------------------
@@ -309,12 +340,11 @@ repo relmap {
     // The schemas the library ships bind under every kdlith that may
     // format a repository's map and changelog under them: the one
     // core.kdlith gives any repository (the newest, as the relmap just
-    // built resolves it) and the oldest it accepts, which is the one
-    // this map pins. A schema that takes up a feature of a newer kdlith
-    // fails here until this map's kdlith moves, and `accept` in the core
-    // and kdl libraries with it. A test per schema and kdlith, its
-    // diagnostics the findings.
-    action library-kdlith kind=test tool=relmap.kdlith {
+    // built resolves it) and the oldest it accepts. A schema that takes up
+    // a feature of a newer kdlith fails here until `accept` in the core
+    // and kdl libraries rises, and kdlith-oldest with it. A test per
+    // schema and kdlith, its diagnostics the findings.
+    action library-kdlith kind=test tool=relmap.kdlith-oldest {
         about """
             Vets the schemas relmap ships with the newest kdlith and the oldest accepted
             """
@@ -327,7 +357,7 @@ repo relmap {
             in newest oldest; do test $one = newest && exe=$kdlith || exe=$2; if "$exe" \
             vet schema "$root" 2>&1; then echo "ok $root@$one"; else echo "FAILED \
             $root@$one"; fi; done; done
-            """ "sh" "{capture.bins.relmap}" "{tool.kdlith}" {
+            """ "sh" "{capture.bins.relmap}" "{tool.kdlith-oldest}" {
             ok 0
             parse relmap.schema-results
             parse relmap.diagnostics

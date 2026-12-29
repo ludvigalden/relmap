@@ -38,8 +38,8 @@ case env-repositories-origin-and-reason-required {
     run "vet" "map"
     exit 1
     errors "KDLITH-BND004" "KDLITH-BND004"
-    stderr "repository is missing required origin"
-    stderr "repository is missing required reason"
+    stderr "repository is missing required child origin"
+    stderr "repository is missing required child reason"
 }
 
 // A manifest dependency whose path leaves the

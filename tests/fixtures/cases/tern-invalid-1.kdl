@@ -29,7 +29,7 @@ case invalid-config-file-name kind=relmap {
     layer "invalid/config-file-name"
     run "vet" "changelog"
     exit 1
-    errors "KDLITH-BND002" "KDLITH-SCH011"
+    errors "KDLITH-SCH011"
     stderr "--> changelog/settings.kdl:2:1"
 }
 
@@ -37,7 +37,7 @@ case invalid-config-file-location kind=relmap {
     layer "invalid/config-file-location"
     run "vet" "changelog"
     exit 1
-    errors "KDLITH-BND002" "KDLITH-SCH011"
+    errors "KDLITH-SCH011"
     stderr "--> changelog/extra/config.kdl:2:1"
 }
 

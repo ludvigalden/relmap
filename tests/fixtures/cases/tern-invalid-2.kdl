@@ -373,7 +373,7 @@ case invalid-run-bind-action {
     layer "invalid/run-bind-action"
     run "vet" "map"
     exit 1
-    errors "KDLITH-BND011" "KDLITH-BND002" "KDLITH-BND002" "KDLITH-BND002" "KDLITH-BND008" "KDLITH-BND003" "KDLITH-BND003" "KDLITH-BND003" "KDLITH-BND012" "KDLITH-BND003" "KDLITH-BND013" "KDLITH-BND012" "KDLITH-BND002" "KDLITH-BND004" "KDLITH-BND008" "KDLITH-BND008" "KDLITH-BND005" "KDLITH-BND008"
+    errors "KDLITH-BND011" "KDLITH-BND002" "KDLITH-BND002" "KDLITH-BND002" "KDLITH-BND008" "KDLITH-BND003" "KDLITH-BND003" "KDLITH-BND003" "KDLITH-BND012" "KDLITH-BND003" "KDLITH-BND013" "KDLITH-BND012" "KDLITH-BND002" "KDLITH-BND008" "KDLITH-BND008" "KDLITH-BND005" "KDLITH-BND008"
     stderr "fix is supplied but check is absent"
     stderr "classes under on occurs 1 times; expected at most 0"
     stderr "kinds under on occurs 1 times; expected at most 0"
