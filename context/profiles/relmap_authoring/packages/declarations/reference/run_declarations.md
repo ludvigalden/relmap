@@ -164,8 +164,11 @@ program of the `version` probe, else the tool's short name, except in
 two cases. With `names=#false` the provider provides no name: the
 program is still what it finds and probes. And the program is no name
 the tool provides when a tool it `needs`, directly or through another,
-provides it. A name two tools in use provide must be asked for by the
-tool's `NS.TOOL` (`RELMAP-REQ019`), so give each executable to one tool.
+provides it. A name two tools in use provide runs while both resolve to
+the same version; otherwise it must be asked for by the tool's `NS.TOOL`
+(`RELMAP-REQ019`), so give each executable to one tool, or both one exact pin. Two that
+follow one `latest` are listed again together; two of one range may part
+over a release, until `relmap tools install --refresh`.
 A directory of shims is never searched by `provide host`.
 
 A tool probed through another program, such as a Python package whose

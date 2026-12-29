@@ -275,10 +275,14 @@ Python package that needs `core.python3` and probes with `python3 -c
 such a tool still resolves, and prints the executable it was found
 as. For a name, the one tool in
 use (`used yes` or `outside-runs yes` in `tools list`) that provides
-it is meant; else the one declared tool that does. Two candidates at the same step refuse
-the request with `RELMAP-REQ019` (`ambiguous-executable`), naming
-them; a tool's `NS.TOOL` in place of the name always settles it, and
-then means the tool's own executable.
+it is meant; else the one declared tool that does. Several candidates at the
+same step are all resolved: where every one comes to the same version,
+the first by name that has the executable is meant (`core.kdlith` before
+`kdl.kdlith`), with its environment. Where they differ, or one cannot be had or has no known
+version, the request is refused with `RELMAP-REQ019`
+(`ambiguous-executable`), naming each with its version; a tool's
+`NS.TOOL` in place of the name always settles it, and then means the
+tool's own executable.
 
 A tool resolved from the host has paths only for the names its
 `provide host` lists. Another name it provides through a recipe is
@@ -495,7 +499,8 @@ executable of its name on `PATH`. Any other name a shim reaches
 resolves where it is run.
 
 relmap's own failures exit 3 with one `relmap: EXE: …` line on stderr
-(a name several tools provide: the `RELMAP-REQ019` diagnostic), never
+(a name several tools provide at different versions: the
+`RELMAP-REQ019` diagnostic), never
 1 or 2, which are the tool's: no map at or above the directory, a name
 the map does not provide, a map that does not read, a tool that cannot
 be had. The one exception is relmap's own tool, `relmap.relmap`: where

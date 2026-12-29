@@ -129,6 +129,10 @@ enum Provided {
     One { tool: String, exe: Option<String> },
     /// Several tools provide it at the step that decides.
     Ambiguous(Vec<String>),
+    /// Several tools provide it and all came to one version
+    /// ([`agreed`]): the one that runs, then the others. Only an answer
+    /// file says so, beside the answer that holds while they agree.
+    Same(Vec<String>),
     /// Several declared tools provide it, and which of them are in use
     /// decides: that takes the files of the repository, so it is asked
     /// only for a name that needs it.
@@ -173,21 +177,116 @@ fn provided(store: &Store, used: Option<&[String]>) -> BTreeMap<String, Provided
     out
 }
 
-/// The request error of a name several tools provide.
-fn ambiguous(name: &str, tools: &[String]) {
-    eprintln!(
-        "{}",
-        diagnostics::render(
-            Level::Error,
-            &diagnostics::AMBIGUOUS_EXECUTABLE,
-            &format!(
-                "{name} is an executable several tools provide ({}); name one as NS.TOOL",
-                tools.join(", ")
-            ),
-            "the request",
-            None,
-        )
-    );
+/// What several tools that provide one name resolve to, where all come
+/// to one version: the one that runs, and the others. Those that differ
+/// are asked once more: one may have been listed before a release that
+/// another has found since.
+fn compared(store: &Store, name: &str, tools: &[String]) -> Result<Agreed, Differing> {
+    match compared_once(store, name, tools) {
+        Err(differing) if differing.missing.is_empty() => {
+            for tool in tools {
+                store.forget(tool);
+            }
+            compared_once(store, name, tools)
+        }
+        outcome => outcome,
+    }
+}
+
+/// One try of [`compared`].
+fn compared_once(store: &Store, name: &str, tools: &[String]) -> Result<Agreed, Differing> {
+    let outcomes: Vec<_> =
+        run_exec::signals::ending(|| tools.iter().map(|tool| store.resolve(tool)).collect());
+    let mut same: Vec<Arc<Resolved>> = Vec::new();
+    let mut differing = Differing::default();
+    for (tool, outcome) in tools.iter().zip(outcomes) {
+        match outcome {
+            Ok(one) => {
+                differing.said.push(match &one.version {
+                    Some(version) => format!("{tool} {version}"),
+                    None => format!("{tool} of no known version"),
+                });
+                same.push(one);
+            }
+            Err(error) => {
+                differing.said.push(format!(
+                    "{tool}, which cannot be had ({})",
+                    error.kind.code()
+                ));
+                differing.missing.push(error);
+            }
+        }
+    }
+    let version = same.first().and_then(|one| one.version.clone());
+    if version.is_none()
+        || !differing.missing.is_empty()
+        || same.iter().any(|one| one.version != version)
+    {
+        return Err(differing);
+    }
+    // One that holds the executable goes before a host tool that has to
+    // look it up on PATH, where it may be of neither's version.
+    let runs = same
+        .iter()
+        .position(|one| one.bins.iter().any(|(known, _)| known == name))
+        .or_else(|| {
+            same.iter()
+                .position(|one| located(store, one, Some(name)).is_ok())
+        })
+        .unwrap_or(0);
+    let first = same.remove(runs);
+    Ok((first, same))
+}
+
+/// The tool that runs, and the others of its version.
+type Agreed = (Arc<Resolved>, Vec<Arc<Resolved>>);
+
+/// Why several tools do not stand for each other.
+#[derive(Default)]
+struct Differing {
+    /// Each tool with what it came to.
+    said: Vec<String>,
+    /// Those that could not be had.
+    missing: Vec<tool_store::Unresolved>,
+}
+
+/// [`compared`], with the request error said where they do not agree:
+/// withheld where one could not be had, else a usage error. The local
+/// lock is written either way: resolving may have installed them.
+fn agreed(store: &Store, name: &str, tools: &[String]) -> Result<Agreed, Exit> {
+    let outcome = compared(store, name, tools);
+    write_lock(store);
+    outcome.map_err(|differing| {
+        for error in &differing.missing {
+            eprintln!(
+                "relmap: {name}: {} cannot be had ({}): {}",
+                error.tool,
+                error.kind.code(),
+                error.cause
+            );
+        }
+        eprintln!(
+            "{}",
+            diagnostics::render(
+                Level::Error,
+                &diagnostics::AMBIGUOUS_EXECUTABLE,
+                &format!(
+                    "{name} is an executable several tools provide, not all at one version ({}); name one as NS.TOOL",
+                    differing.said.join(", ")
+                ),
+                "the request",
+                None,
+            )
+        );
+        if differing.missing.is_empty() {
+            eprintln!(
+                "  help: where one was resolved before a release, `relmap tools install --refresh` resolves them again"
+            );
+            Exit::Usage
+        } else {
+            Exit::Withheld
+        }
+    })
 }
 
 /// The path of a resolved tool's executable `exe` (`None`: its own). A
@@ -263,10 +362,12 @@ pub(super) fn path(args: ToolsPathArgs) -> Exit {
         for name in &args.names {
             match names.get(name) {
                 Some(Provided::One { tool, exe }) => wanted.push((tool.clone(), exe.clone())),
-                Some(Provided::Ambiguous(tools) | Provided::Unsettled(tools)) => {
-                    ambiguous(name, tools);
-                    return Exit::Usage;
-                }
+                Some(
+                    Provided::Ambiguous(tools) | Provided::Same(tools) | Provided::Unsettled(tools),
+                ) => match agreed(&store, name, tools) {
+                    Ok((first, _)) => wanted.push((first.tool.clone(), Some(name.clone()))),
+                    Err(exit) => return exit,
+                },
                 None => {
                     eprintln!("relmap: no tool or executable is named {name}");
                     return Exit::Usage;
@@ -537,6 +638,7 @@ impl Answers {
         match meaning {
             Provided::One { tool, exe } => json!({"tool": tool, "exe": exe}),
             Provided::Ambiguous(tools) => json!({"ambiguous": tools}),
+            Provided::Same(tools) => json!({"same": tools}),
             Provided::Unsettled(tools) => json!({"unsettled": tools}),
         }
     }
@@ -555,6 +657,9 @@ impl Answers {
         };
         if let Some(tools) = several("ambiguous") {
             return Some(Provided::Ambiguous(tools));
+        }
+        if let Some(tools) = several("same") {
+            return Some(Provided::Same(tools));
         }
         if let Some(tools) = several("unsettled") {
             return Some(Provided::Unsettled(tools));
@@ -609,6 +714,11 @@ impl Answers {
                 .and_then(Value::as_array)
                 .cloned()
                 .unwrap_or_default(),
+            others: entry
+                .get("others")
+                .and_then(Value::as_array)
+                .cloned()
+                .unwrap_or_default(),
         };
         // The executable it named is still the one resolved: a host
         // binary replaced or relinked since is probed and pinned again.
@@ -624,7 +734,11 @@ impl Answers {
         let current = answer.recheck.is_none_or(|due| unix_now() < due);
         let path = self.document.get("path")?.as_str()?;
         let hosts = answer.hosts.iter().all(|entry| host_holds(path, entry));
-        (executable && entries && caches && inputs && current && hosts).then_some(answer)
+        let others = answer.others.iter().all(|entry| {
+            let path = entry.get(0).and_then(Value::as_str);
+            path.is_some_and(|path| entry.get(1) == Some(&exe_id(Path::new(path))))
+        });
+        (executable && entries && caches && inputs && current && hosts && others).then_some(answer)
     }
 
     /// Keeps `answer` for `name`.
@@ -658,6 +772,7 @@ impl Answers {
                     "inputs": answer.inputs,
                     "recheck": answer.recheck,
                     "hosts": answer.hosts,
+                    "others": answer.others,
                 }),
             );
         }
@@ -721,6 +836,10 @@ struct Answer {
     /// a `latest` pin ([`Store::newest_hosts`]): `[name, path, exe_id]`,
     /// nulls for none. Another host there voids the answer.
     hosts: Vec<Value>,
+    /// The executables of the tools that provide the name at one version,
+    /// where they are not the host's (those are in `hosts`): `[path,
+    /// exe_id]`. Another file there voids the answer: they may differ now.
+    others: Vec<Value>,
 }
 
 /// What PATH finds for a host executable: `[name, path, exe_id]`, nulls
@@ -971,23 +1090,25 @@ pub(super) fn exec(args: ToolsExecArgs) -> Exit {
     };
     // Stamp unchanged: straight from the file, the map unread.
     if let Some(answers) = Answers::valid(&file, &root, &path) {
-        match answers.meaning(name) {
+        let tool = match answers.meaning(name) {
             None if args.shim => return fall_through(name, &args.args, &here),
-            Some(Provided::One { tool, .. }) => {
-                if let Some(answer) = answers.answer(name) {
-                    return become_tool(
-                        name,
-                        &answer.exe,
-                        &args.args,
-                        Some(&answer),
-                        plain,
-                        Some((&root, &tool)),
-                    );
-                }
-            }
+            Some(Provided::One { tool, .. }) => Some(tool),
+            Some(Provided::Same(tools)) => tools.into_iter().next(),
             // Said below, where the map is read: the errors are rare
             // and need not be fast.
-            None | Some(Provided::Ambiguous(_) | Provided::Unsettled(_)) => {}
+            None | Some(Provided::Ambiguous(_) | Provided::Unsettled(_)) => None,
+        };
+        if let Some(tool) = tool
+            && let Some(answer) = answers.answer(name)
+        {
+            return become_tool(
+                name,
+                &answer.exe,
+                &args.args,
+                Some(&answer),
+                plain,
+                Some((&root, &tool)),
+            );
         }
     }
     resolve_and_exec(&args, &here, &root, &file, &path, &options, plain)
@@ -1098,7 +1219,14 @@ fn inherited(name: &str, options: &Options) -> Option<PathBuf> {
         .ok()
         .and_then(|file| Answers::valid(&file, &root, &path))
     {
-        Some(answers) => answers.meaning(name),
+        // Several tools agree only while the answer kept for them holds.
+        Some(answers) => match answers.meaning(name) {
+            Some(Provided::Same(of)) if answers.answer(name).is_none() => {
+                Some(Provided::Unsettled(of))
+            }
+            Some(Provided::Ambiguous(of)) => Some(Provided::Unsettled(of)),
+            meaning => meaning,
+        },
         None => {
             let store = Reading::open(&root, options).ok()?.store().ok()?;
             provided(&store, None).remove(name)
@@ -1108,12 +1236,22 @@ fn inherited(name: &str, options: &Options) -> Option<PathBuf> {
         Some(Provided::Unsettled(of)) if of.iter().any(|tool| tools.contains(&tool.as_str())) => {
             let world = Reading::open(&root, options).ok()?.world().ok()?;
             let store = world.store(options).ok()?;
-            provided(&store, Some(&InUse::of(&world).all())).remove(name)
+            match provided(&store, Some(&InUse::of(&world).all())).remove(name) {
+                Some(Provided::Ambiguous(of)) if compared(&store, name, &of).is_ok() => {
+                    Some(Provided::Same(of))
+                }
+                meaning => meaning,
+            }
         }
         meaning => meaning,
     };
-    matches!(meaning, Some(Provided::One { tool: of, .. }) if tools.contains(&of.as_str()))
-        .then_some(root)
+    let own = |of: &String| tools.contains(&of.as_str());
+    match meaning {
+        Some(Provided::One { tool, .. }) => own(&tool),
+        Some(Provided::Same(of)) => of.iter().any(own),
+        _ => false,
+    }
+    .then_some(root)
 }
 
 /// Whether `here` lies in cargo's fetched sources under `CARGO_HOME`
@@ -1214,12 +1352,12 @@ fn resolve_and_exec(
     if let Some(meaning) = &meaning {
         answers.mean(name, meaning);
     }
-    let (tool, exe) = match meaning {
-        Some(Provided::One { tool, exe }) => (tool, exe),
-        Some(Provided::Ambiguous(tools) | Provided::Unsettled(tools)) => {
-            answers.write();
-            ambiguous(name, &tools);
-            return Exit::Withheld;
+    // Several tools that provide the name are all resolved: where they
+    // agree on the version, the first of them runs.
+    let (tools, exe) = match meaning {
+        Some(Provided::One { tool, exe }) => (vec![tool], exe),
+        Some(Provided::Ambiguous(tools) | Provided::Same(tools) | Provided::Unsettled(tools)) => {
+            (tools, Some(name.to_owned()))
         }
         None => {
             answers.write();
@@ -1248,7 +1386,10 @@ fn resolve_and_exec(
     // the stat of its inputs, taken before they are hashed so that an
     // edit while it builds voids it; one built by a build action is
     // resolved anew each time.
-    let closure = store.closure_names(&tool);
+    let closure: BTreeSet<String> = tools
+        .iter()
+        .flat_map(|tool| store.closure_names(tool))
+        .collect();
     let inputs: Option<Vec<Value>> = closure
         .iter()
         .filter(|tool| store.built_from_repository(tool))
@@ -1257,11 +1398,24 @@ fn resolve_and_exec(
             Some(all)
         })
         .map(|paths| paths.iter().map(|path| input_stamped(root, path)).collect());
-    let resolved = match run_exec::signals::ending(|| store.resolve(&tool)) {
-        Ok(resolved) => resolved,
-        Err(error) if tool == OWN_TOOL => return own_unmet(&error, &args.args),
-        Err(error) => return cannot(&error),
+    let (resolved, others) = if let [tool] = tools.as_slice() {
+        match run_exec::signals::ending(|| store.resolve(tool)) {
+            Ok(resolved) => (resolved, Vec::new()),
+            Err(error) if tool == OWN_TOOL => return own_unmet(&error, &args.args),
+            Err(error) => return cannot(&error),
+        }
+    } else {
+        let Ok((first, others)) = agreed(&store, name, &tools) else {
+            answers.write();
+            return Exit::Withheld;
+        };
+        // The answer below holds while all of them stay as they are.
+        let same = std::iter::once(&first).chain(&others);
+        let same = same.map(|one| one.tool.clone()).collect();
+        answers.mean(name, &Provided::Same(same));
+        (first, others)
     };
+    let tool = resolved.tool.clone();
     if let Some(unlooked) = &resolved.unlooked
         && !quiet_shim(options)
     {
@@ -1283,6 +1437,32 @@ fn resolve_and_exec(
         .iter()
         .filter_map(|tool| store.resolve(tool).ok())
         .collect();
+    // What decides that several tools agree: each one's executables and
+    // the program its version was read from, by name where PATH finds
+    // them, else by path.
+    let mut by_name: BTreeSet<String> = BTreeSet::new();
+    let mut by_path: BTreeSet<PathBuf> = BTreeSet::new();
+    if !others.is_empty() {
+        for one in std::iter::once(&resolved).chain(&others) {
+            let host = matches!(one.provenance, Provenance::Host(_));
+            for (name, path) in &one.bins {
+                if host {
+                    by_name.insert(name.clone());
+                } else {
+                    by_path.insert(path.clone());
+                }
+            }
+            // A program none of them is, the probe takes from beside them
+            // before PATH.
+            if let Some(program) = store.probe_program(&one.tool)
+                && !one.bins.iter().any(|(name, _)| name == program)
+            {
+                let beside = one.bins.iter().filter_map(|(_, path)| path.parent());
+                by_path.extend(beside.map(|dir| dir.join(program)));
+                by_name.insert(program.to_owned());
+            }
+        }
+    }
     let answer = Answer {
         exe_id: exe_id(&located),
         exe: located,
@@ -1304,9 +1484,14 @@ fn resolve_and_exec(
         hosts: closure
             .iter()
             .flat_map(|tool| store.newest_hosts(tool))
+            .chain(by_name)
             .collect::<BTreeSet<String>>()
             .iter()
             .map(|name| host_stamped(store.host_path(), name))
+            .collect(),
+        others: by_path
+            .iter()
+            .map(|exe| json!([exe, exe_id(exe)]))
             .collect(),
     };
     // The store is kept to its bound before the tool runs, the caches it

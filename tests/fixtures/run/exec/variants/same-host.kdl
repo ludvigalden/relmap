@@ -1,0 +1,12 @@
+// Two tools of the host that both provide `duo`, each with a program of
+// its own that tells its version; the second does not list that program.
+repo demo {
+    tool duo-a {
+        version "duo-a" "--version" match=#"v(?<version>\S+)"#
+        provide host "duo-a" "duo"
+    }
+    tool duo-b {
+        version "duo-b" "--version" match=#"v(?<version>\S+)"#
+        provide host "duo"
+    }
+}

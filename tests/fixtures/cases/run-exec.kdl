@@ -107,17 +107,44 @@ case env-tools-path-package-unnamed kind=relmap {
     stdout-lacks "demo.pkg-bare"
 }
 
+// Of tools at one version, the one that holds the executable is meant
+// before one that would look it up on PATH.
+case env-tools-path-same-version-holds kind=relmap {
+    step "stub" "cp" "variants/same-holds.kdl" "map/same-holds.kdl"
+    step "stub" "write" "%case%/bin/duo-a" "#!/bin/sh\necho v1\n"
+    step "stub" "write" "%case%/bin/duo-b" "#!/bin/sh\necho v1\n"
+    step "stub" "write" "%case%/bin/duo" "#!/bin/sh\necho duo\n"
+    step "stub" "chmod" "755" "%case%/bin/duo-a"
+    step "stub" "chmod" "755" "%case%/bin/duo-b"
+    step "stub" "chmod" "755" "%case%/bin/duo"
+    run "tools" "path" "duo"
+    exit 0
+    stdout "exe duo tool demo.duo-b version 1 provenance host:"
+}
+
 // Two interpreters that both provide `interp`, neither needing the
-// other, still collide; the package that needs one of them is not a
-// third candidate.
-case env-tools-path-interpreters-ambiguous kind=relmap {
+// other, at one version: the first by name is meant; the package that
+// needs one of them is not a third candidate.
+case env-tools-path-interpreters-same kind=relmap {
     step "stub" "cp" "variants/interpreters.kdl" "map/interpreters.kdl"
+    step "stub" "cp" "%tree%/tools/hosty" "%case%/bin/interp"
+    step "stub" "chmod" "755" "%case%/bin/interp"
+    run "tools" "path" "interp" "--no-install"
+    exit 0
+    errors
+    stdout "exe interp tool demo.interp version 1.0 provenance host:"
+    stdout-lacks "demo.interp-next"
+}
+
+// At different versions they collide, and the error says which.
+case env-tools-path-interpreters-ambiguous kind=relmap {
+    step "stub" "cp" "variants/interpreters-differ.kdl" "map/interpreters.kdl"
     step "stub" "cp" "%tree%/tools/hosty" "%case%/bin/interp"
     step "stub" "chmod" "755" "%case%/bin/interp"
     run "tools" "path" "interp" "--no-install"
     exit 2
     errors "RELMAP-REQ019"
-    stderr "interp is an executable several tools provide (demo.interp, demo.interp-next); name one as NS.TOOL"
+    stderr "interp is an executable several tools provide, not all at one version (demo.interp 1.0, demo.interp-next 0); name one as NS.TOOL"
 }
 
 // ==== tools exec ====
@@ -135,11 +162,70 @@ case env-tools-exec-exit-code kind=relmap {
     exit 7
 }
 
+// Tools that cannot be had cannot be known to agree.
 case env-tools-exec-ambiguous kind=relmap {
     step "stub" "cp" "variants/ambiguous.kdl" "map/ambiguous.kdl"
     run "tools" "exec" "twin" "--" "x"
     exit 3
     errors "RELMAP-REQ019"
+    stderr "demo.one, which cannot be had (tool-missing), demo.two, which cannot be had (tool-missing)"
+}
+
+// Nor can tools that tell no version.
+case env-tools-exec-no-version kind=relmap {
+    step "stub" "cp" "variants/ambiguous.kdl" "map/ambiguous.kdl"
+    step "stub" "cp" "%tree%/tools/hosty" "%case%/bin/twin"
+    step "stub" "chmod" "755" "%case%/bin/twin"
+    run "tools" "exec" "twin" "--" "x"
+    exit 3
+    errors "RELMAP-REQ019"
+    stderr "of no known version"
+}
+
+// The same for tools of the host whose versions are read from programs
+// of other names: a new version of either refuses the name, the one that
+// runs included, as does another copy earlier on PATH.
+case env-tools-exec-same-version-host kind=program {
+    run "sh" "exec-same-version-host.sh"
+    exit 0
+    stdout "agreed: duo"
+    stdout "kept: duo"
+    stdout "(demo.duo-a 2, demo.duo-b 1)"
+    stdout "a at 2: exit 3"
+    stdout "(demo.duo-a 3, demo.duo-b 1)"
+    stdout "a at 3 earlier on PATH: exit 3"
+    stdout "agreed again: duo"
+    stdout "(demo.duo-a 1, demo.duo-b 2)"
+    stdout "b at 2: exit 3"
+}
+
+// Two that follow the newest version of one upstream never part over a
+// release: a listing that comes due brings the other's with it.
+case env-tools-exec-same-version-latest kind=program {
+    run "sh" "exec-same-version-latest.sh"
+    exit 0
+    stdout "start: exe duo tool demo.duo-a version 1.0.0"
+    stdout "duo-a is due"
+    stdout "after a: exe duo tool demo.duo-a version 2.0.0"
+    stdout "duo-b is due"
+    stdout "after b: exe duo tool demo.duo-a version 3.0.0"
+    stdout "after b alone: exe duo tool demo.duo-a version 4.0.0"
+}
+
+// Two tools at one version run as one, kept like any other answer until
+// either changes.
+case env-tools-exec-same-version kind=program {
+    run "sh" "exec-same-version.sh"
+    exit 0
+    stdout "hosty ran: first"
+    stdout "hosty ran: second"
+    stdout "probes of the two: 2"
+    stdout "duo is an executable several tools provide, not all at one version (demo.duo-a 1.0, demo.duo-b 2.0.0); name one as NS.TOOL"
+    stdout "`relmap tools install --refresh` resolves them again"
+    stdout "b at 2.0.0: exit 3"
+    stdout-lacks "ran: third"
+    stdout "a two ran: fourth"
+    stdout "hosty ran: fifth"
 }
 
 // The tool gets the cache a check task of it gets and the tool's
@@ -377,6 +463,7 @@ case env-tools-shims-nested kind=program {
     stdout "c's hrt, in d: hrt 1.0.0"
     stdout "c's hrt, hrt in d: hrt 1.0.0"
     stdout "c's hrt, another tool at the top: stub 1.2.3"
+    stdout "c's hrt of two tools, in d: hrt 1.0.0"
 }
 
 // A task's tools keep their own executables to the task's root too:

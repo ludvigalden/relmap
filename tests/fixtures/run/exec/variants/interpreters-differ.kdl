@@ -1,0 +1,12 @@
+// Two interpreters that both provide `interp` from the host, whose
+// probes read different versions of it.
+repo demo {
+    tool interp {
+        version "interp" "--version" match=#"hosty (?<version>\S+)"#
+        provide host
+    }
+    tool interp-next {
+        version "interp" "--version" match=#"hosty \d+\.(?<version>\S+)"#
+        provide host
+    }
+}

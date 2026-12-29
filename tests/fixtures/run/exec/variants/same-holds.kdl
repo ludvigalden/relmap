@@ -1,0 +1,16 @@
+// Two tools at one version: `duo-a` comes from the host and names `duo`
+// only in a recipe, `duo-b` holds it.
+repo demo {
+    tool duo-a {
+        version "duo-a" "--version" match=#"v(?<version>\S+)"#
+        provide host "duo-a"
+        provide recipe {
+            run "sh" "-c" "exit 1"
+            bin duo "bin/duo"
+        }
+    }
+    tool duo-b {
+        version "duo-b" "--version" match=#"v(?<version>\S+)"#
+        provide host "duo-b" "duo"
+    }
+}

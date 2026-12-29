@@ -1,0 +1,24 @@
+// Two tools that follow the newest version of one upstream and both
+// provide `duo`.
+repo demo {
+    tool duo-a {
+        version "duo" "--version" match=#"^rt (?<version>\S+)"#
+        versions git "upstream" tag=#"^v(?<version>\d+\.\d+\.\d+)$"#
+        pin "latest"
+        provide recipe {
+            run "sh" "{repo}/tools/install.sh" "{prefix}" "{version}"
+            run "cp" "{prefix}/bin/rt" "{prefix}/bin/duo"
+            bin duo "bin/duo"
+        }
+    }
+    tool duo-b {
+        version "duo" "--version" match=#"^rt (?<version>\S+)"#
+        versions git "upstream" tag=#"^v(?<version>\d+\.\d+\.\d+)$"#
+        pin "latest"
+        provide recipe {
+            run "sh" "{repo}/tools/install.sh" "{prefix}" "{version}"
+            run "cp" "{prefix}/bin/rt" "{prefix}/bin/duo"
+            bin duo "bin/duo"
+        }
+    }
+}
