@@ -40,4 +40,5 @@ release relmap version="0.40.1" channel=stable {
             directory, and takes plain files only
             """
     }
+    sealed at="32a4d2030344f73c5d5a4ddd069f6d5d523bdf68"
 }
