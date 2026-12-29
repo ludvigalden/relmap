@@ -59,7 +59,10 @@ the store, so a call inside the interval needs no network. Offline and
 nothing and `latest` cannot be looked up (offline, or the listing
 fails), something else stands for the newest version, first the newest
 the store holds, or the tool's default version where a run online finds
-the store's older. A host at or above it goes before it as ever, and
+the store's older. What an older relmap installed counts only where the
+tool's recipe is still the same: after an upgrade that changes it, a
+host without the tool needs one run online (as for kdlith from relmap
+0.40.0 to 0.40.1). A host at or above the stand-in goes before it as ever, and
 before the default version so does any host the tool's `accept` allows.
 The same stands in where the newest version is out and its download
 fails, and there the version the lock records comes first. The run says
