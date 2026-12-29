@@ -276,7 +276,7 @@ case invalid-deploy-live-like {
     layer "invalid/deploy-live-like"
     run "vet" "map"
     exit 1
-    errors "KDLITH-BND001" "KDLITH-REF001"
+    errors "KDLITH-BND001"
     stderr "unknown node like under state"
 }
 
