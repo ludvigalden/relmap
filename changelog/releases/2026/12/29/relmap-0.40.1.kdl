@@ -1,0 +1,44 @@
+release relmap version="0.40.1" channel=stable {
+    summary "The newest kdlith wherever a map pins none"
+    paragraph """
+        A map that pins no kdlith gets the newest release, or the host's if as new. \
+        Before, core gave 0.7.0, and the kdl library the host's or the one Cargo.lock \
+        names. Be online for the first run after the upgrade. See Changed first.
+        """
+    includes kdlith-follows-the-newest kdlith-reads-the-records \
+            latest-without-a-lookup one-name-one-version
+    section added {
+        item """
+            The workflow main-build.yml, which a repository calls by a full commit to \
+            publish builds of its main on the prerelease main-build: see \
+            .github/actions/main-build/README.md
+            """
+    }
+    section changed {
+        item """
+            The first run in a repository that pins none needs the network, unless the \
+            host has a kdlith: the 0.7.0 that relmap 0.40.0 stored is not used
+            """
+        item """
+            A new kdlith release reaches every repository that pins none within the hour. \
+            One that changes the layout or the generated readers shows there as findings. \
+            To hold a version, pin core.kdlith, and kdl.kdlith to the same one where the \
+            map uses the kdl library: at two versions the bare name kdlith is refused
+            """
+        item """
+            kdl.kdlith no longer takes an older kdlith of the host, nor builds the \
+            revision a Cargo.lock holds. Where the check of generated readers now fails, \
+            do not run relmap fix alone: raise the kdlith crates to the same release, or \
+            pin a release (0.5.0 or later) that generates the committed readers
+            """
+        item """
+            KDLITH_BIN may name a kdlith newer than the newest release. An older one stops \
+            the tasks that use it (exit 3) in a repository that pins none
+            """
+        item """
+            The release workflow restores each build slot's files into that slot's own \
+            directory, and takes plain files only
+            """
+    }
+    sealed at="32a4d2030344f73c5d5a4ddd069f6d5d523bdf68"
+}

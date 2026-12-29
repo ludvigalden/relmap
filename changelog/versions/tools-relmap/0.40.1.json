@@ -1,0 +1,80 @@
+{
+  "artifacts": [
+    "relmap-archive"
+  ],
+  "bump": "patch",
+  "changes": [
+    {
+      "commits": [
+        "b548944f4375fb7343469241967ae2f75031c592"
+      ],
+      "id": "kdlith-follows-the-newest",
+      "via": [
+        "input:library",
+        "data",
+        "tools/relmap"
+      ]
+    },
+    {
+      "commits": [
+        "738356b135f75480fd5bd26db942c1e4984c8ea0"
+      ],
+      "id": "kdlith-reads-the-records",
+      "via": [
+        "pkg/rs/changelog-kdl",
+        "build",
+        "tools/relmap"
+      ]
+    },
+    {
+      "commits": [
+        "06caa74647d7c0ad3fa7a4391d30173cc9b7aae0"
+      ],
+      "id": "latest-without-a-lookup",
+      "via": [
+        "tools/relmap"
+      ]
+    },
+    {
+      "commits": [
+        "2a9190be88e42f59948a925001bbcbf22c20a49f"
+      ],
+      "id": "one-name-one-version",
+      "via": [
+        "tools/relmap"
+      ]
+    }
+  ],
+  "channel": "stable",
+  "component": "tools-relmap",
+  "evidence": "blake3:35738fe51b5b8c1927325170c14cce2ba486a21ac729e88aa66ed9db3919dd0e",
+  "heads": [
+    "738356b135f75480fd5bd26db942c1e4984c8ea0"
+  ],
+  "id": "relmap",
+  "identity": "blake3:c4bdf4ccd52b87d514b3e527665e5abf77ed87f57870334dada922d60d6cb8ae",
+  "library": {
+    "core-changelog": "blake3:b8f525bac9ed09c5809b979d6596a7ab6c14240eb1acdfbd3a2ab4d2d8956f22"
+  },
+  "limits": {
+    "change-summary": {
+      "max": 72
+    },
+    "release-paragraph": {
+      "max": 249
+    },
+    "release-summary": {
+      "max": 49
+    },
+    "unit": "graphemes"
+  },
+  "line": "relmap",
+  "notes": null,
+  "path": "tools/relmap",
+  "promotes": null,
+  "reason": "affected",
+  "rebuilt_at": "738356b135f75480fd5bd26db942c1e4984c8ea0",
+  "release": "changelog/releases/2026/12/29/relmap-0.40.1.kdl",
+  "schema": 2,
+  "version": "0.40.1"
+}
