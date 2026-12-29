@@ -19,6 +19,9 @@ echo "no token, config: $(git config --global --get-all credential.https://githu
 DEPENDENCY_TOKEN="" DEPENDENCY_REPOSITORIES="webprobe" bash "$access" >out 2>&1
 echo "repositories, no token: exit=$? $(grep -c 'RELMAP_DEPENDENCY_TOKEN' out) error(s)"
 
+DEPENDENCY_TOKEN="" DEPENDENCY_REPOSITORIES="webprobe" DEPENDENCY_OWNER="ludvigalden" bash "$access" >out 2>&1
+echo "repositories of an owner, no token: exit=$? $(grep -c 'webprobe of ludvigalden' out) error(s)"
+
 DEPENDENCY_TOKEN="bad token" bash "$access" >out 2>&1
 echo "a token with a space: exit=$?"
 

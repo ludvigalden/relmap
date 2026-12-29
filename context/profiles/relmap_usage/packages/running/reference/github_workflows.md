@@ -19,14 +19,17 @@ beside it; this page is what a repository sets up and decides.
   with a token: the relmap GitHub App's (the Actions variable
   `RELMAP_APP_ID` and secret `RELMAP_APP_KEY`, the organization's or
   the repository's; `.github/app/README.md` says how to create the
-  App and store them), else a secret `RELMAP_READ_TOKEN`, a read-only
-  token for relmap's repository.
+  App and store them) in the jobs that publish or verify, else a
+  secret `RELMAP_READ_TOKEN`, a read-only token for relmap's
+  repository. The jobs that run the repository's own code take no App
+  token: while relmap is public they need none.
 - **Private dependencies.** A build that fetches a private repository
   (a crate `Cargo.lock` takes by git URL, a `git+https` npm package)
   needs a token that reads it: the secret `RELMAP_DEPENDENCY_TOKEN`, a
-  read-only token (Contents: read) for those repositories, or the
-  relmap App installed on them and named in `dependency-repositories`
-  (with `dependency-owner` when another owner holds them). The check,
+  token with Contents: read on those repositories and nothing else.
+  Name them in `dependency-repositories` (with `dependency-owner` when
+  another owner holds them) and a run without the token stops, saying
+  which it lacks. The check,
   macos, plan and build jobs hand it to git's credential helper for
   github.com and set `CARGO_NET_GIT_FETCH_WITH_CLI`, through the
   `dependency-access` action; without it cargo fails with `failed to

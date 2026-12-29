@@ -2,7 +2,7 @@
 # Gives git, and cargo through it, read access to private GitHub
 # repositories a build depends on. See README.md beside this file.
 #
-#   DEPENDENCY_TOKEN=… DEPENDENCY_REPOSITORIES=… access.sh
+#   DEPENDENCY_TOKEN=… DEPENDENCY_REPOSITORIES=… DEPENDENCY_OWNER=… access.sh
 #
 # The token goes into a git credential store file (mode 0600) under
 # RUNNER_TEMP that only github.com's credential helper names, so git
@@ -16,7 +16,7 @@ token="${DEPENDENCY_TOKEN:-}"
 repositories="${DEPENDENCY_REPOSITORIES:-}"
 if [ -z "$token" ]; then
   if [ -n "$repositories" ]; then
-    echo "::error title=relmap dependency-access::dependency-repositories names $repositories and no token reads them: install the relmap App on them (with app-id set), or give the secret RELMAP_DEPENDENCY_TOKEN" >&2
+    echo "::error title=relmap dependency-access::dependency-repositories names $repositories${DEPENDENCY_OWNER:+ of $DEPENDENCY_OWNER} and no token reads them: give the secret RELMAP_DEPENDENCY_TOKEN, a fine-grained token with Contents read on them and nothing else" >&2
     exit 1
   fi
   echo "dependency access: none asked for"

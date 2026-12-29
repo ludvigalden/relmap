@@ -32,8 +32,9 @@ on:
       app-id:
         description: >-
           The relmap GitHub App's ID; empty takes the Actions variable
-          RELMAP_APP_ID. With either, each job mints the App's token
-          from the secret RELMAP_APP_KEY.
+          RELMAP_APP_ID. With either, the jobs that publish and verify
+          mint the App's token from the secret RELMAP_APP_KEY; those
+          that run the repository's own actions get neither.
         type: string
         default: ""
       checks:
@@ -139,10 +140,9 @@ on:
         description: >-
           Private repositories the build fetches (a crate Cargo.lock takes
           by git URL, say), comma-separated names under dependency-owner:
-          the jobs that run the repository's actions mint the relmap App's
-          token for them, read-only, where the secret
-          RELMAP_DEPENDENCY_TOKEN is not given. The App must be installed
-          on each.
+          the jobs that run the repository's actions then stop, naming
+          them, where the secret RELMAP_DEPENDENCY_TOKEN, which reads
+          them, is not given.
         type: string
         default: ""
       dependency-owner:
@@ -213,7 +213,7 @@ on:
         description: The relmap GitHub App's private key.
         required: false
       RELMAP_READ_TOKEN:
-        description: Reads ludvigalden/relmap while it is private, where the App is not installed on it.
+        description: Reads ludvigalden/relmap where the workflow's own token does not (it is public today).
         required: false
       RELMAP_DEPENDENCY_TOKEN:
         description: >-
@@ -250,23 +250,11 @@ jobs:
           # Changelog coverage, the commit checks and the per-version
           # files read the commit graph and the tags.
           fetch-depth: 0
-      - id: relmap-token
-        if: (inputs.app-id || vars.RELMAP_APP_ID) != ''
-        # Where the App is not installed on relmap, the step says so and
-        # the job reads relmap with RELMAP_READ_TOKEN or its own token.
-        continue-on-error: true
-        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
-        with:
-          app-id: ${{ inputs.app-id || vars.RELMAP_APP_ID }}
-          private-key: ${{ secrets.RELMAP_APP_KEY }}
-          owner: ludvigalden
-          repositories: relmap
-          permission-contents: read
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: ${{ job.workflow_repository }}
           ref: ${{ job.workflow_sha }}
-          token: ${{ steps.relmap-token.outputs.token || secrets.RELMAP_READ_TOKEN || github.token }}
+          token: ${{ secrets.RELMAP_READ_TOKEN || github.token }}
           path: .relmap-workflow
           sparse-checkout: .github/actions
           persist-credentials: false
@@ -274,21 +262,19 @@ jobs:
         run: echo /.relmap-workflow/ >>"$(git rev-parse --git-path info/exclude)"
       # Private repositories the build fetches (a git dependency in
       # Cargo.lock, say): git and cargo read them with
-      # RELMAP_DEPENDENCY_TOKEN, else the App's token minted for
-      # dependency-repositories. Neither set: nothing.
+      # RELMAP_DEPENDENCY_TOKEN. Not set: nothing, or an error where
+      # dependency-repositories names some.
       - uses: ./.relmap-workflow/.github/actions/dependency-access
         with:
           token: ${{ secrets.RELMAP_DEPENDENCY_TOKEN }}
           repositories: ${{ inputs.dependency-repositories }}
           owner: ${{ inputs.dependency-owner }}
-          app-id: ${{ inputs.app-id || vars.RELMAP_APP_ID }}
-          private-key: ${{ secrets.RELMAP_APP_KEY }}
       - uses: ./.relmap-workflow/.github/actions/setup-relmap
         with:
           repository: ${{ job.workflow_repository }}
           version: ${{ inputs.version }}
           ref: ${{ inputs.version == '' && (inputs.relmap-ref || job.workflow_sha) || '' }}
-          token: ${{ steps.relmap-token.outputs.token || secrets.RELMAP_READ_TOKEN || github.token }}
+          token: ${{ secrets.RELMAP_READ_TOKEN || github.token }}
           # Pull requests restore what the branches saved, and save
           # nothing of their own.
           save-cache: ${{ github.event_name == 'push' }}
@@ -413,23 +399,11 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
-      - id: relmap-token
-        if: (inputs.app-id || vars.RELMAP_APP_ID) != ''
-        # Where the App is not installed on relmap, the step says so and
-        # the job reads relmap with RELMAP_READ_TOKEN or its own token.
-        continue-on-error: true
-        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
-        with:
-          app-id: ${{ inputs.app-id || vars.RELMAP_APP_ID }}
-          private-key: ${{ secrets.RELMAP_APP_KEY }}
-          owner: ludvigalden
-          repositories: relmap
-          permission-contents: read
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: ${{ job.workflow_repository }}
           ref: ${{ job.workflow_sha }}
-          token: ${{ steps.relmap-token.outputs.token || secrets.RELMAP_READ_TOKEN || github.token }}
+          token: ${{ secrets.RELMAP_READ_TOKEN || github.token }}
           path: .relmap-workflow
           sparse-checkout: .github/actions
           persist-credentials: false
@@ -437,21 +411,19 @@ jobs:
         run: echo /.relmap-workflow/ >>"$(git rev-parse --git-path info/exclude)"
       # Private repositories the build fetches (a git dependency in
       # Cargo.lock, say): git and cargo read them with
-      # RELMAP_DEPENDENCY_TOKEN, else the App's token minted for
-      # dependency-repositories. Neither set: nothing.
+      # RELMAP_DEPENDENCY_TOKEN. Not set: nothing, or an error where
+      # dependency-repositories names some.
       - uses: ./.relmap-workflow/.github/actions/dependency-access
         with:
           token: ${{ secrets.RELMAP_DEPENDENCY_TOKEN }}
           repositories: ${{ inputs.dependency-repositories }}
           owner: ${{ inputs.dependency-owner }}
-          app-id: ${{ inputs.app-id || vars.RELMAP_APP_ID }}
-          private-key: ${{ secrets.RELMAP_APP_KEY }}
       - uses: ./.relmap-workflow/.github/actions/setup-relmap
         with:
           repository: ${{ job.workflow_repository }}
           version: ${{ inputs.version }}
           ref: ${{ inputs.version == '' && (inputs.relmap-ref || job.workflow_sha) || '' }}
-          token: ${{ steps.relmap-token.outputs.token || secrets.RELMAP_READ_TOKEN || github.token }}
+          token: ${{ secrets.RELMAP_READ_TOKEN || github.token }}
           save-cache: ${{ github.event_name == 'push' }}
           working-directory: ${{ inputs.working-directory }}
       - name: relmap install
@@ -531,23 +503,11 @@ jobs:
         with:
           # decide reads the commit graph and the release tags.
           fetch-depth: 0
-      - id: relmap-token
-        if: (inputs.app-id || vars.RELMAP_APP_ID) != ''
-        # Where the App is not installed on relmap, the step says so and
-        # the job reads relmap with RELMAP_READ_TOKEN or its own token.
-        continue-on-error: true
-        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
-        with:
-          app-id: ${{ inputs.app-id || vars.RELMAP_APP_ID }}
-          private-key: ${{ secrets.RELMAP_APP_KEY }}
-          owner: ludvigalden
-          repositories: relmap
-          permission-contents: read
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: ${{ job.workflow_repository }}
           ref: ${{ job.workflow_sha }}
-          token: ${{ steps.relmap-token.outputs.token || secrets.RELMAP_READ_TOKEN || github.token }}
+          token: ${{ secrets.RELMAP_READ_TOKEN || github.token }}
           path: .relmap-workflow
           sparse-checkout: .github/actions
           persist-credentials: false
@@ -555,21 +515,19 @@ jobs:
         run: echo /.relmap-workflow/ >>"$(git rev-parse --git-path info/exclude)"
       # Private repositories the build fetches (a git dependency in
       # Cargo.lock, say): git and cargo read them with
-      # RELMAP_DEPENDENCY_TOKEN, else the App's token minted for
-      # dependency-repositories. Neither set: nothing.
+      # RELMAP_DEPENDENCY_TOKEN. Not set: nothing, or an error where
+      # dependency-repositories names some.
       - uses: ./.relmap-workflow/.github/actions/dependency-access
         with:
           token: ${{ secrets.RELMAP_DEPENDENCY_TOKEN }}
           repositories: ${{ inputs.dependency-repositories }}
           owner: ${{ inputs.dependency-owner }}
-          app-id: ${{ inputs.app-id || vars.RELMAP_APP_ID }}
-          private-key: ${{ secrets.RELMAP_APP_KEY }}
       - uses: ./.relmap-workflow/.github/actions/setup-relmap
         with:
           repository: ${{ job.workflow_repository }}
           version: ${{ inputs.version }}
           ref: ${{ inputs.version == '' && (inputs.relmap-ref || job.workflow_sha) || '' }}
-          token: ${{ steps.relmap-token.outputs.token || secrets.RELMAP_READ_TOKEN || github.token }}
+          token: ${{ secrets.RELMAP_READ_TOKEN || github.token }}
           build-group: check
           save-cache: false
           working-directory: ${{ inputs.working-directory }}
@@ -686,23 +644,11 @@ jobs:
         with:
           ref: ${{ matrix.release.build_commit }}
           fetch-depth: 0
-      - id: relmap-token
-        if: (inputs.app-id || vars.RELMAP_APP_ID) != ''
-        # Where the App is not installed on relmap, the step says so and
-        # the job reads relmap with RELMAP_READ_TOKEN or its own token.
-        continue-on-error: true
-        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
-        with:
-          app-id: ${{ inputs.app-id || vars.RELMAP_APP_ID }}
-          private-key: ${{ secrets.RELMAP_APP_KEY }}
-          owner: ludvigalden
-          repositories: relmap
-          permission-contents: read
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: ${{ job.workflow_repository }}
           ref: ${{ job.workflow_sha }}
-          token: ${{ steps.relmap-token.outputs.token || secrets.RELMAP_READ_TOKEN || github.token }}
+          token: ${{ secrets.RELMAP_READ_TOKEN || github.token }}
           path: .relmap-workflow
           sparse-checkout: .github/actions
           persist-credentials: false
@@ -710,21 +656,19 @@ jobs:
         run: echo /.relmap-workflow/ >>"$(git rev-parse --git-path info/exclude)"
       # Private repositories the build fetches (a git dependency in
       # Cargo.lock, say): git and cargo read them with
-      # RELMAP_DEPENDENCY_TOKEN, else the App's token minted for
-      # dependency-repositories. Neither set: nothing.
+      # RELMAP_DEPENDENCY_TOKEN. Not set: nothing, or an error where
+      # dependency-repositories names some.
       - uses: ./.relmap-workflow/.github/actions/dependency-access
         with:
           token: ${{ secrets.RELMAP_DEPENDENCY_TOKEN }}
           repositories: ${{ inputs.dependency-repositories }}
           owner: ${{ inputs.dependency-owner }}
-          app-id: ${{ inputs.app-id || vars.RELMAP_APP_ID }}
-          private-key: ${{ secrets.RELMAP_APP_KEY }}
       - uses: ./.relmap-workflow/.github/actions/setup-relmap
         with:
           repository: ${{ job.workflow_repository }}
           version: ${{ inputs.version }}
           ref: ${{ inputs.version == '' && (inputs.relmap-ref || job.workflow_sha) || '' }}
-          token: ${{ steps.relmap-token.outputs.token || secrets.RELMAP_READ_TOKEN || github.token }}
+          token: ${{ secrets.RELMAP_READ_TOKEN || github.token }}
           build-group: release
           working-directory: ${{ inputs.working-directory }}
       - name: relmap run ${{ inputs.release-build }}

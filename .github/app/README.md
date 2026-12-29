@@ -9,9 +9,9 @@ relmap's workflows write to GitHub in ways the workflow's own
 - reading a deployment environment's protection rules.
 
 A GitHub App of your own covers all of it. Install it on the
-repositories relmap works in, and each job mints a token of the App's
-that expires within the hour and carries only the permissions that job
-asks for. There is no personal token to renew, and nothing is tied to a
+repositories relmap works in, and each job that publishes or verifies
+mints a token of the App's that expires within the hour and carries
+only the permissions that job asks for. There is no personal token to renew, and nothing is tied to a
 person.
 
 ## Creating it
