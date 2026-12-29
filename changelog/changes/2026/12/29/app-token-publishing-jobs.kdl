@@ -1,0 +1,21 @@
+change app-token-publishing-jobs {
+    summary "the workflow mints the App's token in its publishing jobs alone"
+    category changed
+    impact public
+    touches "@repo" "context" "input:caller-template"
+    commit "2395da2d1174039286602c99853511511bdf7b18"
+    detail """
+        The reusable workflow's check, macos, plan and build jobs, which run the \
+        repository's own code, take no token of the relmap App's. They read relmap \
+        with `RELMAP_READ_TOKEN` or the workflow's own token, and private dependencies \
+        with `RELMAP_DEPENDENCY_TOKEN` alone. The jobs that publish or verify are as \
+        they were. The action `dependency-access` drops its inputs `app-id` and \
+        `private-key`. `relmap check` holds relmap's own workflows to this \
+        (relmap.workflow-secrets).
+        """
+    migration """
+        A caller that sets `dependency-repositories` gives the secret \
+        `RELMAP_DEPENDENCY_TOKEN`, a token with Contents read on those repositories; \
+        without it the run stops and says so. Other callers change nothing.
+        """
+}
