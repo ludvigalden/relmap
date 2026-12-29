@@ -1,5 +1,43 @@
 # Changelog
 
+## 0.40.1 (2026-12-29)
+
+The newest kdlith wherever a map pins none
+
+A map that pins no kdlith gets the newest release, or the host's if as new.
+Before, core gave 0.7.0, and the kdl library the host's or the one Cargo.lock
+names. Be online for the first run after the upgrade. See Changed first.
+
+### Added
+
+- The workflow main-build.yml, which a repository calls by a full commit to
+  publish builds of its main on the prerelease main-build: see
+  .github/actions/main-build/README.md
+
+### Changed
+
+- The first run in a repository that pins none needs the network, unless the
+  host has a kdlith: the 0.7.0 that relmap 0.40.0 stored is not used
+- A new kdlith release reaches every repository that pins none within the hour.
+  One that changes the layout or the generated readers shows there as findings.
+  To hold a version, pin core.kdlith, and kdl.kdlith to the same one where the
+  map uses the kdl library: at two versions the bare name kdlith is refused
+- kdl.kdlith no longer takes an older kdlith of the host, nor builds the
+  revision a Cargo.lock holds. Where the check of generated readers now fails,
+  do not run relmap fix alone: raise the kdlith crates to the same release, or
+  pin a release (0.5.0 or later) that generates the committed readers
+- KDLITH_BIN may name a kdlith newer than the newest release. An older one stops
+  the tasks that use it (exit 3) in a repository that pins none
+- The release workflow restores each build slot's files into that slot's own
+  directory, and takes plain files only
+- Give every repository the newest kdlith, or a newer host's
+- Read maps and changelogs with kdlith 0.14.0
+
+### Fixed
+
+- Have a tool pinned to latest where the newest cannot be looked up
+- Run a name two tools provide where both are at one version
+
 ## 0.40.0 (2026-12-28)
 
 Tools start at once in a large checkout
@@ -56,12 +94,6 @@ installs lightpanda 1.0.7; a map that pins 1.0.4 moves or drops the pin.
 
 Merged-in changes left out; TOML pins are read
 
-After a merge of the default branch not pushed yet, committed-tests and test
---changed count only what the branch did. A rust-toolchain file written in TOML
-is now read as a pin, so tasks may run another toolchain than before.
-
-### Fixed
-
 - What a merge of the default branch brings in is not the branch's
 - rust.cargo reads the channel of a rust-toolchain file in TOML
 
@@ -113,14 +145,9 @@ Release files pass through the Actions cache
 
 - Release files go from build to publish through the Actions cache
 
-## 0.37.3 (2026-12-15)
-
-Release runs delete their files once published
-
-- The release workflow deletes a run's release files once published
-
 ## Older releases
 
+- 0.37.3 (2026-12-15): Release runs delete their files once published
 - 0.37.2 (2026-12-15): Release jobs run on the caller's runner-label
 - 0.37.1 (2026-12-14): core.kdlith pins kdlith 0.7.0 for the schemas
 - 0.37.0 (2026-12-14): list secrets names each secret's sources
