@@ -256,31 +256,31 @@ the condition's severity itself; `error` fails the run, `warning` and
 A request the run verbs cannot honour is refused before anything runs,
 exit 2 unless the row says otherwise:
 
-| Code          | Level | Condition                                                                                                                                                  |
-| ------------- | ----- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| RELMAP-REQ001 | error | a requested path leaves the repository                                                                                                                     |
-| RELMAP-REQ002 | error | nothing exists at a requested path                                                                                                                         |
-| RELMAP-REQ003 | error | a requested path lies in no declared area, and no action's `inputs` reach it                                                                               |
-| RELMAP-REQ004 | error | `--only`, `relmap run` or `relmap plan run` names no declared action                                                                                       |
-| RELMAP-REQ005 | error | the verb does not run the kind asked for (`--kind`), or the kind of the action asked for, or `--kind` leaves out the kind of an action named with `--only` |
-| RELMAP-REQ006 | error | the action asked for declares no form the verb runs (the plan cannot run: exit 2)                                                                          |
-| RELMAP-REQ007 | error | `relmap run` names a tool that more than one `run` action runs; the message names them                                                                     |
-| RELMAP-REQ019 | error | `tools path` or `tools exec` names an executable several tools provide: `ambiguous-executable`; the message names them (`tools exec`: exit 3)              |
-| RELMAP-REQ030 | error | `--work` is given no argument: `work-needs-argument`                                                                                                       |
-| RELMAP-REQ031 | error | the resolver refused a work reference; its diagnostic is passed on: `work-unresolved`                                                                      |
-| RELMAP-REQ032 | error | a work reference is given and the map declares no resolver: `work-resolver-undeclared`                                                                     |
-| RELMAP-REQ033 | error | an absolute path given to `--work` is no existing directory: `work-dir-missing`                                                                            |
-| RELMAP-REQ034 | error | `--work` is given together with paths: `work-takes-no-path`                                                                                                |
-| RELMAP-REQ035 | error | `relmap run` names a deploy action, which only `relmap deploy` runs                                                                                        |
-| RELMAP-REQ036 | error | an option of the request (`--option`, `--filter`) is taken by no action in effect, or by none the request plans (the message names those that take it)     |
-| RELMAP-REQ037 | error | an option is given a value where an action takes it as a switch, or none where it carries one                                                              |
-| RELMAP-REQ038 | error | a `scoped` action is named (`--only`) on a request that names no path; opted in by its label, it is skipped `unscoped`                                     |
-| RELMAP-REQ039 | error | a run verb is given `--platform` naming another platform than the host's: only `plan` plans for another platform                                           |
-| RELMAP-REQ040 | error | `tools path --library` or `--builtin` names a namespace no library passed, nor a built-in one, declares: `namespace-undeclared`                            |
-| RELMAP-REQ041 | error | `tools path --library` or `--builtin` names a tool its namespace's library does not declare: `tool-undeclared`                                             |
-| RELMAP-REQ042 | error | a served request is malformed: no `NS.TOOL[@RANGE][:EXE]`, a moving name or no range after `@`, flags that clash: `malformed-request`                      |
-| RELMAP-REQ043 | error | a `--library` that does not read, does not read as a carried library, or holds no single profile of tools: `library-unusable`                              |
-| RELMAP-REQ044 | error | `--with` names a label no action and no suite carries; the message lists the labels the map declares: `unknown-label`                                      |
+| Code          | Level | Condition                                                                                                                                                                                                          |
+| ------------- | ----- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| RELMAP-REQ001 | error | a requested path leaves the repository                                                                                                                                                                             |
+| RELMAP-REQ002 | error | nothing exists at a requested path                                                                                                                                                                                 |
+| RELMAP-REQ003 | error | a requested path lies in no declared area, and no action's `inputs` reach it                                                                                                                                       |
+| RELMAP-REQ004 | error | `--only`, `relmap run` or `relmap plan run` names no declared action                                                                                                                                               |
+| RELMAP-REQ005 | error | the verb does not run the kind asked for (`--kind`), or the kind of the action asked for, or `--kind` leaves out the kind of an action named with `--only`                                                         |
+| RELMAP-REQ006 | error | the action asked for declares no form the verb runs (the plan cannot run: exit 2)                                                                                                                                  |
+| RELMAP-REQ007 | error | `relmap run` names a tool that more than one `run` action runs; the message names them                                                                                                                             |
+| RELMAP-REQ019 | error | `tools path` or `tools exec` names an executable several tools provide, not all at one version: `ambiguous-executable`; the message names each with its version (`tools exec`, and one that cannot be had: exit 3) |
+| RELMAP-REQ030 | error | `--work` is given no argument: `work-needs-argument`                                                                                                                                                               |
+| RELMAP-REQ031 | error | the resolver refused a work reference; its diagnostic is passed on: `work-unresolved`                                                                                                                              |
+| RELMAP-REQ032 | error | a work reference is given and the map declares no resolver: `work-resolver-undeclared`                                                                                                                             |
+| RELMAP-REQ033 | error | an absolute path given to `--work` is no existing directory: `work-dir-missing`                                                                                                                                    |
+| RELMAP-REQ034 | error | `--work` is given together with paths: `work-takes-no-path`                                                                                                                                                        |
+| RELMAP-REQ035 | error | `relmap run` names a deploy action, which only `relmap deploy` runs                                                                                                                                                |
+| RELMAP-REQ036 | error | an option of the request (`--option`, `--filter`) is taken by no action in effect, or by none the request plans (the message names those that take it)                                                             |
+| RELMAP-REQ037 | error | an option is given a value where an action takes it as a switch, or none where it carries one                                                                                                                      |
+| RELMAP-REQ038 | error | a `scoped` action is named (`--only`) on a request that names no path; opted in by its label, it is skipped `unscoped`                                                                                             |
+| RELMAP-REQ039 | error | a run verb is given `--platform` naming another platform than the host's: only `plan` plans for another platform                                                                                                   |
+| RELMAP-REQ040 | error | `tools path --library` or `--builtin` names a namespace no library passed, nor a built-in one, declares: `namespace-undeclared`                                                                                    |
+| RELMAP-REQ041 | error | `tools path --library` or `--builtin` names a tool its namespace's library does not declare: `tool-undeclared`                                                                                                     |
+| RELMAP-REQ042 | error | a served request is malformed: no `NS.TOOL[@RANGE][:EXE]`, a moving name or no range after `@`, flags that clash: `malformed-request`                                                                              |
+| RELMAP-REQ043 | error | a `--library` that does not read, does not read as a carried library, or holds no single profile of tools: `library-unusable`                                                                                      |
+| RELMAP-REQ044 | error | `--with` names a label no action and no suite carries; the message lists the labels the map declares: `unknown-label`                                                                                              |
 
 A task's cause, and a skip that withholds the verdict, are reported
 with these codes; the token after the colon is the cause or skip

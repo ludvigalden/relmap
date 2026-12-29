@@ -66,7 +66,8 @@ Each was needed to make the design work on real input.
   not only what follows them.
 - `tools exec` without `--shim` outside any root exits 3. An ambiguous
   name is `RELMAP-REQ019`, exit 2 from `tools path` and 3 from `tools
-exec`.
+exec`; since 2026-12-28 only where the tools that provide it come to
+  different versions, or one cannot be had (exit 3 from both).
 - `tools shims` takes `--roots PATTERN` and reads every root itself.
   A foreign file at a name a shim is needed for fails the verb (exit
   1); a stray foreign file is reported.

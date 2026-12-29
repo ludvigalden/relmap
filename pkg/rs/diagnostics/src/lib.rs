@@ -788,9 +788,9 @@ codes! {
     WORK_FILTER_UNSUPPORTED = "RELMAP-REQ018", "work-filter-unsupported", Error,
         "<flag> does not go with --work: a work run selects by its directories alone";
     /// `tools path` or `tools exec` names an executable that more than
-    /// one tool provides.
+    /// one tool provides, and they do not come to one version.
     AMBIGUOUS_EXECUTABLE = "RELMAP-REQ019", "ambiguous-executable", Error,
-        "<name> is an executable several tools provide (<tools>); name one as NS.TOOL";
+        "<name> is an executable several tools provide, not all at one version (<tools and versions>); name one as NS.TOOL";
     /// `--work` is given nothing to run.
     WORK_NEEDS_ARGUMENT = "RELMAP-REQ030", "work-needs-argument", Error,
         "--work takes an absolute path to a directory of work tests, or a work reference; relmap has no place to default to";

@@ -1,0 +1,14 @@
+// Two tools that both provide `duo`, each from an executable a variable
+// names, so that either can be replaced alone.
+repo demo {
+    tool duo-a {
+        env DUO "a"
+        version "duo" "--version" match=#"hosty (?<version>\S+)"#
+        provide env "DUO_A"
+    }
+    tool duo-b {
+        env DUO "b"
+        version "duo" "--version" match=#"hosty (?<version>\S+)"#
+        provide env "DUO_B"
+    }
+}

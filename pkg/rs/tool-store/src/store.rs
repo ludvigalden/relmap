@@ -989,6 +989,12 @@ impl Store {
         names
     }
 
+    /// The program the tool's version probe runs; `None` without one.
+    pub fn probe_program(&self, tool: &str) -> Option<&str> {
+        let probe = self.tools.get(tool)?.version.as_ref()?;
+        probe.argv.first().map(String::as_str)
+    }
+
     /// The names a declaration provides, each once and in order, and the
     /// tool's own name where it is among them only because a provider
     /// lists none (no listed name or `bin` spells it).
@@ -1182,6 +1188,13 @@ impl Store {
     /// to. The answer is remembered for the life of this handle.
     pub fn resolve(&self, tool: &str) -> Result<Arc<Resolved>, Unresolved> {
         self.resolve_with(tool, &self.opts.options)
+    }
+
+    /// Has `tool` resolved anew the next time it is asked for: what
+    /// another tool resolved to since may move its pin.
+    pub fn forget(&self, tool: &str) {
+        let mut memo = self.memo.lock().unwrap_or_else(PoisonError::into_inner);
+        memo.retain(|key, _| key.split('\0').next() != Some(tool));
     }
 
     /// The options a task's tools are resolved for: the request's, with
@@ -2151,8 +2164,8 @@ impl Store {
     /// Runs the version probe. `Ok(None)`: the tool declares none.
     ///
     /// `bins` are the tool's executables; their directories and `extra`
-    /// lead the probe's PATH. The answer is remembered per executable
-    /// unless `fresh`.
+    /// lead the probe's PATH. The answer is remembered per executable and
+    /// what is asked of it, unless `fresh`.
     pub(crate) fn probe(
         &self,
         decl: &ToolDecl,
@@ -2177,9 +2190,10 @@ impl Store {
             None => sys::which(first, &path).ok_or_else(|| format!("{first} was not found"))?,
         };
         let memo_key = format!(
-            "{}\0{:?}\0{:?}\0{path}",
+            "{}\0{:?}\0{:?}\0{:?}\0{path}",
             exe.display(),
             probe.argv,
+            probe.pattern,
             decl.env
         );
         if !fresh {

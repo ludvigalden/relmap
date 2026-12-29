@@ -1,0 +1,15 @@
+change one-name-one-version {
+    summary "Run a name two tools provide where both are at one version"
+    category fixed
+    impact public
+    touches "context" "context.internal" "pkg/rs/diagnostics" "pkg/rs/tool-store" \
+            "tools/relmap"
+    commit "2a9190be88e42f59948a925001bbcbf22c20a49f"
+    detail """
+        kdlith, which the core and the kdl library both provide, was refused as \
+        ambiguous. relmap tools path, relmap tools exec and the shims now run such a \
+        name where every tool that provides it resolves to one version, and refuse it \
+        (RELMAP-REQ019) where the versions differ, naming each. Tools that follow the \
+        newest version of one upstream are listed again together.
+        """
+}
