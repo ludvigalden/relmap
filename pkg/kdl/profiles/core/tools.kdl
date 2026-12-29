@@ -356,25 +356,32 @@ profile core layer=core {
 
     // ---- kdlith: KDL ---------------------------------------------------------
 
-    // The KDL schema tool, here for its formatter, at the release the
-    // schemas relmap ships are vetted with (relmap's own map checks
-    // each of them under this pin): those schemas use what that release
-    // binds, so an older kdlith refuses them (KDLITH-BND005) and fails
-    // every core.kdl-format. The one KDLITH_BIN names, else the host's,
-    // each only at the pin; else the release, from kdlith's releases
-    // (one archive per platform holding `kdlith`, beside a SHA256SUMS
-    // list), whose Linux builds need glibc 2.34; else built from the
-    // release's tag with the host's cargo. Verified against kdlith
-    // 0.7.0: `fmt auto --check` names each unformatted document as
-    // KDLITH-FMT001 and exits 1, and any other fault is a headline with
-    // its position on an arrow line below it.
+    // The KDL schema tool, here for its formatter, at the newest release
+    // or newer: no repository inherits a version of it. The one
+    // KDLITH_BIN names, which must be at or above the newest release;
+    // else the host's where it is (a build of its main branch
+    // included); else
+    // the release, from kdlith's releases (one archive per platform
+    // holding `kdlith`, beside a SHA256SUMS list), whose Linux builds
+    // need glibc 2.34; else built from the release's tag with the
+    // host's cargo. Where the newest cannot be looked up (offline, a
+    // listing that fails), the newest the store holds stands for it,
+    // and with an empty store a host that `accept` allows, else the
+    // default version: the run says which.
+    // `accept` starts at the release that binds the schemas relmap
+    // ships; an older one refuses them (KDLITH-BND005). A map pins a
+    // version only for a reason of its own, written beside the pin.
+    // kdl.kdlith (../kdl/tools.kdl) is declared alike. Verified against
+    // kdlith 0.7.0 and 0.14.0: `fmt auto --check` names each unformatted
+    // document as KDLITH-FMT001 and exits 1, and any other fault is a
+    // headline with its position on an arrow line below it.
     tool kdlith {
         about "The KDL schema tool: formats KDL documents under their schemas"
-        version "kdlith" "--version" match=#"^kdlith (?<version>\d+\.\d+\.\d+)"#
+        version "kdlith" "--version" match=#"^kdlith (?<version>[^\s+]+)"#
         versions git "https://github.com/ludvigalden/kdlith" \
                 tag=#"^v(?<version>\d+\.\d+\.\d+)$"# require-asset=#true
-        default-version "0.7.0"
-        pin "0.7.0"
+        default-version "0.14.0"
+        pin "latest"
         provide env "KDLITH_BIN"
         provide host
         provide recipe when="os macos" from=core.kdlith-release {

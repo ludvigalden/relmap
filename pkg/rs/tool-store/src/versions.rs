@@ -566,6 +566,16 @@ impl Store {
     }
 
     pub(crate) fn listing(&self, decl: &ToolDecl) -> Result<Listing, Fail> {
+        self.listing_within(decl, proc::limit::LIST)
+    }
+
+    /// The listing, each question to git and to GitHub's API within
+    /// `limit`.
+    pub(crate) fn listing_within(
+        &self,
+        decl: &ToolDecl,
+        limit: std::time::Duration,
+    ) -> Result<Listing, Fail> {
         let Some(source) = &decl.versions else {
             return Err(Fail::hard(
                 Failure::Declaration,
@@ -586,7 +596,7 @@ impl Store {
                 "offline, and the pin needs the tool's versions listed",
             ));
         }
-        let listing = self.list(decl, source)?;
+        let listing = self.list(decl, source, limit)?;
         self.listings
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
@@ -594,7 +604,12 @@ impl Store {
         Ok(listing)
     }
 
-    fn list(&self, decl: &ToolDecl, source: &VersionSource) -> Result<Listing, Fail> {
+    fn list(
+        &self,
+        decl: &ToolDecl,
+        source: &VersionSource,
+        limit: std::time::Duration,
+    ) -> Result<Listing, Fail> {
         if source.method == VersionMethod::Recipes {
             return Ok(recipe_listing(decl));
         }
@@ -633,7 +648,7 @@ impl Store {
                     .envs(&self.opts.env)
                     .env("GIT_TERMINAL_PROMPT", "0")
                     .stdin(Stdio::null());
-                let done = proc::run(command, proc::limit::LIST)
+                let done = proc::run(command, limit)
                     .map_err(|e| unavailable(format!("git ls-remote {location}: {e}")))?;
                 if done.ok() {
                     for line in String::from_utf8_lossy(&done.stdout).lines() {
@@ -648,8 +663,12 @@ impl Store {
                     // git only with git credentials; the API lists them
                     // with the token a release fetch uses.
                     let failed = format!("git ls-remote {location}: {}", done.status());
+                    // A network that says nothing says no more there.
+                    if done.timed_out {
+                        return Err(unavailable(failed));
+                    }
                     let names = self
-                        .tags_through_api(&decl.name, &location)
+                        .tags_through_api(&decl.name, &location, limit)
                         .map_err(|why| {
                             unavailable(match why {
                                 Some(why) => format!("{failed}; {why}"),
@@ -747,7 +766,12 @@ impl Store {
     /// The tags of the GitHub repository `location` names, through the
     /// API with the store's token. `Err(None)`: no such repository, or a
     /// fetcher of the store's own; `Err(Some)` says why none were listed.
-    fn tags_through_api(&self, tool: &str, location: &str) -> Result<Vec<String>, Option<String>> {
+    fn tags_through_api(
+        &self,
+        tool: &str,
+        location: &str,
+        limit: std::time::Duration,
+    ) -> Result<Vec<String>, Option<String>> {
         if self.opts.fetcher.is_some() || self.opts.offline {
             return Err(None);
         }
@@ -770,11 +794,12 @@ impl Store {
             crate::store::writer(),
             crate::hash::blake3_text(location).get(..12).unwrap_or("x")
         ));
-        self.github_tags(tool, &repo, &token, &out).map_err(|why| {
-            Some(format!(
-                "through GitHub's API with the token of {source}: {why}"
-            ))
-        })
+        self.github_tags(tool, &repo, &token, &out, limit)
+            .map_err(|why| {
+                Some(format!(
+                    "through GitHub's API with the token of {source}: {why}"
+                ))
+            })
     }
 
     /// A JSON document, downloaded.
@@ -807,39 +832,86 @@ impl Store {
         text.map_err(|e| Fail::hard(Failure::InstallFailed, format!("{url}: {e}")))
     }
 
-    /// Whether a URL answers, and its size when it says: a HEAD request.
-    pub(crate) fn head(&self, url: &str) -> Option<Option<u64>> {
-        let curl = sys::which("curl", &self.path)?;
+    /// Whether a URL answers, and its size when it says: a HEAD request,
+    /// and where that is refused, a request for the first byte. A
+    /// download behind a signed address (a GitHub release's asset) may
+    /// answer the method it was signed for alone. `Ok(None)` where
+    /// nothing is there, `Err` where that could not be told.
+    pub(crate) fn head(&self, url: &str) -> Result<Option<Option<u64>>, String> {
+        let first = [
+            "--range",
+            "0-0",
+            "--dump-header",
+            "-",
+            "--output",
+            "/dev/null",
+        ];
+        let answer = match self.answers_to(url, &["--head"]) {
+            Err(Refusal::Status(_)) => self.answers_to(url, &first),
+            answer => answer,
+        };
+        match answer {
+            Ok(headers) => Ok(Some(total_size(&headers))),
+            Err(Refusal::Absent) => Ok(None),
+            // An object store says 403 of a name it does not hold;
+            // GitHub says 404, and 403 of what it will not say.
+            Err(Refusal::Status(403)) if !url.starts_with("https://github.com/") => Ok(None),
+            Err(Refusal::Status(status)) => Err(format!("status {status}")),
+            Err(Refusal::Failed(why)) => Err(why),
+        }
+    }
+
+    /// Whether nothing is at `url`; a failure where that could not be
+    /// told.
+    pub(crate) fn is_absent(&self, url: &str) -> Result<bool, Fail> {
+        self.head(url)
+            .map(|answer| answer.is_none())
+            .map_err(|why| {
+                Fail::hard(
+                    Failure::InstallFailed,
+                    format!("asking for {url} failed: {why}"),
+                )
+            })
+    }
+
+    /// The headers curl prints for `url`, asked with `how`.
+    fn answers_to(&self, url: &str, how: &[&str]) -> Result<String, Refusal> {
+        let curl = sys::which("curl", &self.path)
+            .ok_or_else(|| Refusal::Failed("curl is not on PATH".to_owned()))?;
         let mut command = Command::new(curl);
         command
             .args([
                 "--fail",
                 "--silent",
                 "--location",
-                "--head",
                 "--proto",
                 "=https,file",
-                "--connect-timeout",
-                "30",
+                // A server that ignores the range sends no whole archive.
+                "--max-filesize",
+                "1048576",
+                "--write-out",
+                "\nrelmap-status: %{http_code}\n",
             ])
+            .args(how)
             .arg(crate::recipe::mirrored(self, url))
             .env_clear()
             .envs(&self.opts.env)
             .stdin(Stdio::null());
-        let done = proc::run(command, proc::limit::LIST).ok()?;
-        if !done.ok() {
-            return None;
+        let done = proc::run(command, proc::limit::LOOKUP)
+            .map_err(|why| Refusal::Failed(why.to_string()))?;
+        let headers = String::from_utf8_lossy(&done.stdout).into_owned();
+        // curl's exit for a file over --max-filesize: it is there.
+        if done.ok() || done.code == Some(63) {
+            return Ok(headers);
         }
-        let size = String::from_utf8_lossy(&done.stdout)
-            .lines()
-            .filter_map(|line| {
-                let (name, value) = line.split_once(':')?;
-                name.trim()
-                    .eq_ignore_ascii_case("content-length")
-                    .then(|| value.trim().parse::<u64>().ok())?
-            })
-            .next_back();
-        Some(size)
+        let status = header(&headers, "relmap-status").and_then(|status| status.parse().ok());
+        Err(match status {
+            Some(404 | 410) => Refusal::Absent,
+            Some(status) if status != 0 => Refusal::Status(status),
+            // curl's exit for a file that cannot be read.
+            _ if done.code == Some(37) => Refusal::Absent,
+            _ => Refusal::Failed(done.status()),
+        })
     }
 
     /// Each tool with versions: the lock against the list.
@@ -870,7 +942,7 @@ impl Store {
             // With `require-asset`, a version is newer only once its
             // download exists: the first of the candidates that has it.
             let newest = |candidates: Vec<&Listed>| -> Result<Option<String>, String> {
-                match self.with_asset(decl, &candidates, "outdated") {
+                match self.with_asset(decl, &candidates, "outdated", false) {
                     Ok(Ok(listed)) => Ok(Some(listed.version.clone())),
                     Ok(Err(_)) => Ok(None),
                     Err(fail) => Err(fail.cause),
@@ -902,5 +974,36 @@ impl Store {
             }));
         }
         out
+    }
+}
+
+/// Why a URL did not answer as asked.
+enum Refusal {
+    /// Nothing is there.
+    Absent,
+    /// The HTTP status of the answer.
+    Status(u16),
+    /// No answer came.
+    Failed(String),
+}
+
+/// The last value of a header: that of the answer the redirects ended
+/// in.
+fn header<'a>(headers: &'a str, wanted: &str) -> Option<&'a str> {
+    headers
+        .lines()
+        .filter_map(|line| line.split_once(':'))
+        .filter(|(name, _)| name.trim().eq_ignore_ascii_case(wanted))
+        .map(|(_, value)| value.trim())
+        .next_back()
+}
+
+/// The size of a whole download the headers of an answer say: what
+/// follows the slash of `Content-Range: bytes 0-0/SIZE` where the answer
+/// is a part of it, else its length.
+fn total_size(headers: &str) -> Option<u64> {
+    match header(headers, "content-range") {
+        Some(range) => range.rsplit_once('/')?.1.parse().ok(),
+        None => header(headers, "content-length")?.parse().ok(),
     }
 }

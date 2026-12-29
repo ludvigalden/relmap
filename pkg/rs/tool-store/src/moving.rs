@@ -25,6 +25,11 @@ pub const RECHECK_VAR: &str = "RELMAP_TOOLS_RECHECK";
 /// unset: one hour.
 pub const DEFAULT_RECHECK: Duration = Duration::from_secs(3600);
 
+/// How long a listing that failed is not tried again, where the re-check
+/// interval is no shorter: a run after another does not wait for a
+/// network that is gone, and what stood in meanwhile does not stay.
+const RETRY: Duration = Duration::from_secs(300);
+
 /// A duration as [`RECHECK_VAR`] takes it; `None` for `off`, and for a
 /// value that does not read (which is reported where it is used).
 pub(crate) fn parse_interval(text: &str) -> Result<Option<Duration>, String> {
@@ -80,8 +85,9 @@ pub(crate) struct Checked {
     /// When it was listed, in seconds since the epoch.
     pub(crate) at: u64,
     /// The version the pin resolved to then, and as its upstream writes
-    /// it; `None` where the listing failed or allowed nothing.
-    pub(crate) newest: Option<(String, String)>,
+    /// it; `None` where it allowed nothing, `Err` what is said of the pin
+    /// where the listing failed or the version it found cannot be had.
+    pub(crate) newest: Result<Option<(String, String)>, String>,
 }
 
 impl Store {
@@ -129,11 +135,33 @@ impl Store {
                 .map_or_else(|| version.clone(), str::to_owned);
             Some((version, raw))
         });
-        Some(Checked { at, newest })
+        let failed = document.get("failed").and_then(serde_json::Value::as_str);
+        Some(Checked {
+            at,
+            newest: failed.map_or(Ok(newest), |why| Err(why.to_owned())),
+        })
     }
 
-    /// Keeps a listing of `pin` for `decl`, made now.
-    pub(crate) fn keep_checked(&self, decl: &ToolDecl, pin: &str, newest: Option<(&str, &str)>) {
+    /// Why the last listing of `pin` for `decl` failed, where it is not
+    /// yet tried again.
+    pub(crate) fn failed_lately(&self, decl: &ToolDecl, pin: &str) -> Option<String> {
+        if self.opts.refresh {
+            return None;
+        }
+        let checked = self.last_checked(decl, pin)?;
+        let retry = self.recheck_interval().map_or(RETRY, |due| due.min(RETRY));
+        let lately = sys::now().saturating_sub(checked.at) < retry.as_secs();
+        checked.newest.err().filter(|_| lately)
+    }
+
+    /// Keeps a listing of `pin` for `decl`, made now, or why it failed.
+    pub(crate) fn keep_checked(
+        &self,
+        decl: &ToolDecl,
+        pin: &str,
+        listed: Result<Option<(&str, &str)>, &str>,
+    ) {
+        let newest = listed.ok().flatten();
         let Some(path) = self.checked_path(decl, pin) else {
             return;
         };
@@ -149,6 +177,7 @@ impl Store {
             "checked": sys::now(),
             "version": newest.map(|(version, _)| version),
             "raw": newest.map(|(_, raw)| raw),
+            "failed": listed.err(),
         });
         let temporary = path.with_extension(format!("json.{}", std::process::id()));
         if fs::write(&temporary, document.to_string()).is_ok() {
@@ -160,27 +189,38 @@ impl Store {
     /// now, and as its upstream writes it: listed again where the last
     /// listing is older than the re-check interval, else as that listing
     /// found it. `None` inside the interval of a listing that found
-    /// nothing newer, where the listing fails, and where moving pins are
-    /// not listed again by themselves.
+    /// nothing newer, and where moving pins are not listed again by
+    /// themselves; `Err` says why the listing failed.
     pub(crate) fn newer_release(
         &self,
         decl: &ToolDecl,
         pin: &Pin,
         locked: &str,
-    ) -> Option<(String, String)> {
-        let interval = self.recheck_interval()?;
+    ) -> Result<Option<(String, String)>, String> {
+        let Some(interval) = self.recheck_interval() else {
+            return Ok(None);
+        };
+        if let Some(why) = self.failed_lately(decl, &pin.value) {
+            return Err(why);
+        }
         let newest = match self.last_checked(decl, &pin.value) {
-            Some(checked) if sys::now().saturating_sub(checked.at) < interval.as_secs() => {
-                checked.newest
-            }
+            Some(Checked {
+                at,
+                newest: Ok(newest),
+            }) if sys::now().saturating_sub(at) < interval.as_secs() => newest,
             _ => {
-                let newest = self.newest_listed(decl, pin);
+                let listed = self.newest_listed(decl, pin);
                 self.keep_checked(
                     decl,
                     &pin.value,
-                    newest
+                    listed
                         .as_ref()
-                        .map(|(version, raw)| (version.as_str(), raw.as_str())),
+                        .map(|newest| {
+                            newest
+                                .as_ref()
+                                .map(|(version, raw)| (version.as_str(), raw.as_str()))
+                        })
+                        .map_err(String::as_str),
                 );
                 self.event(
                     "recheck",
@@ -188,29 +228,45 @@ impl Store {
                     &format!(
                         "pin={} locked={locked} newest={}",
                         pin.value,
-                        newest
-                            .as_ref()
-                            .map_or("none", |(version, _)| version.as_str())
+                        match &listed {
+                            Ok(Some((version, _))) => version.as_str(),
+                            _ => "none",
+                        }
                     ),
                 );
-                newest
+                listed?
             }
         };
-        newest.filter(|(version, _)| precedence(version, locked) == Ordering::Greater)
+        Ok(newest.filter(|(version, _)| precedence(version, locked) == Ordering::Greater))
     }
 
     /// What a moving pin resolves to among the tool's listed versions,
     /// as a resolution without a lock would: the newest it allows whose
-    /// download exists where the tool requires one.
-    fn newest_listed(&self, decl: &ToolDecl, pin: &Pin) -> Option<(String, String)> {
-        let listing = self.listing(decl).ok()?;
+    /// download exists where the tool requires one. `Err` says why the
+    /// listing gives none.
+    fn newest_listed(
+        &self,
+        decl: &ToolDecl,
+        pin: &Pin,
+    ) -> Result<Option<(String, String)>, String> {
+        let newest = follows_newest(&pin.value);
+        let limit = match newest {
+            true => crate::proc::limit::LOOKUP,
+            false => crate::proc::limit::LIST,
+        };
+        let listing = self
+            .listing_within(decl, limit)
+            .map_err(|fail| unasked(&fail.cause))?;
         if !listing.names(&pin.value) {
-            return None;
+            return Ok(None);
         }
-        let candidates = listing.matching(&pin.value).ok()?;
-        match self.with_asset(decl, &candidates, &pin.source) {
-            Ok(Ok(listed)) => Some((listed.version.clone(), listed.raw.clone())),
-            _ => None,
+        let Ok(candidates) = listing.matching(&pin.value) else {
+            return Ok(None);
+        };
+        match self.with_asset(decl, &candidates, &pin.source, newest) {
+            Ok(Ok(listed)) => Ok(Some((listed.version.clone(), listed.raw.clone()))),
+            Ok(Err(tried)) => Err(unasked(&no_download(&pin.value, &tried))),
+            Err(fail) => Err(unasked(&fail.cause)),
         }
     }
 
@@ -248,16 +304,34 @@ impl Store {
     /// moving pins are not listed again by themselves. An answer kept
     /// for the tool holds until then.
     pub fn recheck_due(&self, tool: &str) -> Option<u64> {
-        let interval = self.recheck_interval()?;
         let decl = self.tools.get(tool)?;
         decl.versions.as_ref()?;
         let (pin, _) = self.pin(tool).ok()??;
         if versions::pin_kind(&pin) != versions::PinKind::Moving {
             return None;
         }
-        let at = self
-            .last_checked(decl, &pin)
-            .map_or(0, |checked| checked.at);
-        Some(at.saturating_add(interval.as_secs()))
+        let interval = self.recheck_interval();
+        let (at, wait) = match self.last_checked(decl, &pin) {
+            None => (0, interval?),
+            Some(Checked { at, newest: Ok(_) }) => (at, interval?),
+            Some(Checked { at, newest: Err(_) }) => {
+                (at, interval.map_or(RETRY, |interval| interval.min(RETRY)))
+            }
+        };
+        Some(at.saturating_add(wait.as_secs()))
     }
+}
+
+/// What is said of a pin whose lookup failed with `cause`.
+pub(crate) fn unasked(cause: &str) -> String {
+    format!("was not looked up ({cause})")
+}
+
+/// Why a pin whose candidates (`tried`) have no download yet resolves to
+/// none.
+pub(crate) fn no_download(pin: &str, tried: &[String]) -> String {
+    format!(
+        "no version the pin {pin} allows has its download yet (tried {})",
+        tried.join(", ")
+    )
 }

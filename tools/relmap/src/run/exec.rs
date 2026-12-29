@@ -1262,6 +1262,11 @@ fn resolve_and_exec(
         Err(error) if tool == OWN_TOOL => return own_unmet(&error, &args.args),
         Err(error) => return cannot(&error),
     };
+    if let Some(unlooked) = &resolved.unlooked
+        && !quiet_shim(options)
+    {
+        eprintln!("relmap: note: {tool}: {unlooked}");
+    }
     let located = match located(&store, &resolved, exe.as_deref()) {
         Ok(path) => path,
         Err(why) => {

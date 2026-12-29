@@ -1,0 +1,14 @@
+change kdlith-follows-the-newest {
+    summary "Give every repository the newest kdlith, or a newer host's"
+    category changed
+    impact public
+    touches "context" "input:library"
+    commit "b548944f4375fb7343469241967ae2f75031c592"
+    detail """
+        core.kdlith gave every repository kdlith 0.7.0 whatever the host had. It and \
+        kdl.kdlith now pin latest and accept 0.7.0 or newer where the newest cannot be \
+        looked up. kdl.kdlith no longer builds the revision a Cargo.lock holds: a \
+        repository whose readers must match the crates it links pins that version, \
+        with the reason beside it.
+        """
+}

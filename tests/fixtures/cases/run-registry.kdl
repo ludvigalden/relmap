@@ -152,6 +152,312 @@ case registry-latest-host-newer-frozen kind=relmap {
     stdout "tool demo.ft ok version 0.14.1"
 }
 
+// A download whose address answers no HEAD (a release's asset behind an
+// address signed for GET) is there all the same: its first byte is asked
+// for before a version is passed over.
+case registry-latest-asset-refuses-head kind=relmap {
+    layer "registry/versions-host"
+    step "stub" "write" ".ft-version" "latest"
+    step "git" "init" "-q" "upstream"
+    step "git" "-C" "upstream" "commit" "-q" "--allow-empty" "-m" "one"
+    step "git" "-C" "upstream" "tag" "v0.14.1"
+    step "git" "-C" "upstream" "tag" "v0.15.0"
+    step "sh" "-c" #"real=$(command -v curl) && printf '#!/bin/sh\nfor a; do [ "$a" = --head ] && echo relmap-status: 401 && exit 22; done\nexec %s "$@"\n' "$real" >"$1" && chmod 755 "$1""# "sh" "%case%/bin/curl"
+    run "tools" "install" "demo.ft"
+    exit 0
+    stdout "tool demo.ft ok version 0.15.0"
+}
+
+// The listing fails in a checkout with no lock: the newest version the
+// store holds is used, and said, with why.
+case registry-latest-unlisted-store kind=relmap {
+    layer "registry/versions-host"
+    step "stub" "write" ".ft-version" "latest"
+    step "git" "init" "-q" "upstream"
+    step "git" "-C" "upstream" "commit" "-q" "--allow-empty" "-m" "one"
+    step "git" "-C" "upstream" "tag" "v0.14.1"
+    step "relmap" "tools" "install" "demo.ft"
+    step "git" "-C" "upstream" "tag" "v0.15.0"
+    step "relmap" "tools" "install" "--refresh" "demo.ft"
+    step "stub" "rm" "upstream"
+    step "stub" "rm" "map.local"
+    run "tools" "install" "demo.ft"
+    exit 0
+    stdout "tool demo.ft ok version 0.15.0"
+    stderr "the pin latest was not looked up (git ls-remote"
+    stderr "using 0.15.0 from the store, which may not be the newest"
+}
+
+// Offline, the same.
+case registry-latest-offline-store kind=relmap {
+    layer "registry/versions-host"
+    step "stub" "write" ".ft-version" "latest"
+    step "git" "init" "-q" "upstream"
+    step "git" "-C" "upstream" "commit" "-q" "--allow-empty" "-m" "one"
+    step "git" "-C" "upstream" "tag" "v0.15.0"
+    step "relmap" "tools" "install" "demo.ft"
+    step "stub" "rm" "map.local"
+    run "tools" "install" "--offline" "demo.ft"
+    exit 0
+    stdout "tool demo.ft ok version 0.15.0"
+    stderr "the pin latest was not looked up (offline): using 0.15.0 from the store"
+}
+
+// A host at or above what the store holds goes before it, as it goes
+// before a listed version.
+case registry-latest-unlisted-host-newer kind=relmap {
+    layer "registry/versions-host"
+    step "stub" "write" ".ft-version" "latest"
+    step "git" "init" "-q" "upstream"
+    step "git" "-C" "upstream" "commit" "-q" "--allow-empty" "-m" "one"
+    step "git" "-C" "upstream" "tag" "v0.14.1"
+    step "relmap" "tools" "install" "demo.ft"
+    step "stub" "rm" "upstream"
+    step "stub" "rm" "map.local"
+    step "cp" "hosts/ft-0.15.0" "%case%/bin/ft"
+    step "chmod" "755" "%case%/bin/ft"
+    run "tools" "install" "demo.ft"
+    exit 0
+    stdout "tool demo.ft ok version 0.15.0"
+}
+
+// The listing fails and the store is empty: a host the declaration
+// accepts is used though it is older than the default version, and the
+// next run in that checkout has it still, and says so again.
+case registry-latest-unlisted-host-accepted kind=relmap {
+    layer "registry/versions-host"
+    step "stub" "write" ".ft-version" "latest"
+    step "git" "init" "-q" "upstream"
+    step "git" "-C" "upstream" "commit" "-q" "--allow-empty" "-m" "one"
+    step "stub" "subst" "map/tools.kdl" "provide host" "accept \">=0.14.0\"; provide host"
+    step "stub" "rm" "upstream"
+    step "cp" "hosts/ft-0.14.0" "%case%/bin/ft"
+    step "chmod" "755" "%case%/bin/ft"
+    step "relmap" "tools" "install" "demo.ft"
+    run "tools" "install" "--offline" "demo.ft"
+    exit 0
+    stdout "tool demo.ft ok version 0.14.0"
+    stderr "the pin latest was not looked up (offline): using 0.14.0 from"
+}
+
+// The listing fails, the store is empty and no host is on PATH: the
+// default version is installed, and said to be that.
+case registry-latest-unlisted-default kind=relmap {
+    layer "registry/versions-host"
+    step "stub" "write" ".ft-version" "latest"
+    run "tools" "install" "demo.ft"
+    exit 0
+    stdout "tool demo.ft ok version 0.14.1"
+    stderr "using the default version 0.14.1, which may not be the newest"
+}
+
+// Versions are listed, and none has its download: the same, with that
+// for the reason.
+case registry-latest-no-asset-default kind=relmap {
+    layer "registry/versions-host"
+    step "stub" "write" ".ft-version" "latest"
+    step "git" "init" "-q" "upstream"
+    step "git" "-C" "upstream" "commit" "-q" "--allow-empty" "-m" "one"
+    step "git" "-C" "upstream" "tag" "v0.16.0"
+    run "tools" "install" "demo.ft"
+    exit 0
+    stdout "tool demo.ft ok version 0.14.1"
+    stderr "has its download yet (tried 0.16.0)): using the default version 0.14.1"
+}
+
+// What the store holds goes before an older host, accepted or not.
+case registry-latest-unlisted-host-older kind=relmap {
+    layer "registry/versions-host"
+    step "stub" "write" ".ft-version" "latest"
+    step "stub" "subst" "map/tools.kdl" "provide host" "accept \">=0.14.0\"; provide host"
+    step "relmap" "tools" "install" "demo.ft"
+    step "cp" "hosts/ft-0.14.0" "%case%/bin/ft"
+    step "chmod" "755" "%case%/bin/ft"
+    run "tools" "install" "demo.ft"
+    exit 0
+    stdout "tool demo.ft ok version 0.14.1"
+    stderr "using 0.14.1 from the store"
+}
+
+// A re-check that fails leaves the tool where the lock has it, and says
+// so.
+case registry-latest-recheck-fails kind=relmap {
+    layer "registry/versions-host"
+    step "stub" "write" ".ft-version" "latest"
+    step "git" "init" "-q" "upstream"
+    step "git" "-C" "upstream" "commit" "-q" "--allow-empty" "-m" "one"
+    step "git" "-C" "upstream" "tag" "v0.14.1"
+    step "relmap" "tools" "install" "demo.ft"
+    step "stub" "rm" "upstream"
+    env "RELMAP_TOOLS_RECHECK" "0"
+    run "tools" "install" "demo.ft"
+    exit 0
+    stdout "tool demo.ft ok version 0.14.1"
+    stderr "using 0.14.1 from the store, which may not be the newest"
+}
+
+// --frozen holds what the lock records; where it records nothing, a
+// host newer than the newest release is had as in any run.
+case registry-latest-frozen-unlocked-host kind=relmap {
+    layer "registry/versions-host"
+    step "stub" "write" ".ft-version" "latest"
+    step "git" "init" "-q" "upstream"
+    step "git" "-C" "upstream" "commit" "-q" "--allow-empty" "-m" "one"
+    step "git" "-C" "upstream" "tag" "v0.14.1"
+    step "cp" "hosts/ft-0.15.0" "%case%/bin/ft"
+    step "chmod" "755" "%case%/bin/ft"
+    run "tools" "install" "--frozen" "demo.ft"
+    exit 0
+    stdout "tool demo.ft ok version 0.15.0"
+}
+
+// Once the listing answers again, the pin moves on from what stood for
+// it.
+case registry-latest-unlisted-then-listed kind=relmap {
+    layer "registry/versions-host"
+    step "stub" "write" ".ft-version" "latest"
+    step "git" "init" "-q" "upstream"
+    step "git" "-C" "upstream" "commit" "-q" "--allow-empty" "-m" "one"
+    step "git" "-C" "upstream" "tag" "v0.15.0"
+    step "mv" "upstream" "gone"
+    step "relmap" "tools" "install" "demo.ft"
+    step "mv" "gone" "upstream"
+    env "RELMAP_TOOLS_RECHECK" "0"
+    run "tools" "install" "demo.ft"
+    exit 0
+    stdout "tool demo.ft ok version 0.15.0"
+}
+
+// The newest release's download cannot be asked for (a rate limit, a
+// server's fault): that is a lookup that failed, and is said; no older
+// release is taken for the newest.
+case registry-latest-asset-unasked kind=relmap {
+    layer "registry/versions-host"
+    step "stub" "write" ".ft-version" "latest"
+    step "git" "init" "-q" "upstream"
+    step "git" "-C" "upstream" "commit" "-q" "--allow-empty" "-m" "one"
+    step "git" "-C" "upstream" "tag" "v0.14.1"
+    step "git" "-C" "upstream" "tag" "v0.15.0"
+    step "sh" "-c" #"real=$(command -v curl) && printf '#!/bin/sh\ncase "$*" in *relmap-status*/0.15.0/*) echo relmap-status: 429; exit 22;; esac\nexec %s "$@"\n' "$real" >"$1" && chmod 755 "$1""# "sh" "%case%/bin/curl"
+    run "tools" "install" "demo.ft"
+    exit 0
+    stdout "tool demo.ft ok version 0.14.1"
+    stderr "/dist/0.15.0/ft failed: status 429): using the default version 0.14.1, which may not be the newest"
+}
+
+// What stood for the newest is not recorded as a listing: the next run
+// in that checkout says so again.
+case registry-latest-unlisted-said-again kind=relmap {
+    layer "registry/versions-host"
+    step "stub" "write" ".ft-version" "latest"
+    step "relmap" "tools" "install" "demo.ft"
+    run "tools" "install" "demo.ft"
+    exit 0
+    stdout "tool demo.ft ok version 0.14.1"
+    stderr "using 0.14.1 from the store, which may not be the newest"
+}
+
+// A range takes the next version it allows, as it always has: only the
+// newest is never stood in for unsaid.
+case registry-range-asset-unasked kind=relmap {
+    layer "registry/versions-host"
+    step "stub" "write" ".ft-version" ">=0.14.0"
+    step "git" "init" "-q" "upstream"
+    step "git" "-C" "upstream" "commit" "-q" "--allow-empty" "-m" "one"
+    step "git" "-C" "upstream" "tag" "v0.14.1"
+    step "git" "-C" "upstream" "tag" "v0.15.0"
+    step "sh" "-c" #"real=$(command -v curl) && printf '#!/bin/sh\ncase "$*" in *relmap-status*/0.15.0/*) echo relmap-status: 429; exit 22;; esac\nexec %s "$@"\n' "$real" >"$1" && chmod 755 "$1""# "sh" "%case%/bin/curl"
+    run "tools" "install" "demo.ft"
+    exit 0
+    stdout "tool demo.ft ok version 0.14.1"
+}
+
+// The newest release is out and cannot be downloaded: the version the
+// lock records stays, and the run says why.
+case registry-latest-download-fails-locked kind=relmap {
+    layer "registry/versions-host"
+    step "stub" "write" ".ft-version" "latest"
+    step "git" "init" "-q" "upstream"
+    step "git" "-C" "upstream" "commit" "-q" "--allow-empty" "-m" "one"
+    step "git" "-C" "upstream" "tag" "v0.14.1"
+    step "relmap" "tools" "install" "demo.ft"
+    step "git" "-C" "upstream" "tag" "v0.15.0"
+    step "sh" "-c" #"real=$(command -v curl) && printf '#!/bin/sh\ncase "$*" in *relmap-status*) ;; */0.15.0/*) exit 56;; esac\nexec %s "$@"\n' "$real" >"$1" && chmod 755 "$1""# "sh" "%case%/bin/curl"
+    env "RELMAP_TOOLS_RECHECK" "0"
+    run "tools" "install" "demo.ft"
+    exit 0
+    stdout "tool demo.ft ok version 0.14.1"
+    stderr "the pin latest could not be had at 0.15.0 ("
+    stderr "using 0.14.1 from the store, which may not be the newest"
+    file-holds "map.local/tools.lock.kdl" "version=\"0.14.1\" pin=\"latest\""
+}
+
+// The same in a fresh checkout with an empty store: a host the
+// declaration accepts.
+case registry-latest-download-fails-host kind=relmap {
+    layer "registry/versions-host"
+    step "stub" "write" ".ft-version" "latest"
+    step "git" "init" "-q" "upstream"
+    step "git" "-C" "upstream" "commit" "-q" "--allow-empty" "-m" "one"
+    step "stub" "subst" "map/tools.kdl" "provide host" "accept \">=0.14.0\"; provide host"
+    step "git" "-C" "upstream" "tag" "v0.15.0"
+    step "sh" "-c" #"real=$(command -v curl) && printf '#!/bin/sh\ncase "$*" in *relmap-status*) ;; */0.15.0/*) exit 56;; esac\nexec %s "$@"\n' "$real" >"$1" && chmod 755 "$1""# "sh" "%case%/bin/curl"
+    step "cp" "hosts/ft-0.14.0" "%case%/bin/ft"
+    step "chmod" "755" "%case%/bin/ft"
+    run "tools" "install" "demo.ft"
+    exit 0
+    stdout "tool demo.ft ok version 0.14.0"
+    stderr "the pin latest could not be had at 0.15.0 ("
+}
+
+// What stood for the newest is not in the lock, so a frozen run after
+// one that had to make do resolves as in a fresh checkout.
+case registry-latest-frozen-after-stand-in kind=relmap {
+    layer "registry/versions-host"
+    step "stub" "write" ".ft-version" "latest"
+    step "git" "init" "-q" "upstream"
+    step "git" "-C" "upstream" "commit" "-q" "--allow-empty" "-m" "one"
+    step "git" "-C" "upstream" "tag" "v0.15.0"
+    step "mv" "upstream" "gone"
+    step "relmap" "tools" "install" "demo.ft"
+    step "mv" "gone" "upstream"
+    env "RELMAP_TOOLS_RECHECK" "0"
+    run "tools" "install" "--frozen" "demo.ft"
+    exit 0
+    stdout "tool demo.ft ok version 0.14.1"
+}
+
+// A diagnosis whose lookup fails puts nothing off: the run after it
+// still tries the default version before an older one the store holds.
+case registry-latest-doctor-puts-nothing-off kind=relmap {
+    layer "registry/versions-host"
+    step "stub" "write" ".ft-version" "latest"
+    step "stub" "write" ".ft-version" "0.14.1"
+    step "relmap" "tools" "install" "demo.ft"
+    step "stub" "write" ".ft-version" "latest"
+    step "stub" "subst" "map/tools.kdl" "default-version \"0.14.1\"" "default-version \"0.15.0\""
+    step "relmap" "tools" "doctor" "demo.ft"
+    run "tools" "install" "demo.ft"
+    exit 0
+    stdout "tool demo.ft ok version 0.15.0"
+}
+
+// --refresh asks for a new listing: where it fails, so does the
+// command, and the lock keeps what it records.
+case registry-latest-refresh-unlisted kind=relmap {
+    layer "registry/versions-host"
+    step "stub" "write" ".ft-version" "latest"
+    step "git" "init" "-q" "upstream"
+    step "git" "-C" "upstream" "commit" "-q" "--allow-empty" "-m" "one"
+    step "git" "-C" "upstream" "tag" "v0.15.0"
+    step "relmap" "tools" "install" "demo.ft"
+    step "stub" "rm" "upstream"
+    run "tools" "install" "--refresh" "demo.ft"
+    exit 3
+    errors "RELMAP-TOOL017"
+    file-holds "map.local/tools.lock.kdl" "version=\"0.15.0\" pin=\"latest\""
+}
+
 // An exact pin is unaffected by a newer host and a newer release.
 case registry-exact-pin-holds kind=relmap {
     layer "registry/versions-host"

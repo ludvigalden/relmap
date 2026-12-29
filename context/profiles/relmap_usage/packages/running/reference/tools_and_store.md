@@ -55,7 +55,22 @@ re-check interval has passed (`RELMAP_TOOLS_RECHECK`: `1h` by default,
 `30m`, `1d`, `0` for every call, `off` for never) it is listed again
 and moves to a newer version that is out; the last listing is kept in
 the store, so a call inside the interval needs no network. Offline and
-`--frozen`, it stays where the lock records it. A range the
+`--frozen`, it stays where the lock records it. Where the lock records
+nothing and `latest` cannot be looked up (offline, or the listing
+fails), something else stands for the newest version, first the newest
+the store holds, or the tool's default version where a run online finds
+the store's older. A host at or above it goes before it as ever, and
+before the default version so does any host the tool's `accept` allows.
+The same stands in where the newest version is out and its download
+fails, and there the version the lock records comes first. The run says
+so: `note: core.kdlith: the pin latest was not looked up (offline):
+using 0.14.0 from the store, which may not be the newest`; a shim says
+it when it resolves the tool, not at each start. What stood in is not
+recorded in the lock, and the lookup is made again after five minutes
+(or the re-check interval, where that is shorter). A question to git or
+to a release's address is given up after 15 seconds. `relmap tools
+install --refresh` passes over nothing: online, a lookup that fails
+fails it. A range the
 lock does not record resolves to the newest version in it the store
 holds a complete entry of, so repositories that allow the same range
 share one copy, and only when the store holds none to the newest
@@ -690,11 +705,11 @@ so; without, the lock is rewritten to `store:KEY`.
 
 ## Offline, no-install and frozen
 
-| Flag           | Does                                                                                                                                                                                                                                                                                                                                                         |
-| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `--offline`    | nothing is fetched, and no recipe step or task that declares the network runs; a recipe is still built when every file it fetches is in the download cache under a digest already known; a pin the lock does not record falls back to `default-version` where the pin allows it, else `RELMAP-TOOL004`; a host tool of another version is never used instead |
-| `--no-install` | recipes only adopt store entries that already exist                                                                                                                                                                                                                                                                                                          |
-| `--frozen`     | the lock is not rewritten; a resolution that differs from what it records is `RELMAP-TOOL005`, found before anything is installed; a tool it does not record (a fresh checkout has no lock) resolves and installs as usual and stays unrecorded                                                                                                              |
+| Flag           | Does                                                                                                                                                                                                                                                                                                                                                                                            |
+| -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--offline`    | nothing is fetched, and no recipe step or task that declares the network runs; a recipe is still built when every file it fetches is in the download cache under a digest already known; a pin the lock does not record falls back to `default-version` where the pin allows it, else `RELMAP-TOOL004`; a host tool of another version is not used instead, but for one `latest` allows (above) |
+| `--no-install` | recipes only adopt store entries that already exist; a `latest` whose newest version is out and not yet installed is missing, with no older one in its place                                                                                                                                                                                                                                    |
+| `--frozen`     | the lock is not rewritten; a resolution that differs from what it records is `RELMAP-TOOL005`, found before anything is installed; a tool it does not record (a fresh checkout has no lock) resolves and installs as usual and stays unrecorded                                                                                                                                                 |
 
 `--offline` and `--frozen` apply to `relmap tools install` too. The
 pre-commit and commit-msg hooks run with none of the three: they install

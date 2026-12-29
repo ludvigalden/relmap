@@ -27,6 +27,31 @@ pub(crate) struct Pin {
     /// Why a moving pin the lock had settled resolved to another
     /// version: listed again past its re-check interval.
     pub(crate) moved: Option<String>,
+    /// Why a pin that follows the newest version was not looked up (a
+    /// run offline, a listing that failed), where `value` is what the
+    /// store or the declaration has instead.
+    pub(crate) unlisted: Option<Unlisted>,
+}
+
+/// A newest version that could not be looked up.
+#[derive(Clone, Debug)]
+pub(crate) struct Unlisted {
+    /// What is said of the pin, in one line: `was not looked up (WHY)`.
+    pub(crate) why: String,
+    /// Where `value` is from instead.
+    pub(crate) stands: Stands,
+}
+
+/// What stands for a newest version that could not be looked up.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum Stands {
+    /// What the lock records of an earlier listing.
+    Lock,
+    /// The newest version the store holds that the declaration accepts.
+    Store,
+    /// The declaration's default version: a host the declaration accepts
+    /// goes before it.
+    Default,
 }
 
 impl Pin {
@@ -39,6 +64,7 @@ impl Pin {
             raw: None,
             installed: false,
             moved: None,
+            unlisted: None,
         }
     }
 }

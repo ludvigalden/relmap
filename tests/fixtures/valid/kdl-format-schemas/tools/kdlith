@@ -1,4 +1,5 @@
 #!/bin/sh
-# A kdlith at the core library's pin that answers the version probe;
-# the plan runs nothing else.
-echo "kdlith 0.7.0"
+# The oldest kdlith the core library accepts: it answers the version
+# probe and finds every document formatted.
+[ "$1" = --version ] && echo "kdlith 0.7.0"
+exit 0
