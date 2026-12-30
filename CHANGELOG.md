@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.40.2 (2026-12-30)
+
+Publishing jobs alone hold the App's token
+
+The release workflow's jobs that run a repository's own code no longer get the
+App's key; those that publish still do. Only a caller that sets
+dependency-repositories has something to do. The commands are as in 0.40.1.
+
+### Changed
+
+- the workflow mints the App's token in its publishing jobs alone
+
+### Migration
+
+- A caller that sets `dependency-repositories` gives the secret
+  `RELMAP_DEPENDENCY_TOKEN`, a token with Contents read on those repositories;
+  without it the run stops and says so. Other callers change nothing.
+
 ## 0.40.1 (2026-12-29)
 
 The newest kdlith wherever a map pins none
@@ -78,17 +96,8 @@ Changed first.
 
 Ledgers of any length; lightpanda 1.0.7
 
-A changelog or a map of 1,024 documents or more no longer fails with
-KDLITH-SRC003, in the verbs or the pre-commit hook. The webprobe profile
-installs lightpanda 1.0.7; a map that pins 1.0.4 moves or drops the pin.
-
-### Changed
-
-- webprobe profile: lightpanda 1.0.7; pin webprobe 0.10.0 or newer
-
-### Fixed
-
 - A changelog or map may hold any number of documents, not 1,023
+- webprobe profile: lightpanda 1.0.7; pin webprobe 0.10.0 or newer
 
 ## 0.39.4 (2026-12-27)
 
@@ -139,14 +148,9 @@ Release libraries, file artifacts and kdlith
 - Release tarballs pack shared libraries and files; file artifacts ship
 - release init gives a binary Linux archives only
 
-## 0.37.4 (2026-12-15)
-
-Release files pass through the Actions cache
-
-- Release files go from build to publish through the Actions cache
-
 ## Older releases
 
+- 0.37.4 (2026-12-15): Release files pass through the Actions cache
 - 0.37.3 (2026-12-15): Release runs delete their files once published
 - 0.37.2 (2026-12-15): Release jobs run on the caller's runner-label
 - 0.37.1 (2026-12-14): core.kdlith pins kdlith 0.7.0 for the schemas
