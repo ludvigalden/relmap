@@ -1,0 +1,9 @@
+release relmap version="0.40.2" channel=stable {
+    summary "Publishing jobs alone hold the App's token"
+    paragraph """
+        The release workflow's jobs that run a repository's own code no longer get the \
+        App's key; those that publish still do. Only a caller that sets \
+        dependency-repositories has something to do. The commands are as in 0.40.1.
+        """
+    includes app-token-publishing-jobs
+}
