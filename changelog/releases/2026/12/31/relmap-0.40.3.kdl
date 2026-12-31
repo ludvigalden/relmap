@@ -7,4 +7,5 @@ release relmap version="0.40.3" channel=stable {
         package.
         """
     includes root-package-beside-pnpm-settings work-ref-passes-checksums
+    sealed at="82909c7c54b910d22c276c11ce587afcf2af9b23"
 }
