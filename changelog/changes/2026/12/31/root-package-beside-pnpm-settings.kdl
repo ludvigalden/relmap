@@ -1,0 +1,15 @@
+change root-package-beside-pnpm-settings {
+    summary """
+        a root package beside a pnpm-workspace.yaml of settings is planned again
+        """
+    category fixed
+    impact public
+    touches "context" "input:library" "pkg/rs/map-kdl" "pkg/rs/map-model"
+    commit "91f65c89db468fb6cc62193d997f3b02cc22fdb0"
+    detail """
+        A pnpm-workspace.yaml with no packages, an empty list or one that names "." \
+        (pnpm 11 keeps patchedDependencies and allowBuilds there) made the root's \
+        package.json no package, so its tests and type check were skipped. The root is \
+        a package too in those cases. A workspace marker takes members=POINTER for this.
+        """
+}
