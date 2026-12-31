@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.40.3 (2026-12-31)
+
+pnpm settings no longer hide a root package
+
+A package beside a settings-only pnpm-workspace.yaml is tested and type-checked
+again, and work-id checks skip checksums in lock files. A workspace whose list
+is absent, empty or names "." now counts its root as a package.
+
+### Fixed
+
+- a root package beside a pnpm-workspace.yaml of settings is planned again
+- core.work-ref reads no work id inside a lock file's checksum
+
 ## 0.40.2 (2026-12-30)
 
 Publishing jobs alone hold the App's token
@@ -60,17 +73,6 @@ names. Be online for the first run after the upgrade. See Changed first.
 
 Tools start at once in a large checkout
 
-Starting a tool in a large checkout took minutes when no answer was kept; most
-now start in about a second. Only a name several tools declare, or a tool keyed
-by a unit, still reads every file. deploy apply keeps what forms print. See
-Changed first.
-
-### Added
-
-- deploy apply keeps what each form printed and says where
-
-### Changed
-
 - Where the repository's files fail the map's checks, a shim now runs the tool
   the map pins, not the host's. Only for a name several tools declare, or a tool
   keyed by a unit, does it still run the host's then
@@ -86,9 +88,7 @@ Changed first.
   the files its output is kept in, or null
 - The actions that relmap's own actions and its reusable workflow use are pinned
   to commits; nothing updates the pins automatically
-
-### Fixed
-
+- deploy apply keeps what each form printed and says where
 - Plan a check that selects every file without comparing all with all
 - tools exec and the shims no longer read the repository's files
 
@@ -138,18 +138,9 @@ Hooks install the tools they need, and Vitest 5
 - A run whose tool build fails ends instead of hanging
 - vet changelog refuses a change whose touches names nothing
 
-## 0.38.0 (2026-12-16)
-
-Release libraries, file artifacts and kdlith
-
-- Accept and expand a prefixed or underscored capture key in an argument
-- A capture's prefix names its keys, and rust.build captures cdylibs
-- kdl.kdlith installs kdlith from its release for a pinned version
-- Release tarballs pack shared libraries and files; file artifacts ship
-- release init gives a binary Linux archives only
-
 ## Older releases
 
+- 0.38.0 (2026-12-16): Release libraries, file artifacts and kdlith
 - 0.37.4 (2026-12-15): Release files pass through the Actions cache
 - 0.37.3 (2026-12-15): Release runs delete their files once published
 - 0.37.2 (2026-12-15): Release jobs run on the caller's runner-label
