@@ -70,7 +70,10 @@ profile node layer=ecosystem {
 
     workspace node-workspace {
         tags node
-        marker "pnpm-workspace.yaml"
+        // Without `packages`, or with "." among them, the file holds
+        // pnpm's settings for one package, or counts the root in: the
+        // root's package.json is then a package too.
+        marker "pnpm-workspace.yaml" members="/packages"
         // pnpm reads no package.json `workspaces`: a package inside a
         // pnpm workspace that declares them (for another tool) is a
         // member, not a workspace of its own.
@@ -81,7 +84,8 @@ profile node layer=ecosystem {
     component node-package {
         tags node
         // A workspace root's package.json is the workspace's manifest,
-        // not a package, as a virtual Cargo workspace is no crate.
+        // not a package, as a virtual Cargo workspace is no crate,
+        // unless the workspace's own marker counts the root as a member.
         marker "package.json" unless=node-workspace
         within node-workspace
         contains es-source es-test
