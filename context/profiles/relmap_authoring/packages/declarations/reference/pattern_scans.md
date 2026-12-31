@@ -119,6 +119,13 @@ work-tracking store, in the shapes such a store writes them:
 | `work-ref.work-entry`  | a dated entry name carrying an id: `DD-HHMM-` and ten of those letters, then `-`, `.` or the end of a word |
 | `work-ref.work-state`  | an item's state file: `meta/` and two of those letters, then `/`, an id and `.yaml`                        |
 
+`work-ref.work-id` and `work-ref.store-id` are not found inside a lock
+file's checksum, whose random base64 can hold such letters between `/`
+and `+`: go.sum's `h1:` hash and a `sha1-`, `sha256-`, `sha384-` or
+`sha512-` integrity value, each at its whole length. The checksum alone
+is spared, in any file; the rest of its line is read. A hash that names
+no algorithm, such as NuGet's `contentHash`, is not spared.
+
 ## Disabling a pattern
 
 `disable PATTERN reason="…"` turns a pattern off everywhere;

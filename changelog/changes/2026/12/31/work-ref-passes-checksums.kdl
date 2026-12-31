@@ -1,0 +1,15 @@
+change work-ref-passes-checksums {
+    summary "core.work-ref reads no work id inside a lock file's checksum"
+    category fixed
+    impact public
+    touches "context" "input:library"
+    commit "092f8b5be8aa49374abe39cbfc89e0fb81678fc9"
+    commit "df382423ab9c318c868c91cea0d6523f46c852e9"
+    detail """
+        A go.sum `h1:` hash or a `sha512-` integrity value holds, now and then, ten or \
+        sixteen consonants between `/` and `+`, which `work-ref.work-id` and \
+        `work-ref.store-id` took for an id, and the hash cannot be changed. Neither \
+        pattern reads inside a whole checksum now; the rest of its line is still read. \
+        A map that disabled them for a lock file can drop that line.
+        """
+}

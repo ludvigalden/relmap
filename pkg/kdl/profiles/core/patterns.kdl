@@ -11,8 +11,15 @@ profile core layer=core {
         // Not after a word character or a colon, so a path such as
         // crate::work::name is no reference.
         pattern work-scheme #"(?:^|[^\w:])work:[A-Za-z0-9._/-]"#
-        pattern work-id #"(?i)\b[bcdfghjkmnpqrstvwxz]{10}\b"#
-        pattern store-id #"(?i)\b[bcdfghjkmnpqrstvwxz]{16}\b"#
+        // Neither is found inside a checksum of a lock file, whose random
+        // base64 holds such runs between `/` and `+`: go.sum's `h1:` hash
+        // or a `sha512-` integrity value, each at its whole length. The
+        // rest of the line is still read. A hash that names no algorithm, as
+        // NuGet's contentHash does, is read like any other text.
+        pattern work-id #"(?i)\b[bcdfghjkmnpqrstvwxz]{10}\b"# \
+                unless=#"\b(?:h1:[A-Za-z0-9+/]{43}=|sha1-[A-Za-z0-9+/]{27}=|sha256-[A-Za-z0-9+/]{43}=|sha384-[A-Za-z0-9+/]{64}|sha512-[A-Za-z0-9+/]{86}==)(?:[^A-Za-z0-9+/=]|$)"#
+        pattern store-id #"(?i)\b[bcdfghjkmnpqrstvwxz]{16}\b"# \
+                unless=#"\b(?:h1:[A-Za-z0-9+/]{43}=|sha1-[A-Za-z0-9+/]{27}=|sha256-[A-Za-z0-9+/]{43}=|sha384-[A-Za-z0-9+/]{64}|sha512-[A-Za-z0-9+/]{86}==)(?:[^A-Za-z0-9+/=]|$)"#
         pattern work-entry #"\b\d{2}-\d{4}-[bcdfghjkmnpqrstvwxz]{10}(?:[-.]|\b)"#
         pattern work-state \
                 #"(?:^|/)meta/[bcdfghjkmnpqrstvwxz]{2}/[bcdfghjkmnpqrstvwxz]{10}\.yaml\b"#
