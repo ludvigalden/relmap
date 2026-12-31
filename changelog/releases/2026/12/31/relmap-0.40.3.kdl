@@ -1,0 +1,11 @@
+release relmap version="0.40.3" channel=stable {
+    summary "pnpm settings no longer hide a root package"
+    paragraph """
+        A package beside a settings-only pnpm-workspace.yaml is tested and \
+        type-checked again, and work-id checks skip checksums in lock files. A \
+        workspace whose list is absent, empty or names "." now counts its root as a \
+        package.
+        """
+    includes root-package-beside-pnpm-settings work-ref-passes-checksums
+    sealed at="82909c7c54b910d22c276c11ce587afcf2af9b23"
+}

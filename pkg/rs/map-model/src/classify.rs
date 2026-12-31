@@ -4,11 +4,12 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use map_kdl::types::{Input, Marker, Severity};
+use map_kdl::types::{ExtractMethod, Input, Marker, Severity};
 use regex::Regex;
 
 use crate::catalog::{BASE_PROFILE, Catalog, ClassDecl, KindDecl, Role, Tier};
 use crate::finding::Level;
+use crate::identity::document;
 use crate::{Finding, Form, Model, Site, Tree, glob};
 
 /// The model of a repository classified against its file tree.
@@ -228,8 +229,21 @@ pub fn classify(model: &Model, catalog: &Catalog, tree: &Tree) -> Classification
             workspaces.entry(dir).or_default().insert(name.clone());
         }
     }
+    // The workspaces whose own root is a member, by directory and kind.
+    let mut rooted: BTreeSet<(String, String)> = BTreeSet::new();
+    for (name, kind) in enabled().filter(|(_, kind)| kind.role == Role::Workspace) {
+        for (marker, file) in marker_matches(kind, tree, &mut Vec::new()) {
+            if let Some(pointer) = &marker.members
+                && !fixture(&file)
+                && counts_root(tree, &file, pointer, &mut findings)
+            {
+                rooted.insert((glob::parent(&file).to_owned(), name.clone()));
+            }
+        }
+    }
     // Workspaces first: a component marker's `unless` skips the
-    // directories a workspace of the named kind is marked at.
+    // directories a workspace of the named kind is marked at, save
+    // where that workspace counts its root as a member.
     let component_kind = |marker: &Marker| {
         marker.unless.as_ref().is_some_and(|kind| {
             catalog
@@ -243,9 +257,11 @@ pub fn classify(model: &Model, catalog: &Catalog, tree: &Tree) -> Classification
             fixture(file)
                 || component_kind(marker)
                 || marker.unless.as_ref().is_some_and(|workspace| {
+                    let dir = glob::parent(file);
                     workspaces
-                        .get(glob::parent(file))
+                        .get(dir)
                         .is_some_and(|kinds| kinds.contains(workspace.written()))
+                        && !rooted.contains(&(dir.to_owned(), workspace.written().to_owned()))
                 })
         };
         for dir in marked_unless(kind, tree, &unless, &mut findings) {
@@ -530,6 +546,47 @@ fn holds_key(marker: &Marker, tree: &Tree, path: &str, findings: &mut Vec<Findin
         };
     }
     true
+}
+
+/// Whether the workspace marked by the YAML file at `path` counts its
+/// root as a member: the list at `pointer` is absent or empty, or names
+/// the root itself.
+fn counts_root(tree: &Tree, path: &str, pointer: &str, findings: &mut Vec<Finding>) -> bool {
+    let read = tree
+        .text(path)
+        .map_err(|error| error.to_string())
+        .and_then(|text| document(ExtractMethod::Yaml, &text));
+    match read {
+        Ok(value) => match value.pointer(pointer) {
+            // The reader gives a scalar as its text: an empty `packages:`
+            // or `packages: ~` is no list either.
+            None | Some(serde_json::Value::Null) => true,
+            Some(serde_json::Value::String(none)) if matches!(none.as_str(), "" | "~" | "null") => {
+                true
+            }
+            Some(serde_json::Value::Array(members)) => {
+                members.is_empty()
+                    || members
+                        .iter()
+                        .any(|member| matches!(member.as_str(), Some("." | "./")))
+            }
+            Some(_) => false,
+        },
+        Err(why) => {
+            // The file still marks its workspace; only the root stays
+            // outside, as where the list names others. A warning: pnpm
+            // reads YAML this reader refuses (anchors, say).
+            findings.push(
+                Finding::new(
+                    &diagnostics::UNREADABLE_MARKER,
+                    format!("marker {path} cannot be read for its members: {why}"),
+                    Site::new(path.to_owned(), None),
+                )
+                .with_level(Level::Warning),
+            );
+            false
+        }
+    }
 }
 
 /// Whether a dotted key path names a value of `table`.

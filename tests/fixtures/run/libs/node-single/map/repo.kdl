@@ -1,0 +1,6 @@
+// One package at the root, whose pnpm-workspace.yaml holds pnpm's
+// settings alone. It is no workspace of several packages.
+repo sample {
+    import "$relmap/profiles/node/tools.kdl"
+    area "."
+}

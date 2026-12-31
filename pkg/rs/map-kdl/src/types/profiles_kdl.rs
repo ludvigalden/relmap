@@ -79,6 +79,7 @@ object_type! {
         "toml" => toml: ::core::option::Option<String>,
         "json" => json: ::core::option::Option<String>,
         "unless" => unless: ::core::option::Option<KindRef>,
+        "members" => members: ::core::option::Option<String>,
     }
 }
 

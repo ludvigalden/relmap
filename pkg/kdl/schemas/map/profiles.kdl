@@ -52,12 +52,17 @@ schema map version="0" {
         }
         // A file whose presence selects the kind; with a key, the file
         // must also define that key. With unless, the file selects no
-        // directory a workspace of that kind is marked at.
+        // directory a workspace of that kind is marked at. With members,
+        // on a workspace, a JSON Pointer into the YAML file to the list of
+        // member directories: where there is no list, an empty one or one
+        // that names ".", the workspace's root is a member too, and an
+        // unless naming the kind does not hold there.
         object Marker {
             field file String
             field toml "optional<String>"
             field json "optional<String>"
             field unless "optional<KindRef>"
+            field members "optional<String>"
             constraints {
                 at-most-one toml json
             }
@@ -226,6 +231,7 @@ schema map version="0" {
         field toml property=toml
         field json property=json
         field unless property=unless
+        field members property=members
     }
 
     node identity type=Identity {

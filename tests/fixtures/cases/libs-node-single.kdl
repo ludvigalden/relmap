@@ -1,0 +1,51 @@
+defaults kind=relmap fixture="run/libs/node-single"
+
+// A pnpm-workspace.yaml of settings alone (pnpm 11 reads
+// patchedDependencies and allowBuilds nowhere else) leaves the root a
+// package: its tests and types are planned.
+case libs-node-single-settings-only-test {
+    run "plan" "test"
+    exit 0
+    stdout "node.vitest@."
+}
+
+case libs-node-single-settings-only-check {
+    run "plan" "check"
+    exit 0
+    stdout "node.tsc@."
+}
+
+// The root named among the packages is a package too.
+case libs-node-single-lists-root {
+    step "stub" "write" "pnpm-workspace.yaml" #"packages: ["."]"#
+    run "plan" "test"
+    exit 0
+    stdout "node.vitest@."
+}
+
+// A list of other directories makes the root the workspace's manifest
+// and no package, as before.
+case libs-node-single-real-workspace {
+    step "stub" "write" "pnpm-workspace.yaml" #"packages: ["packages/*"]"#
+    run "list" "components"
+    exit 0
+    stdout-lacks "node-package"
+}
+
+// Neither an empty list nor no value names a member: the root is one.
+case libs-node-single-empty-list {
+    step "stub" "write" "pnpm-workspace.yaml" "packages:"
+    run "list" "components"
+    exit 0
+    stdout "component . kinds [node-package]"
+}
+
+// pnpm reads YAML that relmap's reader refuses, here an anchor: the map
+// still reads, with a warning, and the root stays out as before.
+case libs-node-single-unreadable-workspace-file {
+    step "stub" "write" "pnpm-workspace.yaml" #"catalog: &c {}"#
+    run "list" "components"
+    exit 0
+    stdout-lacks "node-package"
+    stderr "cannot be read for its members"
+}

@@ -48,7 +48,7 @@ Workspaces, components and parts share one kind vocabulary: `workspace
 KIND`, `component KIND` and `part KIND` each bind only the fields that
 apply to them.
 
-- `marker "FILE" toml=KEY | json=POINTER unless=KIND` — a file whose
+- `marker "FILE" toml=KEY | json=POINTER unless=KIND members=POINTER` — a file whose
   presence selects the kind; a name written with `*` is a pattern any
   file of the directory may match (`marker "*.tf"`); with a key, the
   file must also define it; with `unless`, a component marker selects
@@ -65,7 +65,13 @@ apply to them.
   profile's `package.json json="/workspaces"` marker is
   `unless=node-workspace`, so a package inside a pnpm workspace that
   declares `workspaces` for another tool is a member of the pnpm
-  workspace, not a workspace of its own;
+  workspace, not a workspace of its own. With `members`, on a
+  workspace, a JSON Pointer into the YAML file to the list of member
+  directories: where there is no list, an empty one or one that names
+  `.`, the root is a member too, so an `unless` naming the kind does
+  not hold there. The node profile's `pnpm-workspace.yaml` marker is
+  `members="/packages"`: a file of pnpm's settings alone leaves the
+  root's `package.json` a package;
 - `within KIND` — the enclosing kind a member must sit in;
 - `contains CLASS...` — the file classes a member's files belong to
   (with every class that inherits one);
