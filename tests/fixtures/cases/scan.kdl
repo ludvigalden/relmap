@@ -163,3 +163,35 @@ case scan-vet-unless {
     errors "RELMAP-RUN001"
     stderr "scan pattern spared unless= is no regular expression"
 }
+
+// A lock file's checksum is random base64, and a run of consonants in it
+// between `/` and `+` is no work reference.
+case scan-work-ref-passes-checksums {
+    overlay "builtin"
+    step "stub" "cp" "variants/gitignore" ".gitignore"
+    step "stub" "cp" "variants/go.sum" "src/go.sum"
+    step "stub" "cp" "variants/integrity.yaml" "src/pnpm-lock.yaml"
+    step "git" "init" "-q" "-b" "main"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "base"
+    run "check" "--only" "scan"
+    exit 0
+    stderr "0 match(es)"
+}
+
+// Only the checksum itself is spared: an id beside one on its line, one
+// in a path, and one in a value too short to be a checksum still fail.
+case scan-work-ref-finds-ids-beside-checksums {
+    overlay "builtin"
+    step "stub" "cp" "variants/gitignore" ".gitignore"
+    step "stub" "cp" "variants/ids-beside-sums.txt" "src/c.txt"
+    step "git" "init" "-q" "-b" "main"
+    step "git" "add" "-A"
+    step "git" "commit" "-q" "-m" "base"
+    run "check" "--only" "scan"
+    exit 1
+    stderr "src/c.txt:1: work-ref.work-id matches"
+    stderr "src/c.txt:2: work-ref.work-id matches"
+    stderr "src/c.txt:3: work-ref.work-id matches"
+    stderr "6 match(es), 0 excused"
+}

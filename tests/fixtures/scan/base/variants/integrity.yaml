@@ -1,0 +1,9 @@
+packages:
+  a@1.0.0:
+    resolution: {integrity: sha512-Ab1Ab1A/qKCDzTCKRN+Zz9Zz9Zz9Zz9Zz9Zz9Zz9Zz9Zz9Zz9Zz9Zz9Zz9Zz9Zz9Zz9Zz9Zz9Zz9Zz9Zz9Zz9Z==}
+  b@1.0.0:
+    resolution: {integrity: sha1-Ab1Ab1A/BcDfGhJkMnPqRsTv+Zz=}
+  c@1.0.0:
+    resolution: {integrity: sha256-Ab1Ab1A/qKCDzTCKRN+Zz9Zz9Zz9Zz9Zz9Zz9Zz9Zz9=}
+  d@1.0.0:
+    resolution: {integrity: sha384-Ab1Ab1A/qKCDzTCKRN+Zz9Zz9Zz9Zz9Zz9Zz9Zz9Zz9Zz9Zz9Zz9Zz9Zz9Zz9Zz9}
