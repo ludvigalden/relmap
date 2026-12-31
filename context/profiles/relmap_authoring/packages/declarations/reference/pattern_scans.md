@@ -123,7 +123,8 @@ work-tracking store, in the shapes such a store writes them:
 file's checksum, whose random base64 can hold such letters between `/`
 and `+`: go.sum's `h1:` hash and a `sha1-`, `sha256-`, `sha384-` or
 `sha512-` integrity value, each at its whole length. The checksum alone
-is spared, in any file; the rest of its line is read.
+is spared, in any file; the rest of its line is read. A hash that names
+no algorithm, such as NuGet's `contentHash`, is not spared.
 
 ## Disabling a pattern
 

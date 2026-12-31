@@ -1,3 +1,5 @@
 h1:Ab1Ab1A/qKCDzTCKRN+Zz9Zz9Zz9Zz9Zz9Zz9Zz9Zz9= see bcdfghjkmn
 records/qKCDzTCKRN/notes
 h1:abc/qKCDzTCKRN+def=
+sha384-Ab1Ab1A/qKCDzTCKRN+Zz9Zz9Zz9Zz9Zz9Zz9Zz9Zz9Zz9Zz9Zz9Zz9Zz9Zz9Zz9Ab1 is one too long
+sha512-Ab1Ab1A/BcDfGhJkMnPqRsTv+Zz9Zz9Zz9Zz9Zz9Zz9Zz9Zz9Zz9Zz9Zz9Zz9Zz9Zz9Zz9Zz9Zz9Zz9Zz9Zz9Z==Ab1
