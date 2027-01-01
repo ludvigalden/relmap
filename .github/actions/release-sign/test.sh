@@ -27,9 +27,13 @@ fresh() {
   mkdir -p "$work/files"
   echo alpha >"$work/files/a.tar.gz"
   echo beta >"$work/files/b.tar.gz"
+  rm -rf "$work/sums"
+  mkdir -p "$work/sums/0"
+  (cd "$work/files" && sha256sum a.tar.gz b.tar.gz) >"$work/sums/0/SHA256SUMS"
 }
 sign() { # sign DECISION KEYFILE
   GITHUB_REPOSITORY=acme/tool INPUT_RELEASE="$1" INPUT_FILES="$work/files" INPUT_OUT="$work/out" \
+    INPUT_SUMS="$work/sums" \
     INPUT_KEY="$([ -z "$2" ] || cat "$2")" "$here/sign.sh" >"$work/said" 2>&1
 }
 case_() { # case_ NAME COMMAND...
@@ -67,6 +71,9 @@ case_ "a file of the release that was not built" refused "c.tar.gz" \
   "$(decision a.tar.gz b.tar.gz c.tar.gz release-manifest release-manifest.sig)" "$work/key.pem"
 echo extra >"$work/files/extra"
 case_ "a file the release does not name" refused "extra" "$full" "$work/key.pem"
+fresh
+echo planted >"$work/files/a.tar.gz"
+case_ "a file that is not the one the build summed" refused "not the file the build job summed" "$full" "$work/key.pem"
 fresh
 echo mine >"$work/files/release-manifest"
 case_ "a manifest the build wrote" refused "release-manifest" "$full" "$work/key.pem"

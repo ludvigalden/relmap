@@ -5,7 +5,8 @@
 # this file.
 #
 # Inputs: INPUT_RELEASE (one decision of `relmap decide --json`),
-# INPUT_FILES (the directory of the built files), INPUT_OUT (an empty
+# INPUT_FILES (the directory of the built files), INPUT_SUMS (the sums
+# the build jobs wrote, which every file is held to), INPUT_OUT (an empty
 # directory for the manifest and its signature) and INPUT_KEY (the
 # private key, PEM). The key goes into a file only this script's user
 # reads, in a directory removed on exit, never into an argument or the
@@ -21,6 +22,7 @@ release_init
 decision="${INPUT_RELEASE:?the release input is empty}"
 files="${INPUT_FILES:?the files input is empty}"
 out="${INPUT_OUT:?the out input is empty}"
+sums="${INPUT_SUMS:?the sums input is empty}"
 key="${INPUT_KEY:-}"
 repo="${GITHUB_REPOSITORY:?GITHUB_REPOSITORY is not set}"
 [ -n "$key" ] ||
@@ -43,10 +45,15 @@ fi
 differ="$(LC_ALL=C comm -3 "$work/signed" "$work/present" | tr -d '\t' | tr '\n' ' ')"
 [ -z "$differ" ] || fail "$files does not hold exactly the files of $tag to sign: $differ"
 
+find "$sums" -type f -exec cat {} + >"$work/built" 2>/dev/null ||
+  fail "no sums of the build in $sums"
 printf 'relmap-release-manifest 1\nrepo %s\ntag %s\n' "$repo" "$tag" >"$work/release-manifest"
 while IFS= read -r name; do
   [ -f "$files/$name" ] && [ ! -L "$files/$name" ] || fail "$files/$name is not a regular file"
-  printf '%s  %s\n' "$(sha256_of "$files/$name")" "$name" >>"$work/release-manifest"
+  line="$(sha256_of "$files/$name")  $name"
+  grep -qxF -e "$line" "$work/built" ||
+    fail "$name of $tag is not the file the build job summed: the hand-off's cache entry does not hold what this run built"
+  printf '%s\n' "$line" >>"$work/release-manifest"
 done <"$work/signed"
 
 (umask 077 && printf '%s\n' "$key" >"$work/key.pem")

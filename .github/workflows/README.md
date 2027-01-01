@@ -342,11 +342,20 @@ repository sets up, before it names the input:
 
 The `sign` job fails where one of these is missing, and nothing is then
 published. The key never reaches the jobs that run the repository's own
-code. It does not stop code merged to the default branch from being
-built and signed, and whoever can run a workflow that names the
-environment can take the key; so can whoever can change what the
-caller's `uses:` names, which is why a caller that signs names a commit
-rather than `v0`.
+code. A signed release is built without the Actions caches, and `sign`
+holds the files it restores to the digests the build jobs uploaded as
+artifacts of the run.
+
+The caller's `uses:` names a full commit of relmap, not `v0` or a
+branch. A reusable workflow's job may name any environment of the
+caller's and gets its secrets, so whoever can move what any `uses:` on
+the default branch names can take the key, with or without
+`sign-environment` on that call.
+
+It does not stop code merged to the default branch from being built and
+signed, nor whoever can push to that branch, change the environment's
+deployment branches, or register a runner under a label the workflow
+runs on: an admin's token can do all three.
 
 ## Releases
 

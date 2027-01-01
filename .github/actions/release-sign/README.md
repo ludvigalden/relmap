@@ -31,6 +31,12 @@ openssl pkeyutl -verify -pubin -keyform DER -inkey key.der -rawin -in release-ma
 A reader checks the signature, then that the `repo` and `tag` lines are
 the ones it asked for, then each file against its line.
 
+`sums` holds the SHA256SUMS the build jobs wrote, which the workflow
+hands over as artifacts of the run. The files themselves come through
+the Actions cache, which other runs may be able to write to, so a file
+whose digest is not listed there is refused. For the same reason the
+`build` job of a signed release restores no build cache.
+
 The release must declare both files as artifacts of no platform
 (`name "release-manifest"`, `name "release-manifest.sig"`); no build
 writes them, and `sign.sh` refuses a build that did.

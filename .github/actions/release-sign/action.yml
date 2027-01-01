@@ -13,6 +13,12 @@ inputs:
   files:
     description: The directory of the release's built files.
     required: true
+  sums:
+    description: >-
+      A directory of the SHA256SUMS the build jobs wrote, had by another
+      way than the files (an artifact of the run): every file must be
+      listed there with the digest it has.
+    required: true
   out:
     description: The directory to write release-manifest and release-manifest.sig into.
     required: true
@@ -28,5 +34,6 @@ runs:
       env:
         INPUT_RELEASE: ${{ inputs.release }}
         INPUT_FILES: ${{ inputs.files }}
+        INPUT_SUMS: ${{ inputs.sums }}
         INPUT_OUT: ${{ inputs.out }}
         INPUT_KEY: ${{ inputs.key }}
