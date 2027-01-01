@@ -179,7 +179,15 @@ pub fn partition(dispatch: &Dispatch<'_>) -> Vec<Batch> {
                 return vec![batch];
             }
             let mut out: Vec<Batch> = Vec::new();
-            for ((shown, key), units) in keyed {
+            for ((shown, key), mut units) in keyed {
+                // Where the unit is the case, the cases of one group are cut
+                // into batches one after another, so the set-up they share
+                // is made in fewer of them. A batch can end inside a group.
+                if suite.select.unit == Unit::Case {
+                    units.sort_by(|(left, held), (right, other)| {
+                        (group_of(held[0]), left).cmp(&(group_of(other[0]), right))
+                    });
+                }
                 let most = if key.solo || *solo {
                     1
                 } else {
@@ -218,6 +226,9 @@ pub fn partition(dispatch: &Dispatch<'_>) -> Vec<Batch> {
             }
             for batch in &mut out {
                 batch.cases.sort_by(|left, right| left.id.cmp(&right.id));
+                // The group chose the batch; within it the engine is
+                // handed its units by id, as `--order` promises.
+                batch.units.sort();
                 if *order == Some("reverse") {
                     batch.units.reverse();
                 }
