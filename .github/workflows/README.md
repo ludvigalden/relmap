@@ -64,13 +64,13 @@ wanted.
 
 ## What runs when
 
-| Event                           | Jobs                                                                                                                |
-| ------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
-| pull request                    | `check`: `relmap check` (from the pull request's base) and `relmap test`; caches restored, none saved               |
-|                                 | then `macos`, where `check` planned a task bound to macOS (see [The platform job](#the-platform-job))               |
-| push to another branch it names | `check` and `macos`, saving the caches                                                                              |
-| push to the default branch      | `check` and `macos`, then `plan`; with releases planned: `build`, `publish`, then `npm`, `oci`, `store`, `homebrew` |
-|                                 | `verify` beside them, whenever a line has a current release                                                         |
+| Event                           | Jobs                                                                                                                        |
+| ------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| pull request                    | `check`: `relmap check` (from the pull request's base) and `relmap test`; caches restored, none saved                       |
+|                                 | then `macos`, where `check` planned a task bound to macOS (see [The platform job](#the-platform-job))                       |
+| push to another branch it names | `check` and `macos`, saving the caches                                                                                      |
+| push to the default branch      | `check` and `macos`, then `plan`; with releases planned: `build`, `sign`, `publish`, then `npm`, `oci`, `store`, `homebrew` |
+|                                 | `verify` beside them, whenever a line has a current release                                                                 |
 
 - **check** sets up relmap (setup-relmap, with its caches), runs
   `relmap install` (the map's install actions, such as `pnpm install`,
@@ -90,6 +90,10 @@ wanted.
   planned, which says what needs building and which publishers run.
 - **build** runs `release-build` for each planned release that ships
   files, from its build commit, once per runner (below).
+- **sign**, only where `sign-environment` is named: signs each release's
+  files ([release-sign](../actions/release-sign/README.md)) in that
+  environment, before anything publishes them. See
+  [Signed releases](#signed-releases).
 - **publish**, one release after another in decide's order: stages the
   GitHub draft where a github-release target receives files, mints the
   release's annotated tag ([release-mint](../actions/release-mint/README.md)),
@@ -129,6 +133,7 @@ wanted.
 | `working-directory`              | `.`                                  | the directory holding `map/`, from the checkout's root                                                                                                                  |
 | `release-build`                  |                                      | the `relmap run` action, `NS.NAME`, that writes a release's files; see [Releases](#releases)                                                                            |
 | `release-build-runs-on`          | `[runs-on]`                          | a JSON array of the runners `release-build` runs on, once each per release                                                                                              |
+| `sign-environment`               |                                      | an environment of the caller's holding `RELMAP_SIGNING_KEY`: sign each release's files; see [Signed releases](#signed-releases)                                         |
 | `homebrew-template`              |                                      | the formula template, from `working-directory`, for homebrew-tap targets                                                                                                |
 | `npm-registry`                   | `https://registry.npmjs.org`         | the registry release-npm publishes to                                                                                                                                   |
 | `oci-username`                   |                                      | the user for OCI registries other than ghcr.io, ECR, Artifact Registry and ACR; its password is `OCI_PASSWORD`                                                          |
@@ -317,6 +322,40 @@ setup-relmap installs that release's archive: no relmap is built. Name
 a version tag (`@v0.4.0`) to stay on one release, or `@main` to run
 relmap's newest commit, which is built from source once per commit and
 cached.
+
+## Signed releases
+
+With `sign-environment: release-signing`, each release that ships files
+carries `release-manifest` and `release-manifest.sig` among them, so
+that whoever installs it can check who built the files
+([release-sign](../actions/release-sign/README.md) has the format). The
+repository sets up, before it names the input:
+
+1. The environment, with the default branch as its only deployment
+   branch. In a private repository an environment needs GitHub Pro or
+   Team.
+2. Its secret `RELMAP_SIGNING_KEY`: an Ed25519 private key, PEM
+   (`openssl genpkey -algorithm ed25519`). The caller passes
+   `secrets: inherit`.
+3. In its `map/`, the two files as artifacts of no platform, named
+   `release-manifest` and `release-manifest.sig`.
+
+The `sign` job fails where one of these is missing, and nothing is then
+published. The key never reaches the jobs that run the repository's own
+code. A signed release is built without the Actions caches, and `sign`
+holds the files it restores to the digests the build jobs uploaded as
+artifacts of the run.
+
+The caller's `uses:` names a full commit of relmap, not `v0` or a
+branch. A reusable workflow's job may name any environment of the
+caller's and gets its secrets, so whoever can move what any `uses:` on
+the default branch names can take the key, with or without
+`sign-environment` on that call.
+
+It does not stop code merged to the default branch from being built and
+signed, nor whoever can push to that branch, change the environment's
+deployment branches, or register a runner under a label the workflow
+runs on: an admin's token can do all three.
 
 ## Releases
 

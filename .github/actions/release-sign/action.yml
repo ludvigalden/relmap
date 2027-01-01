@@ -1,0 +1,39 @@
+# The signature of one release's files, made in a job of its own between
+# the build and the publishing. See README.md beside this file.
+name: Sign a relmap release
+description: >-
+  Write release-manifest (the repository, the tag and the SHA-256 of
+  every file of the release) and release-manifest.sig (its Ed25519
+  signature) from the built files.
+
+inputs:
+  release:
+    description: One release of `relmap decide --json` (schema 3), as JSON.
+    required: true
+  files:
+    description: The directory of the release's built files.
+    required: true
+  sums:
+    description: >-
+      A directory of the SHA256SUMS the build jobs wrote, had by another
+      way than the files (an artifact of the run): every file must be
+      listed there with the digest it has.
+    required: true
+  out:
+    description: The directory to write release-manifest and release-manifest.sig into.
+    required: true
+  key:
+    description: The Ed25519 private key, PEM, without a passphrase.
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      run: '"$GITHUB_ACTION_PATH/sign.sh"'
+      env:
+        INPUT_RELEASE: ${{ inputs.release }}
+        INPUT_FILES: ${{ inputs.files }}
+        INPUT_SUMS: ${{ inputs.sums }}
+        INPUT_OUT: ${{ inputs.out }}
+        INPUT_KEY: ${{ inputs.key }}

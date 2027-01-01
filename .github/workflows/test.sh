@@ -22,10 +22,11 @@ failures=0
 # The secrets any job may name: each reads, and nothing else. What
 # GITHUB_TOKEN may do is the job's permissions, which are held too.
 reading='["RELMAP_READ_TOKEN", "RELMAP_DEPENDENCY_TOKEN", "GITHUB_TOKEN"]'
-# The jobs that write or publish, per workflow file. They take what the
-# other jobs built as files, and run relmap's own scripts alone.
+# The jobs that write, publish or hold a signing key, per workflow file.
+# They take what the other jobs built as files, and run relmap's own
+# scripts alone.
 writing='{
-  "relmap.yml": ["publish", "npm", "oci", "store", "homebrew", "verify", "cleanup"],
+  "relmap.yml": ["sign", "publish", "npm", "oci", "store", "homebrew", "verify", "cleanup"],
   "main-build.yml": ["publish"],
   "release.yml": ["publish", "verify", "cleanup"],
   "ci.yml": ["finish"]

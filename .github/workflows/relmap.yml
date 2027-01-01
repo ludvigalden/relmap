@@ -165,6 +165,18 @@ on:
           or an array of labels each); empty runs it once, on runs-on.
         type: string
         default: ""
+      sign-environment:
+        description: >-
+          The name of an environment of the calling repository that holds
+          the secret RELMAP_SIGNING_KEY (an Ed25519 private key, PEM):
+          the sign job then signs each release's files between build and
+          publish (release-sign), and the release must declare
+          release-manifest and release-manifest.sig as artifacts. Let
+          only the default branch deploy to the environment. Needs the
+          caller to pass secrets: inherit. Empty: nothing is signed. A
+          release is then built on 7 runners at most.
+        type: string
+        default: ""
       homebrew-template:
         description: The formula template file, for homebrew-tap targets (release-homebrew's template).
         type: string
@@ -209,6 +221,9 @@ on:
         type: string
         default: ""
     secrets:
+      RELMAP_SIGNING_KEY:
+        description: sign-environment's private key; an environment secret.
+        required: false
       RELMAP_APP_KEY:
         description: The relmap GitHub App's private key.
         required: false
@@ -492,6 +507,7 @@ jobs:
       build-count: ${{ steps.enabled.outputs.build-count }}
       runners: ${{ steps.enabled.outputs.runners }}
       slots: ${{ steps.enabled.outputs.slots }}
+      build-slots: ${{ steps.enabled.outputs.build-slots }}
       slot-count: ${{ steps.enabled.outputs.slot-count }}
       github-release: ${{ steps.new.outputs.github-release }}
       npm-registry: ${{ steps.new.outputs.npm-registry }}
@@ -555,6 +571,7 @@ jobs:
           BUILD: ${{ inputs.release-build }}
           RUNS_ON: ${{ inputs.runs-on || inputs.runner-label || 'ubuntu-latest' }}
           RUNNER_LABEL: ${{ inputs.runner-label }}
+          SIGN_ENVIRONMENT: ${{ inputs.sign-environment }}
           BUILD_RUNS_ON: ${{ inputs.release-build-runs-on }}
           RELEASES: ${{ steps.plan.outputs.releases }}
           FILES: ${{ steps.new.outputs.files }}
@@ -603,6 +620,14 @@ jobs:
           # jobs as a cache entry of its own (release-files), restored
           # one step a slot: eight at most.
           slots="$(jq -c '[range(length)]' <<<"$runners")"
+          # The signature's two files are one more slot, the sign job's.
+          build_slots="$(jq length <<<"$slots")"
+          slot_count="$build_slots"
+          [ -z "$SIGN_ENVIRONMENT" ] || slot_count=$((build_slots + 1))
+          [ "$slot_count" -le 8 ] || {
+            echo "::error title=relmap::release-build-runs-on names $build_slots runners; a signed release is built on 7 at most"
+            exit 1
+          }
           [ "$(jq length <<<"$runners")" -le 8 ] || {
             echo "::error title=relmap::release-build-runs-on names $(jq length <<<"$runners") runners; a release is built on 8 at most"
             exit 1
@@ -613,7 +638,8 @@ jobs:
             echo "build-count=$(jq length <<<"$build")"
             echo "runners=$runners"
             echo "slots=$slots"
-            echo "slot-count=$(jq length <<<"$slots")"
+            echo "build-slots=$build_slots"
+            echo "slot-count=$slot_count"
           } >>"$GITHUB_OUTPUT"
 
   # The files of each planned release that ships any, from its build
@@ -671,6 +697,9 @@ jobs:
           token: ${{ secrets.RELMAP_READ_TOKEN || github.token }}
           build-group: release
           working-directory: ${{ inputs.working-directory }}
+          # A release that will be signed is built from nothing a cache
+          # holds: a cache entry is not only this run's to write.
+          cache: ${{ inputs.sign-environment == '' }}
       - name: relmap run ${{ inputs.release-build }}
         working-directory: ${{ inputs.working-directory }}
         env:
@@ -704,6 +733,77 @@ jobs:
           key: relmap-files-${{ github.run_id }}-${{ matrix.release.line }}-${{ matrix.release.version }}
           dir: ${{ runner.temp }}/relmap-release
           slot: ${{ matrix.slot }}
+      # What the signer holds the cache's files to: the sums, as an
+      # artifact of this run, which no other run can write.
+      - if: inputs.sign-environment != ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: relmap-sums-${{ matrix.slot }}-of-${{ matrix.release.line }}-${{ matrix.release.version }}
+          path: .relmap-files/${{ matrix.slot }}/SHA256SUMS
+          retention-days: 1
+          overwrite: true
+
+  # Where sign-environment is named: each release's files signed, before
+  # anything publishes them. A job of its own, in that environment: it
+  # runs relmap's actions and openssl, and no code of the calling
+  # repository, whose build never has the key.
+  sign:
+    needs: [plan, build]
+    if: >-
+      !cancelled() && inputs.sign-environment != ''
+      && needs.plan.result == 'success' && needs.build.result == 'success'
+    strategy:
+      max-parallel: 1
+      fail-fast: true
+      matrix:
+        release: ${{ fromJSON(needs.plan.outputs.build) }}
+    environment: ${{ inputs.sign-environment }}
+    runs-on: ${{ inputs.runs-on != '' && (startsWith(inputs.runs-on, '[') && fromJSON(inputs.runs-on) || inputs.runs-on) || inputs.runner-label || 'ubuntu-latest' }}
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - id: relmap-token
+        if: (inputs.app-id || vars.RELMAP_APP_ID) != ''
+        continue-on-error: true
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          app-id: ${{ inputs.app-id || vars.RELMAP_APP_ID }}
+          private-key: ${{ secrets.RELMAP_APP_KEY }}
+          owner: ludvigalden
+          repositories: relmap
+          permission-contents: read
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          token: ${{ steps.relmap-token.outputs.token || secrets.RELMAP_READ_TOKEN || github.token }}
+          path: .relmap-workflow
+          sparse-checkout: .github/actions
+          persist-credentials: false
+      - uses: ./.relmap-workflow/.github/actions/release-files
+        with:
+          mode: restore
+          key: relmap-files-${{ github.run_id }}-${{ matrix.release.line }}-${{ matrix.release.version }}
+          dir: ${{ runner.temp }}/release
+          count: ${{ needs.plan.outputs.build-slots }}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: relmap-sums-?-of-${{ matrix.release.line }}-${{ matrix.release.version }}
+          path: ${{ runner.temp }}/release-sums
+      - uses: ./.relmap-workflow/.github/actions/release-sign
+        with:
+          release: ${{ toJSON(matrix.release) }}
+          files: ${{ runner.temp }}/release
+          sums: ${{ runner.temp }}/release-sums
+          out: ${{ runner.temp }}/release-signature
+          key: ${{ secrets.RELMAP_SIGNING_KEY }}
+      - uses: ./.relmap-workflow/.github/actions/release-files
+        with:
+          mode: save
+          key: relmap-files-${{ github.run_id }}-${{ matrix.release.line }}-${{ matrix.release.version }}
+          dir: ${{ runner.temp }}/release-signature
+          slot: ${{ needs.plan.outputs.build-slots }}
 
   # Each planned release on GitHub: its files staged on a draft (where a
   # github-release target receives them), its annotated tag minted over
@@ -711,10 +811,11 @@ jobs:
   # its tag alone. One release at a time, in decide's order; every step
   # can run again: re-run the failed jobs of the run.
   publish:
-    needs: [plan, build]
+    needs: [plan, build, sign]
     if: >-
       !cancelled() && needs.plan.result == 'success'
       && (needs.build.result == 'success' || needs.build.result == 'skipped')
+      && (needs.sign.result == 'success' || needs.sign.result == 'skipped')
       && needs.plan.outputs.enabled == 'true' && needs.plan.outputs.count != '0'
     strategy:
       max-parallel: 1
