@@ -275,7 +275,16 @@ repository builds on Ubicloud alone, not on GitHub's macOS runners
 beside it. Once those jobs have succeeded or had nothing to do, cleanup
 deletes the entries from GitHub's cache; a run that failed keeps them,
 so re-running its failed jobs finds them, and an entry no run reads is
-evicted after seven days. cleanup asks for no permission, because a
+evicted after seven days.
+
+A run whose `sign` job failed takes either "Re-run failed jobs" or
+"Re-run all jobs": the entries and the sums artifacts carry the attempt
+that planned them. Take "Re-run all jobs" where `sign` says a build's
+files are not in the cache or not the ones its job summed: a build job
+that succeeded is not run again by the other, though its entry may have
+been lost. The sums of a signed release are kept a day, so later than
+that, too, only "Re-run all jobs" signs it. Re-running a single
+build job is not a way: it cannot replace its entry. cleanup asks for no permission, because a
 caller granting less than a job asks for fails the whole run: with the
 caller's `actions: read` it leaves them to eviction and says so.
 

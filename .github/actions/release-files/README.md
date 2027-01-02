@@ -16,14 +16,14 @@ Ubicloud's own cache, which its runners use in place of GitHub's.
 - uses: ludvigalden/relmap/.github/actions/release-files@main
   with:
     mode: save
-    key: relmap-files-${{ github.run_id }}-${{ matrix.release.line }}-${{ matrix.release.version }}
+    key: relmap-files-${{ github.run_id }}-${{ needs.plan.outputs.attempt }}-${{ matrix.release.line }}-${{ matrix.release.version }}
     dir: ${{ runner.temp }}/relmap-release
     slot: ${{ matrix.slot }}
 # In a job that publishes them, count being how many build slots there are:
 - uses: ludvigalden/relmap/.github/actions/release-files@main
   with:
     mode: restore
-    key: relmap-files-${{ github.run_id }}-${{ matrix.release.line }}-${{ matrix.release.version }}
+    key: relmap-files-${{ github.run_id }}-${{ needs.plan.outputs.attempt }}-${{ matrix.release.line }}-${{ matrix.release.version }}
     dir: ${{ runner.temp }}/release
     count: 2
 ```
@@ -48,8 +48,17 @@ every build runner of a release and the jobs that restore its files
 must be of one kind.
 
 The entries' key starts with the run id, so a run never reads another
-run's files, and a re-run of the run's failed jobs finds what its
-successful build jobs saved. The workflow's cleanup job deletes them
+run's files, and then the attempt that planned the releases
+(`plan`'s `attempt`). An entry cannot be written twice: a re-run of all
+jobs, whose build need not give the same bytes, saves beside the
+earlier one, and a re-run of the failed jobs, which keeps the number,
+finds what the successful build jobs saved. A build job re-run by
+itself keeps the number too and cannot replace its entry; `sign` then
+refuses the release unless the files are byte for byte the same.
+
+With `sums-artifact`, save uploads the slot's `SHA256SUMS` as an
+artifact of that name, kept a day, before it saves the entry: what
+`release-sign` holds the files to. The workflow's cleanup job deletes them
 from GitHub's cache once they are published; any left are evicted after
 seven days unread.
 
