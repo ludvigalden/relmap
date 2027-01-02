@@ -6,4 +6,5 @@ release relmap version="0.40.4" channel=stable {
         failed can be re-run. The caller file shows the input.
         """
     includes caller-shows-sign-environment
+    sealed at="15ed266ed1aae06fa47878c4d466f435f224f75e"
 }
