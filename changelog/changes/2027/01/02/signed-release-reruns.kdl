@@ -4,6 +4,7 @@ change signed-release-reruns {
     impact public
     touches "@repo"
     commit "01cf76317c00d68907260996f98d90fad1e4b95d"
+    commit "bd7e67817b5fb1d222d775fc9eadffe4aadd890b"
     detail """
         Cache entries and sums artifacts carry the run attempt that planned them, so \
         "Re-run all jobs" after a failed sign no longer finds the earlier build's \
