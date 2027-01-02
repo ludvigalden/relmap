@@ -498,6 +498,11 @@ jobs:
       contents: read
       actions: read
     outputs:
+      # The run attempt that planned: in the name of every cache entry and
+      # sums artifact of what is built for it. Re-running failed jobs keeps
+      # it, so they find what is there; re-running all jobs gives a new one,
+      # so nothing of an earlier attempt stands in the new files' place.
+      attempt: ${{ github.run_attempt }}
       releases: ${{ steps.plan.outputs.releases }}
       count: ${{ steps.plan.outputs.count }}
       published: ${{ steps.plan.outputs.published }}
@@ -730,18 +735,13 @@ jobs:
       - uses: ./.relmap-workflow/.github/actions/release-files
         with:
           mode: save
-          key: relmap-files-${{ github.run_id }}-${{ matrix.release.line }}-${{ matrix.release.version }}
+          key: relmap-files-${{ github.run_id }}-${{ needs.plan.outputs.attempt }}-${{ matrix.release.line }}-${{ matrix.release.version }}
           dir: ${{ runner.temp }}/relmap-release
           slot: ${{ matrix.slot }}
-      # What the signer holds the cache's files to: the sums, as an
-      # artifact of this run, which no other run can write.
-      - if: inputs.sign-environment != ''
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: relmap-sums-${{ matrix.slot }}-of-${{ matrix.release.line }}-${{ matrix.release.version }}
-          path: .relmap-files/${{ matrix.slot }}/SHA256SUMS
-          retention-days: 1
-          overwrite: true
+          # What the signer holds the cache's files to: the sums, as an
+          # artifact of this run, which no other run can write.
+          sums-artifact: >-
+            ${{ inputs.sign-environment != '' && format('relmap-sums-{0}-{1}-of-{2}-{3}', needs.plan.outputs.attempt, matrix.slot, matrix.release.line, matrix.release.version) || '' }}
 
   # Where sign-environment is named: each release's files signed, before
   # anything publishes them. A job of its own, in that environment: it
@@ -784,12 +784,12 @@ jobs:
       - uses: ./.relmap-workflow/.github/actions/release-files
         with:
           mode: restore
-          key: relmap-files-${{ github.run_id }}-${{ matrix.release.line }}-${{ matrix.release.version }}
+          key: relmap-files-${{ github.run_id }}-${{ needs.plan.outputs.attempt }}-${{ matrix.release.line }}-${{ matrix.release.version }}
           dir: ${{ runner.temp }}/release
           count: ${{ needs.plan.outputs.build-slots }}
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          pattern: relmap-sums-?-of-${{ matrix.release.line }}-${{ matrix.release.version }}
+          pattern: relmap-sums-${{ needs.plan.outputs.attempt }}-?-of-${{ matrix.release.line }}-${{ matrix.release.version }}
           path: ${{ runner.temp }}/release-sums
       - uses: ./.relmap-workflow/.github/actions/release-sign
         with:
@@ -801,7 +801,7 @@ jobs:
       - uses: ./.relmap-workflow/.github/actions/release-files
         with:
           mode: save
-          key: relmap-files-${{ github.run_id }}-${{ matrix.release.line }}-${{ matrix.release.version }}
+          key: relmap-files-${{ github.run_id }}-${{ needs.plan.outputs.attempt }}-${{ matrix.release.line }}-${{ matrix.release.version }}
           dir: ${{ runner.temp }}/release-signature
           slot: ${{ needs.plan.outputs.build-slots }}
 
@@ -856,7 +856,7 @@ jobs:
         uses: ./.relmap-workflow/.github/actions/release-files
         with:
           mode: restore
-          key: relmap-files-${{ github.run_id }}-${{ matrix.release.line }}-${{ matrix.release.version }}
+          key: relmap-files-${{ github.run_id }}-${{ needs.plan.outputs.attempt }}-${{ matrix.release.line }}-${{ matrix.release.version }}
           dir: ${{ runner.temp }}/release
           count: ${{ needs.plan.outputs.slot-count }}
       # The release token: the App's (Contents and Workflows write, for
@@ -940,7 +940,7 @@ jobs:
         uses: ./.relmap-workflow/.github/actions/release-files
         with:
           mode: restore
-          key: relmap-files-${{ github.run_id }}-${{ matrix.release.line }}-${{ matrix.release.version }}
+          key: relmap-files-${{ github.run_id }}-${{ needs.plan.outputs.attempt }}-${{ matrix.release.line }}-${{ matrix.release.version }}
           dir: ${{ runner.temp }}/release
           count: ${{ needs.plan.outputs.slot-count }}
       - if: steps.ships.outputs.npm-registry == 'true'
@@ -1005,7 +1005,7 @@ jobs:
         uses: ./.relmap-workflow/.github/actions/release-files
         with:
           mode: restore
-          key: relmap-files-${{ github.run_id }}-${{ matrix.release.line }}-${{ matrix.release.version }}
+          key: relmap-files-${{ github.run_id }}-${{ needs.plan.outputs.attempt }}-${{ matrix.release.line }}-${{ matrix.release.version }}
           dir: ${{ runner.temp }}/release
           count: ${{ needs.plan.outputs.slot-count }}
       - if: steps.ships.outputs.oci-registry == 'true'
@@ -1104,7 +1104,7 @@ jobs:
         uses: ./.relmap-workflow/.github/actions/release-files
         with:
           mode: restore
-          key: relmap-files-${{ github.run_id }}-${{ matrix.release.line }}-${{ matrix.release.version }}
+          key: relmap-files-${{ github.run_id }}-${{ needs.plan.outputs.attempt }}-${{ matrix.release.line }}-${{ matrix.release.version }}
           dir: ${{ runner.temp }}/release
           count: ${{ needs.plan.outputs.slot-count }}
       - if: steps.ships.outputs.object-store == 'true' && inputs.aws-role != ''

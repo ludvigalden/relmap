@@ -24,6 +24,13 @@ inputs:
     description: save, this build job's slot, its runner's index in the plan's runners (0 to 7).
     required: false
     default: ""
+  sums-artifact:
+    description: >-
+      save, the name of an artifact of the run to upload the slot's
+      SHA256SUMS as; empty uploads none. It goes up before the cache
+      entry is saved, which cannot be written a second time.
+    required: false
+    default: ""
   count:
     description: restore, how many build slots the release has (1 to 8).
     required: false
@@ -48,6 +55,13 @@ runs:
       env:
         INPUT_DIR: ${{ inputs.dir }}
         INPUT_SLOT: ${{ inputs.slot }}
+    - if: inputs.mode == 'save' && inputs.sums-artifact != ''
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: ${{ inputs.sums-artifact }}
+        path: .relmap-files/${{ inputs.slot }}/SHA256SUMS
+        retention-days: 1
+        overwrite: true
     - if: inputs.mode == 'save'
       uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
