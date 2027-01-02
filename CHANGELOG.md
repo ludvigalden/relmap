@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.40.4 (2027-01-02)
+
+Signed releases from the reusable workflow
+
+The reusable workflow, which @v0 follows, can sign a release's files when
+sign-environment names an environment holding the key, and a signed run that
+failed can be re-run. The caller file shows the input.
+
+### Fixed
+
+- The caller file shows the sign-environment input
+
 ## 0.40.3 (2026-12-31)
 
 pnpm settings no longer hide a root package
@@ -35,18 +47,9 @@ dependency-repositories has something to do. The commands are as in 0.40.1.
 
 The newest kdlith wherever a map pins none
 
-A map that pins no kdlith gets the newest release, or the host's if as new.
-Before, core gave 0.7.0, and the kdl library the host's or the one Cargo.lock
-names. Be online for the first run after the upgrade. See Changed first.
-
-### Added
-
 - The workflow main-build.yml, which a repository calls by a full commit to
   publish builds of its main on the prerelease main-build: see
   .github/actions/main-build/README.md
-
-### Changed
-
 - The first run in a repository that pins none needs the network, unless the
   host has a kdlith: the 0.7.0 that relmap 0.40.0 stored is not used
 - A new kdlith release reaches every repository that pins none within the hour.
@@ -63,9 +66,6 @@ names. Be online for the first run after the upgrade. See Changed first.
   directory, and takes plain files only
 - Give every repository the newest kdlith, or a newer host's
 - Read maps and changelogs with kdlith 0.14.0
-
-### Fixed
-
 - Have a tool pinned to latest where the newest cannot be looked up
 - Run a name two tools provide where both are at one version
 
@@ -128,18 +128,9 @@ A regular expression no longer hides imports
 - test --changed ends clean beside a suite its labels hold back
 - A map change no longer ends clean past a test file that did not load
 
-## 0.39.0 (2026-12-23)
-
-Hooks install the tools they need, and Vitest 5
-
-- The git hooks install the pinned tools their checks lack
-- An interrupt ends a tool install, and installs have no terminal
-- node.vitest gives a verdict with Vitest 5
-- A run whose tool build fails ends instead of hanging
-- vet changelog refuses a change whose touches names nothing
-
 ## Older releases
 
+- 0.39.0 (2026-12-23): Hooks install the tools they need, and Vitest 5
 - 0.38.0 (2026-12-16): Release libraries, file artifacts and kdlith
 - 0.37.4 (2026-12-15): Release files pass through the Actions cache
 - 0.37.3 (2026-12-15): Release runs delete their files once published
