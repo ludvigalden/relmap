@@ -1,0 +1,7 @@
+change caller-shows-sign-environment {
+    summary "The caller file shows the sign-environment input"
+    category fixed
+    impact public
+    touches "input:caller-template"
+    commit "231e6a9f920436bf1426267d37dde7ddc1fd4da1"
+}

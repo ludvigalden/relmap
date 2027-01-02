@@ -1,0 +1,12 @@
+change signed-release-reruns {
+    summary "A signed release can be re-run with either button"
+    category fixed
+    impact public
+    touches "@repo"
+    commit "01cf76317c00d68907260996f98d90fad1e4b95d"
+    detail """
+        Cache entries and sums artifacts carry the run attempt that planned them, so \
+        "Re-run all jobs" after a failed sign no longer finds the earlier build's \
+        files in the way.
+        """
+}

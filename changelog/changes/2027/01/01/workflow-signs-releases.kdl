@@ -1,0 +1,16 @@
+change workflow-signs-releases {
+    summary "The release workflow can sign each release's files"
+    category added
+    impact public
+    touches "@repo"
+    commit "6989c0b62c4c21a7c2650e38e823b0ec1f7abb23"
+    commit "a9da040b6240c723649598922507c3c55c29530c"
+    commit "abaf8934f743a23c8a4118a8a53834674f840e36"
+    commit "44415b60a203a4db879ee184063395c2f8afd6e6"
+    detail """
+        With sign-environment, a job of its own writes release-manifest and signs it \
+        with that environment's Ed25519 key before anything publishes, holding each \
+        file to the digest its build job wrote. A signed release is built on seven \
+        runners at most.
+        """
+}
