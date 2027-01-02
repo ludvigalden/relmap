@@ -1,0 +1,51 @@
+{
+  "artifacts": [
+    "relmap-archive"
+  ],
+  "bump": "patch",
+  "changes": [
+    {
+      "commits": [
+        "231e6a9f920436bf1426267d37dde7ddc1fd4da1"
+      ],
+      "id": "caller-shows-sign-environment",
+      "via": [
+        "input:caller-template",
+        "data",
+        "tools/relmap"
+      ]
+    }
+  ],
+  "channel": "stable",
+  "component": "tools-relmap",
+  "evidence": "blake3:a0878441814a8254745b271691a409ceb609e3a3aa2a24c37fc81cd6f5b81bac",
+  "heads": [
+    "231e6a9f920436bf1426267d37dde7ddc1fd4da1"
+  ],
+  "id": "relmap",
+  "identity": "blake3:decc6fe790bc62605602efd09df38a5cd1da59290382e31276ad1dbe3335655b",
+  "library": {
+    "core-changelog": "blake3:b8f525bac9ed09c5809b979d6596a7ab6c14240eb1acdfbd3a2ab4d2d8956f22"
+  },
+  "limits": {
+    "change-summary": {
+      "max": 72
+    },
+    "release-paragraph": {
+      "max": 249
+    },
+    "release-summary": {
+      "max": 49
+    },
+    "unit": "graphemes"
+  },
+  "line": "relmap",
+  "notes": null,
+  "path": "tools/relmap",
+  "promotes": null,
+  "reason": "affected",
+  "rebuilt_at": "231e6a9f920436bf1426267d37dde7ddc1fd4da1",
+  "release": "changelog/releases/2027/01/02/relmap-0.40.4.kdl",
+  "schema": 2,
+  "version": "0.40.4"
+}

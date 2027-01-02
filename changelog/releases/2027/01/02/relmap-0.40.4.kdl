@@ -1,0 +1,10 @@
+release relmap version="0.40.4" channel=stable {
+    summary "Signed releases from the reusable workflow"
+    paragraph """
+        The reusable workflow, which @v0 follows, can sign a release's files when \
+        sign-environment names an environment holding the key, and a signed run that \
+        failed can be re-run. The caller file shows the input.
+        """
+    includes caller-shows-sign-environment
+    sealed at="15ed266ed1aae06fa47878c4d466f435f224f75e"
+}
