@@ -98,6 +98,9 @@ jobs:
       # repository may add "macos-15" for the macOS archives).
       # release-build: ""
       # release-build-runs-on: ""
+      # An environment holding RELMAP_SIGNING_KEY, where releases are
+      # signed (the workflow's README says what it needs).
+      # sign-environment: ""
       # Private repositories the build fetches; the secret
       # RELMAP_DEPENDENCY_TOKEN, a token that only reads them, is needed.
       # dependency-repositories: ""
